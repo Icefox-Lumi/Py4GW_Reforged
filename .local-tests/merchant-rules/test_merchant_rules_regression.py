@@ -85044,6 +85044,7 @@ def _cp25_widget_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
     from zlib import decompress
 
+    raw = _cp26_widget_inverse(raw)
     forms: dict[str, tuple[tuple[int, ...], str]] = {
         "17ff2fb423b1154934ee71fa85edfe8f2910f71e871b696d84a3cd3e93eaeecf": (
             (3487, 192824, 1229604, 1229776, 1230777),
@@ -85125,6 +85126,7 @@ def _cp25_widget_inverse(raw: bytes) -> bytes:
 def _cp25_harness_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
 
+    raw = _cp26_harness_inverse(raw)
     first = b"\r\ndef " + b"_cp25_widget_inverse("
     main = b"\r\ndef " + b"main() -> int:\r\n"
     _expect(raw.count(first) == raw.count(main) == 1, "CP25 unique definition interval")
@@ -86653,6 +86655,2891 @@ def _test_cp25_projection_filter_jump(module: types.ModuleType) -> None:
 
 def _test_cp25_projection_callers(module: types.ModuleType) -> None:
     _cp25_projection_trace(module, "callers")
+
+
+def _cp26_widget_inverse(raw: bytes) -> bytes:
+    from base64 import b85decode
+    from hashlib import sha256
+    from zlib import decompress
+
+    forms: dict[str, tuple[tuple[int, ...], int, str]] = {
+        "8f4dd991ff9118fb504cc1cccc7714b9da570cfe7e6efb143bb740c9f28da25d": (
+            (2999, 989607, 989897, 991762),
+            1580847,
+            "17ff2fb423b1154934ee71fa85edfe8f2910f71e871b696d84a3cd3e93eaeecf",
+        ),
+        "94b858d9e155b48e4e678de68b9d8f415de8c57193c6f798ca59ed80a0aaeca0": (
+            (2999, 984830, 985120, 986985),
+            1576070,
+            "79a62eec927b1c8eb3b5d0aa5a1b37052f788e458ab3d4e26e2694205914395b",
+        ),
+    }
+    raw_pin = sha256(raw).hexdigest()
+    _expect(raw_pin in forms, f"CP26 unknown widget input {raw_pin}")
+    offsets, expected_size, target = forms[raw_pin]
+    spans: tuple[tuple[int, str, bytes], ...] = (
+        (84, "98d4fe1eecee06d610025bd086d1f95b788b2af819cd967b1a23495b9682acd5", b"c-jL100001"),
+        (
+            288,
+            "ca8b806019af76b2544bd930c8bcb0bfad362a863fc1a7c673f93c3aecd337df",
+            b"c-oayJ8y$95Z){GKb)ALqO>zovvugyN*$vJIrcem0ygqPEsFT>y#NV>v{J)>40qq-9tHpqD4~$XR?HVlp!P~Og$q^1Y!lz#!SFaN"
+            b"WjcPE;JK+Vhu3f9!7HObw#?ys|9g_SE)CzKD7XpQyBvh#e(AhTL2195BtA^eF06OReGZfeFA%*AzM>%~fyc!$mXDB{*&}_aTt~km"
+            b"*m5<7l{{I_=v9~KQNRM8Ck$tnjMX)25zFW>7-^xlhNE)?I$ZIzpgdNwOR^{#>9Cw=GEW)xjhd2LCV=L`w@Pn15tqU`c+f^8e4$0)"
+            b"MoVQYA|7U^P|R#NyiHJ>Q8Va~wl{D=KB>^F3h7)(rpjQ^{iD#opzW!a28Phn5SsURqA&2@L!Cp;^Xps6N{dW1u%RYjsL>?>3OS=w"
+            b"=+>E57@V<05nrx(*0m~5l9?0o+XJsn{$liVujoh{*I`;X^y2M>DT_W>4G~1y&L|ys92EZn)e$Ph",
+        ),
+        (
+            1863,
+            "0568c2429951d25fbbb0fb9445756eb0a17e30c263227128c167c56e5b583fe7",
+            b"c-pO2O>g5i5WO$3|AEj+Y7N1M?#0^_2$F1JAWqsei^ZZS2wECBgelS`sdQD>|Gh(fSd?TrNzq&!k;CD<_hyDe2q7tCgz^-m<ylFU"
+            b"1j;Ss;rn-_`7<E0S@-F77i1})@r2Ul5<izRQ=Y|l-v63uZcDm_(k#%E{oPpo2l<EG;YH-4`thuH8ZyutQVfW0xy7Fa;nJez{G3^?"
+            b"QV=JMqeXW}@C=eN5kNN}K{LyhMAMRkNJ*wuUIC5iUkn{)O4A&4^2DU2x)5OK@q8G0WMrrPa#KO`uCK@dTWCpwwNS|x(xBU|?*FCy"
+            b";pZ<`O2aK*$47z*&v#1Oj`8>Jd{ED|UWlX)e_e2aytKyECVplrL~26!71v8?G{n)mIv;$_jp1@rnFc)%Yo$bZbQ3o@#UYI*Ty++K"
+            b"4+>p*X)_THqJ_k9O*Jr6Nm&!H0o$eX(5eg10}sLsy;o*k5a^srrE@0u-~M`t+3X>%H;B?C2z+)Y;tl&2RUQPj9i#-lvBWk+kbQ^E"
+            b"<vVLU)qx1MhKBeqwCE6w-M2D($hh>$9v^Y!Ae{b2KXatABY0!AF#HtO#fA#C3A14JK$eY4m=DPlBwJ#(e78gB`;Jn{ayXFCTWPZQ"
+            b"5H0XxB9z>KCM|1m5WQ4#Ug&L)K`nCjEu7C>`v^}op+Tv12Y({-0n+2%jJV%Haz0}QrObj?pymmyJ1J~)+li#;T#on7#oczrD4I>m"
+            b"H$wE|#R$^N0=`waeMik<sF<&sR4%OGY^nMx`W>KI4X30#0rdX`iP^clc1b`oRmkboJc8`Mu{9zm?8tl6f1G14o8Z~?z64@iYH}@{"
+            b"I@JN~2R49hnYP&QPvJhIC53wvTD<$}sW}$U;bYamdi~)Ld#Xl0_RGrb*8&PyG0CvH!zjK?(|SD&me)6TkIPSAgIV_^#%;828kx29"
+            b")n#$Ai2ro%X{s5Qke;0anpRsMfP81mUI>=wps;vzbMaw5$4WF7cJ<e|N%n3X<ldE%MhUn@HCFf6pKovI-R0_LHW0&ImlC|NlcjpH"
+            b"k4nTCQ{yULficM6W4VL)3)2#<CsHtDTnw6{BLG`TZrnKKEkB{9w~1BMvO%xz?>;RbR`hYXy1D=SNLRlNFnTOMAO>W?#9!T7>>P$Y"
+            b"%K9;Ue?dOX$6c!_6UQySV>n)hUI!SAK&c6%=<S`&s;cO%X36%YD)?B7As}<{w7Ge%!A%TP?k_2@m*e#L+Uago<PAwZKR8P{va0Eu"
+            b"$+RBXe2X(v+kbC2ucJCq`A&cvefGVGMl_#gbYiA_Yk9fUb8=$~7*rUsimU;H1=8L1`m!69+`mR+7}o",
+        ),
+        (
+            5276,
+            "27ca5639bcf45cee4e4bd61fa586bbe9fe8bea4fb276b07586e1fa01626bfd59",
+            b"c-rk)OK;pZ5WWY<e;{;{nuXwA7jS{1aRCEy5~S(L2xzV}+GWipHzMU^o94e~NKtP}yGa*4)qpKo9M0q8H^U(bAtZ-_(6W-0=O7I)"
+            b"j`YB^j-Njx{zro-R^7ip_1;-!6g4H^ZlQ#HO*Tpia!r0`LPJjswM#Cyl!+2pex!R=J}!vcVR|UxiNhzF^U@q!(f4K5m(<lBg^yHM"
+            b"o4+74YobkwQqipsCF(oDN^Xwy5sn(=z}%zk2l5Yjtt8+a`{+rd`2tD|3Sps-+~8wPxHKqvwIsGzIf#I8vhF5DQR|=u7afP32>t|w"
+            b"8`x|7_OY_VOo$^fyHZu#9X^5R9Ya%uWrizBP^g0R`Lj;(4a;^;2jQ9^)Y-?1y9qMK&)P$<B7UWL#+)K;n1Pj(!Vn01VqCBd7br{6"
+            b"V5dLZL52%QHc+S%oCCP5DS3~+Z9ziGj4IKvsY<C)A9;AV`3zZQt-Rea4R0!wsXaVAqyseiG4R3>E^XQ9$>ZFU%FL0e)8H1{`9Ol!"
+            b"V+;<&^@uwwvInNC5@<afxwVLrPOsnvWXDVZ^|4y)uE~*u$VpMEeeF2?#E=IF5ZyzW?U*zef&fk1`EfD`H>ejE&@%Er2rG<sooWL="
+            b"N69|)Y@`Kr#w0$FBHFUsC;7;#VA@bjALWuZ3XQfZeOx2K1FN)6KKX=V3d25#O8ac?q*RR%e!nPk8=-7E&`ed*U{T3==Bmod=Kcq?"
+            b"_T_6QY|7&VGGh>G>n@e5+%v)dhF-vaI37aVd`^bSChODYi>;h-Gb>fH2bN{$7Lt))J)(KwCZ>9|v|(y%uTBDlmx5#);Y#B;q>#xW"
+            b"n)eRwSSM>#>h1YriEQzjBMb7+Q&o%fsr@S~;M4JVs;oz#Rd{sh`HYZf)r4hJ>0~A#Tc#_GRYhyIg(i|<n5P$Xw4`p|X|TzZusHXK"
+            b";>P1-Ddn9Xnr|gKS+?F`N$cxr$7824IfqyQs$gx&d5)V_z~{!FP9|szuo?w4YgPd5JAp~uOU`a2#@~b>iwM48z7IVw$o!<QC*rve"
+            b"^T!4e9<ff;o4%|Uaz;U6%aQ{lwSN$*g#1FT!qS84QP1&B1LVp4lyKNs6KfqlkI~^MN)qev81Sj;55rHM!6`GS@KEn90%Y7_IAxU$"
+            b"q#IxVUog%n7<JS+Y^p64Y8%hbO}@9<%x&7WNjEwgjHhcFR)RIdF7`~_7{?Udy(3L0zV;f)ZKILAMUAQ5@Q0dgzO`(!9A2iDTZB-b"
+            b"*y4!Jx(YkPrB?k6QF_^P-Fu&r4jgQ*1K-Y_-JEx>XGhK>tZn-}QrO{jwI*6GCRmDp4gzc$coA#`9DoXy$qG(c-E*z&$-=J1DZ4pb"
+            b"%&b%vuTusq>Ca^X7Hl?^#kH(Rx*1Bjb64A7WrDk7-R(<v{_9za=BHx}d-gfLa?NfWU{JEKyEHp68FYEI{TZ9dIi>V|5WnpXhvO->"
+            b"Bk@3HMXnO^;@>WzS9#er3^l?+VZ&Y`@&-@(?cG70^{yLUSnvQ8=j&d^DfwRb8bl1=1HRJ&VZpXgdsqUE=B0M$`JMUXu6*8(9O{yP"
+            b"cqjhhUHCU8wG!|O=iI${`RA(}`uf+qo7IBhRWm2OtKEEmJV1IY3pL$*r_~ozeRjk3*8o&A@q~K)?La)U3)Fj~#-OonR7dKLwf?{t"
+            b"JUC7bafyIS)2diB7`Sa*vN08pqpoGBPt-ZdD<DRZUVo92xAi2#whWsFe}@Lmg+$uFS%A+O91OW}4|^TNwEec8%Zug?rHH<u*w^Sg"
+            b"@~69sv^fZQO8x+Fw~bj%2doQQ*Yo6HPy#!mOA>sJr$xUvBQCx*se=m>^~Q>vnFOX}8EjbgnEJYbdgJ7Ly(g+y+bD8ruW;8F>0Rfh"
+            b"rD(U>!->q8>v`+R!KQcNcCWo799`;7MGtr^rxvC%eFqwMoJ-yzjC8pMyLaC|I)i)zS@u32",
+        ),
+    )
+    for offset, (size, digest, previous) in reversed(list(zip(offsets, spans, strict=True))):
+        _expect(sha256(raw[offset : offset + size]).hexdigest() == digest, f"CP26 widget span at {offset}")
+        raw = raw[:offset] + decompress(b85decode(previous)) + raw[offset + size :]
+    _expect(len(raw) == expected_size and sha256(raw).hexdigest() == target, "CP26 exact CP25 widget inverse")
+    return raw
+
+
+def _cp26_harness_inverse(raw: bytes) -> bytes:
+    from hashlib import sha256
+
+    first = b"\r\ndef " + b"_cp26_widget_inverse("
+    main = b"\r\ndef " + b"main() -> int:\r\n"
+    _expect(raw.count(first) == raw.count(main) == 1, "CP26 unique definition interval")
+    start, stop = raw.index(first) + 2, raw.index(main) + 2
+    block = raw[start:stop]
+    digest = "1765cddf5f29362433118e6bc97650c09ca00d8ec6194ca93c95185e71913dbc"
+    literal = digest.encode("ascii")
+    _expect(block.count(literal) == 1, "CP26 unique masked self-pin")
+    _expect(sha256(block.replace(literal, b"0" * 64)).hexdigest() == digest, "CP26 definition block identity")
+    raw = raw[:start] + raw[stop:]
+    rows = b"".join(
+        f'                ("{name}", lambda: _test_{name}(module)),\r\n'.encode("ascii")
+        for suffix in ("owner_route", "selection_summary", "transactions", "pass", "interruptions", "callers")
+        for name in ("cp26_identify_" + suffix,)
+    )
+    for added in (
+        rows,
+        b"    raw = " + b"_cp26_widget_inverse(raw)\r\n",
+        b"    raw = " + b"_cp26_harness_inverse(raw)\r\n",
+    ):
+        _expect(raw.count(added) == 1, f"CP26 unique harness addition {added!r}")
+        raw = raw.replace(added, b"", 1)
+    _expect(
+        len(raw) == 4088061
+        and sha256(raw).hexdigest() == "70c2c512a477eec7a8bc7dd96e00d2a175ca78ba18ef7f730553e6afc61f96f0",
+        "CP26 restores every byte of the corrected CP25 harness",
+    )
+    return raw
+
+
+def _test_cp26_identify_owner_route(module: types.ModuleType) -> None:
+    import builtins
+    from contextlib import ExitStack
+    from dataclasses import fields
+    from hashlib import sha256
+    from inspect import Parameter
+    from inspect import getgeneratorstate
+    from inspect import signature
+    from unittest.mock import patch
+
+    owner = sys.modules["Sources.icefox.MerchantRules.identify_execution"]
+    path = REPO_ROOT / "Sources/icefox/MerchantRules/identify_execution.py"
+    _expect(module._identify_execution is owner and Path(str(owner.__file__)).resolve() == path, "CP26 owner origin")
+    _expect(
+        sha256(path.read_bytes()).hexdigest() == "47d85842e7335365a3f61d2b6ffc3af8d3531e56e59580eaa4f31991ca72ca1b",
+        "CP26 owner source",
+    )
+    routes = {
+        "format_summary": ("outcome blocked_counts", "subject"),
+        "select_candidates": ("items", "rarity_keys get_configured get_normalize"),
+        "identify_item": ("item", "rarity_keys preferred_id_kit_id preferred_id_kit_model_id io"),
+        "account_result": ("status outcome blocked_counts", "preferred_id_kit_id"),
+    }
+    for symbol, (positional, named) in routes.items():
+        fn = getattr(owner, symbol)
+        params = signature(fn).parameters
+        _expect(fn.__globals__ is vars(owner), f"CP26 defining globals {symbol}")
+        _expect(list(params) == positional.split() + named.split(), f"CP26 {symbol} parameter order")
+        _expect(
+            all(
+                params[k].kind == Parameter.KEYWORD_ONLY and params[k].default is Parameter.empty for k in named.split()
+            ),
+            f"CP26 {symbol} required keyword parameters",
+        )
+    expected_fields = (
+        "get_build get_reason get_normalize get_label get_validate read_default_kit get_invalidate get_debug "
+        "enqueue get_drain get_wait read_timeout read_ids warn"
+    ).split()
+    _expect([f.name for f in fields(owner.ItemIO)] == expected_fields, "CP26 finite ItemIO")
+    _expect(owner.ItemIO.__dataclass_params__.frozen, "CP26 frozen invocation-local bindings")
+
+    api = module.MerchantRulesWidget
+    w = types.SimpleNamespace()
+    calls: list[Any] = []
+    counts, subject, returned = object(), object(), object()
+    blocked: dict[str, int] = {}
+
+    def summary_result(*args: object, **kwargs: object) -> object:
+        calls.append((args, kwargs))
+        return returned
+
+    with patch.object(owner, "format_summary", side_effect=summary_result):
+        observed = api._format_identify_summary(w, counts, blocked, subject=subject)
+    _expect(observed is returned and len(calls) == 1, "CP26 direct summary result")
+    args, kwargs = calls.pop()
+    _expect(args[0] is counts and args[1] is blocked and kwargs == {"subject": subject}, "CP26 summary arguments")
+    item, kit, model, marker = object(), object(), object(), object()
+    rarity = {"blue"}
+    ready = False
+    imported = builtins.__import__
+
+    def watch_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "Py4GWCoreLib.Inventory":
+            calls.append("Inventory")
+        return imported(name, *args, **kwargs)
+
+    def life() -> Generator[object, None, int | None]:
+        calls.append("lifecycle")
+        yield marker
+        return 7 if ready else None
+
+    received: list[Any] = []
+
+    def handoff(value: Any, **kwargs: Any) -> Generator[object, None, Any]:
+        calls.append("admitted")
+        received.append((value, kwargs))
+        yield marker
+        return returned
+
+    w._wait_for_merchant_rules_lifecycle = life
+    inventory_module = types.ModuleType("Py4GWCoreLib.Inventory")
+    inventory = types.SimpleNamespace(IdentifyItem=object())
+    setattr(inventory_module, "Inventory", inventory)
+    with (
+        patch.dict(sys.modules, {"Py4GWCoreLib.Inventory": inventory_module}),
+        patch.object(builtins, "__import__", watch_import),
+        patch.object(owner, "identify_item", handoff),
+    ):
+        for ready in (False, True, True):
+            calls.clear()
+            iterator = api._identify_one_item(
+                w, item, rarity_keys=rarity, preferred_id_kit_id=kit, preferred_id_kit_model_id=model
+            )
+            _expect(getgeneratorstate(iterator) == "GEN_CREATED" and not calls, "CP26 passive item construction")
+            _expect(next(iterator) is marker and calls == ["lifecycle"], "CP26 admission before Inventory")
+            if ready:
+                _expect(
+                    next(iterator) is marker and calls == ["lifecycle", "Inventory", "admitted"], "CP26 admitted import"
+                )
+            try:
+                next(iterator)
+            except StopIteration as exc:
+                _expect(exc.value is returned if ready else exc.value == "blocked", "CP26 item facade result")
+            else:
+                raise AssertionError("CP26 item facade should have terminated")
+            _expect(
+                calls == (["lifecycle", "Inventory", "admitted"] if ready else ["lifecycle"]), "CP26 admission effects"
+            )
+    _expect(len(received) == 2 and received[0][1]["io"] is not received[1][1]["io"], "CP26 invocation lifetime")
+    value, kwargs = received[0]
+    _expect(
+        value is item
+        and kwargs["rarity_keys"] is rarity
+        and kwargs["preferred_id_kit_id"] is kit
+        and kwargs["preferred_id_kit_model_id"] is model
+        and type(kwargs["io"]) is owner.ItemIO,
+        "CP26 original item and keywords",
+    )
+    io = kwargs["io"]
+    w._inventory_evidence = types.SimpleNamespace()
+    for key, host, attr in (
+        ("get_build", w, "_build_inventory_item_info"),
+        ("get_reason", w, "_get_identify_selection_reason"),
+        ("get_normalize", module, "_normalize_rarity_key"),
+        ("get_label", w, "_get_kit_action_rarity_label"),
+        ("get_validate", w, "_validate_inventory_shortcut_id_kit"),
+        ("get_invalidate", w._inventory_evidence, "invalidate"),
+        ("get_debug", w, "_debug_log"),
+        ("get_drain", w, "_wait_for_action_queue_empty"),
+        ("get_wait", module.Routines.Yield, "wait"),
+    ):
+        with patch.object(host, attr, item, create=True):
+            _expect(getattr(io, key)() is item, f"CP26 initial {key}")
+            with patch.object(host, attr, kit):
+                _expect(getattr(io, key)() is kit, f"CP26 rebound {key}")
+            _expect(getattr(io, key)() is item, f"CP26 restored {key}")
+    for key, attr in (("read_ids", "_get_inventory_item_ids"), ("read_default_kit", "_get_id_kit_id")):
+        with patch.object(w, attr, lambda: item, create=True):
+            _expect(getattr(io, key)() is item, key)
+            with patch.object(w, attr, lambda: kit):
+                _expect(getattr(io, key)() is kit, key)
+    with patch.object(module, "IDENTIFY_CONFIRM_TIMEOUT_MS", kit):
+        _expect(io.read_timeout() is kit, "CP26 live timeout")
+    io_events: list[Any] = []
+
+    def record_io(*args: object) -> None:
+        io_events.append(args)
+
+    with ExitStack() as stack:
+        queue = types.SimpleNamespace(AddAction=record_io)
+        stack.enter_context(patch.object(module, "ActionQueueManager", lambda: queue))
+        stack.enter_context(patch.object(inventory, "IdentifyItem", marker))
+        io.enqueue(202, 19)
+        stack.enter_context(patch.object(module, "ConsoleLog", record_io))
+        stack.enter_context(patch.object(module, "MODULE_NAME", marker))
+        levels = types.SimpleNamespace(Warning=item)
+        stack.enter_context(patch.object(module, "Console", types.SimpleNamespace(MessageType=levels)))
+
+        def unexpected_logger(*_args: object) -> None:
+            raise AssertionError("CP26 warning selected logger after formatting")
+
+        def warning_text() -> str:
+            setattr(module, "ConsoleLog", unexpected_logger)
+            setattr(module, "MODULE_NAME", item)
+            levels.Warning = kit
+            io_events.append(("format",))
+            return "CP26 warning"
+
+        io.warn(warning_text)
+    _expect(
+        io_events == [("IDENTIFY", marker, 202, 19), ("format",), (marker, "CP26 warning", kit)],
+        "CP26 warning selects logger/module before and level after formatting",
+    )
+
+    # Drive the actual pass past selection, one item, accounting, publication and the final yield.
+    source_items = [item]
+    candidates = [item]
+    capture: list[Any] = []
+    outcome_ref: list[Any] = []
+    w._collect_inventory_items = lambda: source_items
+
+    def inventory_signature(*_args: object) -> tuple[()]:
+        return ()
+
+    def configured(_items: list[object]) -> list[object]:
+        return candidates
+
+    def quiet(*_args: object) -> None:
+        pass
+
+    w._get_inventory_signature = inventory_signature
+    w._collect_identify_candidates = configured
+    w._debug_log = quiet
+    w._pause_inventory_plus = lambda: None
+    w.identify_settings = module.IdentifySettings()
+    w.identify_poll_timer = types.SimpleNamespace(Reset=lambda: None)
+    w.identify_running = False
+
+    def format_result(out: object, reasons: dict[str, int], **kw: object) -> str:
+        capture.append(("summary", out, reasons, kw))
+        return "summary"
+
+    w._format_identify_summary = format_result
+    original_type = module.ExecutionPhaseOutcome
+
+    def make_outcome(**kwargs: Any) -> Any:
+        outcome = original_type(**kwargs)
+        outcome_ref.append(outcome)
+        return outcome
+
+    def choose(items: Any, **kw: Any) -> Any:
+        _expect(items is source_items and kw["rarity_keys"] is rarity, "CP26 pass selection borrows inputs")
+        _expect(kw["get_configured"]() is w._collect_identify_candidates, "CP26 original configured selector")
+        _expect(kw["get_normalize"]() is module._normalize_rarity_key, "CP26 original normalizer")
+        with ExitStack() as replacements:
+            replacements.enter_context(patch.object(w, "_collect_identify_candidates", marker))
+            replacements.enter_context(patch.object(module, "_normalize_rarity_key", kit))
+            _expect(kw["get_configured"]() is marker and kw["get_normalize"]() is kit, "CP26 late selector suppliers")
+        return candidates
+
+    def one(value: Any, **kw: Any) -> Generator[object, None, object]:
+        capture.append(("one", value, kw))
+        yield marker
+        return returned
+
+    def account(value: Any, out: Any, reasons: Any, **kw: Any) -> None:
+        capture.append(("account", value, out, reasons, kw))
+
+    w._identify_one_item = one
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(module, "ExecutionPhaseOutcome", make_outcome))
+        stack.enter_context(patch.object(owner, "account_result", account))
+        stack.enter_context(patch.object(owner, "select_candidates", choose))
+        stack.enter_context(patch.object(module, "ConsoleLog", quiet))
+        it = api._run_identify_pass(w, rarity_keys=rarity, preferred_id_kit_id=kit, preferred_id_kit_model_id=model)
+        _expect(not outcome_ref and not capture, "CP26 passive pass construction")
+        _expect(next(it) is marker and not outcome_ref, "CP26 pass admission")
+        _expect(next(it) is marker and len(outcome_ref) == 1, "CP26 one canonical outcome")
+        _expect(
+            it.gi_frame.f_locals["candidates"] is candidates and it.gi_frame.f_locals["outcome"] is outcome_ref[0],
+            "CP26 pass borrowed identity",
+        )
+        dictionary = it.gi_frame.f_locals["blocked_counts"]
+        _expect(next(it) is None, "CP26 pass final yield")
+        try:
+            next(it)
+        except StopIteration as exc:
+            _expect(exc.value is outcome_ref[0] and type(exc.value) is original_type, "CP26 canonical outcome return")
+        else:
+            raise AssertionError("CP26 pass expected to complete")
+    _expect([row[0] for row in capture] == ["one", "account", "summary"], "CP26 pass handoff order")
+    _expect(
+        capture[0][1] is item
+        and capture[0][2] == {"rarity_keys": rarity, "preferred_id_kit_id": kit, "preferred_id_kit_model_id": model},
+        "CP26 pass item keywords",
+    )
+    _expect(
+        capture[1][1] is returned
+        and capture[1][2] is outcome_ref[0]
+        and capture[1][3] is dictionary
+        and capture[1][4] == {"preferred_id_kit_id": kit},
+        "CP26 account borrows pass state",
+    )
+    _expect(capture[2][1] is outcome_ref[0] and capture[2][2] is dictionary, "CP26 summary borrows accumulated state")
+    _cp26_widget_inverse(MERCHANT_RULES_PATH.read_bytes())
+    _cp26_harness_inverse(Path(__file__).read_bytes())
+    cold = """import importlib, json, os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root))
+pkg = "Sources.icefox.MerchantRules"
+allowed = {"Sources", "Sources.icefox", pkg, pkg + ".identify_execution"}
+class Guard:
+    def find_spec(self, fullname, path, target=None):
+        if fullname.split(".")[0] not in sys.stdlib_module_names and fullname not in allowed:
+            raise AssertionError(fullname)
+sys.meta_path.insert(0, Guard())
+assert not any(key.startswith("MERCHANT_RULES_") for key in os.environ)
+owner = importlib.import_module(pkg + ".identify_execution")
+assert not any(key.startswith(("Py4GW", "PyImGui", "PySystem", "merchant_rules_regression")) for key in sys.modules)
+assert all(getattr(owner, name).__globals__ is vars(owner) for name in ("format_summary", "select_candidates", "identify_item", "account_result"))
+print(json.dumps([os.getpid(), owner.__file__]))
+"""
+    env = {key: val for key, val in os.environ.items() if key.upper() in ("SYSTEMROOT", "WINDIR")}
+    check = subprocess.run(
+        [sys.executable, "-I", "-B", "-S", "-X", "utf8", "-c", cold, str(REPO_ROOT)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    _expect(check.returncode == 0 and not check.stderr, f"CP26 cold owner {check!r}")
+    pid, origin = json.loads(check.stdout)
+    _expect(isinstance(pid, int) and pid != os.getpid() and Path(origin).resolve() == path, "CP26 cold process/origin")
+
+
+def _cp26_identify_trace(module: types.ModuleType, family: str) -> dict[str, Any]:
+    import builtins
+    import hashlib
+    import inspect
+    import linecache
+    from collections import deque
+    from datetime import datetime
+
+    rows: dict[str, Any] = {}
+    raw_evidence: dict[str, Any] = {}
+
+    def freeze(value: Any) -> Any:
+        return json.loads(json.dumps(value, ensure_ascii=True, allow_nan=False))
+
+    def expect(actual: Any, wanted: Any, label: str) -> None:
+        _expect(actual == wanted, f"CP26 {family} {label}: expected {wanted!r}, observed {actual!r}")
+
+    def keep(label: str, value: Any) -> None:
+        _expect(label not in rows, f"CP26 duplicate observation {label}")
+        rows[label] = freeze(value)
+
+    def fail(err: BaseException) -> Any:
+        raise err
+
+    def inventory_info(item_id: int, model_id: int, name: str, rarity: str, identified: bool, kit: bool) -> Any:
+        return types.SimpleNamespace(
+            item_id=item_id,
+            model_id=model_id,
+            name=name,
+            rarity=rarity,
+            identified=identified,
+            is_kit=kit,
+            quantity=1,
+            uses=4 if kit else 0,
+        )
+
+    def graph(error: BaseException) -> dict[str, Any]:
+        nodes: list[dict[str, Any]] = []
+        tokens: dict[int, int] = {}
+
+        def visit(exc: BaseException | None) -> int | None:
+            if exc is None:
+                return None
+            if id(exc) in tokens:
+                return tokens[id(exc)]
+            index = len(nodes)
+            tokens[id(exc)] = index
+            frames: list[dict[str, Any]] = []
+            tb = exc.__traceback__
+            while tb is not None:
+                code = tb.tb_frame.f_code
+                frames.append(
+                    dict(
+                        file=code.co_filename,
+                        function=code.co_name,
+                        line=tb.tb_lineno,
+                        source=linecache.getline(code.co_filename, tb.tb_lineno).strip(),
+                    )
+                )
+                tb = tb.tb_next
+            node: dict[str, Any] = dict(
+                type=type(exc).__qualname__,
+                args=[
+                    (
+                        dict(type=type(v).__qualname__, fields=module.asdict(v))
+                        if hasattr(v, "__dataclass_fields__")
+                        else v
+                    )
+                    for v in exc.args
+                ],
+                message=str(exc),
+                notes=list(getattr(exc, "__notes__", ())),
+                suppressed=exc.__suppress_context__,
+                frames=frames,
+            )
+            nodes.append(node)
+            node["cause"] = visit(exc.__cause__)
+            node["context"] = visit(exc.__context__)
+            return index
+
+        visit(error)
+        return dict(nodes=nodes, text="".join(traceback.format_exception(error)))
+
+    def chain(iterator: Any) -> list[Any]:
+        result: list[Any] = []
+        while inspect.isgenerator(iterator):
+            result.append(iterator)
+            iterator = iterator.gi_yieldfrom
+        return result
+
+    def chain_record(iterator: Any) -> list[dict[str, Any]]:
+        return [
+            dict(
+                name=g.gi_code.co_name,
+                state=inspect.getgeneratorstate(g),
+                path=g.gi_code.co_filename,
+                line=g.gi_frame.f_lineno if g.gi_frame else None,
+            )
+            for g in chain(iterator)
+        ]
+
+    def make_world(mode: str = "normal") -> Any:
+        ctx = _cp14_b_world(module)
+        b = ctx.__enter__()
+        coroutines, map_cell, bind = b
+        map_cell[0] = module.EMBARK_BEACH_MAP_ID
+        expect(map_cell[0], 857, "permanent service map")
+        w: Any = _cp15_widget(module)
+        ns = types.SimpleNamespace
+        f: Any = ns(
+            b=b,
+            widget=w,
+            m=module,
+            mode=mode,
+            events=[],
+            logs=[],
+            exceptions=[],
+            ticks=[],
+            tick_received=[],
+            tick_graphs=[],
+            exception_links={},
+            terminal_calls=[],
+            pending_receipts=[],
+            raw=[],
+            outcomes=[],
+            handles=[],
+            reader_fault=None,
+            ids_fault=None,
+            drain_fault=None,
+            reset_fault=None,
+            native_miss=False,
+            invalidations=[],
+            saves=[],
+            ready=True,
+            imports=[],
+            snapshot_calls=[],
+            ids_calls=[],
+            default_kit=19,
+            clock=0,
+            errors=[],
+            graph=graph,
+        )
+        f.restore = lambda: ctx.__exit__(None, None, None)
+        f.items = {
+            202: inventory_info(202, 7202, "Blue Test", "Blue", False, False),
+            19: inventory_info(19, int(module.ID_KIT_MODEL_IDS[0]), "Identify Kit", "White", True, True),
+        }
+
+        exceptions: list[BaseException] = []
+
+        def token(exc: BaseException | None) -> int | None:
+            if exc is None:
+                return None
+            for index, previous in enumerate(exceptions):
+                if previous is exc:
+                    return index
+            exceptions.append(exc)
+            return len(exceptions) - 1
+
+        def capture_exception(boundary: str, exc: BaseException) -> dict[str, Any]:
+            f.exception_links.setdefault(boundary, []).append(
+                [token(exc), token(exc.__cause__), token(exc.__context__)]
+            )
+            return freeze(graph(exc))
+
+        f.capture_exception = capture_exception
+
+        def event(*parts: Any) -> None:
+            f.events.append(freeze(parts))
+
+        def add_destroy_303() -> None:
+            f.items[303] = inventory_info(303, 7303, "White Test", "White", True, False)
+
+        def add_spare_kit() -> None:
+            f.items[20] = inventory_info(20, int(module.ID_KIT_MODEL_IDS[1]), "Spare", "White", True, True)
+            f.default_kit = 20
+
+        def destroy(i: int) -> None:
+            event("destroy", i, f.items[i].quantity)
+            del f.items[i]
+
+        f.add_destroy_303 = add_destroy_303
+        f.add_spare_kit = add_spare_kit
+
+        def set_kit_uses(value: int) -> None:
+            f.items[19].uses = value
+
+        def set_visible(value: bool) -> None:
+            f.items[202].identified = value
+
+        f.set_kit_uses = set_kit_uses
+        f.set_visible = set_visible
+
+        def get_model(i: int) -> int:
+            if i == 202 and f.native_miss:
+                f.native_miss = False
+                event("native-fault", i)
+                raise ValueError("cp26-native-miss")
+            return int(f.items[i].model_id)
+
+        def stock(bags: Sequence[int]) -> list[int]:
+            if not any(int(i) in (1, 2, 3, 4) for i in bags):
+                return []
+            return list(f.items)
+
+        def raw_bags(bags: Sequence[int]) -> list[Any]:
+            event("raw-bags", list(bags))
+            return [f.items[i] for i in stock(bags)]
+
+        def default_kit() -> int:
+            event("default-kit", f.default_kit)
+            return f.default_kit
+
+        def no(_i: int) -> bool:
+            return False
+
+        def create_bag_list(*bags: int) -> tuple[int, ...]:
+            return bags
+
+        def get_name(i: int) -> str:
+            return f.items[i].name
+
+        def get_type(_i: int) -> tuple[int, str]:
+            return (30, "Trophy")
+
+        def id_from_model(model: int) -> int:
+            return next((i for i, v in f.items.items() if v.model_id == model), 0)
+
+        def get_quantity(i: int) -> int:
+            return f.items[i].quantity
+
+        def get_value(_i: int) -> int:
+            return 1
+
+        def get_rarity(i: int) -> tuple[int, str]:
+            return (1, f.items[i].rarity)
+
+        def is_identified(i: int) -> bool:
+            return f.items[i].identified
+
+        def is_kit(i: int) -> bool:
+            return f.items[i].is_kit
+
+        def get_uses(i: int) -> int:
+            return f.items[i].uses
+
+        def get_modifiers(_i: int) -> list[object]:
+            return []
+
+        cache = module.GLOBAL_CACHE
+        bind.binding(
+            cache, "ItemArray", ns(CreateBagList=create_bag_list, GetItemArray=stock, GetRawItemArray=raw_bags)
+        )
+        bind.binding(
+            cache,
+            "Item",
+            ns(
+                GetModelID=get_model,
+                GetName=get_name,
+                GetItemType=get_type,
+                GetItemIdFromModelID=id_from_model,
+                Properties=ns(GetQuantity=get_quantity, GetValue=get_value, IsCustomized=no, IsInscribable=no),
+                Rarity=ns(GetRarity=get_rarity),
+                Usage=ns(
+                    IsIdentified=is_identified, IsSalvageable=no, IsIDKit=is_kit, IsSalvageKit=no, GetUses=get_uses
+                ),
+                Type=ns(IsArmor=no, IsMaterial=no, IsRareMaterial=no, IsTome=no),
+                Customization=ns(IsStackable=no),
+                Mods=ns(GetModifiers=get_modifiers),
+            ),
+        )
+        previous_inventory = getattr(cache, "Inventory", ns())
+        inventory_api = ns(
+            **{key: getattr(previous_inventory, key) for key in dir(previous_inventory) if not key.startswith("_")}
+        )
+        inventory_api.GetFirstIDKit = default_kit
+        inventory_api.IsStorageOpen = lambda: False
+        inventory_api.DestroyItem = destroy
+        bind.binding(cache, "Inventory", inventory_api)
+        w.identify_settings = _identify_settings(
+            module, rarities=["blue"], before_execute=True, on_inventory_change=True
+        )
+        w.gold_balance_on_outpost_entry = False
+        w.auto_cleanup_on_outpost_entry = False
+        w.destroy_auto_enabled = False
+        w.preview_ready = True
+        w.sell_rules = []
+        w.destroy_rules = []
+        w.profile_entries_loaded = {"account": True, "shared": True}
+        w.debug_logging = True
+        bind.binding(time, "perf_counter", lambda: 26.0)
+        bind.binding(module.Map, "IsMapReady", lambda: f.ready)
+        prior_log = module.ConsoleLog
+
+        def log(modname: str, message: str, level: Any, *args: Any, **kwargs: Any) -> None:
+            f.logs.append([str(level), str(message)])
+            event(
+                "console",
+                str(level),
+                str(message) if "Traceback (most recent call last)" not in message else "<traceback>",
+            )
+            err = sys.exception()
+            if err is not None and level == module.Console.MessageType.Error:
+                f.exceptions.append(err)
+                f.raw.append(capture_exception("logger", err))
+            prior_log(modname, message, level, *args, **kwargs)
+
+        bind.binding(module, "ConsoleLog", log)
+        delattr(w, "_debug_log")  # Restore the real class method shadowed by _make_widget.
+
+        def save(*_args: object, **_kwargs: object) -> bool:
+            f.saves.append("save")
+            return True
+
+        w._save_profile = save
+        fake_plus: Any = ns(enabled=True, is_paused=False)
+
+        def plus_pause() -> None:
+            event("pause")
+            fake_plus.is_paused = True
+
+        def plus_resume() -> None:
+            event("resume")
+            fake_plus.is_paused = False
+
+        fake_plus.pause = plus_pause
+        fake_plus.resume = plus_resume
+        prior_handler = module.get_widget_handler
+
+        def get_handler() -> Any:
+            handler: Any = ns(optional_widgets_paused=False)
+
+            def lookup(name: str) -> Any:
+                return fake_plus if name in ("Inventory Plus", "InventoryPlus") else None
+
+            handler.get_widget_info = lookup
+            return handler
+
+        bind.binding(module, "get_widget_handler", get_handler)
+        f.previous_handler = prior_handler
+        pause_actual = w._pause_inventory_plus
+
+        def pause() -> Any:
+            h = pause_actual()
+            f.handles.append(h)
+            return h
+
+        w._pause_inventory_plus = pause
+
+        def poll_reset() -> None:
+            event("reset", w.identify_running)
+            if f.reset_fault is not None:
+                raise f.reset_fault
+
+        w.identify_poll_timer = ns(Reset=poll_reset, IsExpired=lambda: False)
+        old_sig = w._get_inventory_signature
+
+        def signature(items: Any = None) -> Any:
+            value = old_sig(items)
+            event("signature", "raw" if items is None else "collected", value)
+            return value
+
+        w._get_inventory_signature = signature
+        old_build = w._build_inventory_item_info
+
+        def builder(i: int, *args: Any, **kwargs: Any) -> Any:
+            f.snapshot_calls.append(i)
+            if i == 202 and f.reader_fault is not None:
+                raise f.reader_fault
+            value = old_build(i, *args, **kwargs)
+            event("build", i, None if value is None else bool(value.identified))
+            return value
+
+        w._build_inventory_item_info = builder
+        old_ids = w._get_inventory_item_ids
+
+        def ids() -> Any:
+            if f.ids_fault is not None:
+                raise f.ids_fault
+            result = old_ids()
+            f.ids_calls.append(freeze(result))
+            event("ids", result)
+            return result
+
+        w._get_inventory_item_ids = ids
+        old_invalidate = w._inventory_evidence.invalidate
+
+        def invalidate(i: int) -> None:
+            f.invalidations.append(i)
+            event("invalidate", i)
+            old_invalidate(i)
+
+        w._inventory_evidence.invalidate = invalidate
+        actual_outcome = module.ExecutionPhaseOutcome
+
+        def outcome(*args: Any, **kwargs: Any) -> Any:
+            value = actual_outcome(*args, **kwargs)
+            f.outcomes.append(value)
+            return value
+
+        bind.binding(module, "ExecutionPhaseOutcome", outcome)
+
+        class QueueTimer:
+            def __init__(self) -> None:
+                self.start = 0
+                self.checks: list[int] = []
+
+            def Start(self) -> None:
+                self.start = f.clock
+
+            def Reset(self) -> None:
+                self.start = f.clock
+
+            def HasElapsed(self, threshold: int) -> bool:
+                self.checks.append(threshold)
+                return (f.clock - self.start) >= threshold
+
+        def queue_source() -> tuple[Any, dict[str, Any]]:
+            path = REPO_ROOT / "Py4GWCoreLib" / "py4gwcorelib_src" / "ActionQueue.py"
+            data = path.read_bytes()
+            expect(
+                hashlib.sha256(data).hexdigest(),
+                "fdfcb345ba8762ea45e2be9634e2974c686d683844713ba7583eb547e3268708",
+                "physical queue source",
+            )
+            tree = ast.parse(data, str(path))
+            defs = [
+                node
+                for node in tree.body
+                if isinstance(node, ast.ClassDef)
+                and node.name in ("ActionQueue", "ActionQueueNode", "ActionQueueManager")
+            ]
+            expect([n.name for n in defs], ["ActionQueue", "ActionQueueNode", "ActionQueueManager"], "queue classes")
+            env: dict[str, Any] = dict(
+                Timer=QueueTimer, datetime=datetime, deque=deque, __name__="cp26_operand_action_queue"
+            )
+            exec(compile(ast.Module(body=list(defs), type_ignores=[]), str(path), "exec"), env)
+            return env["ActionQueueManager"](), env
+
+        def inventory_source() -> Any:
+            path = REPO_ROOT / "Py4GWCoreLib" / "Inventory.py"
+            data = path.read_bytes()
+            expect(
+                hashlib.sha256(data).hexdigest(),
+                "f2f284ae21a4af367d9a7c35e3d112104fd275def5d20a9fd41be28693828913",
+                "Inventory source",
+            )
+            tree = ast.parse(data, str(path))
+            cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Inventory")
+            cls.body = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "IdentifyItem"]
+            expect(len(cls.body), 1, "exact Inventory callback")
+
+            def sink(kit: int, target: int) -> None:
+                event("native-identify", kit, target)
+                f.terminal_calls.append([kit, target])
+
+            env: dict[str, Any] = dict(
+                PyInventory=ns(PyInventory=lambda: ns(IdentifyItem=sink)), __name__="cp26_operand_inventory"
+            )
+            exec(compile(ast.Module(body=[cls], type_ignores=[]), str(path), "exec"), env)
+            return env["Inventory"]
+
+        manager, queue_globals = queue_source()
+        node = manager.GetQueue("IDENTIFY")
+        physical = node.action_queue
+        inv = inventory_source()
+        inventory_module = types.ModuleType("Py4GWCoreLib.Inventory")
+        setattr(inventory_module, "Inventory", inv)
+        bind.mapping(sys.modules)
+        sys.modules["Py4GWCoreLib.Inventory"] = inventory_module
+        original_import = builtins.__import__
+
+        def observed_import(name: str, *args: Any, **kwargs: Any) -> Any:
+            if name == "Py4GWCoreLib.Inventory":
+                event("Inventory-import")
+                f.imports.append(name)
+            return original_import(name, *args, **kwargs)
+
+        bind.binding(builtins, "__import__", observed_import)
+        bind.binding(module, "ActionQueueManager", queue_globals["ActionQueueManager"])
+        f.manager, f.queue, f.inventory, f.callback = manager, node, inv, inv.IdentifyItem
+        f.inventory_module = inventory_module
+        f.origins = dict(
+            queue=manager.AddAction.__code__.co_filename,
+            inventory=f.callback.__code__.co_filename,
+            queue_globals=manager.AddAction.__globals__ is queue_globals,
+            inventory_globals=f.callback.__globals__["PyInventory"].PyInventory is not None,
+        )
+        sentinels: dict[str, tuple[Any, Any, Any]] = {}
+        for name in ("ACTION", "LOOT", "SALVAGE"):
+            other = manager.GetQueue(name)
+            manager.AddAction(name, lambda: None)
+            sentinels[name] = (other, other.action_queue.queue, other.action_queue.queue[0])
+        f.sentinels = sentinels
+        cor_sentinel = coroutines[0]
+        f.pending = lambda: physical.queue[0]
+
+        def deliver() -> bool:
+            entry = f.pending()
+            step = physical.get_next_step_id()
+            before = tuple(node._aftercast_delays)
+            checks = len(node.action_queue_timer.checks)
+            expect((len(physical.queue), before), (1, (0,)), "one queue step")
+            f.clock += 150
+            good = manager.ProcessQueue("IDENTIFY")
+            history = physical.history[-1]
+            expect(
+                (
+                    good,
+                    physical.get_last_step_id(),
+                    tuple(node._aftercast_delays),
+                    physical.is_empty(),
+                    node.action_queue_timer.checks[checks:],
+                ),
+                (True, step, (), True, [150, 150]),
+                "actual FIFO delivery",
+            )
+            expect(
+                [history[i + 1] is entry[i] for i in range(3)],
+                [True, True, True],
+                "history retained exact callback and operands",
+            )
+            f.pending_receipts.append(
+                freeze([step, list(before), list(entry[1]), entry[2], history[1] is entry[0], list(f.terminal_calls)])
+            )
+            return bool(good)
+
+        f.deliver = deliver
+
+        def wait(ms: int) -> Generator[str, None, None]:
+            current_frame = inspect.currentframe()
+            assert current_frame is not None and current_frame.f_back is not None
+            caller = current_frame.f_back.f_code.co_name
+            del current_frame
+            kind = {
+                "_wait_for_action_queue_empty": "drain",
+                "_identify_one_item": "confirm",
+                "identify_item": "confirm",
+                "_yield_merchant_rules_lifecycle_wait": "lifecycle",
+            }.get(caller, "caller")
+            marker = f"wait:{ms}:{kind}"
+            event("tick", marker)
+            try:
+                yield marker
+            except BaseException as exc:
+                f.tick_received.append(exc)
+                # Keep immutable bytes of the leaf observation before this same exception propagates.
+                f.tick_graphs.append(json.dumps(capture_exception("tick", exc)).encode("utf-8"))
+                event("tick-received", marker, type(exc).__qualname__, str(exc))
+                raise
+            finally:
+                event("tick-cleanup", marker)
+
+        def terminal(ms: int) -> Any:
+            leaf = wait(ms)
+            f.ticks.append(leaf)
+            return leaf
+
+        bind.binding(module.Routines.Yield, "wait", terminal)
+
+        def snap() -> dict[str, Any]:
+            _expect(coroutines[0] is cor_sentinel and manager.GetQueue("IDENTIFY") is node, "CP26 queue identity")
+            for name, (saved_node, saved_deque, saved_entry) in sentinels.items():
+                _expect(
+                    manager.GetQueue(name) is saved_node
+                    and saved_node.action_queue.queue is saved_deque
+                    and len(saved_deque) == 1
+                    and saved_deque[0] is saved_entry,
+                    f"CP26 unrelated queue {name}",
+                )
+            return freeze(
+                dict(
+                    events=f.events,
+                    terminals=f.terminal_calls,
+                    receipts=f.pending_receipts,
+                    remaining=len(physical.queue),
+                    invalidations=f.invalidations,
+                    visibility=bool(f.items.get(202) and f.items[202].identified),
+                    counts=_cp15_counts(w),
+                    signature=w.identify_last_signature,
+                    running=w.identify_running,
+                    summary=w.last_identify_summary,
+                    status=w.status_message,
+                    error=w.last_error,
+                    saves=f.saves,
+                    outcomes=[module.asdict(v) for v in f.outcomes],
+                    ids=f.ids_calls,
+                    snapshots=f.snapshot_calls,
+                    imports=f.imports,
+                    paused=fake_plus.is_paused,
+                )
+            )
+
+        f.snap = snap
+        return f
+
+    def outcome_counts(o: Any) -> tuple[int, ...]:
+        return (o.attempted, o.completed, o.depleted, o.unavailable, o.timeout_failures)
+
+    def ended(g: Any) -> Any:
+        try:
+            val = next(g)
+        except StopIteration as exc:
+            return exc.value
+        raise AssertionError(f"CP26 expected completion, observed yield {val!r}")
+
+    def settle(g: Any) -> Any:
+        for _ in range(1000):
+            try:
+                next(g)
+            except StopIteration as exc:
+                return exc.value
+        raise AssertionError("CP26 unexpectedly long generator")
+
+    def selection() -> None:
+        f = make_world()
+        w = f.widget
+        try:
+            collected = w._collect_inventory_items()
+            selected = w._collect_identify_candidates(collected)
+            expect([i.item_id for i in selected], [202], "real configured planner")
+            _expect(selected[0] is collected[0], "configured planner kept actual item")
+            keep("configured", [i.item_id for i in selected])
+            for counts, wanted in [
+                ((0, 0, 0, 0), "Kit found no matching unidentified items."),
+                ((2, 0, 0, 0), "Kit found matching items, but none were confirmed identified."),
+                ((3, 1, 2, 1), "Kit processed 1 item(s). 1 identify timeout/failure(s). 2 item(s) were already gone."),
+            ]:
+                attempted, completed, depleted, timeouts = counts
+                o = module.ExecutionPhaseOutcome(
+                    "Kit",
+                    "items",
+                    attempted=attempted,
+                    completed=completed,
+                    depleted=depleted,
+                    timeout_failures=timeouts,
+                )
+                result = w._format_identify_summary(o, {"Z": 3, "zero": 0, "A": 2, "minus": -1}, subject="Kit")
+                expect(result, wanted + " Skipped 2 A. Skipped 3 Z.", "summary grammar and order")
+                keep("summary-" + str(attempted), result)
+
+            reads: list[str] = []
+
+            class CountsProbe:
+                def __getattribute__(self, key: str) -> Any:
+                    reads.append(key)
+                    if key == "depleted":
+                        raise ValueError("cp26-format")
+                    return int(key == "attempted")
+
+            try:
+                w._format_identify_summary(CountsProbe(), {})
+                raise AssertionError("CP26 summary formatting fault lost")
+            except ValueError as err:
+                expect(
+                    (str(err), reads),
+                    ("cp26-format", ["completed", "attempted", "timeout_failures", "depleted"]),
+                    "format read prefix",
+                )
+                raw_evidence["format"] = graph(err)
+            keep("format-prefix", reads)
+
+            key_reads: list[str] = []
+            attr_reads: list[tuple[str, str]] = []
+            observed_items: list[object] = []
+
+            class Probe:
+                def __init__(self, tag: str, values: dict[str, Any]) -> None:
+                    self.tag = tag
+                    self.values = values
+
+                def __getattr__(self, key: str) -> Any:
+                    attr_reads.append((self.tag, key))
+                    if key not in self.values:
+                        raise AssertionError(f"CP26 unexpected {self.tag}.{key}")
+                    return self.values[key]
+
+            good = Probe("good", dict(item_id=202, identified=False, rarity="Blue"))
+            zero = Probe("zero", dict(item_id=0))
+            identified = Probe("identified", dict(item_id=303, identified=True))
+            other = Probe("other", dict(item_id=404, identified=False, rarity="Gold"))
+            items = [zero, identified, good, other, good]
+            w._collect_inventory_items = lambda: items
+
+            def omit_signature(*_args: Any) -> tuple[()]:
+                return ()
+
+            w._get_inventory_signature = omit_signature
+            old_norm = module._normalize_rarity_key
+            original_keys = {" Blue ", "?"}
+
+            def replacement(value: str) -> str:
+                key_reads.append("late:" + value)
+                return "" if value == "?" else old_norm(value)
+
+            def normalizer(value: str) -> str:
+                key_reads.append("first:" + value)
+                if value == " Blue ":
+                    setattr(module, "_normalize_rarity_key", replacement)
+                return "" if value == "?" else old_norm(value)
+
+            f.b[2].binding(module, "_normalize_rarity_key", normalizer)
+
+            def one(candidate: Any, **kwargs: Any) -> Generator[str, None, str]:
+                _expect(
+                    kwargs["rarity_keys"] is original_keys and candidate is good, "clicked set and duplicated reference"
+                )
+                observed_items.append(candidate)
+                yield "candidate"
+                return "blocked"
+
+            w._identify_one_item = one
+            p = w._run_identify_pass(rarity_keys=original_keys)
+            expect(next(p), "candidate", "clicked pass selected")
+            original_keys.add("blue")
+            expect(next(p), "candidate", "duplicate")
+            settle(p)
+            expect([s.split(":", 1)[1] for s in key_reads].count(" Blue "), 2, "accepted key normalized twice")
+            expect([s.split(":", 1)[1] for s in key_reads].count("?"), 1, "rejected key normalized once")
+            expect(
+                [s for s in key_reads if s.endswith(" Blue ")],
+                ["first: Blue ", "late: Blue "],
+                "late normalizer selected",
+            )
+            expect(
+                attr_reads,
+                [
+                    ("zero", "item_id"),
+                    ("identified", "item_id"),
+                    ("identified", "identified"),
+                    ("good", "item_id"),
+                    ("good", "identified"),
+                    ("good", "rarity"),
+                    ("other", "item_id"),
+                    ("other", "identified"),
+                    ("other", "rarity"),
+                    ("good", "item_id"),
+                    ("good", "identified"),
+                    ("good", "rarity"),
+                ],
+                "actual unread fields",
+            )
+            keep(
+                "clicked-selection",
+                dict(
+                    reads=attr_reads,
+                    survivor_calls=[s for s in key_reads if s.endswith(" Blue ")],
+                    rejected_calls=sum(s.endswith("?") for s in key_reads),
+                    duplicates=all(i is good for i in observed_items),
+                    count=len(observed_items),
+                ),
+            )
+        finally:
+            f.restore()
+        for mutate in (False, True):
+            f = make_world()
+            try:
+                w = f.widget
+                keys = {" Blue "}
+                old_pause = w._pause_inventory_plus
+
+                def after_selection() -> Any:
+                    if mutate:
+                        keys.add("blue")
+                    return old_pause()
+
+                w._pause_inventory_plus = after_selection
+                p = w._run_identify_pass(rarity_keys=keys)
+                first = next(p)
+                if mutate:
+                    expect(first, "wait:50:drain", "mutated original set admitted live item")
+                    f.deliver()
+                    expect(next(p), "wait:50:confirm", "mutated live confirmation")
+                    f.set_visible(True)
+                    expect(next(p), None, "mutated live final")
+                else:
+                    expect(first, None, "raw key blocks live recheck")
+                result = ended(p)
+                expect(outcome_counts(result), (1, int(mutate), 0, int(not mutate), 0), "borrowed key-set behavior")
+                keep("borrowed-" + str(mutate), f.snap())
+            finally:
+                f.restore()
+
+    def transactions() -> None:
+        def forbidden(message: str) -> Callable[..., Any]:
+            def reject(*_args: Any) -> Any:
+                raise AssertionError(message)
+
+            return reject
+
+        for case in (
+            "missing",
+            "already",
+            "blocked",
+            "clicked-valid",
+            "clicked-empty",
+            "default-empty",
+            "no-drain",
+            "gone",
+            "transient",
+            "confirmed",
+            "invisible-first",
+            "timeout",
+            "late-limit",
+            "after-invalidation",
+            "post-submit",
+            "reader-rebind",
+            "enqueue-order",
+            "validator-raises",
+            "enqueue-raises",
+            "warn-raises",
+        ):
+            f = make_world()
+            w = f.widget
+            try:
+                target: Any = f.items[202]
+                opt: dict[str, Any] = {}
+                marks: list[Any] = []
+                snapshots: list[Any] = []
+                early: BaseException | None = None
+                if case == "missing":
+                    del f.items[202]
+                if case == "already":
+                    f.set_visible(True)
+                if case == "blocked":
+                    opt["rarity_keys"] = {"gold"}
+                if case.startswith("clicked"):
+                    opt.update(preferred_id_kit_id=19, preferred_id_kit_model_id=f.items[19].model_id)
+                    if case == "clicked-empty":
+                        f.set_kit_uses(0)
+                        f.add_spare_kit()
+                        setattr(
+                            module.GLOBAL_CACHE.Inventory,
+                            "GetFirstIDKit",
+                            lambda: fail(AssertionError("unexpected fallback")),
+                        )
+                if case == "default-empty":
+                    f.default_kit = 0
+                if case in ("late-limit", "timeout", "warn-raises"):
+                    f.b[2].binding(module, "IDENTIFY_CONFIRM_TIMEOUT_MS", 0)
+                if case == "after-invalidation":
+                    early = ValueError("cp26-after-invalidate")
+
+                    def start_fault(_msg: str) -> Any:
+                        assert early is not None
+                        raise early
+
+                    w._debug_log = start_fault
+                if case == "post-submit":
+                    early = ValueError("cp26-after-submit")
+
+                    def after_stored(*_args: Any, **_kwargs: Any) -> Any:
+                        assert early is not None
+                        raise early
+
+                    w._wait_for_action_queue_empty = after_stored
+                if case == "reader-rebind":
+                    old_builder = w._build_inventory_item_info
+
+                    class ID:
+                        def __int__(self) -> int:
+                            marks.append("id conversion")
+                            w._build_inventory_item_info = forbidden("replacement reader ran early")
+                            return 202
+
+                    def previously_selected(i: int) -> Any:
+                        marks.append("previous reader")
+                        return old_builder(i)
+
+                    w._build_inventory_item_info = previously_selected
+                    target = types.SimpleNamespace(item_id=ID())
+                if case in ("enqueue-order", "validator-raises", "enqueue-raises"):
+                    early = None if case == "enqueue-order" else ValueError("cp26-" + case)
+
+                    class Kit:
+                        def __init__(self) -> None:
+                            self.n = 30
+
+                        def __le__(self, other: int) -> bool:
+                            return self.n <= other
+
+                        def __int__(self) -> int:
+                            self.n += 1
+                            marks.append("kit-" + str(self.n))
+                            if self.n == 32:
+                                f.manager.AddAction = forbidden("replaced manager slot used")
+                                f.inventory.IdentifyItem = staticmethod(forbidden("late method used"))
+                            return self.n
+
+                    class Model:
+                        def __int__(self) -> int:
+                            marks.append("model")
+                            w._validate_inventory_shortcut_id_kit = forbidden("late validator")
+                            return int(f.items[19].model_id)
+
+                    def validate(k: int, m: int) -> tuple[Any, str]:
+                        marks.append(["previous-validator", k, m])
+                        if case == "validator-raises":
+                            assert early is not None
+                            raise early
+                        return Kit(), ""
+
+                    w._validate_inventory_shortcut_id_kit = validate
+                    opt.update(preferred_id_kit_id=19, preferred_id_kit_model_id=Model())
+                    orig = w._debug_log
+                    keep_callback = f.callback
+                    actual_add = f.manager.AddAction
+
+                    def add(name: str, cb: Any, *args: Any) -> Any:
+                        marks.append(["bound-add", name, cb is keep_callback, *args])
+                        if case == "enqueue-raises":
+                            assert early is not None
+                            raise early
+                        setattr(module, "ActionQueueManager", lambda: f.manager)
+                        return actual_add(name, cb, *args)
+
+                    class WatchManager:
+                        @property
+                        def AddAction(self) -> Any:
+                            marks.append("bind-add")
+                            return f.manager.AddAction
+
+                    def manager_lookup() -> Any:
+                        marks.append("manager")
+                        return WatchManager()
+
+                    class Callback:
+                        def __get__(self, instance: Any, owner: Any = None) -> Any:
+                            marks.append("callback")
+                            return keep_callback
+
+                    def debug(msg: str) -> None:
+                        orig(msg)
+                        if "MR Identify starting" in msg:
+                            marks.append("debug-rebind")
+                            f.inventory_module.Inventory = types.SimpleNamespace(
+                                IdentifyItem=forbidden("rebound module selected")
+                            )
+                            f.inventory.IdentifyItem = Callback()
+                            f.manager.AddAction = add
+                            setattr(module, "ActionQueueManager", manager_lookup)
+
+                    w._debug_log = debug
+                if case == "warn-raises":
+                    early = ValueError("cp26-warn")
+                    oldlog = module.ConsoleLog
+
+                    def warning(*args: Any) -> Any:
+                        if args[2] == module.Console.MessageType.Warning:
+                            assert early is not None
+                            marks.append(list(args))
+                            raise early
+                        return oldlog(*args)
+
+                    f.b[2].binding(module, "ConsoleLog", warning)
+                g = w._identify_one_item(target, **opt)
+                result = None
+                states: list[str] = []
+                try:
+                    while True:
+                        try:
+                            tick = next(g)
+                        except StopIteration as finished:
+                            result = finished.value
+                            break
+                        states.append(tick)
+                        if tick == "wait:50:drain":
+                            if case in ("reader-rebind", "enqueue-order"):
+                                if case == "reader-rebind":
+                                    expect(marks, ["id conversion", "previous reader"], case)
+                                else:
+                                    expect(
+                                        marks,
+                                        [
+                                            "model",
+                                            ["previous-validator", 19, f.items[19].model_id],
+                                            "kit-31",
+                                            "debug-rebind",
+                                            "manager",
+                                            "bind-add",
+                                            "callback",
+                                            "kit-32",
+                                            ["bound-add", "IDENTIFY", True, 202, 32],
+                                        ],
+                                        "precise callable and conversion order",
+                                    )
+                                    expect(f.pending()[1], (202, 32), "stored converted kit")
+                                g.close()
+                                break
+                            if case != "no-drain":
+                                _expect(
+                                    f.pending()[0] is f.callback and f.pending()[1:] == ((202, 19), {}),
+                                    "actual Inventory callback at D",
+                                )
+                                snapshots.append(f.snap())
+                                f.deliver()
+                                snapshots.append(f.snap())
+                        elif tick == "wait:50:confirm":
+                            nth = states.count("wait:50:confirm")
+                            snapshots.append(f.snap())
+                            if case == "gone":
+                                del f.items[202]
+                                f.reader_fault = AssertionError("snapshot after failed membership")
+                            elif case == "transient" and nth == 1:
+                                f.native_miss = True
+                            elif case == "late-limit" and nth == 1:
+                                setattr(module, "IDENTIFY_CONFIRM_TIMEOUT_MS", 50)
+                            elif case not in ("timeout", "warn-raises") and not (
+                                case == "invisible-first" and nth == 1
+                            ):
+                                f.set_visible(True)
+                        else:
+                            raise AssertionError("unexpected item wait " + repr(tick))
+                except BaseException as err:
+                    _expect(err is early and early is not None, f"{case}: unexpected transaction exception {err!r}")
+                    raw_evidence[case] = dict(escaped=graph(err), origins=f.origins)
+                    expect(ended(g), None, case + " exhausted")
+                if early is not None:
+                    expect(result, None, "fault returned no status")
+                    expected = {
+                        "after-invalidation": (1, 0, 0),
+                        "post-submit": (1, 1, 0),
+                        "validator-raises": (0, 0, 0),
+                        "enqueue-raises": (1, 0, 0),
+                        "warn-raises": (1, 0, 1),
+                    }[case]
+                    expect(
+                        (len(f.invalidations), len(f.queue.action_queue.queue), len(f.terminal_calls)), expected, case
+                    )
+                elif case not in ("reader-rebind", "enqueue-order"):
+                    wanted = {
+                        "missing": "missing_item",
+                        "already": "identified",
+                        "blocked": "blocked",
+                        "clicked-empty": "no_kit",
+                        "default-empty": "no_kit",
+                        "no-drain": "failed",
+                        "gone": "missing_item",
+                        "timeout": "failed",
+                    }.get(case, "identified")
+                    expect(result, wanted, case)
+                    if case in ("gone", "timeout", "confirmed", "transient", "invisible-first", "late-limit"):
+                        n = 2 if case in ("transient", "invisible-first", "late-limit") else 1
+                        expect(
+                            (len(f.ids_calls), len(f.snapshot_calls), len(f.invalidations)),
+                            (n, 1 + n - int(case == "gone"), 1 + int(wanted == "identified")),
+                            case + " real evidence reads",
+                        )
+                    if case in ("timeout", "no-drain"):
+                        msg = (
+                            "MR Identify timed out starting item 202."
+                            if case == "no-drain"
+                            else "MR Identify timed out waiting for item 202 to become identified."
+                        )
+                        _expect(["warning", msg] in f.logs, case + " exact warning")
+                    if case == "no-drain":
+                        expect(
+                            (len(states), set(states), f.ids_calls, len(f.queue.action_queue.queue)),
+                            (101, {"wait:50:drain"}, [], 1),
+                            "real 5000/50 loop",
+                        )
+                keep(case, dict(result=result, waits=states, cuts=snapshots, order=marks, final=f.snap()))
+            finally:
+                f.restore()
+
+    def passes() -> None:
+        for case in (
+            "busy",
+            "denied",
+            "auto-off",
+            "no-selectors",
+            "empty",
+            "multi-default",
+            "multi-clicked",
+            "equal-fault",
+            "kit-count-fault",
+            "before-try",
+            "inside-try",
+            "resume-fault",
+            "reset-fault",
+        ):
+            f = make_world()
+            w = f.widget
+            try:
+                borrowed: list[Any] = []
+                calls: list[Any] = []
+                injected: BaseException | None = None
+                clicked = case == "multi-clicked"
+                kit: Any = 19 if clicked else 0
+                old_summary = w._format_identify_summary
+
+                def summary(outcome: Any, blocked: dict[str, int], *, subject: str) -> str:
+                    borrowed.append((outcome, blocked))
+                    f.events.append(["format", outcome_counts(outcome), sorted(blocked.items())])
+                    return old_summary(outcome, blocked, subject=subject)
+
+                w._format_identify_summary = summary
+                if case == "busy":
+                    w.identify_running = True
+                if case == "denied":
+                    f.ready = False
+                if case == "no-selectors":
+                    w.identify_settings = _identify_settings(module)
+                if case == "auto-off":
+                    w.identify_settings = _identify_settings(module, rarities=["blue"])
+                if case == "empty":
+                    f.set_visible(True)
+                chosen: list[Any] = []
+                next_method: Any = None
+                if case.startswith("multi-") or case in (
+                    "equal-fault",
+                    "kit-count-fault",
+                    "resume-fault",
+                    "reset-fault",
+                ):
+                    actual = w._collect_identify_candidates
+                    statuses = ["identified", "missing_item", "no_kit", "blocked", "unexpected", "blocked"]
+
+                    def select(items: Any) -> Any:
+                        candidate = actual(items)[0]
+                        chosen.extend([candidate] * (5 if case.startswith("multi-") else 1))
+                        return chosen
+
+                    w._collect_identify_candidates = select
+
+                    class Explode:
+                        def __eq__(self, other: object) -> bool:
+                            calls.append(["compare", other])
+                            assert injected is not None
+                            raise injected
+
+                        def __int__(self) -> int:
+                            calls.append(["convert"])
+                            assert injected is not None
+                            raise injected
+
+                    if case == "equal-fault":
+                        injected = StopIteration("cp26-eq")
+                    if case == "kit-count-fault":
+                        injected = StopIteration("cp26-kit-count")
+                        kit = Explode()
+
+                    def replacement(item: Any, **options: Any) -> Generator[str, None, Any]:
+                        _expect(
+                            item is chosen[0] and options["preferred_id_kit_id"] is kit, "CP26 pass borrowed bindings"
+                        )
+                        ix = len([r for r in calls if r[0] in ("original", "replacement")])
+                        calls.append(["replacement", item.item_id, ix])
+                        yield "step"
+                        return statuses[ix]
+
+                    def initial(item: Any, **options: Any) -> Generator[str, None, Any]:
+                        _expect(item is chosen[0] and options["preferred_id_kit_id"] is kit, "CP26 pass first item")
+                        calls.append(["original", item.item_id, 0])
+                        yield "step"
+                        if case == "equal-fault":
+                            return Explode()
+                        if case == "kit-count-fault":
+                            return "no_kit"
+                        return "identified"
+
+                    next_method = replacement
+                    w._identify_one_item = initial
+                    if case == "reset-fault":
+                        injected = RuntimeError("cp26-reset")
+                        f.reset_fault = injected
+                    if case == "resume-fault":
+                        injected = ValueError("cp26-resume")
+                        original_pause = w._pause_inventory_plus
+
+                        def fault_pause() -> Any:
+                            h = original_pause()
+
+                            def bad_resume() -> Any:
+                                assert injected is not None
+                                raise injected
+
+                            h.resume = bad_resume
+                            return h
+
+                        w._pause_inventory_plus = fault_pause
+                if case == "before-try":
+                    injected = ValueError("cp26-before-try")
+
+                    def setup_fault(**_kwargs: object) -> Any:
+                        assert injected is not None
+                        raise injected
+
+                    f.b[2].binding(module, "ExecutionPhaseOutcome", setup_fault)
+                if case == "inside-try":
+                    injected = ValueError("cp26-collect")
+                    w._collect_inventory_items = lambda: fail(cast(BaseException, injected))
+                p = w._run_identify_pass(auto_triggered=case == "auto-off", preferred_id_kit_id=kit)
+                held_blocks: Any = None
+                try:
+                    if case.startswith("multi-") or case in (
+                        "equal-fault",
+                        "kit-count-fault",
+                        "resume-fault",
+                        "reset-fault",
+                    ):
+                        expect(next(p), "step", "actual pass loop cut")
+                        frame = p.gi_frame
+                        _expect(
+                            frame is not None
+                            and frame.f_locals["outcome"] is f.outcomes[0]
+                            and frame.f_locals["candidates"] is chosen,
+                            "pass retained exact canonical outcome and selection",
+                        )
+                        held_blocks = frame.f_locals["blocked_counts"]
+                        if case.startswith("multi-"):
+                            chosen.append(chosen[0])
+                            w._identify_one_item = next_method
+                    result = settle(p)
+                except BaseException as err:
+                    _expect(
+                        case in ("before-try", "resume-fault", "reset-fault") and err is injected,
+                        case + " escaping fault",
+                    )
+                    raw_evidence[case] = dict(escaped=graph(err), logged=f.raw, logs=f.logs)
+                    expect(
+                        (
+                            w.identify_running,
+                            any(ev[0] == "reset" for ev in f.events),
+                            any(ev[:2] == ["signature", "raw"] for ev in f.events),
+                        ),
+                        (case != "reset-fault", case == "reset-fault", False),
+                        case + " prior finalizer effects",
+                    )
+                else:
+                    _expect(result is f.outcomes[0], "CP26 pass returned exact canonical object")
+                    if case.startswith("multi-"):
+                        expect(
+                            outcome_counts(result),
+                            (5, 1, 1, 3, 1),
+                            "mutated list length differs from original attempted",
+                        )
+                        expect([v[0] for v in calls], ["original"] + ["replacement"] * 5, "late callable per item")
+                        _expect(
+                            borrowed[0][0] is result and borrowed[0][1] is held_blocks,
+                            "actual counts unchanged by identity",
+                        )
+                        expect(
+                            held_blocks,
+                            {
+                                "item(s): clicked ID kit unavailable" if clicked else "item(s): no ID kit": 1,
+                                "item(s): no longer match selected rarity": 2,
+                            },
+                            "actual skip dictionary",
+                        )
+                        expect(
+                            w.status_message,
+                            "Inventory changed due to MR Identify. Preview again before execution.",
+                            "final preview status",
+                        )
+                        expect(bool(w.salvage_rescan_requested), True, "rescan after completion")
+                    elif case in ("equal-fault", "kit-count-fault", "inside-try"):
+                        _expect(f.exceptions and f.exceptions[0] is injected, case + " caught original exception")
+                        expect(w.last_error, str(injected), "catch")
+                        expect(
+                            outcome_counts(result),
+                            (int(case != "inside-try"), 0, 0, int(case == "kit-count-fault"), 1),
+                            case,
+                        )
+                        if case != "inside-try":
+                            expect(held_blocks, {}, "no blocked mutation")
+                        raw_evidence[case] = dict(logged=f.raw, logs=f.logs)
+                    elif case in ("busy", "denied", "auto-off"):
+                        expect(outcome_counts(result), (0, 0, 0, 0, 0), case)
+                    elif case in ("no-selectors", "empty"):
+                        suffix = " Skipped 1 item(s): no rarity selector enabled." if case == "no-selectors" else ""
+                        expect(w.last_identify_summary, "Identify found no matching unidentified items." + suffix, case)
+                expect(f.saves, [], "no save on Identify")
+                keep(case, dict(calls=calls, final=f.snap()))
+            finally:
+                f.restore()
+
+    def raw_interruptions() -> None:
+        def drive(kind: str, cut: str, op: str) -> None:
+            f = make_world()
+            w = f.widget
+            name = f"raw-{kind}-{cut}-{op}"
+            err: BaseException | None = None
+            received: BaseException | None = None
+            input_graph: bytes | None = None
+            logs: list[Any] = []
+            boundaries: list[Any] = []
+            snapshots: list[Any] = []
+            effects: list[Any] = []
+            hold: list[Any] = []
+
+            def checkpoint(g: Any) -> None:
+                hold.extend(chain(g))
+                boundaries.append(chain_record(g))
+                snapshots.append(f.snap())
+
+            def invoke(g: Any, operation: str, arg: BaseException | None = None) -> tuple[str, Any]:
+                nonlocal received
+                try:
+                    if operation == "next":
+                        val = next(g)
+                    elif operation == "throw":
+                        assert arg is not None
+                        val = g.throw(arg)
+                    else:
+                        val = g.close()
+                    effects.append([operation, "return", val])
+                    return "return", val
+                except BaseException as caught:
+                    received = caught
+                    logs.append(f.capture_exception("driver", caught))
+                    if type(caught) is StopIteration:
+                        result = caught.value
+                        summary = (
+                            module.asdict(result) if result is not None and hasattr(result, "measure_label") else result
+                        )
+                        effects.append([operation, "stop", summary])
+                        return "stop", result
+                    effects.append([operation, "raise", type(caught).__qualname__, str(caught)])
+                    return "raise", caught
+
+            def exhausted(g: Any) -> None:
+                expect(invoke(g, "next"), ("stop", None), name + " exhausted")
+
+            def verify_chain(caught: BaseException | None, original: BaseException | None, converted: bool) -> None:
+                _expect(caught is not None and original is not None, name + " exception present")
+                if converted:
+                    assert caught is not None
+                    expect(
+                        (type(caught), str(caught), caught.__cause__ is original, caught.__context__ is original),
+                        (RuntimeError, "generator raised StopIteration", True, True),
+                        name + " conversion",
+                    )
+                else:
+                    _expect(caught is original, name + " exception identity")
+
+            try:
+                is_pass = kind == "P"
+                item = f.items[202]
+                g = w._run_identify_pass() if is_pass else w._identify_one_item(item)
+                expect(inspect.getgeneratorstate(g), inspect.GEN_CREATED, name + " raw unadvanced")
+                if cut == "before":
+                    expect(invoke(g, "close"), ("return", None), name)
+                    exhausted(g)
+                    expect(f.events, [], name + " construction silent")
+                elif cut == "lifecycle":
+                    f.ready = False
+                    flag, tick = invoke(g, "next")
+                    expect((flag, str(tick).split(":")[-1]), ("return", "lifecycle"), name)
+                    checkpoint(g)
+                    leaf = f.ticks[-1]
+                    _expect(all(leaf is not part for part in chain(g)), name + " nondelegating for loop")
+                    expect(chain(g)[-1].gi_code.co_name, "_yield_merchant_rules_lifecycle_wait", name)
+                    expect(invoke(g, "close"), ("return", None), name)
+                    exhausted(g)
+                    expect(
+                        (len(f.imports), len(f.outcomes), len(f.tick_received), inspect.getgeneratorstate(leaf)),
+                        (0, 0, 0, inspect.GEN_SUSPENDED),
+                        name + " leaf retained",
+                    )
+                    leaf.close()
+                    expect(len(f.tick_received), 1, name + " independent disposal")
+                else:
+                    if cut == "reader":
+                        fault_types = {"value": ValueError, "stop": StopIteration, "exit": GeneratorExit}
+                        msg = {"value": "cp26-reader", "stop": "cp26-sync", "exit": "cp26-provider-exit"}
+                        err = fault_types[op](msg[op])
+                        f.reader_fault = err
+                    elif cut == "drain-lookup":
+                        err = ValueError("cp26-drain")
+
+                        def bad_drain(_widget: Any) -> Any:
+                            assert err is not None
+                            raise err
+
+                        base_type: type[Any] = getattr(w, "__class__")
+                        w.__class__ = type(
+                            "DrainFaultWidget", (base_type,), {"_wait_for_action_queue_empty": property(bad_drain)}
+                        )
+                    else:
+                        expect(invoke(g, "next"), ("return", "wait:50:drain"), name + " D")
+                        checkpoint(g)
+                        expect(
+                            (f.invalidations, len(f.terminal_calls), len(f.ids_calls), f.pending()[1:]),
+                            ([202], 0, 0, ((202, 19), {})),
+                            name + " D reached",
+                        )
+                        _expect(
+                            f.pending()[0] is f.callback and chain(g)[-1] is f.ticks[-1],
+                            name + " raw callback and tick",
+                        )
+                        if is_pass:
+                            expect(outcome_counts(f.outcomes[0]), (1, 0, 0, 0, 0), name + " attempted")
+                            _expect(f.handles[0].active, name + " real pause active")
+                            f.items[19].quantity += 1
+                        if cut in ("C", "ids", "final"):
+                            f.deliver()
+                            expect(
+                                (f.terminal_calls, f.items[202].identified, len(f.ids_calls)),
+                                ([[19, 202]], False, 0),
+                                name,
+                            )
+                            expect(invoke(g, "next"), ("return", "wait:50:confirm"), name + " C")
+                            checkpoint(g)
+                            _expect(chain(g)[-1] is f.ticks[-1], name + " held confirmation tick")
+                        if cut == "ids":
+                            err = ValueError("cp26-ids")
+                            f.ids_fault = err
+                        if cut == "final":
+                            f.set_visible(True)
+                            expect(invoke(g, "next"), ("return", None), name + " bare final yield")
+                            checkpoint(g)
+                            expect([part.gi_code.co_name for part in chain(g)], ["_run_identify_pass"], name)
+                            expect(
+                                (outcome_counts(f.outcomes[0]), f.invalidations, f.handles[0].active),
+                                ((1, 1, 0, 0, 0), [202, 202], False),
+                                name + " final effects reached",
+                            )
+                    if cut in ("reader", "ids", "drain-lookup"):
+                        operation = "next"
+                    elif op == "resume":
+                        operation = "next"
+                        f.set_visible(True)
+                    elif op == "close":
+                        operation = "close"
+                    else:
+                        operation = "throw"
+                        cls = {"value": ValueError, "stop": StopIteration, "exit": GeneratorExit}[op]
+                        err = cls({"value": "cp26-throw", "stop": "cp26-tick", "exit": "cp26-injected-exit"}[op])
+                    if err is not None:
+                        err.add_note("CP26 " + name)
+                        input_graph = json.dumps(f.capture_exception("sentinel", err)).encode("utf-8")
+                    before = freeze(f.snap())
+                    checkpoint(g)
+                    disposition, result = invoke(g, operation, err)
+                    first = received
+                    if cut == "final":
+                        if op == "resume":
+                            _expect(disposition == "stop" and result is f.outcomes[0], name + " final outcome identity")
+                        elif op == "close":
+                            expect((disposition, result), ("return", None), name)
+                        else:
+                            expect(disposition, "raise", name)
+                            verify_chain(first, err, op == "stop")
+                        exhausted(g)
+                        expect(f.snap(), before, name + " no repeated publication")
+                    elif op == "resume":
+                        if is_pass:
+                            expect((disposition, result), ("return", None), name + " final marker")
+                            tag, outcome = invoke(g, "next")
+                            _expect(tag == "stop" and outcome is f.outcomes[0], name + " outcome identity")
+                            expect(outcome_counts(outcome), (1, 1, 0, 0, 0), name + " completed")
+                        else:
+                            expect((disposition, result), ("stop", "identified"), name)
+                        exhausted(g)
+                        expect(f.invalidations, [202, 202], name + " completion invalidation")
+                    elif op == "close":
+                        if is_pass:
+                            expect(
+                                (disposition, type(result), str(result)),
+                                ("raise", RuntimeError, "generator ignored GeneratorExit"),
+                                name,
+                            )
+                            tag, pending_exit = invoke(g, "next")
+                            expect((tag, type(pending_exit)), ("raise", GeneratorExit), name)
+                        else:
+                            expect((disposition, result), ("return", None), name)
+                        exhausted(g)
+                    elif is_pass:
+                        expect((disposition, result), ("return", None), name + " finalizer yields")
+                        if op == "exit":
+                            expect(len(f.exceptions), 0, name + " bypassed")
+                            tag, pending_exit = invoke(g, "next")
+                            _expect(tag == "raise" and pending_exit is err, name + " pending exit identity")
+                        else:
+                            caught = f.exceptions[0]
+                            verify_chain(caught, err, op == "stop")
+                            expect(
+                                (w.last_error, w.last_identify_summary, w.status_message),
+                                (
+                                    str(caught),
+                                    "Identify failed. See the console log for details.",
+                                    "Identify failed. See the console log for details.",
+                                ),
+                                name,
+                            )
+                            _expect(
+                                ["error", "MR Identify error: " + str(caught)] in f.logs, name + " real exception log"
+                            )
+                            _expect(
+                                any("Traceback (most recent call last)" in entry[1] for entry in f.logs),
+                                name + " full traceback",
+                            )
+                            tag, outcome = invoke(g, "next")
+                            _expect(tag == "stop" and outcome is f.outcomes[0], name + " failed outcome identity")
+                            expect(outcome_counts(outcome), (1, 0, 0, 0, 1), name + " failed counts")
+                        exhausted(g)
+                    else:
+                        expect(disposition, "raise", name)
+                        verify_chain(first, err, op == "stop")
+                        exhausted(g)
+                    if cut in ("D", "C") and op in ("value", "stop", "exit", "close"):
+                        expect(len(f.tick_received), 1, name + " terminal received once")
+                        if op in ("value", "stop"):
+                            _expect(f.tick_received[0] is err, name + " exact injected item reached leaf")
+                        else:
+                            expect(type(f.tick_received[0]), GeneratorExit, name + " close-induced leaf exit")
+                        marker = "wait:50:" + ("drain" if cut == "D" else "confirm")
+                        expect(f.events.count(["tick-cleanup", marker]), 1, name + " leaf cleanup")
+                    if cut != "final" and op != "resume":
+                        expect(
+                            (f.invalidations, len(f.terminal_calls), len(f.queue.action_queue.queue)),
+                            (
+                                [] if cut == "reader" else [202],
+                                int(cut in ("C", "ids")),
+                                int(cut in ("D", "drain-lookup")),
+                            ),
+                            name + " retained effects",
+                        )
+                        _expect(not any("MR Identify completed" in msg for _, msg in f.logs), name + " no completion")
+                        if is_pass:
+                            expect([row[0] for row in f.events].count("resume"), 1, name + " one resume")
+                            expect((w.identify_running, len(f.saves)), (False, 0), name)
+                            expect([e[0] for e in f.events].count("reset"), 1, name + " one reset")
+                            expect(f.events[-1][0], "signature", name + " final signature")
+                            if op in ("exit", "close"):
+                                expect(
+                                    (w.last_error, w.last_identify_summary, outcome_counts(f.outcomes[0])),
+                                    ("", "", (1, 0, 0, 0, 0)),
+                                    name,
+                                )
+                        else:
+                            expect(f.outcomes, [], name + " no pass state")
+                keep(name, dict(driving=effects, snapshots=snapshots, final=f.snap()))
+                raw_evidence[name] = freeze(
+                    dict(
+                        boundaries=boundaries,
+                        driver_exceptions=logs,
+                        logged=f.raw,
+                        messages=f.logs,
+                        tick_exceptions=[json.loads(saved) for saved in f.tick_graphs],
+                        provider=json.loads(input_graph) if input_graph is not None else None,
+                        origins=f.origins,
+                        local_aliases=dict(
+                            by_boundary=f.exception_links,
+                            sentinel_at_tick=err is not None and any(e is err for e in f.tick_received),
+                            sentinel_at_log=err is not None and any(e is err for e in f.exceptions),
+                            cause_at_log=err is not None and any(e.__cause__ is err for e in f.exceptions),
+                        ),
+                    )
+                )
+                retained = raw_evidence[name]
+                for saved, observed in zip(f.tick_graphs, retained["tick_exceptions"], strict=True):
+                    expect(json.dumps(observed).encode("utf-8"), saved, name + " leaf snapshot survived propagation")
+                    frames = observed["nodes"][0]["frames"]
+                    expect([(row["function"], row["source"]) for row in frames], [("wait", "yield marker")], name)
+                if input_graph is not None:
+                    expect(json.dumps(retained["provider"]).encode("utf-8"), input_graph, name + " input snapshot")
+                    expect(retained["provider"]["nodes"][0]["frames"], [], name + " supplied before dispatch")
+            finally:
+                f.restore()
+
+        for kind in ("I", "P"):
+            drive(kind, "before", "close")
+            drive(kind, "lifecycle", "close")
+            for op in ("value", "stop", "exit"):
+                drive(kind, "reader", op)
+            drive(kind, "ids", "value")
+            drive(kind, "drain-lookup", "value")
+            for cut in ("D", "C"):
+                for op in ("value", "stop", "exit", "close"):
+                    drive(kind, cut, op)
+            drive(kind, "C", "resume")
+        for op in ("value", "stop", "exit", "close", "resume"):
+            drive("P", "final", op)
+
+    def caller_example(route: str, scenario: str) -> dict[str, Any]:
+        canonical_outcome = module.ExecutionPhaseOutcome
+        world: Any = make_world()
+        w: Any = world.widget
+        host: Any = module
+        coroutines, _map_cell, restore = world.b
+        # Downstream Execute uses this class in an isinstance check.
+        restore.binding(host, "ExecutionPhaseOutcome", canonical_outcome)
+        sentinel = coroutines[0]
+        initial_coroutines = tuple(coroutines)
+        queue_node = world.manager.GetQueue("IDENTIFY")
+        physical = queue_node.action_queue.queue
+        manager_fields: dict[str, object] = getattr(world.manager, "__dict__")
+        slot_names = ("AddAction", "AddActionWithDelay")
+        original_slots = {k: (k in manager_fields, manager_fields.get(k)) for k in slot_names}
+        class_methods = {k: getattr(world.manager.__class__, k) for k in slot_names}
+        unrelated = {
+            k: (node, node.action_queue.queue, tuple(node.action_queue.queue))
+            for k, node in world.manager.queues.items()
+            if k != "IDENTIFY"
+        }
+        released: list[str] = []
+        journal: list[Any] = []
+        raw_cuts: list[Any] = []
+        close_events: list[Any] = []
+        receiver: list[Any] = []
+        wire: list[Any] = []
+        full: list[Any] = []
+        plan_rows: list[Any] = []
+        outcome_rows: list[Any] = []
+        sender = "merchant.rules@example.com"
+        target = "leader@example.com"
+        message = types.SimpleNamespace(
+            Params=(3.0, 0.0, 0.0, 0.0), ExtraData=("r26", "", "0", "0"), SenderEmail=target, ReceiverEmail=sender
+        )
+        follower = route == "follower"
+        execute = route in ("follower", "local", "here")
+        cancel = scenario.startswith(("current-", "stale-"))
+        stale = scenario.startswith("stale-")
+        cut = scenario.split("-")[-1] if cancel else ""
+        success = scenario == "success" or cut == "E"
+        hero_fields = ("Following", "Avoidance", "Looting", "Targeting", "Combat")
+        hero_values = (True, False, True, False, True)
+        hero = types.SimpleNamespace(**dict(zip(hero_fields, hero_values)))
+        messaging: Any = None
+        operation = f"{route}/{scenario}"
+
+        def eq(label: str, observed: Any, expected: Any) -> None:
+            if observed != expected:
+                raise AssertionError(f"CP26 {operation} {label}: expected {expected!r}; observed {observed!r}")
+
+        def leases() -> list[int]:
+            return [
+                w.merchant_rules_owned_work_count,
+                w.merchant_rules_owned_action_count,
+                w.merchant_rules_remote_dispatch_count,
+            ]
+
+        def observe_release(name: str, label: str) -> None:
+            previous = getattr(w, name)
+
+            def release() -> None:
+                before = leases()
+                previous()
+                released.append(label)
+                journal.append(["release", label, before, leases()])
+
+            restore.binding(w, name, release)
+
+        def verify_slots() -> None:
+            for name, (existed, prior) in original_slots.items():
+                eq("manager slot present " + name, name in manager_fields, existed)
+                if existed:
+                    eq("manager override " + name, manager_fields[name] is prior, True)
+                else:
+                    bound = getattr(world.manager, name)
+                    eq("manager class lookup " + name, bound.__func__ is class_methods[name], True)
+                    eq("manager receiver " + name, bound.__self__ is world.manager, True)
+
+        def boundary() -> None:
+            eq(
+                "coroutine sentinel",
+                tuple(coroutines[: len(initial_coroutines)]) == initial_coroutines and coroutines[0] is sentinel,
+                True,
+            )
+            eq(
+                "physical queue",
+                world.manager.GetQueue("IDENTIFY") is queue_node and queue_node.action_queue.queue is physical,
+                True,
+            )
+            for name, (node, entries, before) in unrelated.items():
+                current = world.manager.GetQueue(name)
+                eq(
+                    "other node and contents " + name,
+                    current is node and node.action_queue.queue is entries and tuple(entries) == before,
+                    True,
+                )
+            verify_slots()
+            eq(
+                "restored active capture",
+                [w._owned_work_session.active_generation, w._owned_work_session.active_lifecycle_generation],
+                [None, None],
+            )
+
+        def state() -> dict[str, Any]:
+            return {
+                "leases": leases(),
+                "error": w.last_error,
+                "summary": w.last_execution_summary,
+                "identify_summary": w.last_identify_summary,
+                "status": w.status_message,
+                "ready": w.preview_ready,
+                "successful": w.execution_completed_successfully,
+                "currency": w.execution_currency_changing_work_completed,
+                "identify_running": w.identify_running,
+                "execution_running": w.execution_running,
+                "reservations": w.execute_reservation_scope_active,
+                "signature": list(w.identify_last_signature or ()),
+                "durations": dict(w.last_execution_phase_durations_ms),
+                "released": list(released),
+                "terminal": list(world.terminal_calls),
+                "identify_pending": len(physical),
+                "hero": [getattr(hero, n) for n in hero_fields],
+                "destroy_flags": [w.destroy_include_protected_items, w.destroy_instant_enabled],
+                "merchant_busy": bool(messaging._merchant_busy) if messaging else False,
+            }
+
+        def tracked_call(name: str, report: Callable[[tuple[Any, ...], dict[str, Any], Any], None]) -> None:
+            original = getattr(w, name)
+
+            def forward(*args: Any, **kw: Any) -> Any:
+                result = original(*args, **kw)
+                report(args, kw, result)
+                return result
+
+            restore.binding(w, name, forward)
+
+        def plan(_args: Any, kw: Any, result: Any) -> None:
+            row: dict[str, Any] = {
+                "counts": list(w._get_multibox_plan_counts(result)),
+                "identify": list(result.identify_item_ids),
+                "destroy": [[a.item_id, a.quantity_to_destroy, a.keep_quantity] for a in result.destroy_actions],
+                "entries": [dict(getattr(entry, "__dict__")) for entry in result.entries],
+                "supported": result.supported_map,
+                "travel": result.travel_to_outpost_id,
+                "multi": result.multi_stop_route,
+                "local": kw.get("ignore_travel_target", False),
+            }
+            plan_rows.append(freeze(row))
+
+        def chain(work: Any) -> list[Any]:
+            links: list[Any] = []
+            while work is not None:
+                links.append(work)
+                if hasattr(work, "gi_yieldfrom"):
+                    work = work.gi_yieldfrom
+                else:
+                    work = getattr(work, "_generator", None)
+            return links
+
+        def retain_cut(name: str, links: list[Any], marker: Any) -> None:
+            raw_cuts.append(
+                [
+                    name,
+                    marker,
+                    [
+                        (
+                            [x.gi_code.co_filename, x.gi_code.co_name, x.gi_frame.f_lineno if x.gi_frame else None]
+                            if isinstance(x, types.GeneratorType)
+                            else [type(x).__module__, type(x).__qualname__, x._capture_actions]
+                        )
+                        for x in links
+                    ],
+                ]
+            )
+
+        def receive_packets(leader: Any) -> None:
+            for n, packet in enumerate(wire):
+                email, to, cmd, params, extra = packet
+                eq(
+                    "wire endpoints and command",
+                    [email, to, cmd],
+                    [sender, target, int(host.SharedCommandType.MerchantRules)],
+                )
+                eq("wire float params", [type(v).__name__ for v in params], ["float"] * 4)
+                response = types.SimpleNamespace(
+                    SenderEmail=email, ReceiverEmail=to, Params=tuple(params), ExtraData=tuple(extra)
+                )
+                _drain_generator_return(leader.handle_shared_multibox_message(response))
+                row = leader.multibox_statuses[sender]
+                receiver.append(
+                    [
+                        row.state,
+                        row.status_label,
+                        row.primary_count,
+                        row.secondary_count,
+                        row.success,
+                        row.summary,
+                        row.detail,
+                        sender in leader.multibox_running_accounts,
+                        leader.multibox_running_email,
+                    ]
+                )
+                code = int(params[0])
+                eq(
+                    "receiver " + str(n),
+                    receiver[-1],
+                    [
+                        {100: "starting", 102: "execute_result", 199: "error"}[code],
+                        extra[1],
+                        int(params[1]),
+                        int(params[2]),
+                        bool(params[3]) and code != 199,
+                        extra[2],
+                        extra[3],
+                        code == 100,
+                        sender if code == 100 else "",
+                    ],
+                )
+
+        def assert_publication() -> None:
+            no_actions = "Nothing to execute for the current rules and inventory state."
+            success_id = "Identify before Execute processed 1 item(s)."
+            succeeded = success_id + " Destroy: 1/1 items."
+            finish = "Travel + Execute finished. Preview again to refresh the post-run state."
+            unsafe = "Identify before Execute did not finish safely; merchant actions were not run."
+            timed_out = "Identify before Execute found matching items, but none were confirmed identified. 1 identify timeout/failure(s)."
+            before = [100, 0, 0, False, "Starting", "Remote execute is starting.", ""]
+            want: list[list[Any]] = [before]
+            if cancel and cut != "E":
+                want.append(
+                    [
+                        199,
+                        0,
+                        1,
+                        False,
+                        "Error",
+                        "Merchant Rules remote handling failed.",
+                        "generator ignored GeneratorExit",
+                    ]
+                )
+                if cut == "D":
+                    eq(
+                        "Execute catch",
+                        [w.last_error, w.status_message],
+                        ["generator ignored GeneratorExit", "Execution failed. See the console log for details."],
+                    )
+                elif cut == "P":
+                    eq("Identify final yield publication", [w.last_error, w.last_identify_summary], ["", success_id])
+            elif success:
+                if route == "here":
+                    succeeded = "Execute Here: 1 local action(s) | 1 skipped / unavailable. " + succeeded
+                    finish = "Execute Here finished. Preview again to refresh the post-run state."
+                eq(
+                    "successful Execute",
+                    [
+                        w.last_execution_summary,
+                        w.status_message,
+                        w.last_error,
+                        w.execution_completed_successfully,
+                        w.preview_ready,
+                    ],
+                    [succeeded, finish, "", True, False],
+                )
+                if not cancel:
+                    want.append([102, 1, 1, True, "Executed", succeeded, finish])
+            elif scenario == "timeout":
+                eq(
+                    "unsafe blank-error timeout",
+                    [
+                        w.last_execution_summary,
+                        w.status_message,
+                        w.last_error,
+                        w.preview_ready,
+                        w.execution_completed_successfully,
+                    ],
+                    [timed_out, unsafe, "", True, False],
+                )
+                want.append([102, 1, 0, True, "Executed", timed_out, unsafe])
+            elif scenario == "fault":
+                eq(
+                    "caught reader fault",
+                    [w.last_error, w.status_message, w.last_identify_summary],
+                    ["cp26-reader", unsafe, "Identify failed. See the console log for details."],
+                )
+                want.append([199, 0, 1, False, "Execute Failed", "Merchant Rules execution failed.", "cp26-reader"])
+            else:
+                eq(
+                    "confirmed Identify with no remaining actions",
+                    [w.last_identify_summary, w.last_execution_summary, w.status_message, w.preview_ready],
+                    [success_id, "", no_actions, True],
+                )
+                want.append([102, 0, 1, True, "No Actions", no_actions, no_actions])
+            if follower:
+                eq("full sender rows", full, want)
+                packets: list[Any] = []
+                for code, p, s, success_flag, title, summary, detail in want:
+                    compact = {
+                        no_actions: "Nothing to execute for the current rules and inventory st...",
+                        succeeded: "Identify before Execute processed 1 item(s). Destroy: 1/1...",
+                        finish: "Travel + Execute finished. Preview again to refresh the p...",
+                        timed_out: "Identify before Execute found matching items, but none we...",
+                        unsafe: "Identify before Execute did not finish safely; merchant a...",
+                    }
+                    packets.append(
+                        [
+                            sender,
+                            target,
+                            int(host.SharedCommandType.MerchantRules),
+                            [float(code), float(p), float(s), float(success_flag)],
+                            ["r26", title, compact.get(summary, summary), compact.get(detail, detail)],
+                        ]
+                    )
+                eq("wire rows", wire, packets)
+            else:
+                eq("local wire", [full, wire], [[], []])
+
+        def interrupt(work: Any) -> None:
+            watched = {
+                "_identify_one_item",
+                "identify_item",
+                "_run_identify_pass",
+                "_execute_now",
+                "close_started",
+                "_handle_shared_multibox_message",
+                "MerchantRules",
+                "_wait_for_action_queue_empty",
+                "wait",
+            }
+            seen: dict[int, str] = {}
+            retained: list[BaseException] = []
+
+            def capture(frame: Any, event: str, arg: Any) -> Any:
+                if event == "exception" and frame.f_code.co_name in watched:
+                    cls, error, tb = arg
+                    if cls in (GeneratorExit, RuntimeError):
+                        token = seen.get(id(error))
+                        if token is None:
+                            token = "e" + str(len(seen))
+                            seen[id(error)] = token
+                            retained.append(error)
+                        tb_frames: list[list[object]] = []
+                        while tb is not None:
+                            tb_frames.append([tb.tb_frame.f_code.co_filename, tb.tb_frame.f_code.co_name, tb.tb_lineno])
+                            tb = tb.tb_next
+                        close_events.append(
+                            [
+                                token,
+                                frame.f_code.co_filename,
+                                frame.f_code.co_name,
+                                frame.f_lineno,
+                                tb_frames,
+                                world.graph(error),
+                            ]
+                        )
+                return capture
+
+            prior = sys.gettrace()
+            sys.settrace(capture)
+            for current in chain(work):
+                if isinstance(current, types.GeneratorType) and current.gi_frame is not None:
+                    current.gi_frame.f_trace = capture
+            try:
+                if stale:
+                    w.merchant_rules_profile_generation += 1
+                    try:
+                        next(work)
+                    except StopIteration as exc:
+                        eq("stale next value", exc.value, None)
+                    else:
+                        raise AssertionError("same stale wrapper did not stop " + operation)
+                else:
+                    eq("current close return", work.close(), None)
+            finally:
+                sys.settrace(prior)
+                for current in chain(work):
+                    if isinstance(current, types.GeneratorType) and current.gi_frame is not None:
+                        current.gi_frame.f_trace = prior
+
+        try:
+            w.profile_entries_loaded = {"account": True, "shared": True}
+            w.preview_ready = True
+            w.execute_drift_requires_confirmation = True
+            w.identify_settings = _identify_settings(
+                host, rarities=["blue"], before_execute=execute, on_inventory_change=route == "auto"
+            )
+            w.identify_rescan_requested = route == "auto"
+            w.inventory_right_click_live_actions_enabled = route == "clicked" and scenario != "denied"
+            w.destroy_include_protected_items = follower
+            w.destroy_instant_enabled = follower
+            w.destroy_auto_enabled = False
+            w.gold_balance_enabled = False
+            w.buy_rules = []
+            w.sell_rules = []
+            w.destroy_rules = []
+            w.salvage_settings = _salvage_settings(host)
+            w._log_plan_summary = types.MethodType(getattr(w.__class__, "_log_plan_summary"), w)
+            if success:
+                world.add_destroy_303()
+                w.destroy_rules = [host.DestroyRule(enabled=True, whitelist_targets=[host.WhitelistTarget(7303, 0)])]
+            if scenario == "timeout":
+                restore.binding(host, "IDENTIFY_CONFIRM_TIMEOUT_MS", 0)
+            if scenario == "depleted":
+                world.add_spare_kit()
+            # Use one deterministic terminal clock for timing and receiver timestamps on both operands.
+            local_time = host.time
+            restore.binding(
+                host,
+                "time",
+                types.SimpleNamespace(
+                    time=lambda: 701.0,
+                    perf_counter=lambda: 11.25,
+                    monotonic=local_time.monotonic,
+                    sleep=local_time.sleep,
+                ),
+            )
+            destroyed: list[int] = []
+
+            def destroy(item_id: int) -> None:
+                eq(
+                    "Destroy terminal has admitted white stack",
+                    [
+                        item_id,
+                        world.items[item_id].model_id,
+                        world.items[item_id].quantity,
+                        w.destroy_include_protected_items,
+                        w.destroy_instant_enabled,
+                    ],
+                    [303, 7303, 1, False, False],
+                )
+                destroyed.append(item_id)
+                del world.items[item_id]
+
+            restore.binding(host.GLOBAL_CACHE.Inventory, "DestroyItem", destroy)
+            for key in ("work", "action"):
+                observe_release("_release_merchant_rules_owned_" + key, key)
+            observe_release("_release_merchant_rules_remote_dispatch", "dispatch")
+            tracked_call(
+                "_begin_execute_reservation_scope",
+                lambda a, k, r: journal.append(["begin reservations", r, w.execute_reservation_scope_active]),
+            )
+            tracked_call(
+                "_end_execute_reservation_scope",
+                lambda a, k, r: journal.append(["end reservations", list(a), w.execute_reservation_scope_active]),
+            )
+            tracked_call("_should_identify_before_execute", lambda a, k, r: journal.append(["policy", r]))
+            tracked_call(
+                "_validate_inventory_shortcut_id_kit", lambda a, k, r: journal.append(["validate", list(a), list(r)])
+            )
+            tracked_call("_build_plan", plan)
+            tracked_call("_save_profile", lambda a, k, r: journal.append(["save", r]))
+
+            def busy(_args: Any, kw: Any, result: Any) -> None:
+                if kw.get("include_remote_dispatch") is False:
+                    journal.append(["idle-excluding-dispatch", result, leases()])
+
+            tracked_call("_merchant_rules_has_pending_or_active_work", busy)
+            reader_error = ValueError("cp26-reader")
+            if scenario == "fault":
+                original_reader = w._build_inventory_item_info
+
+                def reader(item_id: int) -> Any:
+                    if item_id == 202:
+                        frame: types.FrameType | None = inspect.currentframe()
+                        while frame is not None:
+                            if frame.f_code.co_name == "_identify_one_item" and frame.f_locals.get("self") is w:
+                                journal.append(["admitted reader fault", item_id])
+                                raise reader_error
+                            frame = frame.f_back
+                    return original_reader(item_id)
+
+                restore.binding(w, "_build_inventory_item_info", reader)
+
+            leader: Any = None
+            marks: list[Any] = []
+            if follower:
+                messaging = _cp15_messaging_source(host, w, core_restore=None)
+                leader = _cp15_widget(host)
+                leader.profile_entries_loaded = {"account": True, "shared": True}
+                leader.multibox_active_request_id = "r26"
+                leader.multibox_active_profile_generation = leader.merchant_rules_profile_generation
+                leader.multibox_running_email = sender
+                leader.multibox_running_accounts[sender] = 1
+
+                def mark(label: str, email: str, idx: int) -> None:
+                    eq("inbox identity", [email, idx], [sender, 7])
+                    verify_slots()
+                    marks.append([label, email, idx, messaging._merchant_busy, leases()])
+
+                def send(email: str, to: str, cmd: Any, params: Any, extra: Any) -> int:
+                    wire.append(freeze([email, to, int(cmd), params, extra]))
+                    return 17
+
+                def mark_running(email: str, idx: int) -> None:
+                    mark("running", email, idx)
+
+                def mark_finished(email: str, idx: int) -> None:
+                    mark("finished", email, idx)
+
+                def hero_options(email: str) -> types.SimpleNamespace | None:
+                    return hero if email == sender else None
+
+                transport = types.SimpleNamespace(
+                    MarkMessageAsRunning=mark_running,
+                    MarkMessageAsFinished=mark_finished,
+                    SendMessage=send,
+                    GetAllAccounts=lambda: types.SimpleNamespace(Inbox=[None] * 7 + [message]),
+                    GetHeroAIOptionsFromEmail=hero_options,
+                )
+                restore.binding(host.GLOBAL_CACHE, "ShMem", transport)
+                send_result = w._send_multibox_result_message
+
+                def publish(to: str, **kw: Any) -> Any:
+                    eq("result correlation", [to, kw["request_id"]], [target, "r26"])
+                    full.append(
+                        [
+                            kw[k]
+                            for k in (
+                                "opcode",
+                                "primary_count",
+                                "secondary_count",
+                                "success_flag",
+                                "status_label",
+                                "summary",
+                                "detail",
+                            )
+                        ]
+                    )
+                    return send_result(to, **kw)
+
+                restore.binding(w, "_send_multibox_result_message", publish)
+                messaging._queue_merchant_rules_message(7, message)
+            elif execute:
+                (w._queue_execute_here if route == "here" else w._queue_execute_now)()
+                eq("drift confirmation cleared", w.execute_drift_requires_confirmation, False)
+            elif route == "auto":
+                if scenario == "denied":
+                    w.identify_settings.on_inventory_change = False
+                w._update_identify_runtime()
+            elif route == "clicked":
+                clicked = w._build_inventory_item_info(19)
+                eq("clicked kit ID", clicked.item_id, 19)
+                eq(
+                    "clicked initial admission",
+                    w._queue_inventory_shortcut_kit_identify(clicked, "blue"),
+                    scenario != "denied",
+                )
+            else:
+                if scenario == "denied":
+                    w.identify_running = True
+                w._queue_identify_now()
+
+            if scenario == "denied":
+                eq("gate refused work", [len(coroutines), leases()], [len(initial_coroutines), [0, 0, 0]])
+                return freeze({"case": operation, "state": state(), "journal": journal, "world": world.snap()})
+
+            eq("queue appended once", len(coroutines), len(initial_coroutines) + 1)
+            work: Any = coroutines[-1]
+            eq("unadvanced wrapper", work._started, False)
+            eq("outer captures", work._capture_actions, not follower)
+            raw = work._generator
+            eq("unadvanced real entry", inspect.getgeneratorstate(raw), "GEN_CREATED")
+            eq(
+                "outer raw code",
+                raw.gi_code.co_name,
+                "MerchantRules" if follower else "_execute_now" if execute else "_run_identify_pass",
+            )
+            eq("post-admission lease", leases(), [0, 0, 1] if follower else [1, 0, 0])
+            if not execute:
+                subject = {"manual": "Identify", "auto": "Auto Identify", "clicked": "ID Blue Items"}[route]
+                eq("premarked", [w.identify_running, raw.gi_frame.f_locals["summary_subject"]], [True, subject])
+                if route == "auto":
+                    eq("rescan consumed", w.identify_rescan_requested, False)
+                if route == "clicked":
+                    eq(
+                        "preferred kit",
+                        [
+                            raw.gi_frame.f_locals["preferred_id_kit_id"],
+                            raw.gi_frame.f_locals["preferred_id_kit_model_id"],
+                        ],
+                        [19, world.items[19].model_id],
+                    )
+            elif not follower:
+                eq("local_only raw entry", raw.gi_frame.f_locals["local_only"], route == "here")
+            if scenario == "before":
+                boundary()
+                work.close()
+                eq("before-start released", [w.identify_running, released, leases()], [False, ["work"], [0, 0, 0]])
+                if route == "auto":
+                    eq("before-start rescan restored", w.identify_rescan_requested, True)
+                return freeze({"case": operation, "state": state(), "journal": journal, "world": world.snap()})
+            if scenario == "depleted":
+                world.set_kit_uses(0)
+
+                def reject_default() -> Any:
+                    raise AssertionError("depleted clicked kit must never access default fallback")
+
+                # Both attribute selection and invocation are forbidden on the clicked branch.
+                class Trap:
+                    def __get__(self, instance: Any, owner: Any) -> Any:
+                        return reject_default()
+
+                    def __set__(self, instance: Any, value: Any) -> None:
+                        raise AssertionError("unexpected fallback replacement")
+
+                restore.binding(type(w), "_get_id_kit_id", Trap())
+
+            markers: list[Any] = []
+            pending: Any = None
+            pass_outcome: Any = None
+            seen_cuts: list[str] = []
+            kept: list[Any] = []
+
+            def find_frame(links: list[Any], name: str) -> Any:
+                return next((g for g in links if getattr(getattr(g, "gi_code", None), "co_name", None) == name), None)
+
+            for _ in range(300):
+                try:
+                    marker = next(work)
+                except StopIteration:
+                    break
+                markers.append(marker)
+                boundary()
+                links = chain(work)
+                raw_pass = find_frame(links, "_run_identify_pass")
+                raw_execute = find_frame(links, "_execute_now")
+                if raw_pass is not None and raw_pass.gi_frame and "outcome" in raw_pass.gi_frame.f_locals:
+                    current_outcome = raw_pass.gi_frame.f_locals["outcome"]
+                    if pass_outcome is not None:
+                        eq("canonical retained outcome", current_outcome is pass_outcome, True)
+                    pass_outcome = current_outcome
+                point = ""
+                if len(physical) and pending is None:
+                    pending = physical[0]
+                    eq(
+                        "queued callback identity and parameters",
+                        [pending[0]._callback is world.callback, list(pending[1]), pending[2]],
+                        [True, [202, 19], {}],
+                    )
+                    eq(
+                        "queued generations",
+                        [pending[0]._generation, pending[0]._lifecycle_generation],
+                        [w.merchant_rules_profile_generation, w.merchant_rules_lifecycle_generation],
+                    )
+                    eq(
+                        "queued counts and invisible",
+                        [leases(), list(world.terminal_calls), world.items[202].identified],
+                        [[1, 1, int(follower)], [], False],
+                    )
+                    point = "D"
+                elif (
+                    pending is not None
+                    and not len(physical)
+                    and not world.items[202].identified
+                    and "C" not in seen_cuts
+                ):
+                    eq("delivery and retained tuple", list(world.terminal_calls), [[19, 202]])
+                    eq("confirmation reached", marker, "wait:50:confirm")
+                    point = "C"
+                elif raw_pass is not None and raw_pass.gi_yieldfrom is None and marker is None:
+                    point = "P"
+                elif raw_execute is not None and raw_execute.gi_yieldfrom is None and marker is None:
+                    point = "E"
+                if point:
+                    eq("unrepeated cut", point not in seen_cuts, True)
+                    seen_cuts.append(point)
+                    retain_cut(point, links, marker)
+                    journal.append(["cut", point, state()])
+                if follower and point == "D":
+                    eq(
+                        "inner captures with active lock",
+                        [
+                            messaging._merchant_busy,
+                            [g._capture_actions for g in links if hasattr(g, "_capture_actions")],
+                            [getattr(hero, n) for n in hero_fields],
+                            [w.destroy_include_protected_items, w.destroy_instant_enabled],
+                        ],
+                        [True, [False, True], [False] * 5, [False, False]],
+                    )
+                if cancel and point == cut:
+                    kept = links
+                    interrupt(work)
+                    boundary()
+                    eq("work terminal", work._finished, True)
+                    eq("no coroutine replacement", coroutines[-1] is work, True)
+                    eq("post-close leases", leases(), [0, int(cut == "D"), 0])
+                    if point == "D":
+                        eq("held undelivered tuple", physical[0] is pending, True)
+                        world.deliver()
+                        eq(
+                            "after exact current/stale delivery",
+                            [list(world.terminal_calls), leases()],
+                            [[] if stale else [[19, 202]], [0, 0, 0]],
+                        )
+                    work.close()
+                    break
+                if point == "D":
+                    world.deliver()
+                    eq(
+                        "delivery before visible",
+                        [world.items[202].identified, list(world.terminal_calls)],
+                        [False, [[19, 202]]],
+                    )
+                    journal.append(["delivered", state()])
+                elif point == "C" and scenario != "timeout":
+                    world.set_visible(True)
+            else:
+                raise AssertionError("caller did not finish " + operation + " " + repr(markers[-6:]))
+            if pass_outcome is not None:
+                outcome_rows.append(
+                    [
+                        pass_outcome.attempted,
+                        pass_outcome.completed,
+                        pass_outcome.depleted,
+                        pass_outcome.unavailable,
+                        pass_outcome.timeout_failures,
+                    ]
+                )
+            if cancel:
+                eq("precise requested suspension reached", bool(kept), True)
+            eq("release work once", released.count("work"), 1)
+            eq("release action once per admitted tuple", released.count("action"), int(pending is not None))
+            eq("release dispatch once", released.count("dispatch"), int(follower))
+            eq("final leases", leases(), [0, 0, 0])
+            boundary()
+            if execute:
+                eq("actual policy reads", [row[1] for row in journal if row[0] == "policy"], [True, True])
+                eq(
+                    "actual planner start",
+                    [
+                        plan_rows[0]["identify"],
+                        plan_rows[0]["supported"],
+                        plan_rows[0]["travel"],
+                        plan_rows[0]["multi"],
+                    ],
+                    [[202], True, 0, False],
+                )
+                eq(
+                    "reservation end",
+                    [w.execute_reservation_scope_active, [row[0] for row in journal if "reservations" in row[0]]],
+                    [False, ["begin reservations", "end reservations"]],
+                )
+                if scenario in ("timeout", "fault") or cut in ("D", "P"):
+                    eq("no rebuild", len(plan_rows), 1)
+                else:
+                    eq(
+                        "actual post-identify plan",
+                        [len(plan_rows), plan_rows[-1]["counts"], plan_rows[-1]["destroy"]],
+                        [2, [int(success), 1], [[303, 1, 0]] if success else []],
+                    )
+                eq("terminal destroy and removal", [destroyed, 303 in world.items], [[303] if success else [], False])
+                assert_publication()
+                if follower:
+                    eq(
+                        "acquired and retired real inbox slot",
+                        marks,
+                        [
+                            ["running", sender, 7, False, [0, 0, 1]],
+                            ["finished", sender, 7, False, [0, int(cut == "D"), 1]],
+                        ],
+                    )
+                    eq(
+                        "HeroAI and destroy restored",
+                        [
+                            [getattr(hero, n) for n in hero_fields],
+                            [w.destroy_include_protected_items, w.destroy_instant_enabled],
+                        ],
+                        [list(hero_values), [True, True]],
+                    )
+                    eq("real remote gate", ["idle-excluding-dispatch", False, [0, 0, 1]] in journal, True)
+                    receive_packets(leader)
+            elif scenario == "depleted":
+                eq(
+                    "no fallback or queue",
+                    [world.terminal_calls, len(physical), outcome_rows],
+                    [[], 0, [[1, 0, 0, 1, 0]]],
+                )
+                eq(
+                    "clicked skipped summary",
+                    "Skipped 1 item(s): clicked ID kit unavailable." in w.last_identify_summary,
+                    True,
+                )
+                eq("both validations", [row[2][0] for row in journal if row[0] == "validate"], [19, 0])
+            elif not cancel:
+                eq("Identify caller completion", outcome_rows, [[1, 1, 0, 0, 0]])
+                if route == "clicked":
+                    eq(
+                        "clicked admitted revalidation",
+                        [row[2][0] for row in journal if row[0] == "validate"],
+                        [19, 19],
+                    )
+            if scenario == "fault":
+                eq(
+                    "admitted-only reader fault",
+                    [
+                        [row for row in journal if row[0] == "admitted reader fault"],
+                        world.invalidations,
+                        world.terminal_calls,
+                        len(world.exceptions),
+                        all(e is reader_error for e in world.exceptions),
+                        outcome_rows,
+                    ],
+                    [[["admitted reader fault", 202]], [], [], 2, True, [[1, 0, 0, 0, 1]]],
+                )
+            if scenario == "timeout":
+                eq("one unconfirmed attempt", [outcome_rows, world.invalidations], [[[1, 0, 0, 0, 1]], [202]])
+            eq("zero saves", [row for row in journal if row[0] == "save"], [])
+            eq("cleared run flags", [w.identify_running, w.execution_running], [False, False])
+            return freeze(
+                {
+                    "case": operation,
+                    "cuts": seen_cuts,
+                    "markers": markers,
+                    "state": state(),
+                    "plans": plan_rows,
+                    "outcomes": outcome_rows,
+                    "wire": wire,
+                    "full": full,
+                    "receiver": receiver,
+                    "marks": marks,
+                    "destroyed": destroyed,
+                    "journal": journal,
+                    "world": world.snap(),
+                }
+            )
+        finally:
+            raw_evidence[operation] = freeze(
+                dict(logs=world.logs, errors=world.raw, cuts=raw_cuts, close_events=close_events, origins=world.origins)
+            )
+            world.restore()
+
+    if family == "callers":
+        for route, scenarios in (
+            ("manual", ("denied", "confirmed")),
+            ("auto", ("denied", "before", "confirmed")),
+            ("clicked", ("denied", "depleted", "confirmed")),
+            ("local", ("confirmed", "success", "timeout", "fault")),
+            ("here", ("success",)),
+            ("follower", ("confirmed", "success", "timeout", "fault")),
+        ):
+            for scenario in scenarios:
+                keep(f"{route}/{scenario}", caller_example(route, scenario))
+        return {"rows": rows, "raw": raw_evidence}
+
+    if family == "interruptions":
+        raw_interruptions()
+        for route in ("manual", "local", "follower"):
+            for point in (("D", "C") if route == "manual" else ("D", "P", "E")):
+                for operation_kind in ("current", "stale"):
+                    label = f"{operation_kind}-{point}"
+                    keep(f"{route}/{label}", caller_example(route, label))
+        return {"rows": rows, "raw": raw_evidence}
+
+    if family == "selection_summary":
+        selection()
+    elif family == "transactions":
+        transactions()
+    elif family == "pass":
+        passes()
+    else:
+        raise AssertionError(f"CP26 unknown trace family {family!r}")
+    return {"rows": rows, "raw": raw_evidence}
+
+
+def _test_cp26_identify_selection_summary(module: types.ModuleType) -> None:
+    report = _cp26_identify_trace(module, "selection_summary")
+    _expect(len(report["rows"]) == 8, "CP26 Identify selection and summary witnesses")
+
+
+def _test_cp26_identify_transactions(module: types.ModuleType) -> None:
+    report = _cp26_identify_trace(module, "transactions")
+    _expect(len(report["rows"]) == 20, "CP26 Identify actual transactions and lookup witnesses")
+
+
+def _test_cp26_identify_pass(module: types.ModuleType) -> None:
+    report = _cp26_identify_trace(module, "pass")
+    _expect(len(report["rows"]) == 13, "CP26 Identify pass and synchronous accounting witnesses")
+
+
+def _test_cp26_identify_interruptions(module: types.ModuleType) -> None:
+    observed = _cp26_identify_trace(module, "interruptions")
+    owned = {
+        f"{route}/{operation}-{cut}"
+        for route, cuts in (("manual", "DC"), ("local", "DPE"), ("follower", "DPE"))
+        for cut in cuts
+        for operation in ("current", "stale")
+    }
+    _expect(owned.issubset(observed["rows"]), "CP26 real owned operations at all 16 distinct caller cuts")
+    _expect(
+        len(observed["rows"]) == 53 and observed["rows"].keys() == observed["raw"].keys(),
+        "CP26 37 direct and 16 owned interruption records",
+    )
+
+
+def _test_cp26_identify_callers(module: types.ModuleType) -> None:
+    observed = _cp26_identify_trace(module, "callers")
+    _expect(
+        len(observed["rows"]) == 17 and observed["rows"].keys() == observed["raw"].keys(),
+        "CP26 manual, automatic, clicked kit, local, Execute Here and follower caller evidence",
+    )
 
 
 def main() -> int:
@@ -88440,6 +91327,12 @@ def main() -> int:
                 ("cp25_projection_rows", lambda: _test_cp25_projection_rows(module)),
                 ("cp25_projection_filter_jump", lambda: _test_cp25_projection_filter_jump(module)),
                 ("cp25_projection_callers", lambda: _test_cp25_projection_callers(module)),
+                ("cp26_identify_owner_route", lambda: _test_cp26_identify_owner_route(module)),
+                ("cp26_identify_selection_summary", lambda: _test_cp26_identify_selection_summary(module)),
+                ("cp26_identify_transactions", lambda: _test_cp26_identify_transactions(module)),
+                ("cp26_identify_pass", lambda: _test_cp26_identify_pass(module)),
+                ("cp26_identify_interruptions", lambda: _test_cp26_identify_interruptions(module)),
+                ("cp26_identify_callers", lambda: _test_cp26_identify_callers(module)),
             ]
         )
         catalog_contract_tests = [

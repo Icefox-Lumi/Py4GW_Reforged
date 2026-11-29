@@ -60,6 +60,7 @@ from Sources.icefox.MerchantRules import consumable_crafting as _consumable_craf
 from Sources.icefox.MerchantRules import destroy_execution as _destroy_execution
 from Sources.icefox.MerchantRules import early_kit_authorization as _early_kit_authorization
 from Sources.icefox.MerchantRules import gold_transactions as _gold_transactions
+from Sources.icefox.MerchantRules import identify_execution as _identify_execution
 from Sources.icefox.MerchantRules import inventory_evidence as _inventory_evidence
 from Sources.icefox.MerchantRules import item_values as _item_values
 from Sources.icefox.MerchantRules import merchant_sales as _merchant_sales
@@ -21314,21 +21315,7 @@ class MerchantRulesWidget:
         *,
         subject: str = "Identify",
     ) -> str:
-        parts: list[str] = []
-        if outcome.completed > 0:
-            parts.append(f"{subject} processed {outcome.completed} item(s).")
-        elif outcome.attempted > 0:
-            parts.append(f"{subject} found matching items, but none were confirmed identified.")
-        else:
-            parts.append(f"{subject} found no matching unidentified items.")
-        if outcome.timeout_failures > 0:
-            parts.append(f"{outcome.timeout_failures} identify timeout/failure(s).")
-        if outcome.depleted > 0:
-            parts.append(f"{outcome.depleted} item(s) were already gone.")
-        for reason, count in sorted(blocked_counts.items()):
-            if count > 0:
-                parts.append(f"Skipped {count} {reason}.")
-        return " ".join(parts)
+        return _identify_execution.format_summary(outcome, blocked_counts, subject=subject)
 
     def _identify_one_item(
         self,
@@ -21337,73 +21324,39 @@ class MerchantRulesWidget:
         rarity_keys: set[str] | None = None,
         preferred_id_kit_id: int = 0,
         preferred_id_kit_model_id: int = 0,
-    ):
+    ) -> Generator[object, None, str]:
         lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
         if lifecycle_generation is None:
             return "blocked"
         from Py4GWCoreLib.Inventory import Inventory
 
-        live_item = self._build_inventory_item_info(int(item.item_id))
-        if live_item is None:
-            return "missing_item"
-        if bool(live_item.identified):
-            return "identified"
-
-        if rarity_keys is None:
-            selection_reason = self._get_identify_selection_reason(live_item)
-        else:
-            live_rarity_key = _normalize_rarity_key(str(live_item.rarity or ""))
-            selection_reason = (
-                f"selected exact rarity {self._get_kit_action_rarity_label(live_rarity_key)}"
-                if live_rarity_key in rarity_keys
-                else ""
-            )
-        if not selection_reason:
-            self._debug_log(f"MR Identify recheck skipped {live_item.name} ({live_item.item_id}): no longer selected.")
-            return "blocked"
-
-        id_kit_id = max(0, int(preferred_id_kit_id))
-        if id_kit_id > 0:
-            id_kit_id, kit_reason = self._validate_inventory_shortcut_id_kit(
-                id_kit_id,
-                max(0, int(preferred_id_kit_model_id)),
-            )
-            if id_kit_id <= 0:
-                self._debug_log(f"MR Identify skipped {live_item.name} ({live_item.item_id}): {kit_reason}")
-                return "no_kit"
-        else:
-            id_kit_id = self._get_id_kit_id()
-        if id_kit_id <= 0:
-            self._debug_log(f"MR Identify skipped {live_item.name} ({live_item.item_id}): no ID kit found.")
-            return "no_kit"
-
-        item_id = int(live_item.item_id)
-        self._inventory_evidence.invalidate(item_id)
-        self._debug_log(
-            f"MR Identify starting {live_item.name} ({item_id}) using ID kit {int(id_kit_id)}; {selection_reason}."
+        io = _identify_execution.ItemIO(
+            get_build=lambda: self._build_inventory_item_info,
+            get_reason=lambda: self._get_identify_selection_reason,
+            get_normalize=lambda: _normalize_rarity_key,
+            get_label=lambda: self._get_kit_action_rarity_label,
+            get_validate=lambda: self._validate_inventory_shortcut_id_kit,
+            read_default_kit=lambda: self._get_id_kit_id(),
+            get_invalidate=lambda: self._inventory_evidence.invalidate,
+            get_debug=lambda: self._debug_log,
+            enqueue=lambda item_id, kit_id: ActionQueueManager().AddAction(
+                "IDENTIFY", Inventory.IdentifyItem, item_id, int(kit_id)
+            ),
+            get_drain=lambda: self._wait_for_action_queue_empty,
+            get_wait=lambda: Routines.Yield.wait,
+            read_timeout=lambda: IDENTIFY_CONFIRM_TIMEOUT_MS,
+            read_ids=lambda: self._get_inventory_item_ids(),
+            warn=lambda text: ConsoleLog(MODULE_NAME, text(), Console.MessageType.Warning),
         )
-
-        ActionQueueManager().AddAction("IDENTIFY", Inventory.IdentifyItem, item_id, int(id_kit_id))
-        queue_drained = yield from self._wait_for_action_queue_empty("IDENTIFY", timeout_ms=5000, step_ms=50)
-        if not queue_drained:
-            ConsoleLog(MODULE_NAME, f"MR Identify timed out starting item {item_id}.", Console.MessageType.Warning)
-            return "failed"
-
-        waited_ms = 0
-        while waited_ms <= IDENTIFY_CONFIRM_TIMEOUT_MS:
-            yield from Routines.Yield.wait(50)
-            waited_ms += 50
-            if item_id not in set(self._get_inventory_item_ids()):
-                self._debug_log(f"MR Identify stopped tracking {live_item.name} ({item_id}); item left inventory.")
-                return "missing_item"
-            current_item = self._build_inventory_item_info(item_id)
-            if current_item is not None and bool(current_item.identified):
-                self._inventory_evidence.invalidate(item_id)
-                self._debug_log(f"MR Identify completed {current_item.name} ({item_id}).")
-                return "identified"
-
-        ConsoleLog(MODULE_NAME, f"MR Identify timed out waiting for item {item_id} to become identified.", Console.MessageType.Warning)
-        return "failed"
+        return (
+            yield from _identify_execution.identify_item(
+                item,
+                rarity_keys=rarity_keys,
+                preferred_id_kit_id=preferred_id_kit_id,
+                preferred_id_kit_model_id=preferred_id_kit_model_id,
+                io=io,
+            )
+        )
 
     def _run_identify_pass(
         self,
@@ -21415,7 +21368,7 @@ class MerchantRulesWidget:
         rarity_keys: set[str] | None = None,
         preferred_id_kit_id: int = 0,
         preferred_id_kit_model_id: int = 0,
-    ):
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
         """Identify selected live items sequentially through the shared action queue.
 
         Each item is reacquired and its rarity, identification state, and kit availability are
@@ -21451,17 +21404,12 @@ class MerchantRulesWidget:
 
             items = self._collect_inventory_items()
             self.identify_last_signature = self._get_inventory_signature(items)
-            if rarity_keys is None:
-                candidates = self._collect_identify_candidates(items)
-            else:
-                safe_rarity_keys = {_normalize_rarity_key(key) for key in rarity_keys if _normalize_rarity_key(key)}
-                candidates = [
-                    item
-                    for item in items
-                    if int(item.item_id) > 0
-                    and not bool(item.identified)
-                    and _normalize_rarity_key(str(item.rarity or "")) in safe_rarity_keys
-                ]
+            candidates = _identify_execution.select_candidates(
+                items,
+                rarity_keys=rarity_keys,
+                get_configured=lambda: self._collect_identify_candidates,
+                get_normalize=lambda: _normalize_rarity_key,
+            )
             outcome.attempted = len(candidates)
             if not candidates:
                 self.last_identify_summary = self._format_identify_summary(
@@ -21484,28 +21432,9 @@ class MerchantRulesWidget:
                     preferred_id_kit_id=preferred_id_kit_id,
                     preferred_id_kit_model_id=preferred_id_kit_model_id,
                 )
-                if status == "identified":
-                    outcome.completed += 1
-                    continue
-                if status == "missing_item":
-                    outcome.depleted += 1
-                    continue
-                if status == "no_kit":
-                    outcome.unavailable += 1
-                    blocked_label = (
-                        "item(s): clicked ID kit unavailable"
-                        if max(0, int(preferred_id_kit_id)) > 0
-                        else "item(s): no ID kit"
-                    )
-                    blocked_counts[blocked_label] = blocked_counts.get(blocked_label, 0) + 1
-                    continue
-                if status == "blocked":
-                    outcome.unavailable += 1
-                    blocked_counts["item(s): no longer match selected rarity"] = (
-                        blocked_counts.get("item(s): no longer match selected rarity", 0) + 1
-                    )
-                    continue
-                outcome.timeout_failures += 1
+                _identify_execution.account_result(
+                    status, outcome, blocked_counts, preferred_id_kit_id=preferred_id_kit_id
+                )
 
             self.last_identify_summary = self._format_identify_summary(
                 outcome,
