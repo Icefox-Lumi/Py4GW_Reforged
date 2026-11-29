@@ -983,3 +983,89 @@ class ServiceResolutionSession:
             if not supported_map or resolved_count < len(coords):
                 self._debug_log(lambda: f"Context detail: {reason}")
         return self.cached_supported_context
+
+
+def offered_item_ids(service: object, *, get_safe_int: Callable[[], Callable[[object, int], int]]) -> list[int]:
+    getter = getattr(service, "GetOfferedItems", None)
+    if not callable(getter):
+        return []
+    try:
+        offered: list[int] = []
+        for raw_item_id in list(cast("list[object]", getter() or [])):
+            item_id = max(0, get_safe_int()(raw_item_id, 0))
+            if item_id > 0:
+                offered.append(item_id)
+        return offered
+    except Exception:
+        return []
+
+
+def offered_model_ids(item_ids: list[int], *, get_model: Callable[[], Callable[[int], int]]) -> set[int]:
+    model_ids: set[int] = set()
+    for item_id in item_ids:
+        try:
+            model_id = int(get_model()(int(item_id)))
+        except Exception:
+            model_id = 0
+        if model_id > 0:
+            model_ids.add(model_id)
+    return model_ids
+
+
+def includes_rune_stock(
+    item_ids: list[int],
+    model_ids: set[int],
+    *,
+    read_vigor: Callable[[], int],
+    get_rune_ids: Callable[[], Callable[[int], tuple[str, ...]]],
+) -> bool:
+    if int(read_vigor()) in model_ids:
+        return True
+    for item_id in item_ids:
+        try:
+            if get_rune_ids()(int(item_id)):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def classify_manual_vendor_stock(
+    merchant_models: set[int],
+    trader_item_ids: list[int],
+    trader_models: set[int],
+    *,
+    read_common: Callable[[], frozenset[int]],
+    read_rare: Callable[[], frozenset[int]],
+    get_scroll: Callable[[], Callable[[int], bool]],
+    get_rune_test: Callable[[], Callable[[list[int], set[int]], bool]],
+    read_normal_models: Callable[[], set[int]],
+    get_map_id: Callable[[], Callable[[], int]],
+    read_materials_key: Callable[[], str],
+    read_rare_key: Callable[[], str],
+    read_scroll_key: Callable[[], str],
+    read_rune_key: Callable[[], str],
+    read_merchant_key: Callable[[], str],
+) -> tuple[set[str], list[str]]:
+    merchant_types: set[str] = set()
+    if trader_models & read_common():
+        merchant_types.add(read_materials_key())
+    if trader_models & read_rare():
+        merchant_types.add(read_rare_key())
+    if any(get_scroll()(model_id) for model_id in trader_models):
+        merchant_types.add(read_scroll_key())
+    if get_rune_test()(trader_item_ids, trader_models):
+        merchant_types.add(read_rune_key())
+    normal_merchant_stock = read_normal_models()
+    if merchant_models & normal_merchant_stock:
+        merchant_types.add(read_merchant_key())
+    if not merchant_types and not trader_item_ids:
+        merchant_types.add(read_merchant_key())
+
+    signature_parts = [
+        str(int(get_map_id()() or 0)),
+        ",".join(sorted(merchant_types)),
+        ",".join(str(model_id) for model_id in sorted(merchant_models)),
+        ",".join(str(model_id) for model_id in sorted(trader_models)),
+    ]
+    return merchant_types, signature_parts

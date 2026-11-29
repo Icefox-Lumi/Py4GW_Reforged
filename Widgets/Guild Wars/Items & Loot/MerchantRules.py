@@ -19430,40 +19430,18 @@ class MerchantRulesWidget:
         return self._is_qualifying_merchant_session_open()
 
     def _get_offered_item_ids(self, service: object) -> list[int]:
-        getter = getattr(service, "GetOfferedItems", None)
-        if not callable(getter):
-            return []
-        try:
-            offered_item_ids: list[int] = []
-            for raw_item_id in list(getter() or []):
-                item_id = max(0, _safe_int(raw_item_id, 0))
-                if item_id > 0:
-                    offered_item_ids.append(item_id)
-            return offered_item_ids
-        except Exception:
-            return []
+        return _service_observation.offered_item_ids(service, get_safe_int=lambda: _safe_int)
 
     def _get_item_models_from_ids(self, item_ids: list[int]) -> set[int]:
-        model_ids: set[int] = set()
-        for item_id in item_ids:
-            try:
-                model_id = int(GLOBAL_CACHE.Item.GetModelID(int(item_id)))
-            except Exception:
-                model_id = 0
-            if model_id > 0:
-                model_ids.add(model_id)
-        return model_ids
+        return _service_observation.offered_model_ids(item_ids, get_model=lambda: GLOBAL_CACHE.Item.GetModelID)
 
     def _offered_items_include_rune_stock(self, item_ids: list[int], model_ids: set[int]) -> bool:
-        if int(ModelID.Rune_Of_Superior_Vigor.value) in model_ids:
-            return True
-        for item_id in item_ids:
-            try:
-                if self._get_standalone_rune_identifiers_for_item_id(int(item_id)):
-                    return True
-            except Exception:
-                continue
-        return False
+        return _service_observation.includes_rune_stock(
+            item_ids,
+            model_ids,
+            read_vigor=lambda: ModelID.Rune_Of_Superior_Vigor.value,
+            get_rune_ids=lambda: self._get_standalone_rune_identifiers_for_item_id,
+        )
 
     def _get_current_manual_vendor_context(self) -> ManualVendorContext:
         if not self._is_merchant_window_open():
@@ -19477,36 +19455,30 @@ class MerchantRulesWidget:
         merchant_models = self._get_item_models_from_ids(merchant_item_ids)
         trader_models = self._get_item_models_from_ids(trader_item_ids)
 
-        merchant_types: set[str] = set()
-        if trader_models & COMMON_CRAFTING_MATERIAL_MODEL_IDS:
-            merchant_types.add(MERCHANT_TYPE_MATERIALS)
-        if trader_models & RARE_CRAFTING_MATERIAL_MODEL_IDS:
-            merchant_types.add(MERCHANT_TYPE_RARE_MATERIALS)
-        if any(_is_scroll_trader_stock_model(model_id) for model_id in trader_models):
-            merchant_types.add(MERCHANT_TYPE_SCROLL_TRADER)
-        if self._offered_items_include_rune_stock(trader_item_ids, trader_models):
-            merchant_types.add(MERCHANT_TYPE_RUNE_TRADER)
-
-        normal_merchant_stock = {
-            int(ModelID.Identification_Kit.value),
-            int(ModelID.Superior_Identification_Kit.value),
-            int(ModelID.Salvage_Kit.value),
-            int(ModelID.Salvage_Kit_preSearing.value),
-            int(ModelID.Expert_Salvage_Kit.value),
-            int(ModelID.Superior_Salvage_Kit.value),
-            int(ModelID.Vial_Of_Dye.value),
-        }
-        if merchant_models & normal_merchant_stock:
-            merchant_types.add(MERCHANT_TYPE_MERCHANT)
-        if not merchant_types and not trader_item_ids:
-            merchant_types.add(MERCHANT_TYPE_MERCHANT)
-
-        signature_parts = [
-            str(int(Map.GetMapID() or 0)),
-            ",".join(sorted(merchant_types)),
-            ",".join(str(model_id) for model_id in sorted(merchant_models)),
-            ",".join(str(model_id) for model_id in sorted(trader_models)),
-        ]
+        merchant_types, signature_parts = _service_observation.classify_manual_vendor_stock(
+            merchant_models,
+            trader_item_ids,
+            trader_models,
+            read_common=lambda: COMMON_CRAFTING_MATERIAL_MODEL_IDS,
+            read_rare=lambda: RARE_CRAFTING_MATERIAL_MODEL_IDS,
+            get_scroll=lambda: _is_scroll_trader_stock_model,
+            get_rune_test=lambda: self._offered_items_include_rune_stock,
+            read_normal_models=lambda: {
+                int(ModelID.Identification_Kit.value),
+                int(ModelID.Superior_Identification_Kit.value),
+                int(ModelID.Salvage_Kit.value),
+                int(ModelID.Salvage_Kit_preSearing.value),
+                int(ModelID.Expert_Salvage_Kit.value),
+                int(ModelID.Superior_Salvage_Kit.value),
+                int(ModelID.Vial_Of_Dye.value),
+            },
+            get_map_id=lambda: Map.GetMapID,
+            read_materials_key=lambda: MERCHANT_TYPE_MATERIALS,
+            read_rare_key=lambda: MERCHANT_TYPE_RARE_MATERIALS,
+            read_scroll_key=lambda: MERCHANT_TYPE_SCROLL_TRADER,
+            read_rune_key=lambda: MERCHANT_TYPE_RUNE_TRADER,
+            read_merchant_key=lambda: MERCHANT_TYPE_MERCHANT,
+        )
         return ManualVendorContext(
             signature="|".join(signature_parts),
             merchant_types=merchant_types,

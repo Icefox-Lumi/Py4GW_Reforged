@@ -86662,6 +86662,7 @@ def _cp26_widget_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
     from zlib import decompress
 
+    raw = _cp27_widget_inverse(raw)
     forms: dict[str, tuple[tuple[int, ...], int, str]] = {
         "8f4dd991ff9118fb504cc1cccc7714b9da570cfe7e6efb143bb740c9f28da25d": (
             (2999, 989607, 989897, 991762),
@@ -86739,6 +86740,7 @@ def _cp26_widget_inverse(raw: bytes) -> bytes:
 def _cp26_harness_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
 
+    raw = _cp27_harness_inverse(raw)
     first = b"\r\ndef " + b"_cp26_widget_inverse("
     main = b"\r\ndef " + b"main() -> int:\r\n"
     _expect(raw.count(first) == raw.count(main) == 1, "CP26 unique definition interval")
@@ -89542,6 +89544,2927 @@ def _test_cp26_identify_callers(module: types.ModuleType) -> None:
     )
 
 
+def _cp27_widget_inverse(raw: bytes) -> bytes:
+    from base64 import b85decode
+    from hashlib import sha256
+    from zlib import decompress
+
+    forms: dict[str, tuple[tuple[int, ...], int, str, int]] = {
+        "c14348dac64b3302436a87af4a533bdb57a77b5921ce227672e7be0839ae3502": (
+            (889008, 889180, 889395, 890381),
+            1577531,
+            "8f4dd991ff9118fb504cc1cccc7714b9da570cfe7e6efb143bb740c9f28da25d",
+            1576662,
+        ),
+        "3b899e693a8a2e51e2ad4b4814b874393faa1af14a8a1f49c67f070f513aea6d": (
+            (884231, 884403, 884618, 885604),
+            1572754,
+            "94b858d9e155b48e4e678de68b9d8f415de8c57193c6f798ca59ed80a0aaeca0",
+            1571885,
+        ),
+    }
+    pin = sha256(raw).hexdigest()
+    _expect(pin in forms, f"CP27 unknown widget input {pin}")
+    offsets, expected_len, expected_sha, final_len = forms[pin]
+    _expect(len(raw) == final_len, "CP27 sealed widget size")
+    spans: tuple[tuple[int, str, bytes], ...] = (
+        (
+            95,
+            "0bd0405add747b900804ec4034feb397e345285f173f515af4df95cb08cbb3e0",
+            b"c-nPP%ZkD<6x|Q_4~MQ2DAKi{JCWJw2b5A`dou)TQf}_dIDc<nS}C2g$?Lpwfe~LMLX3UCF(RxY@sF!0MRFp!SW8Ux"
+            b"r_e1XDbB%@-h50_I13*Hm1!DtZAgt?dN(tAFv&N2<i&g~{I?*5F{pH1Qt9frL*t_4&P&mCd)M}`fx+hY$%gX-eJY?d"
+            b"y7#<T78xo}ial=TuCf$mG?vOPN4*)Q$h2M&+n4@;Y{h-;CtK6D<ZCsZ_3ChzqM1bZidw;OSX}V`5BC8I$A0h",
+        ),
+        (
+            113,
+            "82ad1f053ed828de6185c0014b934023f63b81a5097dd21be595400afcbce842",
+            b"c-m7?fPmcml+>K~%#>m)h2qqb=*+y5SOr@UQ$v%N3#vvTEx$-1vm`Yas7@g>55_FELZ|?NlA=m95o8O1rUDJuaQE?d"
+            b"a`cIJc69b|)$;@zr01Sm;tNva>7oHr05x1wQxny!)QaTPf)WK+FqN5~hu<m#RN2flgruE<0Uo`@dWk718ZaJ`8;Vj("
+            b"N{jLk>Ug;TQ7=>7",
+        ),
+        (
+            271,
+            "18a3ee8e90a2d49717f0a22110aad4dc379846033d702435cd8f14a92c028c83",
+            b"c-nPO!3x4K4805fLyp^JAK+O94<e{|4P{M7plc;<MgQJb3yv}0B_Vn5<ptmiHoz`6N3Y2qw%s{7!jr*Ex|6UMyz$_r"
+            b"dnlWz%}f{z5m|@LdIb{*#Uu`{lIXWEUVtNwnP0TEolB#<W|JB$kTo3+6fs2Qw6Z>jlai1%xyXh|0_G!FotyGX?b~+2"
+            b"^l#DvdiHdWu=^DDZb9GseAZ2c)orhA$kR7!uV2{",
+        ),
+        (
+            1283,
+            "1d6a41b5c778d094c9a5da03dd70f07c074d1bf902861a4c08b53cb1742f05a6",
+            b"c-pO0U2EGg6n!uBKZrgI8G_k!VGkzuTGKclvNsr|T!eL<YI7tb$z@^ezfW=8WKNe3FZF{h+4p={x<`cUt~HwKkt+vo"
+            b")1tj57Tvvd=7D_J4ry?CF%%M66KA+U18Xg?vE&_@=UJ97Va}qDWxBk9EGiS0MhnRDI9Wg%7uN^;OSO;-L9>L-Z=+=i"
+            b"<=0Qio}qYMm_;mkOWB_9gf>?j3etkDjBXkjtXQY3?>j@Zzk?J3skI@`Ga}X4cQDmeF=zQ=0VRv#gpEyEZ0ZnnU86w("
+            b"(&5^IR8`Xn1k)+p`J;pW_PcjvXJ;B>pO?wO&H=2nS@Q<=_+H$1(9bcyRE}m_<undcfy&8RR@_Og;7+>mi8mbvv(uQO"
+            b"Ytcw;;J?7UdEzUaTnw$j0=bcD^>1AA!#i{^P3!ruCZWDazu<Wd@djTO{~Gnmep~kO`Rjg7j_NQQH>T3=2<ihQ`qxLz"
+            b"c!u5qY2`|B*BOMC8)tpb-H&PgSw{PH<863@&Og$a2E^y|eQ><KSF@||o0f`NZ5#?Zw)9H5*EoF!9Fq;%JCALg<3G6`"
+            b"E-!uqQ*ytf",
+        ),
+    )
+    for offset, (size, digest, old) in reversed(list(zip(offsets, spans, strict=True))):
+        portion = raw[offset : offset + size]
+        _expect(raw.count(portion) == 1 and sha256(portion).hexdigest() == digest, f"CP27 widget span {offset}")
+        raw = raw[:offset] + decompress(b85decode(old)) + raw[offset + size :]
+    _expect(len(raw) == expected_len and sha256(raw).hexdigest() == expected_sha, "CP27 exact CP26 widget form")
+    return raw
+
+
+def _cp27_harness_inverse(raw: bytes) -> bytes:
+    from hashlib import sha256
+
+    start_tag = b"\r\ndef " + b"_cp27_widget_inverse("
+    end_tag = b"\r\ndef " + b"main() -> int:\r\n"
+    _expect(raw.count(start_tag) == raw.count(end_tag) == 1, "CP27 unique harness interval")
+    start = raw.index(start_tag) + 2
+    end = raw.index(end_tag) + 2
+    block = raw[start:end]
+    digest = "1feeb6b3e29573e9f0db22ff35a1a182755b6a57936a987312de53637e8f0afc"
+    needle = digest.encode()
+    _expect(len(block) == int("00142702") and block.count(needle) == 1, "CP27 definition size and mask")
+    _expect(sha256(block.replace(needle, b"0" * 64)).hexdigest() == digest, "CP27 complete masked definition block")
+    raw = raw[:start] + raw[end:]
+    rows = b"".join(
+        f'                ("{name}", lambda: _test_{name}(module)),\r\n'.encode()
+        for suffix in ("owner_route", "evidence", "classification", "callers")
+        for name in ("cp27_vendor_stock_" + suffix,)
+    )
+    for region in (
+        rows,
+        b"    raw = " + b"_cp27_widget_inverse(raw)\r\n",
+        b"    raw = " + b"_cp27_harness_inverse(raw)\r\n",
+    ):
+        _expect(raw.count(region) == 1, "CP27 unique private harness addition")
+        raw = raw.replace(region, b"", 1)
+    _expect(
+        len(raw) == 4226529
+        and sha256(raw).hexdigest() == "d2a915761526a93073e69f4fb1a9a0c09a467e572430b012493b5216afaa89b0",
+        "CP27 exact corrected CP26 harness",
+    )
+    return raw
+
+
+def _test_cp27_vendor_stock_owner_route(module: types.ModuleType) -> None:
+    from contextlib import ExitStack
+    from hashlib import sha1
+    from hashlib import sha256
+    from inspect import Parameter
+    from inspect import isgeneratorfunction
+    from inspect import signature
+    from unittest.mock import patch
+
+    owner = sys.modules["Sources.icefox.MerchantRules.service_observation"]
+    path = REPO_ROOT / "Sources/icefox/MerchantRules/service_observation.py"
+    raw = path.read_bytes()
+    prefix, suffix = raw[:41561], raw[41561:]
+    _expect(module._service_observation is owner, "CP27 canonical service binding")
+    _expect(
+        Path(str(owner.__file__)).resolve() == path and Path(str(getattr(owner.__spec__, "origin", None))) == path,
+        "CP27 actual service origin",
+    )
+    _expect(
+        len(raw) == 44613
+        and sha256(raw).hexdigest() == "03f9ed9b0db1d86f338576cf856d9972437d4e0986376172750fb282290d0986",
+        "CP27 complete service",
+    )
+    _expect(
+        len(suffix) == 3052
+        and sha256(suffix).hexdigest() == "e7d5c5d9ad5e851630a2451927d48c160c79ff0b9fa4d7ca17ac48be6620e450",
+        "CP27 service suffix",
+    )
+    _expect(
+        sha256(prefix).hexdigest() == "461934ff7482f583c806f47a24df4bcfc83e1e0c953d2d43ca8fc51ab2b230ab",
+        "CP27 exact predecessor service",
+    )
+    normalized = prefix.replace(b"\r\n", b"\n")
+    blob = sha1(b"blob " + str(len(normalized)).encode() + b"\0" + normalized).hexdigest()
+    _expect(blob == "06cdf4991582280976425abdd2e39782d3dfa755", "CP27 predecessor service Git payload")
+    signatures = {
+        "offered_item_ids": ("service", "get_safe_int"),
+        "offered_model_ids": ("item_ids", "get_model"),
+        "includes_rune_stock": ("item_ids model_ids", "read_vigor get_rune_ids"),
+        "classify_manual_vendor_stock": (
+            "merchant_models trader_item_ids trader_models",
+            "read_common read_rare get_scroll get_rune_test read_normal_models get_map_id "
+            "read_materials_key read_rare_key read_scroll_key read_rune_key read_merchant_key",
+        ),
+    }
+    for name, (data, keywords) in signatures.items():
+        fn = getattr(owner, name)
+        params = tuple(signature(fn).parameters.values())
+        _expect(
+            fn.__globals__ is vars(owner)
+            and Path(fn.__code__.co_filename).resolve() == path
+            and fn.__module__ == owner.__name__
+            and not isgeneratorfunction(fn),
+            f"CP27 defining service function {name}",
+        )
+        _expect(tuple(p.name for p in params) == tuple((data + " " + keywords).split()), f"CP27 {name} order")
+        for p in params:
+            kind = Parameter.POSITIONAL_OR_KEYWORD if p.name in data.split() else Parameter.KEYWORD_ONLY
+            _expect(p.kind == kind and p.default is Parameter.empty, f"CP27 required {p.name}")
+            _expect(p.annotation is not Parameter.empty, f"CP27 typed {p.name}")
+
+    widget: Any = _make_widget(module)
+    endpoint, ids, models = object(), [17, 18], {29}
+    targets = ("offered_item_ids", "offered_model_ids", "includes_rune_stock")
+    results = {target: object() for target in targets}
+    route: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+    bindings: list[dict[str, Any]] = []
+
+    def sink(target: str) -> Callable[..., object]:
+        def routed(*args: Any, **kwargs: Any) -> object:
+            route.append((target, args, kwargs))
+            return results[target]
+
+        return routed
+
+    with ExitStack() as stack:
+        for target in targets:
+            stack.enter_context(patch.object(owner, target, sink(target)))
+        products = (
+            widget._get_offered_item_ids(endpoint),
+            widget._get_item_models_from_ids(ids),
+            widget._offered_items_include_rune_stock(ids, models),
+        )
+        positional = ((endpoint,), (ids,), (ids, models))
+        suppliers = (("get_safe_int",), ("get_model",), ("read_vigor", "get_rune_ids"))
+        _expect(len(route) == 3, "CP27 exact route count")
+        for (actual, args, kwargs), target, output, borrowed, keys in zip(
+            route, targets, products, positional, suppliers, strict=True
+        ):
+            aliases = [left is right for left, right in zip(args, borrowed, strict=True)]
+            matched = output is results[target]
+            _expect(
+                actual == target and matched and all(aliases) and tuple(kwargs) == keys,
+                f"CP27 target, result, borrowed arguments and suppliers for {target}",
+            )
+            bindings.append(dict(target=actual, direct=matched, borrowed=aliases, suppliers=list(kwargs)))
+        safe, model, rune, vigor = object(), object(), object(), object()
+        stack.enter_context(patch.object(module, "_safe_int", safe))
+        stack.enter_context(
+            patch.object(module.GLOBAL_CACHE, "Item", types.SimpleNamespace(GetModelID=model), create=True)
+        )
+        stack.enter_context(patch.object(widget, "_get_standalone_rune_identifiers_for_item_id", rune))
+        enum = types.SimpleNamespace(Rune_Of_Superior_Vigor=types.SimpleNamespace(value=vigor))
+        stack.enter_context(patch.object(module, "ModelID", enum))
+        selected = (
+            route[0][2]["get_safe_int"]() is safe,
+            route[1][2]["get_model"]() is model,
+            route[2][2]["read_vigor"]() is vigor,
+            route[2][2]["get_rune_ids"]() is rune,
+        )
+        _expect(all(selected), "CP27 distinct live supplier selections")
+    result = object()
+    closed = _cp27_vendor_stock_trace(module, "closed-route")
+    route_evidence = dict(
+        bindings=bindings, distinct_results=len(set(results.values())), late=list(selected), closed=closed
+    )
+    _expect(route_evidence["distinct_results"] == 3, "CP27 three distinguishable live route products")
+    merchant, trader = object(), object()
+    merchant_ids, trader_ids = [501], [601]
+    merchant_models, trader_models = {2989}, {111}
+    kinds = {"merchant"}
+    events: list[str] = []
+    product = object()
+    inputs: dict[str, Any] = {}
+
+    def third(**kwargs: Any) -> object:
+        raise AssertionError(f"CP27 constructor selected after join: {kwargs}")
+
+    class Parts(list[str]):
+        def __iter__(self) -> Any:
+            events.append("join")
+            vars(module)["ManualVendorContext"] = third
+            return super().__iter__()
+
+    parts = Parts(["100", "merchant", "2989", "111"])
+
+    def construct(**kwargs: Any) -> object:
+        events.append("ctor")
+        _expect(tuple(kwargs) == ("signature", "merchant_types", "merchant_item_ids", "trader_item_ids"), "CP27 kwargs")
+        _expect(
+            kwargs["signature"] == "100|merchant|2989|111"
+            and kwargs["merchant_types"] is kinds
+            and kwargs["merchant_item_ids"] is merchant_ids
+            and kwargs["trader_item_ids"] is trader_ids,
+            "CP27 widget continuation aliases",
+        )
+        return product
+
+    def classify(*args: Any, **kwargs: Any) -> tuple[set[str], list[str]]:
+        events.append("classify")
+        _expect(
+            len(args) == 3 and args[0] is merchant_models and args[1] is trader_ids and args[2] is trader_models,
+            "CP27 classifier positional aliases",
+        )
+        _expect(tuple(kwargs) == tuple(signatures["classify_manual_vendor_stock"][1].split()), "CP27 binding names")
+        inputs.update(kwargs)
+        return kinds, parts
+
+    def second_offers(handle: Any) -> list[int]:
+        _expect(handle is trader, "CP27 previously captured trader handle")
+        events.append("second offers")
+        return trader_ids
+
+    def first_offers(handle: Any) -> list[int]:
+        _expect(handle is merchant, "CP27 captured merchant handle")
+        events.append("first offers")
+        widget._get_offered_item_ids = second_offers
+        module.GLOBAL_CACHE.Trading.Trader = object()
+        return merchant_ids
+
+    def second_models(items: list[int]) -> set[int]:
+        _expect(items is trader_ids, "CP27 trader model facade input")
+        events.append("second models")
+        return trader_models
+
+    def first_models(items: list[int]) -> set[int]:
+        _expect(items is merchant_ids, "CP27 merchant model facade input")
+        events.append("first models")
+        widget._get_item_models_from_ids = second_models
+        return merchant_models
+
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(widget, "_is_merchant_window_open", lambda: True))
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE, "Trading", types.SimpleNamespace(Merchant=merchant, Trader=trader), create=True
+            )
+        )
+        stack.enter_context(patch.object(widget, "_get_offered_item_ids", first_offers))
+        stack.enter_context(patch.object(widget, "_get_item_models_from_ids", first_models))
+        stack.enter_context(patch.object(owner, "classify_manual_vendor_stock", classify))
+        stack.enter_context(patch.object(module, "ManualVendorContext", construct))
+        _expect(widget._get_current_manual_vendor_context() is product, "CP27 direct constructor product")
+        _expect(
+            events == ["first offers", "second offers", "first models", "second models", "classify", "join", "ctor"],
+            "CP27 replaceable routes and callee before join",
+        )
+        for key, symbol in (
+            ("read_common", "COMMON_CRAFTING_MATERIAL_MODEL_IDS"),
+            ("read_rare", "RARE_CRAFTING_MATERIAL_MODEL_IDS"),
+            ("get_scroll", "_is_scroll_trader_stock_model"),
+            ("read_materials_key", "MERCHANT_TYPE_MATERIALS"),
+            ("read_rare_key", "MERCHANT_TYPE_RARE_MATERIALS"),
+            ("read_scroll_key", "MERCHANT_TYPE_SCROLL_TRADER"),
+            ("read_rune_key", "MERCHANT_TYPE_RUNE_TRADER"),
+            ("read_merchant_key", "MERCHANT_TYPE_MERCHANT"),
+        ):
+            token = object()
+            stack.enter_context(patch.object(module, symbol, token))
+            _expect(inputs[key]() is token, f"CP27 late supplier {key}")
+        stack.enter_context(patch.object(module.Map, "GetMapID", result))
+        stack.enter_context(patch.object(widget, "_offered_items_include_rune_stock", result))
+        _expect(
+            inputs["get_map_id"]() is result and inputs["get_rune_test"]() is result, "CP27 late callable suppliers"
+        )
+        stock = (
+            "Identification_Kit",
+            "Superior_Identification_Kit",
+            "Salvage_Kit",
+            "Salvage_Kit_preSearing",
+            "Expert_Salvage_Kit",
+            "Superior_Salvage_Kit",
+            "Vial_Of_Dye",
+        )
+        names = types.SimpleNamespace(**{name: types.SimpleNamespace(value=41 + i) for i, name in enumerate(stock)})
+        stack.enter_context(patch.object(module, "ModelID", names))
+        _expect(inputs["read_normal_models"]() == set(range(41, 48)), "CP27 late seven-member value supplier")
+    _cp27_widget_inverse(MERCHANT_RULES_PATH.read_bytes())
+    _cp27_harness_inverse(Path(__file__).read_bytes())
+
+
+def _cp27_vendor_stock_trace(module: Any, family: str) -> dict[str, Any]:
+    from contextlib import ExitStack
+    from unittest.mock import patch
+
+    def closed_stock(widget: Any) -> dict[str, Any]:
+        import dis
+
+        attempts: list[str] = []
+
+        class Guard:
+            def __init__(self, prefix: str) -> None:
+                object.__setattr__(self, "_prefix", prefix)
+
+            def __getattribute__(self, name: str) -> Any:
+                key = object.__getattribute__(self, "_prefix") + "." + name
+                attempts.append(key)
+                raise AssertionError(key)
+
+        seams = {
+            "GLOBAL_CACHE": ("Trading", "Item"),
+            "Map": ("GetMapID",),
+            "ModelID": (
+                "Rune_Of_Superior_Vigor",
+                "Identification_Kit",
+                "Superior_Identification_Kit",
+                "Salvage_Kit",
+                "Salvage_Kit_preSearing",
+                "Expert_Salvage_Kit",
+                "Superior_Salvage_Kit",
+                "Vial_Of_Dye",
+            ),
+            "_service_observation": (
+                "offered_item_ids",
+                "offered_model_ids",
+                "includes_rune_stock",
+                "classify_manual_vendor_stock",
+            ),
+        }
+        forbidden = set(seams) | {
+            "COMMON_CRAFTING_MATERIAL_MODEL_IDS",
+            "RARE_CRAFTING_MATERIAL_MODEL_IDS",
+            "_is_scroll_trader_stock_model",
+            "_safe_int",
+            "_get_offered_item_ids",
+            "_get_item_models_from_ids",
+            "_offered_items_include_rune_stock",
+            "_get_standalone_rune_identifiers_for_item_id",
+            "MERCHANT_TYPE_MATERIALS",
+            "MERCHANT_TYPE_RARE_MATERIALS",
+            "MERCHANT_TYPE_SCROLL_TRADER",
+            "MERCHANT_TYPE_RUNE_TRADER",
+            "MERCHANT_TYPE_MERCHANT",
+        }
+        code = widget._get_current_manual_vendor_context.__code__
+        loads = {
+            op.offset: op.argval
+            for op in dis.get_instructions(code)
+            if op.opname in ("LOAD_GLOBAL", "LOAD_ATTR", "LOAD_METHOD")
+        }
+        context_loads: list[str] = []
+
+        def observe(subject: Any, offset: int) -> None:
+            _expect(subject is code, "CP27 monitored genuine closed widget frame")
+            name = loads.get(offset)
+            if name == "ManualVendorContext":
+                context_loads.append(name)
+            elif name in forbidden:
+                attempts.append("widget-load." + str(name))
+
+        contexts: list[Any] = []
+        cuts: list[list[str]] = []
+        constructor_reads: list[list[str]] = []
+        with ExitStack() as stack:
+            stack.callback(_configure_test_merchant_session(module, False))
+            for provider, members in seams.items():
+                spy = Guard(provider)
+                stack.enter_context(patch.object(module, provider, spy))
+                for member in members:
+                    try:
+                        getattr(getattr(module, provider), member)
+                    except AssertionError:
+                        pass
+            calibrated = list(attempts)
+            _expect(
+                calibrated == [f"{provider}.{member}" for provider, members in seams.items() for member in members],
+                "CP27 installed closed attribute traps before clearing calibration",
+            )
+            attempts.clear()
+            monitor: Any = getattr(sys, "monitoring")
+            tool = next(index for index in range(6) if monitor.get_tool(index) is None)
+            monitor.use_tool_id(tool, "CP27 closed stock reads")
+            try:
+                monitor.register_callback(tool, monitor.events.INSTRUCTION, observe)
+                monitor.set_local_events(tool, code, monitor.events.INSTRUCTION)
+                for _ in range(2):
+                    contexts.append(widget._get_current_manual_vendor_context())
+                    cuts.append(list(attempts))
+                    constructor_reads.append(list(context_loads))
+                    attempts.clear()
+                    context_loads.clear()
+            finally:
+                monitor.set_local_events(tool, code, 0)
+                monitor.register_callback(tool, monitor.events.INSTRUCTION, None)
+                monitor.free_tool_id(tool)
+        a, b = contexts
+        fields = [
+            a.merchant_types,
+            b.merchant_types,
+            a.merchant_item_ids,
+            b.merchant_item_ids,
+            a.trader_item_ids,
+            b.trader_item_ids,
+        ]
+        defaults = [
+            [c.signature, sorted(c.merchant_types), list(c.merchant_item_ids), list(c.trader_item_ids)]
+            for c in contexts
+        ]
+        distinct = len({id(field) for field in fields})
+        _expect(
+            type(a) is type(b) is module.ManualVendorContext
+            and a is not b
+            and distinct == 6
+            and defaults == [["", [], [], []], ["", [], [], []]]
+            and cuts == [[], []]
+            and constructor_reads == [["ManualVendorContext"], ["ManualVendorContext"]],
+            "CP27 two genuine closed continuations, fresh defaults and zero attempted stock reads on either call",
+        )
+        return dict(
+            defaults=defaults,
+            distinct=distinct,
+            distinct_contexts=a is not b,
+            calibration=calibrated,
+            stock_attempts=cuts,
+            constructor_reads=constructor_reads,
+        )
+
+    if family == "closed-route":
+        return closed_stock(_make_widget(module))
+
+    class StockWitness:
+        def __init__(self) -> None:
+            self.rows: dict[str, Any] = {}
+            self.raw: dict[str, Any] = {}
+            self.roots: list[BaseException] = []
+            self.captures: list[tuple[dict[str, Any], bytes]] = []
+
+        def expect(self, label: str, actual: Any, expected: Any) -> None:
+            _expect(actual == expected, f"CP27 {label}: {actual!r} != {expected!r}")
+            _expect(label not in self.rows, f"CP27 duplicate observation: {label}")
+            self.rows[label] = json.loads(json.dumps(actual, ensure_ascii=True, allow_nan=False))
+
+        def token(self, exc: BaseException) -> int:
+            for index, previous in enumerate(self.roots):
+                if previous is exc:
+                    return index
+            self.roots.append(exc)
+            return len(self.roots) - 1
+
+        def graph(self, exc: BaseException) -> dict[str, Any]:
+            import linecache
+
+            nodes: dict[str, Any] = {}
+
+            def visit(current: BaseException | None) -> int | None:
+                if current is None:
+                    return None
+                token = self.token(current)
+                key = str(token)
+                if key in nodes:
+                    return token
+                frames: list[list[Any]] = []
+                tb = current.__traceback__
+                while tb is not None:
+                    code = tb.tb_frame.f_code
+                    frames.append(
+                        [
+                            code.co_filename,
+                            code.co_name,
+                            tb.tb_lineno,
+                            linecache.getline(code.co_filename, tb.tb_lineno),
+                        ]
+                    )
+                    tb = tb.tb_next
+                node: dict[str, Any] = dict(
+                    type=type(current).__qualname__,
+                    module=type(current).__module__,
+                    args=list(current.args),
+                    message=str(current),
+                    notes=list(getattr(current, "__notes__", ())),
+                    suppress=current.__suppress_context__,
+                    frames=frames,
+                    rendered="".join(traceback.format_exception(current)),
+                )
+                nodes[key] = node
+                node["cause"] = visit(current.__cause__)
+                node["context"] = visit(current.__context__)
+                return token
+
+            return {"root": visit(exc), "nodes": nodes}
+
+        @contextmanager
+        def watch(self, label: str, error: BaseException) -> Iterator[None]:
+            captured: list[dict[str, Any]] = []
+            supplied = self.graph(error)
+            seen: set[tuple[int, int, int]] = set()
+            keep_frames: list[Any] = []
+
+            def observe(frame: Any, event: str, arg: Any) -> Any:
+                if event == "exception" and arg[1] is error:
+                    phase = "propagation"
+                elif event == "line" and sys.exception() is error:
+                    if frame.f_code.co_name not in (
+                        "safe_int",
+                        "offered_item_ids",
+                        "offered_model_ids",
+                        "includes_rune_stock",
+                        "_get_offered_item_ids",
+                        "_get_item_models_from_ids",
+                        "_offered_items_include_rune_stock",
+                        "escaping",
+                    ):
+                        return observe
+                    marker = (id(frame), frame.f_lineno, id(error))
+                    if marker in seen:
+                        return observe
+                    seen.add(marker)
+                    keep_frames.append(frame)
+                    phase = "handler"
+                else:
+                    return observe
+                row: dict[str, Any] = dict(
+                    phase=phase,
+                    function=frame.f_code.co_name,
+                    file=frame.f_code.co_filename,
+                    line=frame.f_lineno,
+                    graph=self.graph(error),
+                )
+                if event == "exception":
+                    edge: list[list[Any]] = []
+                    tb = arg[2]
+                    while tb is not None:
+                        code = tb.tb_frame.f_code
+                        edge.append([code.co_filename, code.co_name, tb.tb_lineno])
+                        tb = tb.tb_next
+                    row["trace_event_frames"] = edge
+                self.captures.append((row, json.dumps(row, ensure_ascii=True).encode("ascii")))
+                captured.append(row)
+                return observe
+
+            # Install before the call. The trace observes real propagations even for recoverable faults.
+            previous = sys.gettrace()
+            try:
+                sys.settrace(observe)
+                yield
+            finally:
+                sys.settrace(previous)
+                self.raw[label] = dict(supplied=supplied, captures=captured)
+                _expect(bool(captured), f"CP27 {label}: fault never reached a traced provider")
+
+        def escaping(self, label: str, error: BaseException, call: Callable[[], Any]) -> None:
+            with self.watch(label, error):
+                try:
+                    call()
+                except BaseException as got:
+                    _expect(got is error, f"CP27 {label}: wrong escaped object {got!r}")
+                    self.raw[label + "/driver"] = self.graph(got)
+                else:
+                    raise AssertionError(f"CP27 {label}: expected {type(error).__name__} to escape")
+            self.expect(label + "/escaped", [type(error).__name__, str(error)], [type(error).__name__, str(error)])
+
+        def finish(self) -> dict[str, Any]:
+            for row, sealed in self.captures:
+                _expect(json.dumps(row, ensure_ascii=True).encode("ascii") == sealed, "CP27 mutated event snapshot")
+            return {"portable": self.rows, "raw": self.raw}
+
+    def evidence() -> dict[str, Any]:
+        witness = StockWitness()
+        ns = types.SimpleNamespace
+        w: Any = _make_widget(module)
+        original_safe: Any = module._safe_int
+        trace: list[Any] = []
+
+        def service(values: Any) -> Any:
+            return ns(GetOfferedItems=lambda: values)
+
+        class Descriptor:
+            def __init__(self, error: BaseException) -> None:
+                self.error = error
+
+            @property
+            def GetOfferedItems(self) -> Any:
+                trace.append("descriptor")
+                raise self.error
+
+        empty: list[Any] = []
+        for obj in (None, object(), ns(GetOfferedItems=1)):
+            empty.append(w._get_offered_item_ids(obj))
+        missed = AttributeError("offer-missing")
+        with witness.watch("descriptor-missing", missed):
+            empty.append(w._get_offered_item_ids(Descriptor(missed)))
+        denied = RuntimeError("offer-denied")
+        witness.escaping("descriptor-denied", denied, lambda: w._get_offered_item_ids(Descriptor(denied)))
+        witness.expect(
+            "empty and descriptors", [empty, len(set(map(id, empty))), trace], [[[], [], [], []], 4, ["descriptor"] * 2]
+        )
+        trace.clear()
+
+        class Tokens:
+            def __init__(self, values: tuple[Any, ...], truth: bool = True, fail: BaseException | None = None) -> None:
+                self.values = values
+                self.truth = truth
+                self.fail = fail
+
+            def __bool__(self) -> bool:
+                trace.append("truth")
+                return self.truth
+
+            def __iter__(self) -> Iterator[Any]:
+                for i, value in enumerate(self.values):
+                    trace.append(f"yield{i}")
+                    yield value
+                if self.fail is not None:
+                    trace.append("iter-fault")
+                    raise self.fail
+                trace.append("exhaust")
+
+        token = object()
+
+        class Selected:
+            @property
+            def GetOfferedItems(self) -> Any:
+                trace.append("get")
+
+                def fetch() -> Tokens:
+                    trace.append("call")
+                    return Tokens((token, token))
+
+                return fetch
+
+        def second(raw: object, default: int) -> int:
+            trace.append(["B", raw is token, default])
+            return 73
+
+        def first(raw: object, default: int) -> int:
+            trace.append(["A", raw is token, default])
+            module._safe_int = second
+            return 41
+
+        with patch.object(module, "_safe_int", first):
+            values = w._get_offered_item_ids(Selected())
+        witness.expect(
+            "reselected coercer",
+            [values, trace],
+            [[41, 73], ["get", "call", "truth", "yield0", "yield1", "exhaust", ["A", True, 0], ["B", True, 0]]],
+        )
+        trace.clear()
+        witness.expect(
+            "false iterable", [w._get_offered_item_ids(service(Tokens((token,), False))), trace], [[], ["truth"]]
+        )
+        trace.clear()
+        broken = ValueError("iteration failed before coercion")
+        with patch.object(module, "_safe_int", first), witness.watch("iterable failed", broken):
+            result = w._get_offered_item_ids(service(Tokens((token,), fail=broken)))
+        witness.expect("materialization fault", [result, trace], [[], ["truth", "yield0", "iter-fault"]])
+        trace.clear()
+
+        class Integer:
+            def __init__(self, convert: Callable[[], int]) -> None:
+                self.convert = convert
+
+            def __int__(self) -> int:
+                return self.convert()
+
+        bad = ValueError("bad scalar")
+
+        def bad_integer() -> int:
+            trace.append("bad-int")
+            raise bad
+
+        def observe_safe(value: Any, default: int) -> int:
+            trace.append(["safe", value if isinstance(value, str) else "bad", default])
+            return original_safe(value, default)
+
+        with patch.object(module, "_safe_int", observe_safe), witness.watch("real safe_int catches", bad):
+            result = w._get_offered_item_ids(service([" 0x11 ", Integer(bad_integer), "0x13"]))
+        witness.expect(
+            "per-element default",
+            [result, trace],
+            [[17, 19], [["safe", " 0x11 ", 0], ["safe", "bad", 0], "bad-int", ["safe", "0x13", 0]]],
+        )
+        trace.clear()
+        witness.expect(
+            "positive duplicates", w._get_offered_item_ids(service(["0x21", 0, -2, None, "x", "0x21"])), [33, 33]
+        )
+
+        for error in (RuntimeError("ordinary coercer"), BaseException("base coercer")):
+            trace.clear()
+
+            def replacement(value: int, default: int) -> int:
+                trace.append(["coerce", value, default])
+                if value == 2:
+                    raise error
+                return 41
+
+            def consume() -> Any:
+                return w._get_offered_item_ids(service(Tokens((1, 2, 3))))
+
+            with patch.object(module, "_safe_int", replacement):
+                if isinstance(error, Exception):
+                    with witness.watch("ordinary coercer", error):
+                        result = consume()
+                    witness.expect(
+                        "whole list discarded", [result, all(result is not prev for prev in empty)], [[], True]
+                    )
+                else:
+                    witness.escaping("base coercer", error, consume)
+            witness.expect(
+                str(error) + "/prefix",
+                trace,
+                ["truth", "yield0", "yield1", "yield2", "exhaust", ["coerce", 1, 0], ["coerce", 2, 0]],
+            )
+            if isinstance(error, Exception):
+                first = result
+                trace.clear()
+                error = RuntimeError("ordinary coercer")
+                with patch.object(module, "_safe_int", replacement), witness.watch("ordinary coercer repeat", error):
+                    second_empty = consume()
+                prefix = ["truth", "yield0", "yield1", "yield2", "exhaust", ["coerce", 1, 0], ["coerce", 2, 0]]
+                witness.expect(
+                    "same-catch empty list freshness",
+                    [
+                        type(first) is list,
+                        type(second_empty) is list,
+                        first,
+                        second_empty,
+                        first is not second_empty,
+                        trace,
+                    ],
+                    [True, True, [], [], True, prefix],
+                )
+
+        class MethodSource:
+            def __init__(self, label: str, callback: Callable[[int], Any]) -> None:
+                self.label = label
+                self.callback = callback
+
+            @property
+            def GetModelID(self) -> Any:
+                trace.append("select-" + self.label)
+                return self.callback
+
+        def model_value(label: str, item_id: int, value: int) -> Integer:
+            trace.append([label, item_id])
+
+            def convert() -> int:
+                trace.append(["model-int", value])
+                return value
+
+            return Integer(convert)
+
+        a = MethodSource("A", lambda item_id: model_value("A", item_id, 101))
+        b = MethodSource("B", lambda item_id: model_value("B", item_id, 202))
+
+        def rebind_id() -> int:
+            trace.append("arg-int")
+            module.GLOBAL_CACHE.Item = b
+            return 31
+
+        trace.clear()
+        with patch.object(module.GLOBAL_CACHE, "Item", a, create=True):
+            result = w._get_item_models_from_ids([Integer(rebind_id), 31])
+        witness.expect(
+            "duplicate ID re-selection",
+            [sorted(result), trace],
+            [
+                [101, 202],
+                ["select-A", "arg-int", ["A", 31], ["model-int", 101], "select-B", ["B", 31], ["model-int", 202]],
+            ],
+        )
+
+        for error in (ValueError("model result"), BaseException("model result base")):
+            trace.clear()
+
+            def model(i: int) -> Any:
+                trace.append(["model", i])
+                if i == 2:
+
+                    def convert_result() -> int:
+                        trace.append("conversion-fault")
+                        raise error
+
+                    return Integer(convert_result)
+                return {1: 17, 3: 19, 4: 0, 5: -1}[i]
+
+            with patch.object(module.GLOBAL_CACHE, "Item", ns(GetModelID=model), create=True):
+                if isinstance(error, Exception):
+                    with witness.watch(str(error), error):
+                        result = w._get_item_models_from_ids([1, 2, 3, 4, 5])
+                    witness.expect(
+                        "model recovery",
+                        [sorted(result), trace],
+                        [
+                            [17, 19],
+                            [["model", 1], ["model", 2], "conversion-fault", ["model", 3], ["model", 4], ["model", 5]],
+                        ],
+                    )
+                else:
+                    witness.escaping(str(error), error, lambda: w._get_item_models_from_ids([1, 2, 3]))
+                    witness.expect("model escape prefix", trace, [["model", 1], ["model", 2], "conversion-fault"])
+
+        class FailingIDs:
+            def __init__(self, error: BaseException) -> None:
+                self.error = error
+
+            def __iter__(self) -> Iterator[int]:
+                trace.append("item")
+                yield 5
+                trace.append("next-fault")
+                raise self.error
+
+        trace.clear()
+        iteration = ValueError("model next")
+
+        def lookup(i: int) -> int:
+            trace.append(["lookup", i])
+            return 123
+
+        with patch.object(module.GLOBAL_CACHE, "Item", ns(GetModelID=lookup), create=True):
+            witness.escaping("model iteration", iteration, lambda: w._get_item_models_from_ids(FailingIDs(iteration)))
+        witness.expect("model iteration prefix", trace, ["item", ["lookup", 5], "next-fault"])
+
+        class Truth:
+            def __init__(self, label: str, value: bool, fault: BaseException | None = None) -> None:
+                self.label = label
+                self.value = value
+                self.fault = fault
+
+            def __bool__(self) -> bool:
+                trace.append(["truth", self.label])
+                if self.fault is not None:
+                    raise self.fault
+                return self.value
+
+        class RuneProvider:
+            def __init__(self) -> None:
+                self.which = "A"
+                self.budget = 0
+                self.truth_error: BaseException | None = None
+
+            @property
+            def _get_standalone_rune_identifiers_for_item_id(self) -> Callable[[int], Truth]:
+                label = self.which
+                trace.append("select-" + label)
+                if self.budget <= 0:
+                    raise AssertionError("unexpected rune provider lookup")
+                self.budget -= 1
+
+                def selected(item_id: int) -> Truth:
+                    trace.append([label, item_id])
+                    return Truth(label, label == "B", self.truth_error if label == "A" else None)
+
+                return selected
+
+        provider = RuneProvider()
+        rune = module.MerchantRulesWidget._offered_items_include_rune_stock
+
+        def new_rune_provider() -> int:
+            trace.append("arg-int")
+            provider.which = "B"
+            return 31
+
+        trace.clear()
+        # Calibrate the lookup trap before proving the two absence cases.
+        try:
+            getattr(provider, "_get_standalone_rune_identifiers_for_item_id")
+        except AssertionError:
+            pass
+        witness.expect("rune lookup trap calibrated", trace, ["select-A"])
+        trace.clear()
+        witness.expect("Vigor skips lookup", [rune(provider, [31], {5551}), trace], [True, []])
+        provider.budget = 2
+        witness.expect(
+            "rune reacquisition and short circuit",
+            [rune(provider, [Integer(new_rune_provider), 31, 99], set()), trace],
+            [True, ["select-A", "arg-int", ["A", 31], ["truth", "A"], "select-B", ["B", 31], ["truth", "B"]]],
+        )
+
+        for error in (ValueError("rune truth"), BaseException("rune truth base")):
+            trace.clear()
+            provider.which = "A"
+            provider.budget = 2
+            provider.truth_error = error
+            where = str(error)
+            if isinstance(error, Exception):
+                with witness.watch(where, error):
+                    result = rune(provider, [Integer(new_rune_provider), 31], set())
+                witness.expect(
+                    "rune truth recovery",
+                    [result, trace],
+                    [True, ["select-A", "arg-int", ["A", 31], ["truth", "A"], "select-B", ["B", 31], ["truth", "B"]]],
+                )
+            else:
+                witness.escaping(where, error, lambda: rune(provider, [Integer(new_rune_provider), 31], set()))
+                witness.expect("rune truth escape prefix", trace, ["select-A", "arg-int", ["A", 31], ["truth", "A"]])
+        trace.clear()
+        provider.which = "A"
+        provider.budget = 1
+        provider.truth_error = None
+        broken_next = ValueError("rune next")
+        witness.escaping("rune iteration", broken_next, lambda: rune(provider, FailingIDs(broken_next), set()))
+        witness.expect("rune iteration prefix", trace, ["item", "select-A", ["A", 5], ["truth", "A"], "next-fault"])
+
+        evidence_store = w._inventory_evidence
+        witness.expect("initial modifier cache", list(evidence_store._modifier_cache), [])
+        trace.clear()
+        kind = module.ItemType.Rune_Mod
+        genuine_normalize = module._normalize_rune_identifier
+        genuine_build = w._build_inventory_item_info
+        genuine_ids = w._get_standalone_rune_identifiers_for_item_id
+        rows: list[Any] = []
+
+        def terminal(label: str, result: Any) -> Callable[..., Any]:
+            def called(*args: Any) -> Any:
+                trace.append([label, *args])
+                return result
+
+            return called
+
+        modifier = ns(
+            GetIdentifier=terminal("identifier", 101), GetArg1=terminal("arg1", 1), GetArg2=terminal("arg2", 2)
+        )
+        item = ns(
+            GetModelID=terminal("model", 111),
+            GetItemType=terminal("type", (int(kind), kind.name)),
+            GetName=terminal("name", "CP27 Rune"),
+            Properties=ns(
+                GetQuantity=terminal("quantity", 1),
+                GetValue=terminal("value", 7),
+                IsCustomized=terminal("customized", False),
+                IsInscribable=terminal("inscribable", False),
+            ),
+            Type=ns(
+                IsArmor=terminal("armor", False),
+                IsMaterial=terminal("material", False),
+                IsRareMaterial=terminal("rare", False),
+                IsTome=terminal("tome", False),
+            ),
+            Rarity=ns(GetRarity=terminal("rarity", (3, "Gold"))),
+            Mods=ns(GetModifiers=terminal("mods", [modifier])),
+            Usage=ns(
+                IsIdentified=terminal("identified", True),
+                IsSalvageable=terminal("salvageable", True),
+                IsIDKit=terminal("idkit", False),
+                IsSalvageKit=terminal("salvagekit", False),
+            ),
+            Customization=ns(IsStackable=terminal("stackable", False)),
+        )
+
+        def parse(raw: Any, parse_type: Any, model: int, db: Any) -> Any:
+            trace.append(["parse", [list(row) for row in raw], parse_type is kind, model, db is evidence_store._mod_db])
+            return ns(runes=[ns(rune=ns(identifier="rune.alpha"))], weapon_mods=[], is_rune=False, requirements=9)
+
+        def normalize(identifier: str) -> str:
+            trace.append(["normalize", identifier])
+            return genuine_normalize(identifier)
+
+        def build(item_id: int) -> Any:
+            row = genuine_build(item_id)
+            rows.append(row)
+            _expect(type(row) is module.InventoryItemInfo, "CP27 actual inventory evidence row")
+            trace.append(["row", row.item_id, row.model_id, row.standalone_kind, list(row.rune_identifiers)])
+            return row
+
+        def ids(item_id: int) -> Any:
+            result = genuine_ids(item_id)
+            _expect(type(result) is tuple, "CP27 standalone identifiers have their actual tuple type")
+            trace.append(["ids", list(result)])
+            return result
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(module.GLOBAL_CACHE, "Item", item, create=True))
+            stack.enter_context(patch.object(evidence_store, "_parse_modifiers", parse))
+            stack.enter_context(patch.object(module, "_normalize_rune_identifier", normalize))
+            stack.enter_context(patch.object(w, "_build_inventory_item_info", build))
+            stack.enter_context(patch.object(w, "_get_standalone_rune_identifiers_for_item_id", ids))
+            result = w._offered_items_include_rune_stock([1001], {111})
+        head = ["model", "quantity", "value", "type", "rarity", "armor", "mods"]
+        tail = [
+            "name",
+            "identified",
+            "salvageable",
+            "customized",
+            "inscribable",
+            "material",
+            "rare",
+            "idkit",
+            "salvagekit",
+            "stackable",
+            "tome",
+        ]
+        expected = [
+            *[[key, 1001] for key in head],
+            ["identifier"],
+            ["arg1"],
+            ["arg2"],
+            ["parse", [[101, 1, 2]], True, 111, True],
+            *[[key, 1001] for key in tail],
+            ["row", 1001, 111, module.RUNE_STANDALONE_KIND, ["rune.alpha"]],
+            ["normalize", "rune.alpha"],
+            ["normalize", "rune.alpha"],
+            ["ids", ["rune.alpha"]],
+        ]
+        witness.expect(
+            "real singleton rune",
+            [
+                result,
+                trace,
+                len(rows),
+                evidence_store.cache_misses,
+                list(evidence_store._modifier_cache),
+                list(rows[0].raw_modifiers),
+            ],
+            [True, expected, 1, 1, [1001], [(101, 1, 2)]],
+        )
+        return witness.finish()
+
+    def classification() -> dict[str, Any]:
+        import inspect
+
+        witness = StockWitness()
+        ns = types.SimpleNamespace
+        original_constructor = module.ManualVendorContext
+        original_scroll = module._is_scroll_trader_stock_model
+        classifier = module.MerchantRulesWidget._get_current_manual_vendor_context
+        lines, first_line = inspect.getsourcelines(classifier)
+        return_line = first_line + next(
+            i for i, line in enumerate(lines) if line.strip() == "return ManualVendorContext("
+        )
+        names = (
+            "Identification_Kit",
+            "Superior_Identification_Kit",
+            "Salvage_Kit",
+            "Salvage_Kit_preSearing",
+            "Expert_Salvage_Kit",
+            "Superior_Salvage_Kit",
+            "Vial_Of_Dye",
+        )
+        enum = module.ModelID
+        base_values = {key: int(getattr(enum, key).value) for key in names}
+        models = {501: 2989, 601: 921, 602: 922, 603: 5551, 604: 22279, 605: 0, 606: 0, 607: 12345, 608: 54321}
+
+        def snapshot(value: Any) -> list[Any]:
+            return [
+                value.signature,
+                sorted(value.merchant_types),
+                list(value.merchant_item_ids),
+                list(value.trader_item_ids),
+            ]
+
+        def ordinary(
+            label: str, merchant: list[int], trader: list[int], signature: str, *, fallback: bool = False
+        ) -> None:
+            w: Any = _make_widget(module)
+            offers: list[Any] = []
+            lookups: list[int] = []
+
+            def observe(role: str, values: list[int]) -> Any:
+                def read() -> list[int]:
+                    offers.append([role, list(values)])
+                    return values
+
+                return ns(GetOfferedItems=read)
+
+            def model(i: int) -> int:
+                lookups.append(i)
+                return models[i]
+
+            def standalone(i: int) -> tuple[str, ...]:
+                return ("r",) if fallback and i == 607 else ()
+
+            trading = ns(Merchant=observe("m", merchant), Trader=observe("t", trader))
+            with ExitStack() as stack:
+                stack.callback(_configure_test_merchant_session(module, True))
+                stack.enter_context(patch.object(module.GLOBAL_CACHE, "Trading", trading, create=True))
+                stack.enter_context(patch.object(module.GLOBAL_CACHE, "Item", ns(GetModelID=model), create=True))
+                stack.enter_context(patch.object(w, "_get_standalone_rune_identifiers_for_item_id", standalone))
+                context = w._get_current_manual_vendor_context()
+            expected_types = signature.split("|")[1]
+            witness.expect(
+                label,
+                [type(context) is original_constructor, snapshot(context), offers, lookups],
+                [
+                    True,
+                    [signature, expected_types.split(",") if expected_types else [], merchant, trader],
+                    [["m", merchant], ["t", trader]],
+                    merchant + trader,
+                ],
+            )
+
+        ordinary("empty", [], [], "100|merchant||")
+        ordinary("unknown positive trader", [], [605], "100|||")
+        ordinary("merchant kits and duplicates", [501, 501], [], "100|merchant|2989|")
+        ordinary("both materials", [], [602, 601], "100|material_trader,rare_material_trader||921,922")
+        ordinary("scroll", [], [604], "100|scroll_trader||22279")
+        ordinary("Vigor", [], [603], "100|rune_trader||5551")
+        ordinary("standalone", [], [607], "100|rune_trader||12345", fallback=True)
+        ordinary(
+            "mixed",
+            [501],
+            [604, 603, 602, 601, 601],
+            "100|material_trader,merchant,rare_material_trader,rune_trader,scroll_trader|2989|921,922,5551,22279",
+        )
+
+        w: Any = _make_widget(module)
+        events: list[Any] = []
+
+        closed = closed_stock(w)
+        witness.expect(
+            "closed defaults",
+            [*closed["defaults"], closed["distinct"], events],
+            [["", [], [], []], ["", [], [], []], 6, []],
+        )
+        witness.expect("closed stock access guards", closed, dict(closed, stock_attempts=[[], []]))
+
+        for label, cache in (("absent Trading", ns()), ("null Trading", ns(Trading=None))):
+            w = _make_widget(module)
+            offered = w._get_offered_item_ids
+            events.clear()
+
+            def with_handle(handle: Any) -> Any:
+                events.append(["read", handle is None])
+                return offered(handle)
+
+            with ExitStack() as stack:
+                stack.callback(_configure_test_merchant_session(module, True))
+                stack.enter_context(patch.object(module, "GLOBAL_CACHE", cache))
+                stack.enter_context(patch.object(w, "_get_offered_item_ids", with_handle))
+                context = w._get_current_manual_vendor_context()
+            witness.expect(
+                label,
+                [snapshot(context), events],
+                [["100|merchant||", ["merchant"], [], []], [["read", True], ["read", True]]],
+            )
+
+        # Capture both original endpoints, while selecting both facade methods afresh for the trader pass.
+        events.clear()
+        w = _make_widget(module)
+        offer = w._get_offered_item_ids
+        model_set = w._get_item_models_from_ids
+        offers_seen: list[Any] = []
+        sets_seen: list[Any] = []
+
+        def merchant_get() -> list[int]:
+            events.append("merchant-get")
+            module.GLOBAL_CACHE.Trading = ns(Trader=ns(GetOfferedItems=lambda: [999]))
+            return [501]
+
+        def trader_get() -> list[int]:
+            events.append("old-trader-get")
+            return [603]
+
+        old_merchant, old_trader = ns(GetOfferedItems=merchant_get), ns(GetOfferedItems=trader_get)
+
+        class Trading:
+            def __bool__(self) -> bool:
+                events.append("unexpected-truth")
+                return False
+
+            @property
+            def Merchant(self) -> Any:
+                events.append("merchant-handle")
+                return old_merchant
+
+            @property
+            def Trader(self) -> Any:
+                events.append("trader-handle")
+                return old_trader
+
+        def offer_b(handle: Any) -> Any:
+            events.append(["offer-B", handle is old_trader])
+            result = offer(handle)
+            offers_seen.append(result)
+            return result
+
+        def offer_a(handle: Any) -> Any:
+            events.append(["offer-A", handle is old_merchant])
+            w._get_offered_item_ids = offer_b
+            result = offer(handle)
+            offers_seen.append(result)
+            return result
+
+        def models_b(items: Any) -> Any:
+            events.append(["model-B", items is offers_seen[1]])
+            result = model_set(items)
+            sets_seen.append(result)
+            return result
+
+        def models_a(items: Any) -> Any:
+            events.append(["model-A", items is offers_seen[0]])
+            w._get_item_models_from_ids = models_b
+            result = model_set(items)
+            sets_seen.append(result)
+            return result
+
+        true_rune = w._offered_items_include_rune_stock
+
+        def check_rune(items: Any, ids: Any) -> bool:
+            events.append(["rune", items is offers_seen[1], ids is sets_seen[1]])
+            return true_rune(items, ids)
+
+        with ExitStack() as stack:
+            stack.callback(_configure_test_merchant_session(module, True))
+            stack.enter_context(patch.object(module.GLOBAL_CACHE, "Trading", Trading(), create=True))
+            stack.enter_context(
+                patch.object(module.GLOBAL_CACHE, "Item", ns(GetModelID=models.__getitem__), create=True)
+            )
+            stack.enter_context(patch.object(w, "_get_offered_item_ids", offer_a))
+            stack.enter_context(patch.object(w, "_get_item_models_from_ids", models_a))
+            stack.enter_context(patch.object(w, "_offered_items_include_rune_stock", check_rune))
+            context = w._get_current_manual_vendor_context()
+        witness.expect(
+            "captured handles and late facades",
+            [
+                events,
+                snapshot(context),
+                context.merchant_item_ids is offers_seen[0],
+                context.trader_item_ids is offers_seen[1],
+            ],
+            [
+                [
+                    "merchant-handle",
+                    "trader-handle",
+                    ["offer-A", True],
+                    "merchant-get",
+                    ["offer-B", True],
+                    "old-trader-get",
+                    ["model-A", True],
+                    ["model-B", True],
+                    ["rune", True, True],
+                ],
+                ["100|merchant,rune_trader|2989|5551", ["merchant", "rune_trader"], [501], [603]],
+                True,
+                True,
+            ],
+        )
+
+        # Rebind the next lookup as a side effect of its predecessor, including non-matching branches.
+        events.clear()
+        w = _make_widget(module)
+        trader_models = {54321, 12345, 2989}
+        order = list(trader_models)
+
+        def selected_second(i: int) -> bool:
+            events.append(["scroll-B", i])
+            return True
+
+        def selected_first(i: int) -> bool:
+            events.append(["scroll-A", i])
+            module._is_scroll_trader_stock_model = selected_second
+            return False
+
+        class LateIntersection(set[int]):
+            def __and__(self, other: Any) -> Any:
+                events.append(["intersect", sorted(other)])
+                if other == frozenset({12345}):
+                    module.RARE_CRAFTING_MATERIAL_MODEL_IDS = frozenset({54321})
+                    module.MERCHANT_TYPE_MATERIALS = "late-common"
+                return super().__and__(other)
+
+        class EnumValue:
+            def __init__(self, source: str, name: str) -> None:
+                self.source = source
+                self.name = name
+
+            def __int__(self) -> int:
+                events.append(["enum", self.source, self.name])
+                if self.name == names[0]:
+                    module.ModelID = EnumRoot("B")
+                return base_values[self.name]
+
+        class EnumRoot:
+            def __init__(self, role: str) -> None:
+                self.role = role
+
+            def __getattr__(self, name: str) -> Any:
+                if name in names:
+                    return ns(value=EnumValue(self.role, name))
+                return getattr(enum, name)
+
+        results = iter([{2989}, LateIntersection(trader_models)])
+
+        def model_results(_items: list[int]) -> set[int]:
+            return next(results)
+
+        def no_runes(_item: int) -> tuple[str, ...]:
+            return ()
+
+        with ExitStack() as stack:
+            stack.callback(_configure_test_merchant_session(module, True))
+            stack.enter_context(
+                patch.object(
+                    module.GLOBAL_CACHE,
+                    "Trading",
+                    ns(Merchant=ns(GetOfferedItems=lambda: [501]), Trader=ns(GetOfferedItems=lambda: [607, 608, 501])),
+                    create=True,
+                )
+            )
+            stack.enter_context(patch.object(w, "_get_item_models_from_ids", model_results))
+            stack.enter_context(patch.object(w, "_get_standalone_rune_identifiers_for_item_id", no_runes))
+            stack.enter_context(patch.object(module, "COMMON_CRAFTING_MATERIAL_MODEL_IDS", frozenset({12345})))
+            stack.enter_context(patch.object(module, "RARE_CRAFTING_MATERIAL_MODEL_IDS", frozenset[int]()))
+            stack.enter_context(patch.object(module, "MERCHANT_TYPE_MATERIALS", "early-common"))
+            stack.enter_context(patch.object(module, "ModelID", EnumRoot("A")))
+            stack.enter_context(patch.object(module, "_is_scroll_trader_stock_model", selected_first))
+            context = w._get_current_manual_vendor_context()
+        witness.expect(
+            "late categories, enum roots and scroll",
+            [events, context.signature],
+            [
+                [
+                    ["intersect", [12345]],
+                    ["intersect", [54321]],
+                    ["scroll-A", order[0]],
+                    ["scroll-B", order[1]],
+                    *[["enum", "A" if i == 0 else "B", name] for i, name in enumerate(names)],
+                ],
+                "100|late-common,merchant,rare_material_trader,scroll_trader|2989|2989,12345,54321",
+            ],
+        )
+
+        events.clear()
+        w = _make_widget(module)
+        before: dict[str, Any] = {}
+        products: list[Any] = []
+        selected_offers: list[Any] = []
+        actual_offers = w._get_offered_item_ids
+
+        def retain_offers(handle: Any) -> Any:
+            result = actual_offers(handle)
+            selected_offers.append(result)
+            events.append(["offers", list(result)])
+            return result
+
+        def constructor_a(*args: Any, **kwargs: Any) -> Any:
+            events.append("unexpected-A")
+            return original_constructor(*args, **kwargs)
+
+        def constructor_b(*args: Any, **kwargs: Any) -> Any:
+            product = original_constructor(*args, **kwargs)
+            products.append(product)
+            events.append(["B", list(args), list(kwargs), snapshot(product)])
+            _expect(kwargs["merchant_types"] is before["types"], "CP27 constructor borrows exact classification set")
+            _expect(
+                kwargs["merchant_item_ids"] is before["merchant"] is selected_offers[0], "CP27 merchant offers identity"
+            )
+            _expect(kwargs["trader_item_ids"] is before["trader"] is selected_offers[1], "CP27 trader offers identity")
+            return product
+
+        def switch_map() -> int:
+            events.append("map-rebind")
+            module.ManualVendorContext = constructor_b
+            return 100
+
+        from hashlib import sha256
+
+        staged_owner = module._service_observation
+        owner_hash = sha256(Path(staged_owner.__file__).read_bytes()).hexdigest()
+        candidate = owner_hash == "03f9ed9b0db1d86f338576cf856d9972437d4e0986376172750fb282290d0986"
+        _expect(
+            candidate or owner_hash == "461934ff7482f583c806f47a24df4bcfc83e1e0c953d2d43ca8fc51ab2b230ab",
+            "CP27 staged existing owner for return observation",
+        )
+        owner_code = staged_owner.classify_manual_vendor_stock.__code__ if candidate else None
+        owner_returns: list[Any] = []
+        owner_cuts: list[dict[str, Any]] = []
+
+        def watch_return(frame: Any, event: str, arg: Any) -> Any:
+            if (
+                frame.f_code is classifier.__code__
+                and event == "line"
+                and frame.f_lineno == return_line
+                and "types" not in before
+            ):
+                f = frame.f_locals
+                parts = f["signature_parts"]
+                before.update(types=f["merchant_types"], merchant=f["merchant_item_ids"], trader=f["trader_item_ids"])
+                if candidate:
+                    _expect(len(owner_returns) == 1, "CP27 one real owner return before widget continuation")
+                    owner_types, owner_parts = owner_returns[0]
+                    aliases = [owner_types is before["types"], owner_parts is parts]
+                    _expect(all(aliases), "CP27 classifier direct return identity")
+                    owner_cuts.append(
+                        dict(
+                            event="widget-unpack",
+                            file=frame.f_code.co_filename,
+                            line=frame.f_lineno,
+                            aliases=aliases,
+                            types=sorted(f["merchant_types"]),
+                            parts=list(parts),
+                        )
+                    )
+                events.append(
+                    ["W-return", list(parts), sorted(before["types"]), list(before["merchant"]), list(before["trader"])]
+                )
+            elif event == "return" and frame.f_code is owner_code:
+                _expect(
+                    frame.f_back.f_code is classifier.__code__
+                    and type(arg) is tuple
+                    and len(arg) == 2
+                    and type(arg[0]) is set
+                    and type(arg[1]) is list,
+                    "CP27 actual staged classifier returned both objects directly to W",
+                )
+                returned = cast(tuple[set[str], list[str]], arg)
+                owner_returns.append(returned)
+                owner_cuts.append(
+                    dict(
+                        event="owner-return",
+                        file=frame.f_code.co_filename,
+                        line=frame.f_lineno,
+                        types=sorted(returned[0]),
+                        parts=list(returned[1]),
+                    )
+                )
+            return watch_return
+
+        with ExitStack() as stack:
+            stack.callback(_configure_test_merchant_session(module, True))
+            stack.enter_context(
+                patch.object(
+                    module.GLOBAL_CACHE,
+                    "Trading",
+                    ns(Merchant=ns(GetOfferedItems=lambda: [501]), Trader=ns(GetOfferedItems=list[int])),
+                    create=True,
+                )
+            )
+            stack.enter_context(
+                patch.object(module.GLOBAL_CACHE, "Item", ns(GetModelID=models.__getitem__), create=True)
+            )
+            stack.enter_context(patch.object(w, "_get_offered_item_ids", retain_offers))
+            stack.enter_context(patch.object(module.Map, "GetMapID", switch_map))
+            stack.enter_context(patch.object(module, "ManualVendorContext", constructor_a))
+            previous = sys.gettrace()
+            try:
+                sys.settrace(watch_return)
+                context = w._get_current_manual_vendor_context()
+            finally:
+                sys.settrace(previous)
+        if candidate:
+            _expect(len(owner_returns) == 1 and len(owner_cuts) == 2, "CP27 exactly one real classifier handoff")
+            witness.raw["classifier return identity"] = owner_cuts
+        d = ["100|merchant|2989|", ["merchant"], [501], []]
+        witness.expect("late constructor returned object", [len(products), context is products[0]], [1, True])
+        values_then = json.dumps(events, ensure_ascii=True).encode("ascii")
+        context.merchant_types.clear()
+        context.merchant_item_ids.append(666)
+        context.trader_item_ids.append(777)
+        if candidate:
+            owner_returns[0][1].append("after return")
+            _expect(
+                all(
+                    cut["types"] == ["merchant"] and cut["parts"] == ["100", "merchant", "2989", ""]
+                    for cut in owner_cuts
+                ),
+                "CP27 event-time owner and widget snapshots survive later set and list mutation",
+            )
+        witness.expect(
+            "constructor time binding and frozen copies",
+            [events, json.dumps(events, ensure_ascii=True).encode("ascii") == values_then],
+            [
+                [
+                    ["offers", [501]],
+                    ["offers", []],
+                    "map-rebind",
+                    ["W-return", ["100", "merchant", "2989", ""], ["merchant"], [501], []],
+                    ["B", [], ["signature", "merchant_types", "merchant_item_ids", "trader_item_ids"], d],
+                ],
+                True,
+            ],
+        )
+
+        for cut in ("common", "rare", "scroll", "rune", "enum", "map", "sorting", "constructor"):
+            events.clear()
+            w = _make_widget(module)
+            fault = ValueError("classify/" + cut)
+            fault.add_note("CP27 stock classification")
+            previous_fault = LookupError("prior provider")
+            fault.__cause__ = previous_fault
+            fault.__context__ = previous_fault
+
+            def mark(key: str) -> None:
+                events.append(key)
+                if key == cut:
+                    raise fault
+
+            class FaultSet(set[int]):
+                def __and__(self, other: Any) -> Any:
+                    mark("common" if other is module.COMMON_CRAFTING_MATERIAL_MODEL_IDS else "rare")
+                    return super().__and__(other)
+
+            class SortKey(int):
+                def __lt__(self, other: Any) -> bool:
+                    mark("sorting")
+                    return int(self) < int(other)
+
+            class FaultEnum:
+                def __getattr__(self, name: str) -> Any:
+                    if name == names[0]:
+                        mark("enum")
+                    return getattr(enum, name)
+
+            def real_scroll(model: int) -> bool:
+                mark("scroll")
+                return original_scroll(model)
+
+            def check_ids(items: Any, ids: Any) -> bool:
+                mark("rune")
+                return False
+
+            def read_map() -> int:
+                mark("map")
+                return 100
+
+            def make(*args: Any, **kwargs: Any) -> Any:
+                mark("constructor")
+                return original_constructor(*args, **kwargs)
+
+            answers = iter([{SortKey(3), SortKey(4)}, FaultSet({111})])
+
+            def answer(_items: list[int]) -> Any:
+                return next(answers)
+
+            with ExitStack() as stack:
+                stack.callback(_configure_test_merchant_session(module, True))
+                stack.enter_context(patch.object(module.GLOBAL_CACHE, "Trading", ns(), create=True))
+                stack.enter_context(patch.object(w, "_get_item_models_from_ids", answer))
+                stack.enter_context(patch.object(module, "_is_scroll_trader_stock_model", real_scroll))
+                stack.enter_context(patch.object(w, "_offered_items_include_rune_stock", check_ids))
+                stack.enter_context(patch.object(module, "ModelID", FaultEnum()))
+                stack.enter_context(patch.object(module, "ManualVendorContext", make))
+                stack.enter_context(patch.object(module.Map, "GetMapID", read_map))
+                witness.escaping("classification/" + cut, fault, w._get_current_manual_vendor_context)
+            order_of_cuts = ["common", "rare", "scroll", "rune", "enum", "map", "sorting", "constructor"]
+            witness.expect("classification prefix/" + cut, events, order_of_cuts[: order_of_cuts.index(cut) + 1])
+        return witness.finish()
+
+    def callers() -> dict[str, Any]:
+        import builtins
+        import inspect
+        import linecache
+        from collections import deque
+        from datetime import datetime
+        from hashlib import sha256
+
+        queue_path = REPO_ROOT / "Py4GWCoreLib/py4gwcorelib_src/ActionQueue.py"
+        proxy_path = REPO_ROOT / "Py4GWCoreLib/GlobalCache/MerchantCache.py"
+        queue_bytes = queue_path.read_bytes()
+        proxy_bytes = proxy_path.read_bytes()
+        _expect(
+            sha256(queue_bytes).hexdigest() == "fdfcb345ba8762ea45e2be9634e2974c686d683844713ba7583eb547e3268708",
+            "CP27 actual ActionQueue source",
+        )
+        _expect(
+            sha256(proxy_bytes).hexdigest() == "6b03321468dfd64a3e7a4a1ba260cced0aec8020e5f551b42ff5c3c957fe614f",
+            "CP27 actual TradingCache source",
+        )
+        queue_classes = [
+            node
+            for node in ast.parse(queue_bytes, str(queue_path)).body
+            if isinstance(node, ast.ClassDef) and node.name in {"ActionQueue", "ActionQueueNode", "ActionQueueManager"}
+        ]
+        _expect(
+            [node.name for node in queue_classes] == ["ActionQueue", "ActionQueueNode", "ActionQueueManager"],
+            "CP27 queue class origins",
+        )
+        queue_code = compile(ast.Module(body=list(queue_classes), type_ignores=[]), str(queue_path), "exec")
+        proxy_code = compile(proxy_bytes, str(proxy_path), "exec", dont_inherit=True)
+        signature = "100|merchant|2989|"
+        portable: dict[str, Any] = {}
+        raw: dict[str, Any] = {}
+
+        def lane(name: str) -> None:
+            patches = _CP5PatchSet()
+            events: list[Any] = []
+            details: list[Any] = []
+            cuts: list[Any] = []
+            graphs: list[Any] = []
+            writes: list[Any] = []
+            contexts: list[Any] = []
+            marks: list[tuple[int, int]] = []
+            fields: list[Any] = []
+            submissions: list[Any] = []
+            sinks: list[Any] = []
+            logs: list[Any] = []
+            parts: list[Any] = []
+            releases: list[str] = []
+            plans: list[Any] = []
+            consulted: list[str] = []
+            model_stages: list[str] = []
+            affected: list[Any] = []
+            fault = RuntimeError("cp27 stock map")
+            fault.add_note("CP27 manual vendor stock observation")
+            f: Any = types.SimpleNamespace(
+                q=0,
+                visible=3,
+                merchant=[501],
+                trader=[],
+                target=False,
+                armed=False,
+                armed_reads=0,
+                merchant_key=False,
+                phase="setup",
+                windows={},
+                paused=0,
+                resumed=0,
+                raw=None,
+                wrapper=None,
+                cb=None,
+                confirmed=None,
+                selected=None,
+            )
+            widget: Any = None
+            restore_frame: Callable[[], None] | None = None
+            previous_trace = sys.gettrace()
+
+            def require(condition: bool, label: str) -> None:
+                if not condition:
+                    raise AssertionError(f"CP27 callers/{name}: {label}; Q={f.q}; tail={events[-12:]!r}")
+
+            def counts() -> tuple[int, int, int]:
+                return (
+                    widget.merchant_rules_owned_work_count,
+                    widget.merchant_rules_owned_action_count,
+                    widget.merchant_rules_remote_dispatch_count,
+                )
+
+            def graph(site: str, error: BaseException) -> None:
+                nodes: list[dict[str, Any]] = []
+                refs: list[BaseException] = []
+
+                def visit(exc: BaseException | None) -> int | None:
+                    if exc is None:
+                        return None
+                    for index, seen in enumerate(refs):
+                        if seen is exc:
+                            return index
+                    index = len(refs)
+                    refs.append(exc)
+                    tb = exc.__traceback__
+                    frames: list[Any] = []
+                    while tb is not None:
+                        code = tb.tb_frame.f_code
+                        frames.append(
+                            [
+                                code.co_filename,
+                                code.co_name,
+                                tb.tb_lineno,
+                                linecache.getline(code.co_filename, tb.tb_lineno).strip(),
+                            ]
+                        )
+                        tb = tb.tb_next
+                    record: dict[str, Any] = {
+                        "type": type(exc).__name__,
+                        "args": [repr(value) for value in exc.args],
+                        "text": str(exc),
+                        "notes": list(getattr(exc, "__notes__", ())),
+                        "suppress": exc.__suppress_context__,
+                        "frames": frames,
+                        "formatted": "".join(traceback.format_exception(exc)),
+                    }
+                    nodes.append(record)
+                    record["cause"] = visit(exc.__cause__)
+                    record["context"] = visit(exc.__context__)
+                    return index
+
+                visit(error)
+                affected.extend(refs)
+                graphs.append([site, json.loads(json.dumps(nodes))])
+                if site != "classify_manual_vendor_stock":
+                    events.append(["exception", site, type(error).__name__, str(error), error is fault])
+
+            def caller() -> types.FrameType:
+                frame = inspect.currentframe()
+                assert frame is not None and frame.f_back is not None and frame.f_back.f_back is not None
+                return frame.f_back.f_back
+
+            def origin(frame: Any) -> list[Any]:
+                return [
+                    frame.f_code.co_filename,
+                    frame.f_code.co_name,
+                    frame.f_lineno,
+                    linecache.getline(frame.f_code.co_filename, frame.f_lineno).strip(),
+                ]
+
+            def ordinary_map() -> int:
+                details.append(["map", f.q, f.phase, origin(caller()), 100])
+                return 100
+
+            def fault_map() -> int:
+                module.Map.GetMapID = ordinary_map
+                require(f.merchant_key, "merchant key selected before armed map")
+                f.armed_reads += 1
+                details.append(["armed-map", f.q, origin(caller())])
+                try:
+                    raise fault
+                except RuntimeError as exc:
+                    graph("armed-map", exc)
+                    raise
+
+            real_enum = module.ModelID
+            stock_names = (
+                "Identification_Kit",
+                "Superior_Identification_Kit",
+                "Salvage_Kit",
+                "Salvage_Kit_preSearing",
+                "Expert_Salvage_Kit",
+                "Superior_Salvage_Kit",
+                "Vial_Of_Dye",
+            )
+
+            class ObservedValue:
+                def __init__(self, attr: str, value: int) -> None:
+                    self.name = attr
+                    self.number = value
+
+                @property
+                def value(self) -> int:
+                    model_stages.append(self.name)
+                    if self.name == "Vial_Of_Dye":
+                        require(not f.armed, "stock hook armed twice")
+                        f.armed = True
+                        module.Map.GetMapID = fault_map
+                    return self.number
+
+            class ModelView:
+                def __getattr__(self, attr: str) -> Any:
+                    member = getattr(real_enum, attr)
+                    if f.target and attr in stock_names:
+                        return ObservedValue(attr, member.value)
+                    return member
+
+            class QueueTimer:
+                def __init__(self) -> None:
+                    self.start = 0
+
+                def Start(self) -> None:
+                    self.start = f.q
+
+                def Reset(self) -> None:
+                    self.start = f.q
+
+                def HasElapsed(self, threshold: int) -> bool:
+                    expired = f.q - self.start >= threshold
+                    events.append(["throttle", f.q, threshold, expired])
+                    return expired
+
+            def stepped_wait(ms: int) -> Generator[tuple[int, int], None, None]:
+                mark = (ms, len(marks) + 1)
+                marks.append(mark)
+                details.append(["wait", f.q, list(mark), origin(caller())])
+                yield mark
+
+            class Terminal:
+                def merchant_buy_item(self, item_id: int, price: int) -> None:
+                    require(
+                        f.cb._callback is submissions[0] and submissions[0].__self__ is self,
+                        "sink observed the captured bound endpoint",
+                    )
+                    sinks.append([item_id, price, f.visible, list(counts())])
+
+                def get_merchant_item_list(self) -> list[int]:
+                    return offered("merchant")
+
+                def get_trader_item_list(self) -> list[int]:
+                    return offered("trader")
+
+            def offered(which: str) -> list[int]:
+                ids: list[int] = f.merchant if which == "merchant" else f.trader
+                events.append(["offers", which, list(ids)])
+                return ids
+
+            def get_model(item_id: int) -> int:
+                result = 2989 if item_id in (501, 502) else 0
+                events.append(["model", item_id, result])
+                return result
+
+            def quantity(model: int) -> int:
+                require(model == 2989, "wrong inventory model")
+                details.append(["quantity", f.q, f.visible, origin(caller())])
+                events.append(["visibility-read", f.q, f.visible])
+                return f.visible
+
+            def window() -> bool:
+                frame: types.FrameType | None = caller()
+                while frame is not None and frame.f_code.co_name not in (
+                    "_get_current_manual_vendor_context",
+                    "_update_manual_vendor_runtime",
+                    "_run_manual_vendor_pass",
+                ):
+                    frame = frame.f_back
+                assert frame is not None, "window queried outside poll/pass"
+                site = frame.f_code.co_name
+                if site == "_run_manual_vendor_pass":
+                    line = linecache.getline(frame.f_code.co_filename, frame.f_lineno)
+                    site = "final" if "if not self._is_merchant_window_open()" in line and f.phase == "close" else site
+                    if f.raw is not None and frame.f_lineno > f.raw.gi_code.co_firstlineno + 240:
+                        site = "final"
+                value = f.windows.get(site, True)
+                events.append(["window", f.phase, site, value])
+                return value
+
+            class Companion:
+                enabled = True
+                is_paused = False
+
+                def pause(self) -> None:
+                    require(not self.is_paused, "double pause")
+                    self.is_paused = True
+                    f.paused += 1
+                    events.append(["pause", f.q])
+
+                def resume(self) -> None:
+                    require(self.is_paused, "resume without pause")
+                    self.is_paused = False
+                    f.resumed += 1
+                    events.append(["resume", f.q])
+
+            companion = Companion()
+            terminal = Terminal()
+            queue_globals: dict[str, Any] = dict(
+                Timer=QueueTimer, datetime=datetime, deque=deque, __name__="cp27_queue"
+            )
+            exec(queue_code, queue_globals)
+            manager = queue_globals["ActionQueueManager"]()
+            queue = manager.queues["ACTION"].action_queue
+            imports = {
+                "PyMerchant": types.SimpleNamespace(PyMerchant=lambda: terminal),
+                "Py4GWCoreLib.Py4GWcorelib": types.SimpleNamespace(
+                    ActionQueueManager=queue_globals["ActionQueueManager"]
+                ),
+            }
+
+            def offline(
+                requested: str,
+                globals_: Any = None,
+                locals_: Any = None,
+                fromlist: Any = (),
+                level: int = 0,
+            ) -> Any:
+                require(level == 0 and requested in imports, f"unexpected trading import {requested!r}")
+                return imports[requested]
+
+            proxy: dict[str, Any] = {
+                "__name__": "cp27_merchant_cache",
+                "__file__": str(proxy_path),
+                "__builtins__": dict(vars(builtins), __import__=offline),
+            }
+            exec(proxy_code, proxy)
+            trading = proxy["TradingCache"](manager)
+            scheduler: list[Any] = []
+            owner = module._owned_work
+            trigger_fields = {
+                "manual_vendor_running",
+                "manual_vendor_handled_signature",
+                "manual_vendor_cooldown_until_ms",
+                "merchant_session_mr_owned",
+                "last_manual_vendor_summary",
+                "last_error",
+                "preview_ready",
+                "status_message",
+            }
+            real_setattr = module.MerchantRulesWidget.__setattr__
+
+            def write(obj: Any, key: str, value: Any) -> None:
+                real_setattr(obj, key, value)
+                if obj is widget and key in trigger_fields:
+                    writes.append([f.phase, caller().f_code.co_name, key, value])
+                    events.append(["write", key, value])
+
+            tracked: list[Any] = []
+            wrappers: list[Any] = []
+            handles: list[Any] = []
+            forwarded: list[Any] = []
+            counter_writes: list[Any] = []
+            identity_refs: list[Any] = []
+            real_session_write = owner.OwnedWorkSession.__setattr__
+            real_handle_read = proxy["TradingCache"].__getattribute__
+
+            def token(value: Any) -> int:
+                for index, seen in enumerate(identity_refs, 1):
+                    if seen is value:
+                        return index
+                identity_refs.append(value)
+                return len(identity_refs)
+
+            def session_write(obj: Any, key: str, value: Any) -> None:
+                if obj is not widget._owned_work_session or key not in ("work_count", "action_count", "dispatch_count"):
+                    real_session_write(obj, key, value)
+                    return
+                site = caller()
+                before = list(counts())
+                real_session_write(obj, key, value)
+                after = list(counts())
+                row = [site.f_code.co_name, key, before, after]
+                counter_writes.append(row)
+                details.append(["owned-counter", f.q, origin(site), row])
+                events.append(["owned-counter", *row])
+
+            def handle_read(obj: Any, key: str) -> Any:
+                value = real_handle_read(obj, key)
+                if f.target and obj is trading and key in ("Merchant", "Trader"):
+                    handles.append(value)
+                    details.append(["stock-handle", f.q, origin(caller()), key])
+                    events.append(["stock-handle", key, token(value)])
+                return value
+
+            def capture_state() -> list[Any]:
+                session = widget._owned_work_session
+                return [
+                    "AddAction" in vars(manager),
+                    "AddActionWithDelay" in vars(manager),
+                    session.active_generation,
+                    session.active_lifecycle_generation,
+                ]
+
+            def mk_plan(**opts: Any) -> Any:
+                selected = f.selected
+                require(selected is not None, "plan before current context")
+                expected_coords: dict[str, tuple[float, float] | None] = {
+                    role: (0.0, 0.0)
+                    for role in ("merchant", "material_trader", "rare_material_trader", "rune_trader", "scroll_trader")
+                }
+                expected_coords["consumable_crafter"] = None
+                require(
+                    opts
+                    == dict(
+                        ignore_travel_target=True,
+                        allow_consumable_multi_stop=False,
+                        exclude_consumable_crafter=True,
+                        buy_action_rule_kinds={module.BUY_KIND_MERCHANT_STOCK},
+                        sell_action_rule_kinds=set(),
+                        supported_context_override=(True, "Manual merchant window is open.", expected_coords),
+                        bypass_xunlai_first=True,
+                    ),
+                    f"plan keyword contract {opts!r}",
+                )
+                plan = module.PlanResult(
+                    merchant_stock_buys=[
+                        module.PlannedMerchantBuy(model_id=2989, quantity=1, label="Identification Kit", cleanup=None)
+                    ]
+                )
+                plans.append(plan)
+                events.append(["plan", selected.signature, list(selected.merchant_item_ids)])
+                return plan
+
+            def constant_value(item_id: int) -> int:
+                require(item_id == 502, "positive price revalidation")
+                return 7
+
+            def get_ui(widget_name: str) -> Any:
+                return companion if widget_name == "Inventory Plus" else None
+
+            def debug(message: str) -> None:
+                events.append(["debug", message])
+
+            def console(title: str, message: str, kind: Any) -> None:
+                active = sys.exception()
+                require(
+                    active is fault and title == module.MODULE_NAME and kind == module.Console.MessageType.Error,
+                    "console must observe actual pass catch",
+                )
+                assert active is not None, "live pass exception"
+                graph(f"console-{len(logs) + 1}", active)
+                if not logs:
+                    require(message == "Manual merchant automation error: cp27 stock map", "first console text")
+                else:
+                    require(message == traceback.format_exc(), "second console text")
+                logs.append([title, message, str(kind)])
+
+            def stack_cut(label: str, marker: object, names: list[str]) -> list[Any]:
+                iterator = f.raw
+                stack: list[Any] = []
+                frames: list[str] = []
+                while inspect.isgenerator(iterator):
+                    frame = iterator.gi_frame
+                    assert frame is not None, f"{label} missing frame"
+                    fn = iterator.gi_code.co_name
+                    frames.append(fn)
+                    state = frame.f_locals
+                    saved: dict[str, Any] = {
+                        k: state[k]
+                        for k in (
+                            "ms",
+                            "step_ms",
+                            "waited_ms",
+                            "current_count",
+                            "safe_expected_count",
+                            "before_count",
+                            "after_count",
+                            "matched_item_id",
+                            "buy_price",
+                        )
+                        if k in state
+                    }
+                    for k in ("outcome", "merchant_buy_outcome"):
+                        if k in state:
+                            result = state[k]
+                            saved[k] = [result.attempted, result.dispatched, result.completed, result.timeout_failures]
+                    if "phase_summaries" in state:
+                        saved["phase_summaries"] = list(state["phase_summaries"])
+                    stack.append([origin(frame), saved])
+                    iterator = iterator.gi_yieldfrom
+                require(frames == names, f"{label} stack {frames!r}, expected {names!r}")
+                details.append(["cut", label, f.q, marker, stack, list(counts())])
+                cuts.append([label, f.q, marker, frames, list(counts()), f.visible, widget.last_manual_vendor_summary])
+                return stack
+
+            watched = {
+                "_get_current_manual_vendor_context",
+                "_get_offered_item_ids",
+                "_get_item_models_from_ids",
+                "_offered_items_include_rune_stock",
+                "_build_manual_vendor_supported_context",
+                "_buy_merchant_model",
+                "_merge_merchant_buy_result",
+                "_wait_for_action_queue_empty",
+                "_wait_for_inventory_model_count_at_least",
+                "_merchant_rules_has_pending_or_active_work",
+                "_update_manual_vendor_runtime",
+                "_run_manual_vendor_pass",
+                "_publish_work_completion",
+                "close_started",
+                "release_work",
+                "release_action",
+                "track_work",
+                "captured_immediate",
+                "begin_capture",
+                "end_capture",
+                "classify_manual_vendor_stock",
+                "_character_profile_gate_block_reason",
+            }
+            source_files = {module.__file__, owner.__file__, module._service_observation.__file__}
+            witness_lines = {
+                "if context.signature == self.manual_vendor_handled_signature:",
+                "if not context.signature:",
+                "if current_context.signature:",
+                "self.manual_vendor_handled_signature = context.signature",
+                "if not context.signature or not context.merchant_types:",
+                "if not self._is_merchant_window_open():",
+                "if merchant_models & normal_merchant_stock:",
+                "merchant_types.add(MERCHANT_TYPE_MERCHANT)",
+            }
+
+            def trace(frame: Any, event: str, arg: Any) -> Any:
+                code = frame.f_code
+                fn = code.co_name
+                if code.co_filename not in source_files or fn not in watched:
+                    return None
+                local = frame.f_locals
+                if f.phase == "work-only-repoll":
+                    if event == "line":
+                        line = linecache.getline(code.co_filename, frame.f_lineno).strip()
+                        if fn == "_update_manual_vendor_runtime" and line in (
+                            "if self._merchant_rules_has_pending_or_active_work():",
+                            "return",
+                        ):
+                            consulted.append("poll-return" if line == "return" else "poll-busy")
+                            details.append(["work-only-repoll", f.q, origin(frame)])
+                        elif fn == "_merchant_rules_has_pending_or_active_work" and line.startswith(("int(", "or ")):
+                            consulted.append(line)
+                            details.append(["work-only-repoll", f.q, origin(frame)])
+                    elif event == "return" and fn == "_merchant_rules_has_pending_or_active_work":
+                        require(arg is True, "work-only lease blocks poll")
+                        consulted.append("busy-true")
+                if event == "line":
+                    if fn in (
+                        "_update_manual_vendor_runtime",
+                        "_get_current_manual_vendor_context",
+                        "_run_manual_vendor_pass",
+                        "classify_manual_vendor_stock",
+                    ):
+                        line = linecache.getline(code.co_filename, frame.f_lineno).strip()
+                        if f.target and fn in ("classify_manual_vendor_stock", "_get_current_manual_vendor_context"):
+                            if (
+                                line.startswith(
+                                    (
+                                        "if trader_models &",
+                                        "if any(",
+                                        "if self._offered_items_include",
+                                        "if get_rune_test()",
+                                        "if merchant_models &",
+                                        "merchant_types.add(",
+                                    )
+                                )
+                                or "join(sorted(" in line
+                                or "join(str(model_id)" in line
+                            ):
+                                details.append(["stock-visit", f.q, origin(frame)])
+                            if 'merchant_types.add(' in line and (
+                                'MERCHANT_TYPE_MERCHANT' in line or 'read_merchant_key' in line
+                            ):
+                                f.merchant_key = True
+                        if line in witness_lines or "merchant_types.add(read_merchant_key())" in line:
+                            details.append(["source-cut", f.q, origin(frame)])
+                            if fn == "_update_manual_vendor_runtime" and line.startswith("if context.signature =="):
+                                consulted.append("duplicate-compare")
+                elif event == "exception" and fn == "close_started":
+                    exc = arg[1]
+                    if isinstance(exc, RuntimeError) and str(exc) == "generator ignored GeneratorExit":
+                        graph("raw-close", exc)
+                elif event == "exception" and arg[1] is fault:
+                    graph(fn, fault)
+                elif event == "call":
+                    if code is owner.OwnedWorkSession.track_work.__code__:
+                        tracked.append(local["generator"])
+                    elif fn == "_get_offered_item_ids" and f.target:
+                        index = len(forwarded)
+                        require(len(handles) == 2 and local["service"] is handles[index], "captured service order")
+                        forwarded.append(local["service"])
+                        events.append(["stock-supplier", index, token(local["service"])])
+                    elif fn == "_build_manual_vendor_supported_context":
+                        f.selected = local["context"]
+                        events.append(["selected", f.selected.signature, list(f.selected.merchant_item_ids)])
+                    elif fn == "_buy_merchant_model":
+                        if local["offered_items"] is not None and not parts:
+                            require(local["offered_items"] is f.selected.merchant_item_ids, "buyer list alias")
+                            parts.append(local["offered_items"])
+                            events.append(["buyer", list(local["offered_items"])])
+                    elif fn == "captured_immediate":
+                        submissions.append(local["callback"])
+                        require(
+                            local["callback"].__self__ is terminal
+                            and local["callback"].__func__ is Terminal.merchant_buy_item
+                            and local["queue_name"] == "ACTION"
+                            and local["args"] == (502, 14)
+                            and local["kwargs"] == {},
+                            "real captured submission",
+                        )
+                        events.append(["submit", local["queue_name"], list(local["args"]), f.visible])
+                    elif fn == "_merge_merchant_buy_result":
+                        outcome = local["result"]
+                        require(outcome is f.confirmed, "caller merges actual buyer result")
+                        events.append(["merge", outcome.dispatched, outcome.completed, outcome.timeout_failures])
+                    elif fn in ("release_work", "release_action"):
+                        if fn == "release_work" and f.phase == "close":
+                            state = capture_state()
+                            require(state == [False, False, None, None], "capture restored on entry to release_work")
+                            parent = frame.f_back
+                            while parent is not None and parent.f_code is not owner.OwnedGenerator._finish.__code__:
+                                parent = parent.f_back
+                            require(
+                                parent is not None and parent.f_locals["self"] is scheduler[0] is f.wrapper,
+                                "release belongs to the scheduled wrapper",
+                            )
+                            events.append(["release-boundary", token(f.wrapper), state, list(counts())])
+                            details.append(["release-boundary", f.q, origin(frame), state])
+                        releases.append(fn)
+                        events.append([fn, list(counts())])
+                    elif fn == "_publish_work_completion":
+                        fields.append([str(local["field"]), local["value"]])
+                        events.append(["publish", str(local["field"]), local["value"]])
+                elif event == "return":
+                    if code is owner.OwnedWorkSession.track_work.__code__:
+                        wrappers.append(arg)
+                    elif f.phase == "close" and fn in ("begin_capture", "end_capture", "close_started"):
+                        state = capture_state()
+                        if fn == "begin_capture":
+                            require(arg[0] is manager and len(arg[1]) == 2, "real queue capture installed")
+                        elif fn == "end_capture":
+                            require(local["capture"][0] is manager, "real queue capture removed")
+                        else:
+                            require(local["generator"] is f.raw, "restored the admitted raw producer")
+                        events.append(["close-capture", fn, token(f.wrapper), state])
+                        details.append(["close-capture", f.q, origin(frame), state])
+                    elif fn == "_get_current_manual_vendor_context" and arg is not None:
+                        contexts.append(arg)
+                        events.append(
+                            [
+                                "context",
+                                arg.signature,
+                                sorted(arg.merchant_types),
+                                list(arg.merchant_item_ids),
+                                list(arg.trader_item_ids),
+                            ]
+                        )
+                    elif fn == "_buy_merchant_model" and isinstance(arg, module.ExecutionPhaseOutcome):
+                        f.confirmed = arg
+                    elif fn == "_wait_for_inventory_model_count_at_least" and isinstance(arg, int):
+                        events.append(["waiter-result", arg])
+                    elif fn == "_wait_for_action_queue_empty" and isinstance(arg, bool):
+                        events.append(["drain-result", arg])
+                    elif fn == "_character_profile_gate_block_reason":
+                        details.append(["profile-gate", origin(frame.f_back), arg])
+                    elif fn in (
+                        "_get_offered_item_ids",
+                        "_get_item_models_from_ids",
+                        "_offered_items_include_rune_stock",
+                    ):
+                        value = (
+                            sorted(cast(set[int], arg))
+                            if isinstance(arg, set)
+                            else list(cast(list[int], arg)) if isinstance(arg, list) else arg
+                        )
+                        events.append([fn, value])
+                return trace
+
+            def check_restored() -> None:
+                require(
+                    "AddAction" not in vars(manager) and "AddActionWithDelay" not in vars(manager),
+                    "queue methods restored between wrapper advances",
+                )
+                require(
+                    widget._owned_work_session.active_generation is None
+                    and widget._owned_work_session.active_lifecycle_generation is None,
+                    "generation scopes restored",
+                )
+
+            first = ["_run_manual_vendor_pass", "stepped_wait"]
+            buyer = ["_run_manual_vendor_pass", "_buy_merchant_model"]
+
+            def advance(ms: int, expected: list[str], label: str) -> list[Any]:
+                tick = next(f.wrapper)
+                require(tick == (ms, len(marks)) and tick is marks[-1], f"{label} exact marker {tick!r}")
+                check_restored()
+                return stack_cut(label, tick, expected)
+
+            def finish(expected: tuple[int, int] | None) -> None:
+                require(counts() == (1, 0, 0) and not widget.manual_vendor_running, "bare yield before release")
+                stack_cut("bare-finally", None, ["_run_manual_vendor_pass"])
+                try:
+                    next(f.wrapper)
+                except StopIteration as stop:
+                    result = stop.value
+                else:
+                    raise AssertionError(f"CP27 callers/{name}: final pass failed to exhaust")
+                if expected is None:
+                    require(result is None, "no fabricated pass outcome")
+                else:
+                    require(isinstance(result, module.ExecutionPhaseOutcome), "canonical pass outcome")
+                    require(
+                        (result.label, result.measure_label, result.attempted, result.completed)
+                        == ("Manual merchant automation", "actions", *expected),
+                        "pass result fields",
+                    )
+                require(counts() == (0, 0, 0) and f.wrapper._finished and f.wrapper._started, "finished release")
+                events.append(["finished", expected, list(counts())])
+
+            def dispose() -> None:
+                before = (len(events), len(fields), len(releases), len(writes))
+                require(f.wrapper.close() is None, "finished repeat close")
+                try:
+                    next(f.wrapper)
+                except StopIteration as stop:
+                    require(stop.value is None, "finished next is empty")
+                else:
+                    raise AssertionError("CP27 finished wrapper resumed")
+                require(before == (len(events), len(fields), len(releases), len(writes)), "idempotent finish")
+                require(
+                    f.wrapper._release is None
+                    and f.wrapper._reset_flags == ()
+                    and f.wrapper._reset_values_before_start == (),
+                    "completion metadata consumed",
+                )
+                check_restored()
+
+            def deliver(stale: bool) -> None:
+                require(len(queue.queue) == 1 and queue.queue[0] is f.saved_tuple, "same pending FIFO tuple")
+                check_restored()
+                f.q += 50
+                require(manager.ProcessQueue("ACTION") is True, "real queue timer delivered action")
+                require(len(queue.history) == 1 and not queue.queue, "physical pop/history")
+                _, callback, args, kwargs = queue.history[0]
+                require(callback is f.cb and args == (502, 14) and kwargs == {}, "original callback recorded")
+                require(
+                    len(sinks) == (0 if stale else 1) and releases.count("release_action") == 1,
+                    "terminal suppression/delivery and independent release",
+                )
+                require(
+                    f.visible == 3 and widget.merchant_rules_owned_action_count == 0,
+                    "delivery precedes modeled visibility",
+                )
+                events.append(["delivery", "stale" if stale else "current", f.q, list(counts()), len(sinks)])
+
+            def end_early() -> None:
+                f.phase = "close"
+                stale = name == "stale-drain"
+                unstarted = name == "unstarted"
+                drained = name in ("current-drain", "stale-drain")
+                if stale:
+                    widget.merchant_rules_profile_generation += 1
+                    f.windows["final"] = False
+                gen, life = f.wrapper._generation, f.wrapper._lifecycle_generation
+                writes_start = len(writes)
+                if stale:
+                    try:
+                        next(f.wrapper)
+                    except StopIteration as stop:
+                        require(stop.value is None, "stale driver StopIteration.value")
+                    else:
+                        raise AssertionError("CP27 stale wrapper advanced")
+                else:
+                    require(f.wrapper.close() is None, "current close")
+                require(f.wrapper._finished and f.wrapper._started is (not unstarted), "started/finished flags")
+                require(
+                    inspect.getgeneratorstate(f.raw) == ("GEN_CLOSED" if unstarted else "GEN_SUSPENDED"),
+                    "raw lifecycle differs from wrapper lifecycle",
+                )
+                if not unstarted:
+                    stack_cut("contained-finally", None, ["_run_manual_vendor_pass"])
+                count_close = sum(entry[0] == "raw-close" for entry in graphs)
+                require(count_close == (0 if unstarted else 1), "contained raw-close error")
+                expected_writes: list[list[Any]] = []
+                if not unstarted:
+                    expected_writes.extend(
+                        [
+                            ["_run_manual_vendor_pass", "manual_vendor_running", False],
+                            ["_run_manual_vendor_pass", "manual_vendor_cooldown_until_ms", 1002500],
+                        ]
+                    )
+                    if stale:
+                        expected_writes.append(["_run_manual_vendor_pass", "manual_vendor_handled_signature", ""])
+                expected_writes.append(["_publish_work_completion", "manual_vendor_running", False])
+                if unstarted:
+                    expected_writes.append(["_publish_work_completion", "manual_vendor_handled_signature", ""])
+                require([row[1:] for row in writes[writes_start:]] == expected_writes, "exact ordered reset writes")
+                require(counts() == (0, int(drained), 0) and releases == ["release_work"], "work-only release")
+                require(
+                    fields
+                    == (
+                        [["manual_vendor_running", False], ["manual_vendor_handled_signature", ""]]
+                        if unstarted
+                        else [["manual_vendor_running", False]]
+                    ),
+                    "wrapper field publications",
+                )
+                work_event = next(i for i, e in enumerate(events) if e[0] == "release_work")
+                publish_event = next(i for i, e in enumerate(events) if e[0] == "publish")
+                require(work_event < publish_event, "release before completion fields")
+                watched_tags = {"close-capture", "release-boundary", "release_work", "owned-counter", "publish"}
+                finish_order = [row for row in events if row[0] in watched_tags]
+                boundary = ["release-boundary", token(f.wrapper), [False, False, None, None], [1, int(drained), 0]]
+                expected_order: list[Any] = []
+                if not unstarted:
+                    expected_order.extend(
+                        [
+                            ["close-capture", "begin_capture", token(f.wrapper), [True, True, gen, life]],
+                            ["close-capture", "end_capture", token(f.wrapper), [False, False, gen, life]],
+                            ["close-capture", "close_started", token(f.wrapper), [False, False, None, None]],
+                        ]
+                    )
+                expected_order.extend(
+                    [
+                        boundary,
+                        ["release_work", [1, int(drained), 0]],
+                        ["owned-counter", "release_work", "work_count", [1, int(drained), 0], [0, int(drained), 0]],
+                        *[["publish", field, value] for field, value in fields],
+                    ]
+                )
+                require(finish_order[-len(expected_order) :] == expected_order, "capture, release, write, publication")
+                require(
+                    widget.manual_vendor_handled_signature == ("" if unstarted or stale else signature)
+                    and widget.manual_vendor_cooldown_until_ms == (0 if unstarted else 1002500),
+                    "reset values",
+                )
+                require(
+                    (f.paused, f.resumed) == ((1, 1) if drained else (0, 0)) and not companion.is_paused,
+                    "real pause owned and resumed once",
+                )
+                require(
+                    widget.merchant_session_mr_owned
+                    and not widget.last_manual_vendor_summary
+                    and not any(e[0] == "merge" for e in events),
+                    "no caller merge/publication from close",
+                )
+                if drained:
+                    require(f.paused == f.resumed == 1, "paused companion resumed")
+                    before = len(contexts)
+                    # Elapsed cooldown makes the outstanding action the distinguishing reason to skip.
+                    # Keep the real poll and active-work predicate; only advance the fixture wall time.
+                    module.time.time = lambda: 1003.0
+                    widget._update_manual_vendor_runtime()
+                    require(len(contexts) == before and len(scheduler) == 1, "outstanding ACTION blocks poll")
+                    deliver(stale)
+                require(counts() == (0, 0, 0), "all independent releases complete")
+                dispose()
+
+            try:
+                patches.set(module.Player, "GetAccountEmail", lambda: "vendor@example.invalid")
+                patches.set(module.Player, "GetPlayerUUID", lambda: (1, 2, 3, 4))
+                patches.set(module.Player, "GetName", lambda: "Vendor Fixture")
+                patches.set(module.Player, "GetAgentID", lambda: 1)
+                patches.set(module.Player, "IsPlayerLoaded", lambda: True)
+                patches.set(module.Player, "GetInstanceUptime", lambda: 2000)
+                patches.set(module.Map, "GetMapID", ordinary_map)
+                patches.set(module.Map, "IsMapReady", lambda: True)
+                patches.set(module.Map, "GetInstanceUptime", lambda: 2000)
+                patches.set(module.Map, "IsOutpost", lambda: True)
+                patches.set(module.Map, "IsGuildHall", lambda: False)
+                patches.set(module.Routines.Checks.Map, "MapValid", lambda: True)
+                widget = _prime_initialized_widget(module, _make_widget(module))
+                widget.merchant_rules_profile_generation = 3
+                widget._character_profile_resolution_error = ""
+                uuid = "uuid-00000001-00000002-00000003-00000004"
+                require(
+                    widget._character_profile_ready
+                    and widget.account_key == widget._get_account_key()
+                    and widget._character_profile_resolved_identity == (widget.account_key, uuid)
+                    and widget._character_profile_resolved_observation == (uuid, "Vendor Fixture")
+                    and widget._character_profile_gate_block_reason() == "",
+                    "real profile gate ready",
+                )
+                patches.set(module.Frame, "_states", dict(module.Frame._states))
+                for window_api in (module.MerchantWindow, module.TraderWindow):
+                    patches.set(window_api, "IsOpen", vars(window_api)["IsOpen"])
+                restore_frame = _configure_test_merchant_session(module, True)
+                patches.set(module.MerchantWindow, "IsOpen", staticmethod(window))
+                patches.set(module.TraderWindow, "IsOpen", staticmethod(lambda: False))
+                patches.set(module, "ActionQueueManager", lambda: manager)
+                patches.set(module.GLOBAL_CACHE, "Coroutines", scheduler)
+                patches.set(module.GLOBAL_CACHE, "Trading", trading)
+                patches.set(
+                    module.GLOBAL_CACHE,
+                    "Item",
+                    types.SimpleNamespace(
+                        GetModelID=get_model, Properties=types.SimpleNamespace(GetValue=constant_value)
+                    ),
+                )
+                patches.set(
+                    module.GLOBAL_CACHE,
+                    "Inventory",
+                    types.SimpleNamespace(
+                        GetModelCount=quantity, GetGoldOnCharacter=lambda: 100, GetGoldInStorage=lambda: 0
+                    ),
+                )
+                patches.set(
+                    module,
+                    "get_widget_handler",
+                    lambda: types.SimpleNamespace(optional_widgets_paused=False, get_widget_info=get_ui),
+                )
+                patches.set(
+                    module,
+                    "time",
+                    types.SimpleNamespace(
+                        time=lambda: 1000.0, monotonic=time.monotonic, perf_counter=time.perf_counter
+                    ),
+                )
+                patches.set(module.Routines.Yield, "wait", stepped_wait)
+                patches.set(module, "ConsoleLog", console)
+                patches.set(module, "ModelID", ModelView())
+                patches.set(widget, "_build_plan", mk_plan)
+                patches.set(widget, "_debug_log", debug)
+                widget.auto_buy_on_manual_vendor_interaction = True
+                widget.auto_sell_on_manual_vendor_interaction = False
+                widget.auto_sell_to_any_merchant = False
+                widget.manual_vendor_auto_buy_categories = {
+                    key: key == module.BUY_KIND_MERCHANT_STOCK for key in module.MANUAL_VENDOR_BUY_CATEGORY_KINDS
+                }
+                widget.gold_balance_enabled = False
+                widget.gold_balance_after_mr_trading = False
+                widget.preview_ready = True
+                widget.merchant_session_open = True
+                widget.merchant_session_mr_owned = False
+                widget.manual_vendor_running = False
+                widget.manual_vendor_cooldown_until_ms = 0
+                widget.manual_vendor_handled_signature = signature if name == "duplicate" else "previous"
+                require(
+                    widget._merchant_rules_lifecycle_block_reason(require_service=True) == ""
+                    and not widget._merchant_rules_has_pending_or_active_work()
+                    and widget._manual_vendor_settings_enabled()
+                    and widget._get_manual_vendor_enabled_buy_kinds() == {module.BUY_KIND_MERCHANT_STOCK}
+                    and counts() == (0, 0, 0),
+                    "real poll admission gates",
+                )
+                if name == "poll-outer-closed":
+                    f.windows["_update_manual_vendor_runtime"] = False
+                elif name == "poll-inner-closed":
+                    f.windows["_get_current_manual_vendor_context"] = False
+                elif name == "unknown":
+                    f.merchant, f.trader = [], [909]
+                f.target = name == "poll-fault"
+                f.phase = "poll"
+                patches.set(module.MerchantRulesWidget, "__setattr__", write)
+                patches.set(owner.OwnedWorkSession, "__setattr__", session_write)
+                patches.set(proxy["TradingCache"], "__getattribute__", handle_read)
+                sys.settrace(trace)
+                try:
+                    widget._update_manual_vendor_runtime()
+                except RuntimeError as exc:
+                    require(name == "poll-fault" and exc is fault, "poll error identity")
+                    graph("poll-driver", exc)
+                if name in ("poll-outer-closed", "poll-inner-closed", "duplicate", "poll-fault"):
+                    expect_sig = {
+                        "poll-outer-closed": "",
+                        "poll-inner-closed": "previous",
+                        "duplicate": signature,
+                        "poll-fault": "previous",
+                    }[name]
+                    require(
+                        widget.manual_vendor_handled_signature == expect_sig
+                        and not widget.manual_vendor_running
+                        and not widget.merchant_session_mr_owned
+                        and counts() == (0, 0, 0)
+                        and not scheduler
+                        and not logs
+                        and not marks,
+                        "pre-admission outcome",
+                    )
+                    require(len(contexts) == int(name in ("poll-inner-closed", "duplicate")), "poll context count")
+                    require(
+                        writes
+                        == (
+                            [["poll", "_update_manual_vendor_runtime", "manual_vendor_handled_signature", ""]]
+                            if name == "poll-outer-closed"
+                            else []
+                        ),
+                        "exact preadmission writes",
+                    )
+                    require(consulted == (["duplicate-compare"] if name == "duplicate" else []), "signature gate")
+                    if name.startswith("poll-") and name.endswith("closed"):
+                        require(not any(e[0] == "offers" for e in events), "closed path read stock")
+                    if name == "poll-fault":
+                        require(
+                            f.armed_reads == 1 and model_stages == list(stock_names) and not writes,
+                            "late poll map fault before admission",
+                        )
+                else:
+                    require(
+                        len(scheduler) == 1
+                        and counts() == (1, 0, 0)
+                        and widget.manual_vendor_running
+                        and widget.merchant_session_mr_owned,
+                        "one real admitted wrapper",
+                    )
+                    require(
+                        [row[2:] for row in writes]
+                        == [
+                            ["manual_vendor_handled_signature", contexts[0].signature],
+                            ["manual_vendor_running", True],
+                            ["merchant_session_mr_owned", True],
+                        ],
+                        "poll fields published in source order",
+                    )
+                    f.wrapper = scheduler[0]
+                    f.raw = f.wrapper._generator
+                    admitted = "100|||" if name == "unknown" else signature
+                    require(
+                        type(f.wrapper) is owner.OwnedGenerator
+                        and inspect.getgeneratorstate(f.raw) == "GEN_CREATED"
+                        and f.raw.gi_code is widget._run_manual_vendor_pass.__func__.__code__
+                        and f.raw.gi_frame.f_locals["context"] is contexts[0]
+                        and f.raw.gi_frame.f_locals["running_already_marked"] is True
+                        and f.wrapper._reset_flags == (owner.CompletionField.MANUAL_VENDOR_RUNNING,)
+                        and f.wrapper._reset_values_before_start
+                        == ((owner.CompletionField.MANUAL_VENDOR_HANDLED_SIGNATURE, ""),)
+                        and not f.wrapper._started
+                        and not f.wrapper._finished
+                        and f.wrapper._generation == widget.merchant_rules_profile_generation
+                        and f.wrapper._lifecycle_generation == widget.merchant_rules_lifecycle_generation,
+                        "real raw and reset fields at physical append",
+                    )
+                    require(
+                        widget.manual_vendor_handled_signature == admitted and contexts[0].signature == admitted,
+                        "initial signature",
+                    )
+                    require(
+                        len(tracked) == len(wrappers) == 1
+                        and wrappers[0] is scheduler[0]
+                        and tracked[0] is f.wrapper._generator,
+                        "session return and input match queue and raw producer",
+                    )
+                    events.append(
+                        [
+                            "admission",
+                            [token(wrappers[0]), token(scheduler[0])],
+                            [token(tracked[0]), token(f.wrapper._generator)],
+                            [token(contexts[0]), token(f.raw.gi_frame.f_locals["context"])],
+                            [f.wrapper._generation, widget.merchant_rules_profile_generation],
+                            [f.wrapper._lifecycle_generation, widget.merchant_rules_lifecycle_generation],
+                            [str(field) for field in cast(tuple[Any, ...], f.wrapper._reset_flags)],
+                            [
+                                [str(field), value]
+                                for field, value in cast(
+                                    tuple[tuple[Any, Any], ...], f.wrapper._reset_values_before_start
+                                )
+                            ],
+                            [
+                                f.wrapper._started,
+                                f.wrapper._finished,
+                                f.raw.gi_frame.f_locals["running_already_marked"],
+                            ],
+                            inspect.getgeneratorstate(f.raw),
+                            list(counts()),
+                        ]
+                    )
+                    if name == "unstarted":
+                        f.phase = "work-only-repoll"
+                        before = len(writes), len(events), len(contexts)
+                        require(int(module.time.time() * 1000) >= widget.manual_vendor_cooldown_until_ms, "cooldown")
+                        widget._update_manual_vendor_runtime()
+                        require(
+                            consulted
+                            == [
+                                "duplicate-compare",
+                                "poll-busy",
+                                "int(self.merchant_rules_owned_work_count) > 0",
+                                "busy-true",
+                                "poll-return",
+                            ]
+                            and (len(writes), len(events), len(contexts)) == before
+                            and counts() == (1, 0, 0)
+                            and len(scheduler) == 1
+                            and scheduler[0] is f.wrapper
+                            and f.wrapper._generator is f.raw
+                            and inspect.getgeneratorstate(f.raw) == "GEN_CREATED"
+                            and widget.manual_vendor_handled_signature == admitted
+                            and widget.manual_vendor_running,
+                            "same unstarted work alone short-circuits before any further stock observation or write",
+                        )
+                        events.append(["work-only-repoll", list(counts()), admitted, 1, "GEN_CREATED"])
+                        end_early()
+                    else:
+                        f.phase = "start"
+                        advance(120, first, "first-wait")
+                        require(
+                            len(contexts) == 1 and not plans and not submissions and not f.paused,
+                            "suspended before observation",
+                        )
+                        if name == "current-120":
+                            end_early()
+                        else:
+                            f.phase, f.q = "refresh", 120
+                            if name != "unknown":
+                                f.merchant = [502]
+                            if name == "pass-outer-closed":
+                                f.windows["_run_manual_vendor_pass"] = False
+                            if name == "blank-refresh":
+                                f.windows["_get_current_manual_vendor_context"] = False
+                            f.target = name in ("pass-fault-open", "pass-fault-closed")
+                            if name in ("pass-fault-closed", "pass-outer-closed"):
+                                f.windows["final"] = False
+                            if f.target or name in ("unknown", "pass-outer-closed"):
+                                require(next(f.wrapper) is None, "actual bare yield after refresh")
+                                if f.target:
+                                    require(
+                                        f.armed_reads == 1
+                                        and len(logs) == 2
+                                        and model_stages == list(stock_names)
+                                        and len(contexts) == 1
+                                        and widget.last_error == "cp27 stock map"
+                                        and widget.status_message
+                                        == widget.last_manual_vendor_summary
+                                        == "Manual merchant automation failed. See the console log for details.",
+                                        "refresh-only map fault and both console events",
+                                    )
+                                    last_armed = next(i for i, row in enumerate(details) if row[0] == "armed-map")
+                                    require(
+                                        any(row[0] == "map" and row[1] == 120 for row in details[last_armed + 1 :]),
+                                        "ordinary map remained available for validity",
+                                    )
+                                elif name == "unknown":
+                                    require(
+                                        [
+                                            "debug",
+                                            "Manual vendor automation skipped because the opened vendor type could not be detected.",
+                                        ]
+                                        in events,
+                                        "unsupported stock reached actual debug call",
+                                    )
+                                    require(
+                                        len(contexts) == 2
+                                        and contexts[1].signature == "100|||"
+                                        and not contexts[1].merchant_types,
+                                        "unsupported nonempty refresh",
+                                    )
+                                else:
+                                    require(len(contexts) == 1, "outer closed prevents new context")
+                                require(
+                                    not plans and not submissions and not f.paused and not f.resumed,
+                                    "no post-refresh work",
+                                )
+                                expected_sig = "" if name in ("pass-fault-closed", "pass-outer-closed") else admitted
+                                require(
+                                    widget.manual_vendor_handled_signature == expected_sig
+                                    and int(widget.manual_vendor_cooldown_until_ms) == 1002500,
+                                    "final window handling",
+                                )
+                                finish(None if f.target else (0, 0))
+                                dispose()
+                            else:
+                                advance(50, buyer + ["_wait_for_action_queue_empty", "stepped_wait"], "action-drain")
+                                require(
+                                    len(contexts) == 2
+                                    and len(plans) == 1
+                                    and f.paused == 1
+                                    and companion.is_paused
+                                    and len(parts) == 1,
+                                    "purchase reached through plan",
+                                )
+                                selected_index = 0 if name == "blank-refresh" else 1
+                                require(
+                                    f.selected is contexts[selected_index] and parts[0] is f.selected.merchant_item_ids,
+                                    "exact captured/refreshed context and exact offered list",
+                                )
+                                require(
+                                    contexts[0].merchant_item_ids == [501]
+                                    and contexts[1].merchant_item_ids == ([] if name == "blank-refresh" else [502])
+                                    and contexts[0].merchant_item_ids is not contexts[1].merchant_item_ids
+                                    and contexts[1].signature == ("" if name == "blank-refresh" else signature),
+                                    "blank fallback versus equal-signature fresh stock",
+                                )
+                                require(
+                                    len(submissions) == 1
+                                    and not sinks
+                                    and counts() == (1, 1, 0)
+                                    and f.visible == 3
+                                    and len(queue.queue) == 1,
+                                    "submitted before delivery",
+                                )
+                                f.saved_tuple = queue.queue[0]
+                                f.cb, args, kwargs = f.saved_tuple
+                                require(
+                                    type(f.cb) is owner.OwnedQueueCallback
+                                    and f.cb is not submissions[0]
+                                    and f.cb._callback is submissions[0]
+                                    and args == (502, 14)
+                                    and not kwargs,
+                                    "different physical callback retains original terminal endpoint",
+                                )
+                                result = f.raw.gi_yieldfrom.gi_frame.f_locals["outcome"]
+                                require(result.dispatched == 1 and result.completed == 0, "buyer dispatched only")
+                                if name in ("current-drain", "stale-drain"):
+                                    end_early()
+                                else:
+                                    deliver(False)
+                                    advance(
+                                        50,
+                                        buyer + ["_wait_for_inventory_model_count_at_least", "stepped_wait"],
+                                        "inventory-0",
+                                    )
+                                    if name == "timeout":
+                                        for elapsed in range(50, 1501, 50):
+                                            f.q += 50
+                                            advance(
+                                                50,
+                                                buyer + ["_wait_for_inventory_model_count_at_least", "stepped_wait"],
+                                                f"inventory-{elapsed}",
+                                            )
+                                        f.q += 50
+                                    else:
+                                        f.q += 50
+                                        f.visible = 4
+                                        events.append(["visibility-published", f.q, f.visible])
+                                        advance(40, buyer + ["stepped_wait"], "confirmed")
+                                        require(
+                                            result.completed == 1
+                                            and result.dispatched == 1
+                                            and f.raw.gi_frame.f_locals["merchant_buy_outcome"].completed == 0
+                                            and not widget.last_manual_vendor_summary,
+                                            "confirmed before caller merge",
+                                        )
+                                        f.q += 40
+                                    require(
+                                        next(f.wrapper) is None and f.confirmed is result,
+                                        "result identity and final yield",
+                                    )
+                                    success = name != "timeout"
+                                    expected_summary = (
+                                        "Merchant buys: 1/1 items."
+                                        if success
+                                        else "Merchant buys: 0/1 items, 1 timeout(s)."
+                                    )
+                                    status = (
+                                        "Manual merchant automation finished. Preview again to refresh the plan."
+                                        if success
+                                        else "Manual merchant automation finished."
+                                    )
+                                    require(
+                                        widget.last_manual_vendor_summary == expected_summary
+                                        and widget.status_message == status
+                                        and widget.last_error == ""
+                                        and widget.preview_ready is (not success)
+                                        and widget.merchant_session_mr_owned
+                                        and int(widget.manual_vendor_cooldown_until_ms) == 1002500
+                                        and widget.manual_vendor_handled_signature == signature
+                                        and f.resumed == 1
+                                        and not companion.is_paused,
+                                        "actual caller publication",
+                                    )
+                                    require(
+                                        result.timeout_failures == int(not success)
+                                        and result.completed == int(success)
+                                        and result.dispatched == 1
+                                        and ["waiter-result", 4 if success else 3] in events
+                                        and ["merge", 1, int(success), int(not success)] in events,
+                                        "actual buyer and real waiter result",
+                                    )
+                                    if not success:
+                                        require([m[0] for m in marks] == [120, 50] + [50] * 31, "bounded readback")
+                                    finish((1, int(success)))
+                                    dispose()
+                if f.target:
+                    require(len(handles) == len(forwarded) == 2 and handles[0] is not handles[1], "two stock handles")
+                    prefix = [row for row in events if row[0] in ("stock-handle", "stock-supplier")]
+                    require(
+                        prefix
+                        == [
+                            ["stock-handle", "Merchant", token(handles[0])],
+                            ["stock-handle", "Trader", token(handles[1])],
+                            ["stock-supplier", 0, token(handles[0])],
+                            ["stock-supplier", 1, token(handles[1])],
+                        ],
+                        "both real handles selected before the targeted offer reads",
+                    )
+                acquired = bool(scheduler)
+                action = bool(submissions)
+                expected_writes: list[Any] = []
+                if acquired:
+                    expected_writes.append(["track_work", "work_count", [0, 0, 0], [1, 0, 0]])
+                    if action:
+                        expected_writes.append(["track_action", "action_count", [1, 0, 0], [1, 1, 0]])
+                    pending = int(name in ("current-drain", "stale-drain"))
+                    if action and not pending:
+                        expected_writes.append(["release_action", "action_count", [1, 1, 0], [1, 0, 0]])
+                    expected_writes.append(["release_work", "work_count", [1, pending, 0], [0, pending, 0]])
+                    if pending:
+                        expected_writes.append(["release_action", "action_count", [0, 1, 0], [0, 0, 0]])
+                require(counter_writes == expected_writes, "every actual session count assignment and its live delta")
+                portable[name] = dict(
+                    events=events,
+                    cuts=cuts,
+                    fields=fields,
+                    writes=writes,
+                    releases=releases,
+                    sinks=sinks,
+                    enums=model_stages,
+                    comparisons=consulted,
+                )
+                raw[name] = dict(locations=details, graphs=graphs, console=logs)
+            finally:
+                sys.settrace(previous_trace)
+                try:
+                    if f.wrapper is not None and not f.wrapper._finished:
+                        f.wrapper.close()
+                finally:
+                    try:
+                        if restore_frame is not None:
+                            restore_frame()
+                    finally:
+                        patches.restore()
+
+        for name in (
+            "success",
+            "timeout",
+            "blank-refresh",
+            "unknown",
+            "duplicate",
+            "poll-outer-closed",
+            "poll-inner-closed",
+            "pass-outer-closed",
+            "poll-fault",
+            "pass-fault-open",
+            "pass-fault-closed",
+            "unstarted",
+            "current-120",
+            "current-drain",
+            "stale-drain",
+        ):
+            lane(name)
+        return {"portable": portable, "raw": raw}
+
+    if family == "evidence":
+        return evidence()
+    if family == "classification":
+        return classification()
+    if family == "callers":
+        return callers()
+    raise ValueError(f"Unknown CP27 stock fixture family {family!r}")
+
+
+def _test_cp27_vendor_stock_evidence(module: types.ModuleType) -> None:
+    _cp27_vendor_stock_trace(module, "evidence")
+
+
+def _test_cp27_vendor_stock_classification(module: types.ModuleType) -> None:
+    _cp27_vendor_stock_trace(module, "classification")
+
+
+def _test_cp27_vendor_stock_callers(module: types.ModuleType) -> None:
+    _cp27_vendor_stock_trace(module, "callers")
+
+
 def main() -> int:
     temp_root = SCRIPT_DIR / "_merchant_rules_regression_tmp"
     shutil.rmtree(temp_root, ignore_errors=True)
@@ -91333,6 +94256,10 @@ def main() -> int:
                 ("cp26_identify_pass", lambda: _test_cp26_identify_pass(module)),
                 ("cp26_identify_interruptions", lambda: _test_cp26_identify_interruptions(module)),
                 ("cp26_identify_callers", lambda: _test_cp26_identify_callers(module)),
+                ("cp27_vendor_stock_owner_route", lambda: _test_cp27_vendor_stock_owner_route(module)),
+                ("cp27_vendor_stock_evidence", lambda: _test_cp27_vendor_stock_evidence(module)),
+                ("cp27_vendor_stock_classification", lambda: _test_cp27_vendor_stock_classification(module)),
+                ("cp27_vendor_stock_callers", lambda: _test_cp27_vendor_stock_callers(module)),
             ]
         )
         catalog_contract_tests = [
