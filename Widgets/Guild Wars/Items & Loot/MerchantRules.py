@@ -67,6 +67,7 @@ from Sources.icefox.MerchantRules import owned_work as _owned_work
 from Sources.icefox.MerchantRules import planning as _planning
 from Sources.icefox.MerchantRules import preview as _preview
 from Sources.icefox.MerchantRules import profiles as _profiles
+from Sources.icefox.MerchantRules import protection_projection as _protection_projection
 from Sources.icefox.MerchantRules import rule_overlap as _rule_overlap
 from Sources.icefox.MerchantRules import storage_transfers as _storage_transfers
 from Sources.icefox.MerchantRules import trader_sales as _trader_sales
@@ -4625,6 +4626,30 @@ _EARLY_KIT_POLICY = _early_kit_authorization.EarlyKitPolicy(
     merchant_kind=lambda: BUY_KIND_MERCHANT_STOCK,
     keep=lambda: AFTER_PURCHASE_KEEP,
     withdraw=lambda: STORAGE_TRANSFER_WITHDRAW,
+)
+
+_PROTECTION_PROJECTION_POLICY = _protection_projection.ProjectionPolicy(
+    sell_rule=lambda: _normalize_sell_rule,
+    requirement_range=lambda: _normalize_weapon_requirement_range,
+    active_range=lambda: _is_weapon_requirement_range_active,
+    variant_key=lambda: _weapon_mod_variant_rule_choice_key,
+    SELL_KIND_WEAPONS=lambda: SELL_KIND_WEAPONS,
+    SELL_KIND_ARMOR=lambda: SELL_KIND_ARMOR,
+    SELL_RULE_WORKSPACE_LABELS=lambda: SELL_RULE_WORKSPACE_LABELS,
+    SELL_KIND_LABELS=lambda: SELL_KIND_LABELS,
+    SELL_RULE_WORKSPACE_ORDER=lambda: SELL_RULE_WORKSPACE_ORDER,
+    PROTECTION_FILTER_ALL=lambda: PROTECTION_FILTER_ALL,
+    PROTECTION_FILTER_MODELS=lambda: PROTECTION_FILTER_MODELS,
+    PROTECTION_FILTER_WEAPON_TYPES=lambda: PROTECTION_FILTER_WEAPON_TYPES,
+    PROTECTION_FILTER_REQUIREMENTS=lambda: PROTECTION_FILTER_REQUIREMENTS,
+    PROTECTION_FILTER_WEAPON_MODS=lambda: PROTECTION_FILTER_WEAPON_MODS,
+    PROTECTION_FILTER_RUNES=lambda: PROTECTION_FILTER_RUNES,
+    SELL_PROTECTION_ANCHOR_MODELS=lambda: SELL_PROTECTION_ANCHOR_MODELS,
+    SELL_PROTECTION_ANCHOR_WEAPON_TYPES=lambda: SELL_PROTECTION_ANCHOR_WEAPON_TYPES,
+    SELL_PROTECTION_ANCHOR_REQUIREMENTS=lambda: SELL_PROTECTION_ANCHOR_REQUIREMENTS,
+    SELL_PROTECTION_ANCHOR_WEAPON_MODS=lambda: SELL_PROTECTION_ANCHOR_WEAPON_MODS,
+    SELL_PROTECTION_ANCHOR_RUNES=lambda: SELL_PROTECTION_ANCHOR_RUNES,
+    SELL_PROTECTION_TARGET_KEY_ALL_WEAPONS_REQUIREMENT=lambda: SELL_PROTECTION_TARGET_KEY_ALL_WEAPONS_REQUIREMENT,
 )
 
 
@@ -26176,261 +26201,35 @@ class MerchantRulesWidget:
         )
 
     def _get_default_sell_rule_protection_jump_target(self, rule: SellRule) -> tuple[str, str]:
-        normalized_rule = _normalize_sell_rule(rule)
-        if normalized_rule is None or normalized_rule.kind not in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR):
-            return "", ""
-
-        if normalized_rule.blacklist_model_ids:
-            first_model_id = int(normalized_rule.blacklist_model_ids[0])
-            return SELL_PROTECTION_ANCHOR_MODELS, f"model:{first_model_id}"
-
-        if normalized_rule.kind == SELL_KIND_WEAPONS:
-            if normalized_rule.blacklist_item_type_ids:
-                first_item_type_id = int(normalized_rule.blacklist_item_type_ids[0])
-                return SELL_PROTECTION_ANCHOR_WEAPON_TYPES, f"item_type:{first_item_type_id}"
-            if normalized_rule.protected_weapon_requirement_rules:
-                for first_requirement_rule in normalized_rule.protected_weapon_requirement_rules:
-                    if not _is_weapon_requirement_range_active(
-                        getattr(first_requirement_rule, "min_requirement", 0),
-                        getattr(first_requirement_rule, "max_requirement", 0),
-                    ):
-                        continue
-                    return (
-                        SELL_PROTECTION_ANCHOR_REQUIREMENTS,
-                        f"requirement_model:{int(first_requirement_rule.model_id)}",
-                    )
-            if _is_weapon_requirement_range_active(
-                getattr(normalized_rule, "all_weapons_min_requirement", 0),
-                getattr(normalized_rule, "all_weapons_max_requirement", 0),
-            ):
-                return SELL_PROTECTION_ANCHOR_REQUIREMENTS, SELL_PROTECTION_TARGET_KEY_ALL_WEAPONS_REQUIREMENT
-            if normalized_rule.protected_weapon_mod_identifiers:
-                first_identifier = str(normalized_rule.protected_weapon_mod_identifiers[0])
-                return SELL_PROTECTION_ANCHOR_WEAPON_MODS, f"identifier:{first_identifier}"
-            if normalized_rule.protected_weapon_mod_thresholds:
-                first_threshold_rule = normalized_rule.protected_weapon_mod_thresholds[0]
-                return (
-                    SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                    f"threshold:{str(first_threshold_rule.identifier)}:{int(first_threshold_rule.min_value)}",
-                )
-            if normalized_rule.protected_weapon_mod_variants:
-                first_variant_rule = normalized_rule.protected_weapon_mod_variants[0]
-                return SELL_PROTECTION_ANCHOR_WEAPON_MODS, f"variant:{_weapon_mod_variant_rule_choice_key(first_variant_rule)}"
-            if normalized_rule.protected_weapon_mod_variant_thresholds:
-                first_threshold_rule = normalized_rule.protected_weapon_mod_variant_thresholds[0]
-                return (
-                    SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                    f"variant_threshold:{_weapon_mod_variant_rule_choice_key(first_threshold_rule)}:{int(first_threshold_rule.min_value)}",
-                )
-            return "", ""
-
-        if normalized_rule.protected_rune_identifiers:
-            first_identifier = str(normalized_rule.protected_rune_identifiers[0])
-            return SELL_PROTECTION_ANCHOR_RUNES, f"identifier:{first_identifier}"
-        return "", ""
+        return _protection_projection.default_jump(rule, policy=_PROTECTION_PROJECTION_POLICY)
 
     def _build_protection_hub_entries(self) -> list[ProtectionHubEntry]:
-        entries: list[ProtectionHubEntry] = []
-        for index, raw_rule in enumerate(self.sell_rules):
-            normalized_rule = _normalize_sell_rule(raw_rule)
-            if normalized_rule is None or normalized_rule.kind not in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR):
-                continue
-
-            owner_kind_label = SELL_RULE_WORKSPACE_LABELS.get(
-                normalized_rule.kind,
-                SELL_KIND_LABELS.get(normalized_rule.kind, "Sell"),
-            )
-            owner_rule_label = self._format_sell_rule_reference(index, normalized_rule)
-            owner_rule_order = self._get_sell_rule_order_within_kind(index, normalized_rule.kind)
-            owner_enabled = bool(normalized_rule.enabled)
-
-            def append_entry(
-                filter_key: str,
-                protection_type_label: str,
-                value_label: str,
-                value_sort_key: str = "",
-                *,
-                subsection_anchor: str,
-                target_key: str = "",
-                requires_advanced: bool = True,
-            ):
-                safe_value = str(value_label or "").strip()
-                if not safe_value:
-                    return
-                search_text = " ".join(
-                    part.lower()
-                    for part in (
-                        "sell rule",
-                        protection_type_label,
-                        safe_value,
-                        owner_rule_label,
-                        owner_kind_label,
-                        str(owner_rule_order),
-                    )
-                    if str(part or "").strip()
-                )
-                entries.append(
-                    ProtectionHubEntry(
-                        source_label="Sell Rule",
-                        filter_key=filter_key,
-                        protection_type_label=protection_type_label,
-                        value_label=safe_value,
-                        value_sort_key=str(value_sort_key or safe_value).lower(),
-                        owner_rule_index=int(index),
-                        owner_rule_kind=str(normalized_rule.kind),
-                        owner_rule_kind_label=owner_kind_label,
-                        owner_rule_label=owner_rule_label,
-                        owner_rule_enabled=owner_enabled,
-                        owner_rule_order=owner_rule_order,
-                        search_text=search_text,
-                        subsection_anchor=str(subsection_anchor),
-                        target_key=str(target_key or ""),
-                        requires_advanced=bool(requires_advanced),
-                    )
-                )
-
-            for model_id in normalized_rule.blacklist_model_ids:
-                append_entry(
-                    PROTECTION_FILTER_MODELS,
-                    "Kept Model",
-                    self._format_equipment_model_label(
-                        model_id,
-                        normalized_rule.kind,
-                        include_standalone_weapon_mods=normalized_rule.kind == SELL_KIND_WEAPONS,
-                        include_standalone_runes=bool(normalized_rule.include_standalone_runes),
-                    ),
-                    f"{int(model_id):09d}",
-                    subsection_anchor=SELL_PROTECTION_ANCHOR_MODELS,
-                    target_key=f"model:{int(model_id)}",
-                )
-
-            if normalized_rule.kind == SELL_KIND_WEAPONS:
-                for item_type_id in normalized_rule.blacklist_item_type_ids:
-                    append_entry(
-                        PROTECTION_FILTER_WEAPON_TYPES,
-                        "Kept Weapon Type",
-                        self._get_weapon_item_type_label(item_type_id),
-                        f"{int(item_type_id):04d}",
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_WEAPON_TYPES,
-                        target_key=f"item_type:{int(item_type_id)}",
-                    )
-
-                all_weapons_min_requirement, all_weapons_max_requirement = _normalize_weapon_requirement_range(
-                    getattr(normalized_rule, "all_weapons_min_requirement", 0),
-                    getattr(normalized_rule, "all_weapons_max_requirement", 0),
-                )
-                if _is_weapon_requirement_range_active(all_weapons_min_requirement, all_weapons_max_requirement):
-                    perfect_suffix = " perfect" if bool(getattr(normalized_rule, "all_weapons_perfect_stats_only", False)) else ""
-                    append_entry(
-                        PROTECTION_FILTER_REQUIREMENTS,
-                        "Requirement Keep",
-                        f"All weapons{perfect_suffix} req {all_weapons_min_requirement}-{all_weapons_max_requirement}",
-                        f"global-{all_weapons_min_requirement:02d}-{all_weapons_max_requirement:02d}",
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_REQUIREMENTS,
-                        target_key=SELL_PROTECTION_TARGET_KEY_ALL_WEAPONS_REQUIREMENT,
-                    )
-
-                for requirement_rule in normalized_rule.protected_weapon_requirement_rules:
-                    min_requirement, max_requirement = _normalize_weapon_requirement_range(
-                        getattr(requirement_rule, "min_requirement", 0),
-                        getattr(requirement_rule, "max_requirement", 0),
-                    )
-                    if not _is_weapon_requirement_range_active(min_requirement, max_requirement):
-                        continue
-                    perfect_suffix = " perfect" if bool(getattr(requirement_rule, "perfect_stats_only", False)) else ""
-                    append_entry(
-                        PROTECTION_FILTER_REQUIREMENTS,
-                        "Requirement Keep",
-                        f"{self._format_equipment_model_label(requirement_rule.model_id, SELL_KIND_WEAPONS)}{perfect_suffix} req {min_requirement}-{max_requirement}",
-                        f"{int(requirement_rule.model_id):09d}-{min_requirement:02d}-{max_requirement:02d}",
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_REQUIREMENTS,
-                        target_key=f"requirement_model:{int(requirement_rule.model_id)}",
-                    )
-
-                for identifier in normalized_rule.protected_weapon_mod_identifiers:
-                    append_entry(
-                        PROTECTION_FILTER_WEAPON_MODS,
-                        "Kept Weapon Upgrade",
-                        self._get_weapon_mod_generic_label(identifier),
-                        str(identifier),
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                        target_key=f"identifier:{str(identifier)}",
-                    )
-
-                for threshold_rule in normalized_rule.protected_weapon_mod_thresholds:
-                    identifier = str(threshold_rule.identifier or "").strip()
-                    min_value = int(threshold_rule.min_value)
-                    append_entry(
-                        PROTECTION_FILTER_WEAPON_MODS,
-                        "Kept Weapon Upgrade Roll",
-                        self._format_weapon_mod_threshold_rule(threshold_rule),
-                        f"{identifier}:{min_value:04d}",
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                        target_key=f"threshold:{identifier}:{min_value}",
-                    )
-
-                for variant_rule in normalized_rule.protected_weapon_mod_variants:
-                    variant_key = _weapon_mod_variant_rule_choice_key(variant_rule)
-                    append_entry(
-                        PROTECTION_FILTER_WEAPON_MODS,
-                        "Kept Weapon Upgrade Variant",
-                        self._format_weapon_mod_variant_rule(variant_rule),
-                        variant_key,
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                        target_key=f"variant:{variant_key}",
-                    )
-
-                for threshold_rule in normalized_rule.protected_weapon_mod_variant_thresholds:
-                    variant_key = _weapon_mod_variant_rule_choice_key(threshold_rule)
-                    min_value = int(threshold_rule.min_value)
-                    append_entry(
-                        PROTECTION_FILTER_WEAPON_MODS,
-                        "Kept Weapon Upgrade Variant Roll",
-                        self._format_weapon_mod_variant_threshold_rule(threshold_rule),
-                        f"{variant_key}:{min_value:04d}",
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_WEAPON_MODS,
-                        target_key=f"variant_threshold:{variant_key}:{min_value}",
-                    )
-            else:
-                for identifier in normalized_rule.protected_rune_identifiers:
-                    append_entry(
-                        PROTECTION_FILTER_RUNES,
-                        "Kept Rune / Insignia",
-                        self._get_rune_label(identifier),
-                        str(identifier),
-                        subsection_anchor=SELL_PROTECTION_ANCHOR_RUNES,
-                        target_key=f"identifier:{str(identifier)}",
-                    )
-
-        filter_sort_order = {
-            PROTECTION_FILTER_MODELS: 0,
-            PROTECTION_FILTER_WEAPON_TYPES: 1,
-            PROTECTION_FILTER_REQUIREMENTS: 2,
-            PROTECTION_FILTER_WEAPON_MODS: 3,
-            PROTECTION_FILTER_RUNES: 4,
-        }
-        entries.sort(
-            key=lambda entry: (
-                SELL_RULE_WORKSPACE_ORDER.index(entry.owner_rule_kind) if entry.owner_rule_kind in SELL_RULE_WORKSPACE_ORDER else 99,
-                int(entry.owner_rule_order),
-                filter_sort_order.get(entry.filter_key, 99),
-                entry.value_sort_key,
-            )
+        return _protection_projection.build_entries(
+            policy=_PROTECTION_PROJECTION_POLICY,
+            io=_protection_projection.RowIO(
+                rules=lambda: self.sell_rules,
+                row=lambda: ProtectionHubEntry,
+                reference=lambda: self._format_sell_rule_reference,
+                order=lambda: self._get_sell_rule_order_within_kind,
+                equipment=lambda: self._format_equipment_model_label,
+                weapon_type=lambda: self._get_weapon_item_type_label,
+                generic=lambda: self._get_weapon_mod_generic_label,
+                rune=lambda: self._get_rune_label,
+                threshold=lambda: self._format_weapon_mod_threshold_rule,
+                variant=lambda: self._format_weapon_mod_variant_rule,
+                variant_threshold=lambda: self._format_weapon_mod_variant_threshold_rule,
+            ),
         )
-        return entries
 
     def _entry_matches_protection_filters(self, entry: ProtectionHubEntry) -> bool:
-        if self.protections_active_only and not bool(entry.owner_rule_enabled):
-            return False
-        if self.protections_owner_filter != PROTECTION_FILTER_ALL and entry.owner_rule_kind != self.protections_owner_filter:
-            return False
-        if self.protections_type_filter != PROTECTION_FILTER_ALL and entry.filter_key != self.protections_type_filter:
-            return False
-
-        query = str(self.protections_search_text or "").strip().lower()
-        if not query:
-            return True
-        return all(token in entry.search_text for token in query.split())
+        return _protection_projection.matches(
+            entry,
+            policy=_PROTECTION_PROJECTION_POLICY,
+            active_only=lambda: self.protections_active_only,
+            owner_filter=lambda: self.protections_owner_filter,
+            type_filter=lambda: self.protections_type_filter,
+            search=lambda: self.protections_search_text,
+        )
 
     def _draw_protection_entries_table(self, table_id: str, entries: list[ProtectionHubEntry]):
         if not entries:

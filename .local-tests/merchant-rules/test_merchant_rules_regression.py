@@ -83302,6 +83302,7 @@ def _cp24_widget_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
     from zlib import decompress
 
+    raw = _cp25_widget_inverse(raw)
     forms: dict[str, tuple[tuple[int, ...], str]] = {
         "5a08ba4cd90de34a515fecb39bddb7ba9148b4af4e9167436cf28ad968e2312b": (
             (
@@ -83468,6 +83469,7 @@ def _cp24_widget_inverse(raw: bytes) -> bytes:
 def _cp24_harness_inverse(raw: bytes) -> bytes:
     from hashlib import sha256
 
+    raw = _cp25_harness_inverse(raw)
     first = b"\r\ndef " + b"_cp24_widget_inverse("
     main = b"\r\ndef " + b"main() -> int:\r\n"
     _expect(raw.count(first) == raw.count(main) == 1, "CP24 unique definition interval")
@@ -85035,6 +85037,1622 @@ def _test_cp24_kit_execute_callers(module: types.ModuleType) -> None:
     root = SCRIPT_DIR / "_merchant_rules_regression_tmp" / "cp24-execute_callers"
     root.mkdir()
     _cp24_early_kit_trace(module, "execute_callers", root)
+
+
+def _cp25_widget_inverse(raw: bytes) -> bytes:
+    from base64 import b85decode
+    from hashlib import sha256
+    from zlib import decompress
+
+    forms: dict[str, tuple[tuple[int, ...], str]] = {
+        "17ff2fb423b1154934ee71fa85edfe8f2910f71e871b696d84a3cd3e93eaeecf": (
+            (3487, 192824, 1229604, 1229776, 1230777),
+            "5a08ba4cd90de34a515fecb39bddb7ba9148b4af4e9167436cf28ad968e2312b",
+        ),
+        "79a62eec927b1c8eb3b5d0aa5a1b37052f788e458ab3d4e26e2694205914395b": (
+            (3487, 192752, 1224827, 1224999, 1226000),
+            "a661abe23d3cb020dc2e09a94160522d702ef5ab71e39b78a4a1d3c3800be3e7",
+        ),
+    }
+    raw_pin = sha256(raw).hexdigest()
+    _expect(raw_pin in forms, f"CP25 unrecognized widget input {raw_pin}")
+    offsets, target = forms[raw_pin]
+    # Each tuple binds one current span and its exact CP24 replacement, including line endings.
+    spans: tuple[tuple[int, str, bytes], ...] = (
+        (
+            90,
+            "e3e9cf705c52f843fcbc567462b19bbeb09243829ba98eefcf66b082839b5e23",
+            b"c-jL100001",
+        ),
+        (
+            1523,
+            "c4b03ab3ebdb2c2ab5904b67b8921eab6b4a767395461835d8920910e6bb45af",
+            b"c-jL100001",
+        ),
+        (
+            96,
+            "d0bcd5df234812294cde4da4cc3181c914e0e47ff4e49a8330f04e4129a65c09",
+            b"c-p;IU2obj6n(GM|6t`Qkt)<@Bpy&3ZK#m2kZP)?$;!e_u?P-x9JUVe-{*uR<iq)*-6Da6eSPjd$M+tB(D|VO+c`e@18dA8AJ7Ehd<l"
+            b"o(`^mBze`&Wj=^;eC+CdT`BcOl+R^1wH30;dtjtE8SN}td1)696pU-jwIG*)-$vNW|8rlpN9iQ<O=j~GRYawk5wH*Hmne)x{N^-0L_E"
+            b"?9$)$vUi{d4v^q1z$qB+5_g>{dY}TS5p1bGHw0Ao|y)o8V{dM3opz^eJ;p(N&+!HmJ^@4m?WZ2Ca9)Yg-@#pgu@Q=w>?ONxQJ1V>J+2"
+            b"|Sr?^Sm@^G*zby4co*XcfsF)#^se|pF1sq&1e*OYyA5hHTXG9q6fbt|lN?f$*Ia@V4Zqg4)k(bL6CZY7CLtg<qE++?2<pA;X3f$qGsq"
+            b"%WoQ0zzvSIo)1cK04U=XYN`ZQPv44Jaox0(nH*BrUuf`p440JkKnBp&Rz9g{7wynWZxrx3--2C>u=eq%?7@wc>U6n(1HZG9kPp?DmWo"
+            b";+~h<6Ri72WjEPA$fb*@1=&;UlWyZD{RL0OPHJAoL&GOq+>y8;L4bG!Sc{?MF~ZKmx;mZ6@9;I@`)6Cr(Q;qQSFUljxI(^R5N-m$#mn"
+            b"=M?C*RauwdRuykS;*=pjGoDS6)UG0YvQOks49O*<7QxDpo6%fay@kPonSo#F?F5r^_-z0-g}YG<HrTK8+R6lr{vz$XP@cM}j7@D|?Gd"
+            b"coSYjhKP_vxclE_`i)=%RfZoGUX5K+97Yk7g<?Ep~W@_TV@q+=$o<iZ0Lh5vO@bWgoEZP",
+        ),
+        (
+            914,
+            "397666b885ef95a6c0d43e5fb6369b29ac83a27c32f4ec9f706743a5e6acaddb",
+            b"c-q}sTW{Mo6n-y||3K);8d5Lo`ceUU@LF{ZlGvHzEGUYCpe-uVDoY+k<x<1{eI#|GBvO|&U4!}|vB`4|&-LRWB>=JyjwlImVu3J7=%;"
+            b"fMQ@o}@9DPVv4x4)T3~cb}^TCUp9QZK-LFD24LqO0SBx#7*Zzd+)V1g)~Bslb^>`y4>64R=9`6r6W28F>_>}9+*faMS@*(QZ-v(6p(E"
+            b"dfCS=5d4p)2lHx{lXMwgOn>cxo}QT;mPs*9lUa8=ZpEpA*hCC?%Bd^s>(m>IHEz6;)56Ux%e)^1o8!7h*mgcb_i+i<*5U&7VgQ#`RuI"
+            b"&PiKEPrx(*}OebyGDs>OrWR;eZG$k)EE|>!ivmwM(sm{4d)kVyp&t=jo2#{bO6CADaB#(GwRlVStc$k!enZlA(F$eDgdJ{y#gBt0=Cg"
+            b"l=1LaPvaO#Uj4!<H}dX|owK5BmUZx0uC@XZ?dBBz_Q59#{NefrJu8G`3}hK>D!FU8p0zMPWLKB#8+vS7mk?hJy4L#aNQAl3X1Wt#4wY"
+            b"TZbaT!_c<|!T+WK!3jj(Efa`6OZb?PFG-4<iKQr*1o;>Wqj>l!nMgk1HEI~<lnn>liP>fr<xM3SiUl$)X-Xo+;uw+j4W#&<asz=e{U;"
+            b"8hiCV}O5jqXyJ4{rn6j;Zp1b(PV_{ZS64S4FQJldH!9rTqGI*6LJ+)G*^R@c%jY|UaeHS`+Su}E?$!h3yDR}AI5(ljeqjqlr=RY#DLI"
+            b"3?@cOSZsC;PynU0t37HIyS=g*tkpeVh_rJI)d0$%@spD0F@-O$oXMuC9v5JBATJ}KrWtULK7vX50{bqVMOjWE5aUKB7!vEL+sjyGmKS"
+            b"~i`^XPDz^%?Z0UO!M-%mhuUn&Cj;{6t!CU>z%e8~GwMW=u8*UAcfQ;5&&7pS_dpLxF$Kkh`N2?I6zwnk77F3C1ujtwB1&FwdrSo=qyq"
+            b"LrH$EQojg=dR*tjp5qZk*sP1!sIs9dy*1DejZ)hAEKiDN?WlrV491+&{2wERi@`hpETVfTGAlA#0W49Y$N0By6q3R`$%c4chJUs3k}m"
+            b";lx(9XF6(ax@g9IW5;2s@R(^Gz47+iptLGR7$`-5Hh=qJ(Gz{CXnaE~Y}Iv8uHQ=T_9;g1c12c;BN)Y-Y(MF%51BI2^iu=sL|rSHl5q"
+            b"L)-04b?tZJ@A+JPn0#pr~?;>?ieX=OoHJ+ehzIF%<zjodnVtxu9si89diTFR8FSZ&R;TD8(gM2wxLGWR5K!_HAT_;RE<tWTnQd9r@q&"
+            b"K)exLxQ4ftjPgp2%_yxot-;7)G-dhkuFLD1=dZ_2~?jaV326dgop+D7Ed1QOjA=%TTFbGLoi8wKe!hsk$lMDDhX5^W_l@!5hpN?!Uty"
+            b"kdlV+vGy!J+*jD|-CG9$YT^_s6nKNH@mb5D+)d|Mi&Q98xv3@%@YFBs9p7#@A*AavL%Uwqh_T39#hw%!9FT3PhN3Xo@H3Y?zpvFM&N~"
+            b"qBkw4AwrI!k!se1tPLlW!BU;4wJD_mWy&<o9{a{Ukrdu%D`8;un3IT4>eNQv#BVAx(u?C5=F$K1stMsQW<7uQrCjQJ>3nuv5RU{8nI6"
+            b"c;Tl(quqcWy=ninY|YzEnz>hlS{um5ftTnKw2EXM@5`MU&Yls3`G#zR)Hmx*8`lkqj@V;T0zbfH5Pq?hV8!yi8e?{v7~B_MZm$XQ#<j"
+            b"-WifbHU60D2nxU|Xax#1f~IkF$_vAEt2ml{~RhDPJ#Pj3iLZsO1zzK3z|m2A2ckn$?K(5^2umFD{{I*a|VxE|*v(2!P6o6ja8fg6Wme"
+            b"^%yTs&Z}iNU#30@8DK?b#LuTr#$)TZA`Y7`db?9#^>xUA^{rHb#b@mOuBq6Wb&&#)?2k1vr9?loM4SP)kGeDMrrqVrq*LJPqwITUgte"
+            b"}>9`-1VYvp@PEzH61Hxj>UO*h5V2#TEX@D`$&_@Gg%jJ&%N;y@Y3sSc1vUF;8Wq0j)AUj-G-`4l>JLd1%@wu1t0e7G-(*pboj-w>Fjs"
+            b"i5S*%PY&;P$T1yr*sK^5?DM31;yw$*#_)dvIfcqr*N*`R>*NzxC3~M;;5j8Y-XHj0Jx07teibf!7k@zWQ1`3+K*gWF+@?h&C$^391K6"
+            b"^_qg}y`+Wv&T*&WiS9&jP8$ziO@1GsoZ(fb6`9=vym_ODF~{_lK<%pqtppHnJ!SmT!+5roiaVpLKLyvn6eWGlUMwkGe(>Ty9*MBD",
+        ),
+        (
+            379,
+            "38aff24a4d3429ee12e99eff5d2076a98e5378da48ae47847df71370e3cf71ca",
+            b"c-ozj!D_=W42JK6y@S@1eenYfb{M0DLTE?H-MFp7OoW}u$~wROyrird4TVh?gMRt@f7t+I`34eFV>*t42k|i^>&p3oHU`Sz!Vy9g*vC"
+            b"i;gK#$S6p$_VgcgI_6CU;B{T)n-QF;!ra+L6*%vp`B#*-k!!xOyjw)OI*UT-&cwXW*r&OTSw5aP<a^`%>`++_YcnB)%skZYW@E#}!s6"
+            b"WYy07wx@A&QMUo>I#?8@!`!1ehNf}#X_4h=R2hh#S^m9zn1&{zkxUJU2{KqjC0cwDTyrx@Zr4U)U_$LKk~pfsUt5+7wa!sfx$E",
+        ),
+    )
+    for offset, (size, current_pin, previous) in reversed(list(zip(offsets, spans, strict=True))):
+        current = raw[offset : offset + size]
+        _expect(sha256(current).hexdigest() == current_pin and raw.count(current) == 1, f"CP25 widget span at {offset}")
+        raw = raw[:offset] + decompress(b85decode(previous)) + raw[offset + size :]
+    _expect(sha256(raw).hexdigest() == target, "CP25 exact CP24 widget projection")
+    return raw
+
+
+def _cp25_harness_inverse(raw: bytes) -> bytes:
+    from hashlib import sha256
+
+    first = b"\r\ndef " + b"_cp25_widget_inverse("
+    main = b"\r\ndef " + b"main() -> int:\r\n"
+    _expect(raw.count(first) == raw.count(main) == 1, "CP25 unique definition interval")
+    start, stop = raw.index(first) + 2, raw.index(main) + 2
+    block = raw[start:stop]
+    digest = "5639cf1c82874eeb395352e1bc9795526a8e7fd1bb934ebac3540fd52ecf2119"
+    literal = digest.encode("ascii")
+    _expect(block.count(literal) == 1, "CP25 unique self-pin")
+    _expect(sha256(block.replace(literal, b"0" * 64)).hexdigest() == digest, "CP25 definition block bytes")
+    raw = raw[:start] + raw[stop:]
+    rows = b"".join(
+        f'                ("{name}", lambda: _test_{name}(module)),\r\n'.encode("ascii")
+        for suffix in ("owner_route", "rows", "filter_jump", "callers")
+        for name in ("cp25_projection_" + suffix,)
+    )
+    for addition in (
+        rows,
+        b"    raw = " + b"_cp25_widget_inverse(raw)\r\n",
+        b"    raw = " + b"_cp25_harness_inverse(raw)\r\n",
+    ):
+        _expect(raw.count(addition) == 1, f"CP25 exact unique harness addition {addition!r}")
+        raw = raw.replace(addition, b"", 1)
+    _expect(
+        len(raw) == 4006567
+        and sha256(raw).hexdigest() == "bc2bc7407e706561c87478adaad9058863267ec8072c8e0541f721d2d0d417e5",
+        "CP25 restores every byte of the CP24 harness",
+    )
+    return raw
+
+
+def _test_cp25_projection_owner_route(module: types.ModuleType) -> None:
+    from hashlib import sha256
+    from inspect import Parameter
+    from inspect import signature
+    from unittest.mock import patch
+
+    package = "Sources.icefox.MerchantRules"
+    owner = sys.modules[package + ".protection_projection"]
+    path = REPO_ROOT / "Sources/icefox/MerchantRules/protection_projection.py"
+    _expect(module._protection_projection is owner and Path(str(owner.__file__)).resolve() == path, "CP25 owner")
+    _expect(
+        sha256(path.read_bytes()).hexdigest() == "111141df85605394bff586f59e9e06005150b5ec3566e5652c078ba6b5479d86",
+        "CP25 actual owner",
+    )
+    tree = ast.parse(MERCHANT_RULES_PATH.read_bytes())
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "MerchantRulesWidget")
+    methods = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
+    fields = {
+        "sell_rule": "_normalize_sell_rule",
+        "requirement_range": "_normalize_weapon_requirement_range",
+        "active_range": "_is_weapon_requirement_range_active",
+        "variant_key": "_weapon_mod_variant_rule_choice_key",
+    }
+    constants = (
+        "SELL_KIND_WEAPONS SELL_KIND_ARMOR SELL_RULE_WORKSPACE_LABELS SELL_KIND_LABELS SELL_RULE_WORKSPACE_ORDER "
+        "PROTECTION_FILTER_ALL PROTECTION_FILTER_MODELS PROTECTION_FILTER_WEAPON_TYPES PROTECTION_FILTER_REQUIREMENTS "
+        "PROTECTION_FILTER_WEAPON_MODS PROTECTION_FILTER_RUNES SELL_PROTECTION_ANCHOR_MODELS "
+        "SELL_PROTECTION_ANCHOR_WEAPON_TYPES SELL_PROTECTION_ANCHOR_REQUIREMENTS SELL_PROTECTION_ANCHOR_WEAPON_MODS "
+        "SELL_PROTECTION_ANCHOR_RUNES SELL_PROTECTION_TARGET_KEY_ALL_WEAPONS_REQUIREMENT"
+    ).split()
+    fields.update({name: name for name in constants})
+    policy = module._PROTECTION_PROJECTION_POLICY
+    _expect(
+        type(policy) is owner.ProjectionPolicy and owner.ProjectionPolicy.__dataclass_params__.frozen, "CP25 policy"
+    )
+    _expect(set(owner.ProjectionPolicy.__dataclass_fields__) == set(fields), "CP25 finite policy")
+    (construction,) = (
+        n.value
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "_PROTECTION_PROJECTION_POLICY" for t in n.targets)
+    )
+    assert isinstance(construction, ast.Call)
+    _expect(not construction.args and len(construction.keywords) == len(fields), "CP25 passive construction")
+    for keyword in construction.keywords:
+        assert keyword.arg is not None and isinstance(keyword.value, ast.Lambda)
+        _expect(
+            not ast.unparse(keyword.value.args) and ast.unparse(keyword.value.body) == fields[keyword.arg], keyword.arg
+        )
+    for field, binding in fields.items():
+        supplier = getattr(policy, field)
+        original = getattr(module, binding)
+        _expect(supplier() is original, f"CP25 initial {field}")
+        with patch.object(module, binding, object()) as token:
+            _expect(supplier() is token and module._PROTECTION_PROJECTION_POLICY is policy, f"CP25 late {field}")
+        _expect(supplier() is original, f"CP25 restored {field}")
+
+    io_fields = {
+        "rules": "sell_rules",
+        "row": "ProtectionHubEntry",
+        "reference": "_format_sell_rule_reference",
+        "order": "_get_sell_rule_order_within_kind",
+        "equipment": "_format_equipment_model_label",
+        "weapon_type": "_get_weapon_item_type_label",
+        "generic": "_get_weapon_mod_generic_label",
+        "rune": "_get_rune_label",
+        "threshold": "_format_weapon_mod_threshold_rule",
+        "variant": "_format_weapon_mod_variant_rule",
+        "variant_threshold": "_format_weapon_mod_variant_threshold_rule",
+    }
+    filters = {
+        "active_only": "protections_active_only",
+        "owner_filter": "protections_owner_filter",
+        "type_filter": "protections_type_filter",
+        "search": "protections_search_text",
+    }
+    _expect(set(owner.RowIO.__dataclass_fields__) == set(io_fields), "CP25 finite row I/O")
+    routes = (
+        ("_get_default_sell_rule_protection_jump_target", "default_jump", "rule", "policy"),
+        ("_build_protection_hub_entries", "build_entries", "", "policy io"),
+        ("_entry_matches_protection_filters", "matches", "entry", "policy active_only owner_filter type_filter search"),
+    )
+    widget = types.SimpleNamespace()
+    for method, symbol, positional, named in routes:
+        args_names, keys = positional.split(), named.split()
+        source = methods[method]
+        (statement,) = source.body
+        assert isinstance(statement, ast.Return) and isinstance(statement.value, ast.Call)
+        _expect(
+            ast.unparse(statement.value.func) == "_protection_projection." + symbol and not source.decorator_list,
+            method,
+        )
+        original_fn = getattr(owner, symbol)
+        _expect(original_fn.__globals__ is vars(owner), f"CP25 defining globals {symbol}")
+        params = signature(original_fn).parameters
+        _expect(
+            list(params) == args_names + keys and all(params[k].kind == Parameter.KEYWORD_ONLY for k in keys), symbol
+        )
+        observed: list[tuple[tuple[object, ...], dict[str, Any]]] = []
+        result = object()
+
+        def receive(*args: object, **kwargs: Any) -> object:
+            observed.append((args, kwargs))
+            return result
+
+        inputs = tuple(object() for _ in args_names)
+        with patch.object(owner, symbol, receive):
+            value = getattr(module.MerchantRulesWidget, method)(widget, *inputs)
+        _expect(value is result and len(observed) == 1, f"CP25 single handoff {method}")
+        args, kwargs = observed[0]
+        _expect(len(args) == len(inputs) and all(a is b for a, b in zip(args, inputs, strict=True)), method)
+        _expect(list(kwargs) == keys and kwargs["policy"] is policy, f"CP25 keyword bindings {method}")
+        if symbol == "default_jump":
+            continue
+        if symbol == "build_entries":
+            _expect(type(kwargs["io"]) is owner.RowIO, "CP25 row I/O type")
+        for field, attr in (io_fields if symbol == "build_entries" else filters).items():
+            get_value = getattr(kwargs["io"], field) if symbol == "build_entries" else kwargs[field]
+            host = module if field == "row" else widget
+            with patch.object(host, attr, object(), create=True) as initial:
+                _expect(get_value() is initial, f"CP25 initial endpoint {field}")
+                with patch.object(host, attr, object()) as replacement:
+                    _expect(get_value() is replacement, f"CP25 replacement endpoint {field}")
+                _expect(get_value() is initial, f"CP25 restored endpoint {field}")
+    _cp25_widget_inverse(MERCHANT_RULES_PATH.read_bytes())
+    _cp25_harness_inverse(Path(__file__).read_bytes())
+    cold = """import importlib, json, os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root))
+pkg = "Sources.icefox.MerchantRules"
+allowed = {"Sources", "Sources.icefox", pkg, pkg + ".protection_projection"}
+class Guard:
+    def find_spec(self, fullname, path, target=None):
+        if fullname.split(".")[0] not in sys.stdlib_module_names and fullname not in allowed:
+            raise AssertionError(fullname)
+sys.meta_path.insert(0, Guard())
+assert not any(key.startswith("MERCHANT_RULES_") for key in os.environ)
+mod = importlib.import_module(pkg + ".protection_projection")
+assert all(getattr(mod, name).__globals__ is vars(mod) for name in ("default_jump", "build_entries", "matches"))
+assert not any(n.startswith(("Py4GW", "PyImGui", "PySystem", "merchant_rules_regression")) for n in sys.modules)
+assert pathlib.Path(mod.__file__).resolve() == root / "Sources/icefox/MerchantRules/protection_projection.py"
+print(json.dumps([os.getpid(), mod.__file__]))
+"""
+    env = {key: val for key, val in os.environ.items() if key.upper() in ("SYSTEMROOT", "WINDIR")}
+    completed = subprocess.run(
+        [sys.executable, "-I", "-B", "-S", "-X", "utf8", "-c", cold, str(REPO_ROOT)],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+    _expect(completed.returncode == 0 and not completed.stderr, f"CP25 cold import {completed!r}")
+    pid, origin = json.loads(completed.stdout)
+    _expect(isinstance(pid, int) and pid != os.getpid() and Path(origin).resolve() == path, "CP25 cold child and path")
+
+
+def _cp25_projection_trace(module: types.ModuleType, family: str) -> list[tuple[str, object]]:
+    if family in ("rows", "filter_jump"):
+        from contextlib import ExitStack
+        from dataclasses import fields
+        from typing import SupportsIndex
+        from unittest.mock import patch
+
+        widget = _cp15_widget(module)
+        weapon = "sell_weapons"
+        armor = "sell_armor"
+        traces: list[tuple[str, object]] = []
+        row_class = module.ProtectionHubEntry
+        column_names = (
+            "source_label",
+            "filter_key",
+            "protection_type_label",
+            "value_label",
+            "value_sort_key",
+            "owner_rule_index",
+            "owner_rule_kind",
+            "owner_rule_kind_label",
+            "owner_rule_label",
+            "owner_rule_enabled",
+            "owner_rule_order",
+            "search_text",
+            "subsection_anchor",
+            "target_key",
+            "requires_advanced",
+        )
+        _expect(tuple(field.name for field in fields(row_class)) == column_names, "Canonical projection row columns")
+
+        def observe(name: str, actual: object, expected: object) -> None:
+            _expect(actual == expected, f"CP25 {family}/{name}: expected {expected!r}, observed {actual!r}")
+            traces.append((name, actual))
+
+        def same_rows(label: str, actual: list[Any], expected: list[Any]) -> None:
+            _expect(
+                len(actual) == len(expected) and all(a is b for a, b in zip(actual, expected)),
+                f"CP25 {label}: lost original factory row identity",
+            )
+            _expect(all(type(row) is row_class for row in actual), f"CP25 {label}: noncanonical factory result")
+
+        def row_fields(row: Any) -> tuple[Any, ...]:
+            return tuple(getattr(row, key) for key in column_names)
+
+        def capture_factory(made: list[Any]) -> Callable[..., Any]:
+            def factory(**kwargs: Any) -> Any:
+                _expect(tuple(kwargs) == column_names, "CP25 requires all 15 named factory arguments in order")
+                row = row_class(**kwargs)
+                _expect(row_fields(row) == tuple(kwargs.values()), "CP25 factory must preserve all argument values")
+                made.append(row)
+                return row
+
+            return factory
+
+        def rule(kind: str = weapon, **kwargs: Any) -> Any:
+            return module.SellRule(kind=kind, **kwargs)
+
+        def requirement(model: int) -> Any:
+            return module.WeaponRequirementRule(model_id=model, min_requirement=1, max_requirement=8)
+
+        def northern(*models: int) -> Any:
+            return rule(
+                name="Northern",
+                enabled=False,
+                all_weapons_min_requirement=1,
+                all_weapons_max_requirement=8,
+                all_weapons_perfect_stats_only=True,
+                protected_weapon_requirement_rules=[requirement(model) for model in models],
+            )
+
+        def equipment_record(model: int, *_args: object, **_kwargs: object) -> dict[str, str]:
+            return {"equipment_group_label": {300: "Three Hundred", 100: "One Hundred"}.get(model, f"Model {model}")}
+
+        global_literal = (
+            "Sell Rule",
+            "requirements",
+            "Requirement Keep",
+            "All weapons perfect req 1-8",
+            "global-01-08",
+            0,
+            weapon,
+            "Weapons",
+            "Northern (#1)",
+            False,
+            1,
+            "sell rule requirement keep all weapons perfect req 1-8 northern (#1) weapons 1",
+            "requirements",
+            "__all_weapons_requirement__",
+            True,
+        )
+
+        def check_northern() -> Any:
+            owner_rule = northern(300, 100)
+            widget.sell_rules = [owner_rule]
+            made: list[Any] = []
+            with patch.object(module, "ProtectionHubEntry", capture_factory(made)):
+                result = widget._build_protection_hub_entries()
+            observe("northern.global", row_fields(made[0]), global_literal)
+            observe(
+                "northern.construction",
+                [row.value_sort_key for row in made],
+                ["global-01-08", "000000300-01-08", "000000100-01-08"],
+            )
+            same_rows("northern.sorted", result, [made[2], made[1], made[0]])
+            observe(
+                "northern.sorted",
+                [row.target_key for row in result],
+                [
+                    "requirement_model:100",
+                    "requirement_model:300",
+                    "__all_weapons_requirement__",
+                ],
+            )
+            observe(
+                "northern.jump",
+                widget._get_default_sell_rule_protection_jump_target(owner_rule),
+                ("requirements", "requirement_model:300"),
+            )
+            return made[0]
+
+        def priority() -> None:
+            sword = int(module.ItemType.Sword)
+            current = northern(300, 100)
+            current.blacklist_model_ids = [300, 100]
+            current.blacklist_item_type_ids = [sword]
+            current.protected_weapon_mod_identifiers = ["Mud", "Ash"]
+            current.protected_weapon_mod_thresholds = [module.WeaponModThresholdRule("Mud", 7)]
+            current.protected_weapon_mod_variants = [module.WeaponModVariantRule("Mud", "Sword", "prefix")]
+            current.protected_weapon_mod_variant_thresholds = [
+                module.WeaponModVariantThresholdRule("Mud", "Sword", "prefix", 6)
+            ]
+            jump = widget._get_default_sell_rule_protection_jump_target
+            sequence: list[tuple[str, str]] = [jump(current)]
+            current.blacklist_model_ids = []
+            sequence.append(jump(current))
+            current.blacklist_item_type_ids = []
+            current.protected_weapon_requirement_rules.insert(0, module.WeaponRequirementRule(model_id=9))
+            sequence.append(jump(current))
+            current.protected_weapon_requirement_rules = [module.WeaponRequirementRule(model_id=9)]
+            sequence.append(jump(current))
+            current.all_weapons_min_requirement = current.all_weapons_max_requirement = 0
+            sequence.append(jump(current))
+            current.protected_weapon_mod_identifiers = []
+            sequence.append(jump(current))
+            current.protected_weapon_mod_thresholds = []
+            sequence.append(jump(current))
+            current.protected_weapon_mod_variants = []
+            sequence.append(jump(current))
+            current.protected_weapon_mod_variant_thresholds = []
+            sequence.append(jump(current))
+            sequence.extend(
+                [
+                    jump(rule(armor, protected_rune_identifiers=["Z", "A"])),
+                    jump(rule(armor)),
+                    jump(rule(module.SELL_KIND_EXPLICIT_MODELS, blacklist_model_ids=[100])),
+                    jump(rule(module.LEGACY_SELL_KIND_NONSALVAGEABLE_GOLDS)),
+                ]
+            )
+            observe(
+                "jump.priority",
+                sequence,
+                [
+                    ("models", "model:300"),
+                    ("weapon_types", f"item_type:{sword}"),
+                    ("requirements", "requirement_model:300"),
+                    ("requirements", "__all_weapons_requirement__"),
+                    ("weapon_mods", "identifier:Mud"),
+                    ("weapon_mods", "threshold:Mud:7"),
+                    ("weapon_mods", "variant:variant:Mud|Sword|prefix"),
+                    ("weapon_mods", "variant_threshold:variant:Mud|Sword|prefix:6"),
+                    ("", ""),
+                    ("runes", "identifier:Z"),
+                    ("", ""),
+                    ("", ""),
+                    ("", ""),
+                ],
+            )
+
+        def original_read(instance: object) -> Callable[[object, str], Any]:
+            return getattr(type(instance), "__getattribute__")
+
+        def filter_lanes(disabled: Any) -> None:
+            widget_keys = {
+                "protections_active_only",
+                "protections_owner_filter",
+                "protections_type_filter",
+                "protections_search_text",
+            }
+            row_keys = set(column_names)
+            widget_read: Callable[[object, str], Any] = original_read(widget)
+            row_read = row_class.__getattribute__
+
+            def lane(label: str, steps: list[tuple[str, object]], expected: bool) -> None:
+                visited: list[tuple[str, object]] = []
+
+                def next_value(name: str) -> object:
+                    pos = len(visited)
+                    _expect(pos < len(steps) and steps[pos][0] == name, f"CP25 {label}: unexpected read {pos} {name}")
+                    value = steps[pos][1]
+                    visited.append((name, value))
+                    return value
+
+                def get_widget(instance: Any, name: str) -> Any:
+                    if instance is widget and name in widget_keys:
+                        return next_value(name)
+                    return widget_read(instance, name)
+
+                def get_row(instance: Any, name: str) -> Any:
+                    if instance is disabled and name in row_keys:
+                        value = next_value(name)
+                        _expect(value == row_read(instance, name), f"CP25 {label}: incorrect canonical row {name}")
+                        return value
+                    return row_read(instance, name)
+
+                with (
+                    patch.object(type(widget), "__getattribute__", get_widget),
+                    patch.object(row_class, "__getattribute__", get_row),
+                ):
+                    outcome = widget._entry_matches_protection_filters(disabled)
+                observe(f"filter.{label}.reads", visited, steps)
+                observe(f"filter.{label}.result", outcome, expected)
+
+            active = "protections_active_only"
+            owner = "protections_owner_filter"
+            typ = "protections_type_filter"
+            search = "protections_search_text"
+            source = global_literal[11]
+            lane("disabled", [(active, True), ("owner_rule_enabled", False)], False)
+            lane("owner_change", [(active, False), (owner, weapon), ("owner_rule_kind", weapon), (owner, armor)], False)
+            lane(
+                "type_change",
+                [
+                    (active, False),
+                    (owner, armor),
+                    ("owner_rule_kind", weapon),
+                    (owner, weapon),
+                    (typ, "requirements"),
+                    ("filter_key", "requirements"),
+                    (typ, "models"),
+                ],
+                False,
+            )
+            base: list[tuple[str, object]] = [(active, False), (owner, "all"), (typ, "all")]
+            lane("blank", [*base, (search, " \t ")], True)
+            lane(
+                "tokens",
+                [*base, (search, " NORTHERN   pErFeCt "), ("search_text", source), ("search_text", source)],
+                True,
+            )
+            lane("first_miss", [*base, (search, "absent northern"), ("search_text", source)], False)
+
+        def labels() -> None:
+            events: list[object] = []
+            base_labels = dict(module.SELL_KIND_LABELS)
+            inner_labels = {**base_labels, weapon: "Inner"}
+            widget.sell_rules = [rule(blacklist_model_ids=[300]), rule(blacklist_model_ids=[100])]
+
+            class WorkspaceLabels:
+                def __init__(self, name: str, value: str) -> None:
+                    self.name = name
+                    self.mapping = {weapon: value}
+
+                @property
+                def get(self) -> Callable[[str, str], str]:
+                    selected = self.mapping.get
+                    events.append(("bind", self.name))
+
+                    def lookup(key: str, default: str) -> str:
+                        value = selected(key, default)
+                        events.append((self.name, key, default, value))
+                        return value
+
+                    return lookup
+
+            old = WorkspaceLabels("old", "Old")
+            new = WorkspaceLabels("new", "New")
+
+            def inner(key: str, default: str) -> str:
+                result = inner_labels.get(key, default)
+                if default == "Sell":
+                    swap = module.SELL_RULE_WORKSPACE_LABELS is old
+                    if swap:
+                        setattr(module, "SELL_RULE_WORKSPACE_LABELS", new)
+                    events.append(("inner", key, default, swap, result))
+                return result
+
+            with (
+                patch.object(module, "SELL_RULE_WORKSPACE_LABELS", old),
+                patch.object(module, "SELL_KIND_LABELS", types.SimpleNamespace(get=inner)),
+            ):
+                result = widget._build_protection_hub_entries()
+            observe(
+                "labels.bindings",
+                events,
+                [
+                    ("bind", "old"),
+                    ("inner", weapon, "Sell", True, "Inner"),
+                    ("old", weapon, "Inner", "Old"),
+                    ("bind", "new"),
+                    ("inner", weapon, "Sell", False, "Inner"),
+                    ("new", weapon, "Inner", "New"),
+                ],
+            )
+            observe("labels.rows", [row.owner_rule_kind_label for row in result], ["Old", "New"])
+
+        def equipment_lookup() -> None:
+            item = rule(blacklist_model_ids=[300, 100], include_standalone_runes=True)
+            widget.sell_rules = [item]
+            calls: list[object] = []
+            original = widget._format_equipment_model_label
+            order = widget._get_sell_rule_order_within_kind
+            get_rule: Callable[[object, str], Any] = original_read(item)
+            get_widget: Callable[[object, str], Any] = original_read(widget)
+            armed = False
+            swapped = False
+
+            def formatter(name: str) -> Callable[..., str]:
+                def run(model: int, kind: str, **kwargs: bool) -> str:
+                    calls.append((name, model, kind, list(kwargs.items())))
+                    return original(model, kind, **kwargs)
+
+                return run
+
+            old_format = formatter("old")
+            new_format = formatter("new")
+
+            def after_order(index: int, kind: str) -> int:
+                nonlocal armed
+                result = order(index, kind)
+                calls.append(("order", result))
+                armed = True
+                return result
+
+            def attribute(instance: Any, name: str) -> Any:
+                nonlocal swapped
+                value = get_rule(instance, name)
+                if armed and instance is item and name == "include_standalone_runes":
+                    calls.append(("read flag", value, not swapped))
+                    if not swapped:
+                        widget._format_equipment_model_label = new_format
+                        swapped = True
+                return value
+
+            def select(instance: Any, name: str) -> Any:
+                value = get_widget(instance, name)
+                if armed and instance is widget and name == "_format_equipment_model_label":
+                    _expect(value is old_format or value is new_format, "CP25 unknown bound equipment formatter")
+                    calls.append(("select", "old" if value is old_format else "new"))
+                return value
+
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(widget, "_get_sell_rule_order_within_kind", after_order))
+                stack.enter_context(patch.object(widget, "_format_equipment_model_label", old_format))
+                stack.enter_context(patch.object(type(item), "__getattribute__", attribute))
+                stack.enter_context(patch.object(type(widget), "__getattribute__", select))
+                widget._build_protection_hub_entries()
+            kwargs = [("include_standalone_weapon_mods", True), ("include_standalone_runes", True)]
+            observe(
+                "equipment.bindings",
+                calls,
+                [
+                    ("order", 1),
+                    ("select", "old"),
+                    ("read flag", True, True),
+                    ("old", 300, weapon, kwargs),
+                    ("select", "new"),
+                    ("read flag", True, False),
+                    ("new", 100, weapon, kwargs),
+                ],
+            )
+
+        def constructor_lookup() -> None:
+            owner_rule = northern(300)
+            widget.sell_rules = [owner_rule]
+            original_order = widget._get_sell_rule_order_within_kind
+            made: list[Any] = []
+            factory = capture_factory(made)
+            events: list[object] = []
+
+            def build_at(label: str) -> Callable[..., Any]:
+                def create(**kwargs: object) -> Any:
+                    events.append((label, kwargs["target_key"]))
+                    return factory(**kwargs)
+
+                return create
+
+            f0 = build_at("F0")
+            f1 = build_at("F1")
+
+            class ObservedKind(str):
+                def __str__(self) -> str:
+                    first = module.ProtectionHubEntry is f0
+                    if first:
+                        setattr(module, "ProtectionHubEntry", f1)
+                    events.append(("convert", first))
+                    return str.__str__(self)
+
+            def install(index: int, kind: str) -> int:
+                result = original_order(index, kind)
+                owner_rule.kind = ObservedKind(weapon)
+                return result
+
+            with (
+                patch.object(owner_rule, "kind", weapon),
+                patch.object(widget, "_get_sell_rule_order_within_kind", install),
+                patch.object(module, "ProtectionHubEntry", f0),
+            ):
+                rows = widget._build_protection_hub_entries()
+            observe(
+                "factory.bindings",
+                events,
+                [
+                    ("convert", True),
+                    ("F0", "__all_weapons_requirement__"),
+                    ("convert", False),
+                    ("F1", "requirement_model:300"),
+                ],
+            )
+            same_rows("factory.sorted", rows, [made[1], made[0]])
+            observe("factory.global", row_fields(made[0]), global_literal)
+            expected_model: list[object] = list(global_literal)
+            expected_model[3:5] = ["Three Hundred req 1-8", "000000300-01-08"]
+            expected_model[11] = "sell rule requirement keep three hundred req 1-8 northern (#1) weapons 1"
+            expected_model[13] = "requirement_model:300"
+            observe("factory.model300", row_fields(made[1]), tuple(expected_model))
+
+        def swapped_list() -> None:
+            excluded = rule(module.SELL_KIND_EXPLICIT_MODELS, name=" Excluded ")
+            first = rule(blacklist_model_ids=[300])
+            second = rule(armor, blacklist_model_ids=[100])
+            x = rule(blacklist_model_ids=[400])
+            y = rule(blacklist_model_ids=[500])
+            old = [excluded, first, second]
+            new = [x, y]
+            names = {id(item): name for item, name in zip([*old, *new], ["E", "A", "B", "X", "Y"])}
+            widget.sell_rules = old
+            original_reference = widget._format_sell_rule_reference
+            original_normalize = module._normalize_sell_rule
+            original_indices = widget._get_sell_rule_indices_for_kind
+            visits: list[str] = []
+            references: list[tuple[int, str]] = []
+            scans: list[tuple[str, list[int]]] = []
+
+            def normalize(item: Any) -> Any:
+                visits.append(names[id(item)])
+                return original_normalize(item)
+
+            def reference(index: int, item: Any) -> str:
+                references.append((index, names[id(item)]))
+                _expect(item is old[index], "CP25 outer source identity after replacement")
+                if item is first:
+                    widget.sell_rules = new
+                return original_reference(index, item)
+
+            def indices(kind: str) -> list[int]:
+                _expect(widget.sell_rules is new, "CP25 nested order must read the replacement list")
+                result = original_indices(kind)
+                scans.append((kind, list(result)))
+                return result
+
+            with (
+                patch.object(module, "_normalize_sell_rule", normalize),
+                patch.object(widget, "_format_sell_rule_reference", reference),
+                patch.object(widget, "_get_sell_rule_indices_for_kind", indices),
+            ):
+                rows = widget._build_protection_hub_entries()
+            observe("lists.outer_and_nested_visits", visits, ["E", "A", "X", "Y", "B", "X", "Y"])
+            observe("lists.references", references, [(1, "A"), (2, "B")])
+            observe("lists.scans", scans, [(weapon, [0, 1]), (armor, list[int]())])
+            observe("lists.rows", [(r.owner_rule_index, r.owner_rule_order) for r in rows], [(1, 2), (2, 3)])
+            _expect(
+                excluded.name == "Excluded" and widget.sell_rules is new, "CP25 excluded normalization and list swap"
+            )
+
+        def keys_for(made: list[Any]) -> list[tuple[str, tuple[object, ...]]]:
+            # Restrict the profiler to key frames with the actual canonical argument and returned four-tuple.
+            seen: list[tuple[str, tuple[object, ...]]] = []
+            keys: dict[int, str] = {}
+            factory = capture_factory(made)
+            previous = sys.getprofile()
+
+            def make(**kwargs: Any) -> Any:
+                row = factory(**kwargs)
+                keys[id(row)] = kwargs["target_key"]
+                return row
+
+            def capture(frame: types.FrameType, event: str, value: Any) -> None:
+                if event != "return" or frame.f_code.co_name != "<lambda>" or type(value) is not tuple:
+                    return
+                args = frame.f_code.co_varnames
+                sort_key = cast(tuple[object, ...], value)
+                if frame.f_code.co_argcount == 1 and len(sort_key) == 4:
+                    marker = keys.get(id(frame.f_locals[args[0]]))
+                    if marker is not None:
+                        seen.append((marker, sort_key))
+
+            with patch.object(module, "ProtectionHubEntry", make):
+                try:
+                    sys.setprofile(capture)
+                    sorted_rows = widget._build_protection_hub_entries()
+                finally:
+                    sys.setprofile(previous)
+            _expect(len(seen) == len(made), "CP25 requires one observed key-frame return per canonical row")
+            _expect(
+                all(any(row is item for item in made) for row in sorted_rows),
+                "CP25 sorted rows must retain canonical factory identities",
+            )
+            # The last entry carries the actual result order without re-evaluating any key or row property.
+            seen.append(("returned", tuple(keys[id(row)] for row in sorted_rows)))
+            return seen
+
+        def late_sort() -> None:
+            owner_rule = rule(
+                blacklist_model_ids=[300, 100], all_weapons_min_requirement=1, all_weapons_max_requirement=8
+            )
+            widget.sell_rules = [owner_rule]
+            original = widget._format_equipment_model_label
+            first = True
+
+            def change(model: int, kind: str, **kwargs: Any) -> str:
+                nonlocal first
+                if first:
+                    setattr(module, "PROTECTION_FILTER_MODELS", "models-new")
+                    first = False
+                return original(model, kind, **kwargs)
+
+            made: list[Any] = []
+            with (
+                patch.object(module, "PROTECTION_FILTER_MODELS", "models"),
+                patch.object(widget, "_format_equipment_model_label", change),
+            ):
+                keys = keys_for(made)
+            observe("rank.filter.inputs", [row.filter_key for row in made], ["models", "models-new", "requirements"])
+            observe(
+                "rank.filter.keys",
+                keys,
+                [
+                    ("model:300", (0, 1, 99, "000000300")),
+                    ("model:100", (0, 1, 0, "000000100")),
+                    ("__all_weapons_requirement__", (0, 1, 2, "global-01-08")),
+                    ("returned", ("model:100", "__all_weapons_requirement__", "model:300")),
+                ],
+            )
+            workspace_events: list[object] = []
+
+            class WorkspaceOrder(tuple[str, ...]):
+                def __contains__(self, item: object) -> bool:
+                    value = super().__contains__(item)
+                    name = "old" if self is old_order else "new" if self is new_order else "missing"
+                    workspace_events.append((name, "contains", item, value))
+                    if self is old_order:
+                        setattr(module, "SELL_RULE_WORKSPACE_ORDER", new_order)
+                    return value
+
+                def index(self, value: str, start: SupportsIndex = 0, stop: SupportsIndex = sys.maxsize, /) -> int:
+                    answer = super().index(value, start, stop)
+                    name = "old" if self is old_order else "new" if self is new_order else "missing"
+                    workspace_events.append((name, "index", value, answer))
+                    return answer
+
+            old_order = WorkspaceOrder((weapon, armor))
+            new_order = WorkspaceOrder((armor, weapon))
+            ar = rule(armor, blacklist_model_ids=[300])
+            widget.sell_rules = [rule(blacklist_model_ids=[100]), ar]
+            with patch.object(module, "SELL_RULE_WORKSPACE_ORDER", old_order):
+                keys = keys_for([])
+            observe(
+                "rank.workspace.receivers",
+                workspace_events.copy(),
+                [
+                    ("old", "contains", weapon, True),
+                    ("new", "index", weapon, 1),
+                    ("new", "contains", armor, True),
+                    ("new", "index", armor, 0),
+                ],
+            )
+            observe(
+                "rank.workspace.keys",
+                keys,
+                [
+                    ("model:100", (1, 1, 0, "000000100")),
+                    ("model:300", (0, 1, 0, "000000300")),
+                    ("returned", ("model:300", "model:100")),
+                ],
+            )
+            workspace_events.clear()
+            widget.sell_rules = [ar]
+            with patch.object(module, "SELL_RULE_WORKSPACE_ORDER", WorkspaceOrder((weapon,))):
+                keys = keys_for([])
+            observe("rank.workspace.absent", workspace_events, [("missing", "contains", armor, False)])
+            observe(
+                "rank.workspace.fallback", keys, [("model:300", (99, 1, 0, "000000300")), ("returned", ("model:300",))]
+            )
+            widget.sell_rules = [rule(protected_weapon_mod_identifiers=["Mod", "mod"])]
+            with patch.dict(widget.weapon_mod_generic_names, {"Mod": "Upper", "mod": "Lower"}):
+                keys = keys_for([])
+            observe(
+                "rank.stable",
+                keys,
+                [
+                    ("identifier:Mod", (0, 1, 3, "mod")),
+                    ("identifier:mod", (0, 1, 3, "mod")),
+                    ("returned", ("identifier:Mod", "identifier:mod")),
+                ],
+            )
+
+        def all_branches() -> None:
+            sword = int(module.ItemType.Sword)
+            w = rule(
+                module.LEGACY_SELL_KIND_WEAPONS_BY_RARITY,
+                name="  Sharp  ",
+                enabled=True,
+                blacklist_model_ids=[300, 300],
+                blacklist_item_type_ids=[sword, sword],
+                all_weapons_min_requirement=1,
+                all_weapons_max_requirement=8,
+                all_weapons_perfect_stats_only=True,
+                protected_weapon_requirement_rules=[module.WeaponRequirementRule(model_id=400), requirement(100)],
+                protected_weapon_mod_identifiers=["Mud", "Blank", "Mud"],
+                protected_weapon_mod_thresholds=[module.WeaponModThresholdRule("Mud", 7)],
+                protected_weapon_mod_variants=[module.WeaponModVariantRule("Mud", "Sword", "prefix")],
+                protected_weapon_mod_variant_thresholds=[
+                    module.WeaponModVariantThresholdRule("Mud", "Sword", "prefix", 6)
+                ],
+            )
+            a = rule(
+                module.LEGACY_SELL_KIND_ARMOR_BY_RARITY,
+                name="Plate",
+                enabled=False,
+                blacklist_model_ids=[100],
+                protected_rune_identifiers=["Eta", "Eta"],
+            )
+            removed = rule(module.LEGACY_SELL_KIND_NONSALVAGEABLE_GOLDS, name="  Gone  ")
+            excluded = rule(module.SELL_KIND_EXPLICIT_MODELS, name="  Ineligible  ")
+            widget.sell_rules = [w, a, removed, excluded]
+            original_list = w.blacklist_model_ids
+            made: list[Any] = []
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(widget.weapon_mod_generic_names, {"Mud": "Mud", "Blank": "  "}))
+                stack.enter_context(
+                    patch.dict(widget.weapon_mod_variant_names, {"variant:Mud|Sword|prefix": "Mud hilt"})
+                )
+                stack.enter_context(patch.dict(widget.rune_names, {"Eta": "Rune Eta"}))
+                stack.enter_context(patch.object(module, "ProtectionHubEntry", capture_factory(made)))
+                first_rows = widget._build_protection_hub_entries()
+                first_made = list(made)
+                made.clear()
+                next_rows = widget._build_protection_hub_entries()
+            _expect(
+                first_rows is not next_rows and w.blacklist_model_ids is not original_list,
+                "CP25 build/normalizer lists",
+            )
+            _expect(
+                all(left is not right for left, right in zip(first_rows, next_rows)),
+                "CP25 distinct builds must allocate new canonical entries",
+            )
+            observe(
+                "branches.normalized",
+                [
+                    w.kind,
+                    w.name,
+                    w.blacklist_model_ids,
+                    w.blacklist_item_type_ids,
+                    w.protected_weapon_mod_identifiers,
+                    a.kind,
+                    a.protected_rune_identifiers,
+                    removed.name,
+                    excluded.name,
+                ],
+                [weapon, "Sharp", [300], [sword], ["Mud", "Blank"], armor, ["Eta"], "  Gone  ", "Ineligible"],
+            )
+
+            def literal(kind: str, category: str, label: str, value: str, key: str, target: str) -> tuple[object, ...]:
+                index, kind_label, name, enabled = (
+                    (0, "Weapons", "Sharp (#1)", True) if kind == weapon else (1, "Armor", "Plate (#2)", False)
+                )
+                return (
+                    "Sell Rule",
+                    category,
+                    label,
+                    value,
+                    key,
+                    index,
+                    kind,
+                    kind_label,
+                    name,
+                    enabled,
+                    1,
+                    f"sell rule {label} {value} {name} {kind_label} 1".lower(),
+                    category,
+                    target,
+                    True,
+                )
+
+            expected = [
+                literal(weapon, "models", "Kept Model", "Three Hundred", "000000300", "model:300"),
+                literal(weapon, "weapon_types", "Kept Weapon Type", "Sword", f"{sword:04d}", f"item_type:{sword}"),
+                literal(
+                    weapon,
+                    "requirements",
+                    "Requirement Keep",
+                    "All weapons perfect req 1-8",
+                    "global-01-08",
+                    "__all_weapons_requirement__",
+                ),
+                literal(
+                    weapon,
+                    "requirements",
+                    "Requirement Keep",
+                    "One Hundred req 1-8",
+                    "000000100-01-08",
+                    "requirement_model:100",
+                ),
+                literal(weapon, "weapon_mods", "Kept Weapon Upgrade", "Mud", "mud", "identifier:Mud"),
+                literal(weapon, "weapon_mods", "Kept Weapon Upgrade Roll", "Mud +7+", "mud:0007", "threshold:Mud:7"),
+                literal(
+                    weapon,
+                    "weapon_mods",
+                    "Kept Weapon Upgrade Variant",
+                    "Mud hilt",
+                    "variant:mud|sword|prefix",
+                    "variant:variant:Mud|Sword|prefix",
+                ),
+                literal(
+                    weapon,
+                    "weapon_mods",
+                    "Kept Weapon Upgrade Variant Roll",
+                    "Mud hilt +6+",
+                    "variant:mud|sword|prefix:0006",
+                    "variant_threshold:variant:Mud|Sword|prefix:6",
+                ),
+                literal(armor, "models", "Kept Model", "One Hundred", "000000100", "model:100"),
+                literal(armor, "runes", "Kept Rune / Insignia", "Rune Eta", "eta", "identifier:Eta"),
+            ]
+            observe("branches.created", [row_fields(row) for row in first_made], expected)
+            observe("branches.repeated", [row_fields(row) for row in made], expected)
+            order = [0, 1, 3, 2, 4, 5, 6, 7, 8, 9]
+            same_rows("branches.first", first_rows, [first_made[pos] for pos in order])
+            same_rows("branches.second", next_rows, [made[pos] for pos in order])
+            observe("branches.sorted", [row.target_key for row in first_rows], [expected[pos][13] for pos in order])
+
+        def row_fault() -> None:
+            error = RuntimeError("CP25 later equipment formatter")
+            owner_rule = rule(module.LEGACY_SELL_KIND_WEAPONS_BY_RARITY, blacklist_model_ids=[300, 300, 100])
+            later = rule(module.LEGACY_SELL_KIND_ARMOR_BY_RARITY, name="  Later  ")
+            widget.sell_rules = [owner_rule, later]
+            original_equipment = widget._format_equipment_model_label
+            original_normalize = module._normalize_sell_rule
+            made: list[Any] = []
+            make = capture_factory(made)
+            events: list[object] = []
+            published: list[Any] = []
+
+            def normalize(value: Any) -> Any:
+                result = original_normalize(value)
+                events.append(("normalize", "owner" if value is owner_rule else "later", value.kind))
+                return result
+
+            def fmt(model: int, kind: str, **kwargs: Any) -> str:
+                events.append(("format", model))
+                if model == 100:
+                    raise error
+                return original_equipment(model, kind, **kwargs)
+
+            def create(**kwargs: Any) -> Any:
+                row = make(**kwargs)
+                events.append(("create", row.target_key))
+                return row
+
+            with (
+                patch.object(module, "_normalize_sell_rule", normalize),
+                patch.object(widget, "_format_equipment_model_label", fmt),
+                patch.object(module, "ProtectionHubEntry", create),
+            ):
+                try:
+                    published.append(widget._build_protection_hub_entries())
+                except RuntimeError as caught:
+                    _expect(caught is error, "CP25 ordinary row exception must preserve identity")
+                else:
+                    raise AssertionError("CP25 expected tagged later formatter failure")
+            observe(
+                "fault.prefix",
+                events,
+                [
+                    ("normalize", "owner", weapon),
+                    ("normalize", "owner", weapon),
+                    ("normalize", "later", armor),
+                    ("format", 300),
+                    ("create", "model:300"),
+                    ("format", 100),
+                ],
+            )
+            observe(
+                "fault.effects",
+                [owner_rule.blacklist_model_ids, later.name, [r.target_key for r in made], published],
+                [[300, 100], "Later", ["model:300"], []],
+            )
+
+        original_rules = widget.sell_rules
+        original_policy = getattr(module, "_PROTECTION_PROJECTION_POLICY", None)
+        with patch.object(widget, "_get_equipment_model_search_entry", equipment_record):
+            try:
+                if family == "rows":
+                    for run_lane in (
+                        all_branches,
+                        labels,
+                        equipment_lookup,
+                        constructor_lookup,
+                        swapped_list,
+                        late_sort,
+                        row_fault,
+                    ):
+                        try:
+                            run_lane()
+                        finally:
+                            widget.sell_rules = original_rules
+                else:
+                    filter_lanes(check_northern())
+                    priority()
+            finally:
+                widget.sell_rules = original_rules
+        _expect(
+            getattr(module, "_PROTECTION_PROJECTION_POLICY", None) is original_policy, "CP25 passive policy identity"
+        )
+        return traces
+
+    if family == "callers":
+
+        def caller_trace() -> list[tuple[str, object]]:
+            from contextlib import ExitStack
+            from unittest.mock import Mock
+            from unittest.mock import patch
+
+            records: list[tuple[str, object]] = []
+            summary_table = "merchant_rules_protections_table_0_kept_model"
+            edit_id = f"Edit##merchant_rules_protection_jump_{summary_table}_1_1"
+            active_id = "Active Only##merchant_rules_protections_active_only"
+            expected_counts = {"models": 2, "weapon_types": 0, "requirements": 0, "weapon_mods": 0, "runes": 0}
+
+            def check(label: str, value: object, expected: object) -> None:
+                _expect(value == expected, f"CP25 callers/{label}: expected {expected!r}, observed {value!r}")
+                records.append((label, value))
+
+            class Caller:
+                def __init__(self, stack: ExitStack, workspace: str) -> None:
+                    self.stack = stack
+                    self.widget = _cp15_widget(module)
+                    self.click = ""
+                    self.toggle = False
+                    self.disabled: list[bool] = []
+                    self.ui_events: list[tuple[object, ...]] = []
+                    self.built: list[list[Any]] = []
+                    self.selected: list[object] = []
+                    self.ui = Mock()
+                    self.ui.TableFlags = types.SimpleNamespace(
+                        RowBg=1, BordersInnerV=2, Resizable=4, ScrollX=8, SizingFixedFit=16, NoSavedSettings=32
+                    )
+                    self.ui.TableColumnFlags = types.SimpleNamespace(WidthFixed=1, WidthStretch=2)
+                    self.ui.WindowFlags = types.SimpleNamespace(NoFlag=0)
+                    self.ui.get_content_region_avail.return_value = (480.0, 360.0)
+                    self.ui.input_text.side_effect = self.preserve_input
+                    self.ui.combo.side_effect = self.preserve_input
+                    self.ui.checkbox.side_effect = self.checkbox
+                    self.ui.small_button.side_effect = self.button
+                    self.ui.begin_disabled.side_effect = self.begin_disabled
+                    self.ui.end_disabled.side_effect = self.end_disabled
+                    self.ui.text_colored.side_effect = self.text_colored
+                    self.ui.begin_child.side_effect = self.open_child
+                    self.ui.begin_table.side_effect = self.open_table
+                    self.ui.collapsing_header.side_effect = self.open_group
+                    self.stack.enter_context(patch.object(module, "PyImGui", self.ui))
+                    widget = self.widget
+                    widget.new_profile_session = False
+                    widget.active_workspace = module.WORKSPACE_RULES
+                    widget.active_rules_workspace = module.RULES_WORKSPACE_PROTECTIONS
+                    widget.active_protections_workspace = workspace
+                    widget.protections_owner_filter = module.PROTECTION_FILTER_ALL
+                    widget.protections_type_filter = module.PROTECTION_FILTER_ALL
+                    widget.protections_search_text = ""
+                    widget.protections_active_only = False
+                    widget.cleanup_blacklist_model_ids = []
+                    for name in (
+                        "_draw_helper_tooltip",
+                        "_draw_section_heading",
+                        "_draw_subsection_heading",
+                        "_draw_secondary_text",
+                        "_draw_colored_text",
+                        "_draw_inline_badge",
+                        "_draw_hover_tooltip",
+                        "_draw_light_separator",
+                        "_draw_salvage_safety_summary",
+                    ):
+                        self.replace(widget, name, Mock(return_value=None))
+                    self.replace(widget, "_draw_workspace_button", Mock(return_value=False))
+                    self.replace(widget, "_draw_search_results", Mock(return_value=(0, [])))
+                    self.replace(widget, "_get_protection_entry_item_name_text_color", Mock(return_value=None))
+                    self.replace(
+                        widget,
+                        "_get_equipment_model_search_entry",
+                        Mock(return_value={"equipment_group_label": "Model"}),
+                    )
+                    self.save = self.replace(widget, "_save_profile", Mock(return_value=True))
+                    self.dirty = self.replace(widget, "_mark_preview_dirty", Mock(return_value=None))
+                    self.summarize = self.watch("_draw_protections_summary_section")
+                    self.table = self.watch("_draw_protection_entries_table")
+                    self.predicate = self.watch("_entry_matches_protection_filters")
+                    self.jump = self.watch("_request_jump_to_sell_rule")
+                    self.default = self.watch("_get_default_sell_rule_protection_jump_target")
+                    original = widget._build_protection_hub_entries
+
+                    def build() -> list[Any]:
+                        result: list[Any] = original()
+                        self.built.append(result)
+                        return result
+
+                    self.build = self.replace(widget, "_build_protection_hub_entries", Mock(side_effect=build))
+
+                def replace(self, receiver: Any, name: str, value: Mock) -> Mock:
+                    self.stack.enter_context(patch.object(receiver, name, value))
+                    return value
+
+                def watch(self, name: str) -> Mock:
+                    return self.replace(self.widget, name, Mock(wraps=getattr(self.widget, name)))
+
+                @staticmethod
+                def preserve_input(_label: str, value: Any, *_unused: object) -> Any:
+                    return value
+
+                def checkbox(self, label: str, value: bool) -> bool:
+                    result = True if label == active_id and self.toggle else value
+                    self.ui_events.append(("checkbox", label, value, result))
+                    return result
+
+                def open_child(self, label: str, *_args: object) -> bool:
+                    opened = label in ("merchant_rules_protections_table_child", "merchant_rules_cleanup_sources")
+                    self.ui_events.append(("child", label, opened))
+                    return opened
+
+                def open_table(self, label: str, *_args: object) -> bool:
+                    opened = label in (summary_table, "merchant_rules_cleanup_sources_table")
+                    self.ui_events.append(("table", label, opened))
+                    return opened
+
+                def open_group(self, label: str) -> bool:
+                    opened = label in (
+                        "Kept Model (1)##merchant_rules_protection_group_0",
+                        "Kept Model (2)##merchant_rules_protection_group_0",
+                    )
+                    self.ui_events.append(("group", label, opened))
+                    return opened
+
+                def button(self, label: str) -> bool:
+                    result = label == self.click and not any(self.disabled)
+                    if label.startswith("Edit##merchant_rules_cleanup_jump_"):
+                        self.selected.append(("edit", label, result))
+                    self.ui_events.append(("button", label, result))
+                    return result
+
+                def begin_disabled(self, value: bool) -> None:
+                    self.disabled.append(value)
+                    self.selected.append(("begin-disabled", value))
+
+                def end_disabled(self) -> None:
+                    self.disabled.pop()
+                    self.selected.append(("end-disabled",))
+
+                def text_colored(self, label: str, _color: object) -> None:
+                    if label in ("Ready", "Missing"):
+                        self.selected.append(("status", label))
+
+                def seed_summary(self) -> None:
+                    self.widget.sell_rules = [
+                        module.SellRule(kind=module.SELL_KIND_WEAPONS, enabled=True, blacklist_model_ids=[10]),
+                        module.SellRule(kind=module.SELL_KIND_WEAPONS, enabled=False, blacklist_model_ids=[20]),
+                    ]
+
+                def frame(self, name: str, visible: list[int], active_at_entry: bool) -> None:
+                    self.ui_events.clear()
+                    self.predicate.reset_mock()
+                    self.summarize.reset_mock()
+                    self.table.reset_mock()
+                    self.build.reset_mock()
+                    self.widget._draw_rules_workspace()
+                    check(
+                        name + ".calls",
+                        [
+                            self.build.call_count,
+                            self.predicate.call_count,
+                            self.summarize.call_count,
+                            self.table.call_count,
+                        ],
+                        [1, 2, 1, 1],
+                    )
+                    summary_args = self.summarize.call_args
+                    table_args = self.table.call_args
+                    if summary_args is None or table_args is None:
+                        raise AssertionError("CP25 Summary did not publish the expected table")
+                    full: list[Any]
+                    filtered: list[Any]
+                    owners: set[int]
+                    enabled: set[int]
+                    counts: dict[str, int]
+                    full, filtered, owners, enabled, counts = summary_args.args
+                    displayed: list[Any]
+                    actual_table, displayed = table_args.args
+                    check(
+                        name + ".rows",
+                        [[r.target_key for r in rows] for rows in (full, filtered, displayed)],
+                        [
+                            ["model:10", "model:20"],
+                            [f"model:{i}" for i in visible],
+                            [f"model:{i}" for i in visible],
+                        ],
+                    )
+                    check(name + ".counts", [sorted(owners), sorted(enabled), counts], [[0, 1], [0], expected_counts])
+                    check(
+                        name + ".identity",
+                        [
+                            full is self.built[-1],
+                            all(
+                                call.args[0] is row
+                                for call, row in zip(self.predicate.call_args_list, full, strict=True)
+                            ),
+                            all(actual is full[i] for i, actual in enumerate(filtered)),
+                            all(actual is row for actual, row in zip(displayed, filtered, strict=True)),
+                        ],
+                        [True] * 4,
+                    )
+                    expected_controls: list[object] = [
+                        ("checkbox", active_id, active_at_entry, self.toggle or active_at_entry),
+                        ("child", "merchant_rules_protections_table_child", True),
+                        ("group", f"Kept Model ({len(visible)})##merchant_rules_protection_group_0", True),
+                        ("table", summary_table, True),
+                    ]
+                    expected_controls.extend(
+                        (
+                            "button",
+                            f"Edit##merchant_rules_protection_jump_{summary_table}_{i}_{i}",
+                            self.click == edit_id and i == 1,
+                        )
+                        for i in range(len(visible))
+                    )
+                    check(name + ".controls", self.ui_events.copy(), expected_controls)
+                    check(name + ".table", actual_table, summary_table)
+
+                def jumped(self, name: str, model_id: int) -> None:
+                    widget = self.widget
+                    target = widget.sell_protection_jump_target
+                    check(name + ".call-count", self.jump.call_count, 1)
+                    called = self.jump.call_args
+                    if called is None:
+                        raise AssertionError("CP25 Edit did not call the jump")
+                    args, kwargs = called
+                    check(
+                        name + ".call",
+                        [args, kwargs],
+                        [
+                            (1, "sell_weapons"),
+                            {
+                                "subsection_anchor": "models",
+                                "target_key": f"model:{model_id}",
+                                "requires_advanced": True,
+                            },
+                        ],
+                    )
+                    check(
+                        name + ".destination",
+                        [
+                            target.owner_rule_index,
+                            target.owner_rule_kind,
+                            target.subsection_anchor,
+                            target.target_key,
+                            target.requires_advanced,
+                        ],
+                        [1, "sell_weapons", "models", f"model:{model_id}", True],
+                    )
+                    check(
+                        name + ".workspaces",
+                        [
+                            widget.active_workspace,
+                            widget.active_rules_workspace,
+                            widget.active_protections_workspace,
+                            widget.active_protected_items_workspace,
+                        ],
+                        ["rules", "protections", "protected_items", "equipment_upgrades"],
+                    )
+                    check(
+                        name + ".flags",
+                        [
+                            target.force_rule_open,
+                            target.force_advanced_open,
+                            target.pending_rule_scroll,
+                            target.pending_outer_scroll,
+                            target.pending_inner_scroll,
+                            target.ignore_interaction_until_mouse_release,
+                        ],
+                        [True] * 6,
+                    )
+
+            with ExitStack() as stack:
+                summary = Caller(stack, module.PROTECTIONS_WORKSPACE_SUMMARY)
+                summary.seed_summary()
+                summary.toggle = True
+                summary.frame("summary.first", [10, 20], False)
+                summary.toggle = False
+                summary.frame("summary.second", [10], True)
+                first, second = summary.built
+                check(
+                    "summary.fresh-rows",
+                    [first is not second, all(a is not b for a, b in zip(first, second, strict=True))],
+                    [True, True],
+                )
+                check("summary.no-jump", summary.jump.call_count, 0)
+
+            with ExitStack() as stack:
+                edit = Caller(stack, module.PROTECTIONS_WORKSPACE_SUMMARY)
+                edit.seed_summary()
+                edit.click = edit_id
+                edit.frame("edit.frame", [10, 20], False)
+                edit.jumped("edit", 20)
+
+            with ExitStack() as stack:
+                destroy = Caller(stack, module.PROTECTIONS_WORKSPACE_DESTROY)
+                destroy.seed_summary()
+                widget = destroy.widget
+                setter = widget._set_active_rules_workspace
+                seen_setter: list[tuple[str, str]] = []
+
+                def redirect(workspace: str) -> Any:
+                    seen_setter.append((widget.active_protections_workspace, workspace))
+                    return setter(workspace)
+
+                destroy.replace(widget, "_set_active_rules_workspace", Mock(side_effect=redirect))
+                widget._draw_rules_workspace()
+                check("destroy.guard", seen_setter, [("summary", "destroy")])
+                check("destroy.workspace", widget.active_rules_workspace, "destroy")
+                check(
+                    "destroy.calls",
+                    [
+                        destroy.build.call_count,
+                        destroy.predicate.call_count,
+                        destroy.summarize.call_count,
+                        destroy.table.call_count,
+                        destroy.jump.call_count,
+                    ],
+                    [0] * 5,
+                )
+
+            def cleanup(name: str, source_id: str, linked: bool) -> None:
+                with ExitStack() as scope:
+                    route = Caller(scope, module.PROTECTIONS_WORKSPACE_CLEANUP)
+                    owner = route.widget
+                    w1 = module.SellRule(
+                        kind=module.SELL_KIND_WEAPONS, rule_id="w1", enabled=True, blacklist_model_ids=[300]
+                    )
+                    owner.sell_rules = [module.SellRule(kind=module.SELL_KIND_EXPLICIT_MODELS), w1]
+                    owner.cleanup_protection_sources = [module.CleanupProtectionSource(sell_rule_id=source_id)]
+                    route.click = f"Edit##merchant_rules_cleanup_jump_{source_id}"
+                    planner = owner._cleanup_planner
+                    original_index = planner.get_sell_rule_index_by_id
+                    original_rule = planner.get_sell_rule_by_id
+                    original_editor = owner._draw_cleanup_protections_editor
+                    original_default = owner._get_default_sell_rule_protection_jump_target
+                    original_jump = owner._request_jump_to_sell_rule
+
+                    def index(rule_id: str) -> int:
+                        result: int = original_index(rule_id)
+                        route.selected.append(("index", rule_id, result))
+                        return result
+
+                    def rule(rule_id: str) -> Any:
+                        result = original_rule(rule_id)
+                        route.selected.append(("rule", rule_id, result is w1, result is None))
+                        return result
+
+                    def destination(rule: Any) -> Any:
+                        result = original_default(rule)
+                        route.selected.append(("default", rule is w1, result))
+                        return result
+
+                    def jump(*args: Any, **kwargs: Any) -> Any:
+                        result = original_jump(*args, **kwargs)
+                        route.selected.append(("jump", kwargs["target_key"]))
+                        return result
+
+                    def editor() -> bool:
+                        result: bool = original_editor()
+                        route.selected.append(("editor-return", result is False))
+                        return result
+
+                    route.replace(planner, "get_sell_rule_index_by_id", Mock(side_effect=index))
+                    route.replace(planner, "get_sell_rule_by_id", Mock(side_effect=rule))
+                    route.replace(owner, "_draw_cleanup_protections_editor", Mock(side_effect=editor))
+                    route.replace(owner, "_get_default_sell_rule_protection_jump_target", Mock(side_effect=destination))
+                    route.replace(owner, "_request_jump_to_sell_rule", Mock(side_effect=jump))
+                    owner._draw_rules_workspace()
+                    expected: list[object] = [
+                        ("index", source_id, 1 if linked else -1),
+                        ("rule", source_id, linked, not linked),
+                        ("status", "Ready" if linked else "Missing"),
+                        ("begin-disabled", not linked),
+                        ("edit", route.click, linked),
+                        ("end-disabled",),
+                    ]
+                    if linked:
+                        expected.extend([("default", True, ("models", "model:300")), ("jump", "model:300")])
+                    expected.append(("editor-return", True))
+                    check(name + ".events", route.selected, expected)
+                    check(
+                        name + ".controls",
+                        [event for event in route.ui_events if event[0] in ("child", "table")],
+                        [
+                            ("child", "merchant_rules_cleanup_sources", True),
+                            ("table", "merchant_rules_cleanup_sources_table", True),
+                        ]
+                        + ([] if linked else [("child", "merchant_rules_cleanup_linkable_rules", False)]),
+                    )
+                    check(
+                        name + ".navigation-only",
+                        [route.save.call_count, route.dirty.call_count, len(route.disabled)],
+                        [0, 0, 0],
+                    )
+                    if linked:
+                        route.jumped(name, 300)
+                    else:
+                        check(
+                            name + ".no-jump",
+                            [route.jump.call_count, route.default.call_count, owner.sell_protection_jump_target],
+                            [0, 0, None],
+                        )
+
+            cleanup("linked", "w1", True)
+            cleanup("missing", "gone", False)
+
+            with ExitStack() as stack:
+                fault = Caller(stack, module.PROTECTIONS_WORKSPACE_SUMMARY)
+                widget = fault.widget
+                legacy = module.SellRule(
+                    kind=module.LEGACY_SELL_KIND_WEAPONS_BY_RARITY, blacklist_model_ids=[10, 10, 20]
+                )
+                widget.sell_rules = [legacy]
+                exception = RuntimeError("CP25 later formatter")
+                effects: list[object] = []
+                retained: list[Any] = []
+                real_normalize = module._normalize_sell_rule
+                real_reference = widget._format_sell_rule_reference
+                real_order = widget._get_sell_rule_order_within_kind
+                real_equipment = widget._format_equipment_model_label
+                canonical_class = module.ProtectionHubEntry
+
+                def normalize(raw: Any) -> Any:
+                    result = real_normalize(raw)
+                    effects.append(
+                        ("normalize", raw is legacy, result is raw, result.kind, tuple(result.blacklist_model_ids))
+                    )
+                    return result
+
+                def reference(index: int, rule: Any) -> Any:
+                    effects.append(("reference", index, rule is legacy))
+                    return real_reference(index, rule)
+
+                def order(index: int, kind: str) -> int:
+                    value: int = real_order(index, kind)
+                    effects.append(("order", value))
+                    return value
+
+                def equipment(model_id: int, *args: Any, **kwargs: Any) -> Any:
+                    effects.append(("equipment", model_id))
+                    if model_id == 20:
+                        raise exception
+                    return real_equipment(model_id, *args, **kwargs)
+
+                def row(**kwargs: Any) -> Any:
+                    result = canonical_class(**kwargs)
+                    retained.append(result)
+                    effects.append(("factory", type(result) is canonical_class, result.target_key))
+                    return result
+
+                fault.replace(module, "_normalize_sell_rule", Mock(side_effect=normalize))
+                fault.replace(module, "ProtectionHubEntry", Mock(side_effect=row))
+                fault.replace(widget, "_format_sell_rule_reference", Mock(side_effect=reference))
+                fault.replace(widget, "_get_sell_rule_order_within_kind", Mock(side_effect=order))
+                fault.replace(widget, "_format_equipment_model_label", Mock(side_effect=equipment))
+                try:
+                    widget._draw_rules_workspace()
+                except RuntimeError as observed:
+                    check("fault.exception", observed is exception, True)
+                else:
+                    raise AssertionError("CP25 caller swallowed the later formatter exception")
+                check(
+                    "fault.prefix",
+                    effects,
+                    [
+                        ("normalize", True, True, "sell_weapons", (10, 20)),
+                        ("reference", 0, True),
+                        ("normalize", True, True, "sell_weapons", (10, 20)),
+                        ("order", 1),
+                        ("equipment", 10),
+                        ("factory", True, "model:10"),
+                        ("equipment", 20),
+                    ],
+                )
+                check(
+                    "fault.retained",
+                    [
+                        widget.sell_rules[0] is legacy,
+                        legacy.kind,
+                        legacy.blacklist_model_ids,
+                        len(retained),
+                        retained[0].target_key,
+                    ],
+                    [True, "sell_weapons", [10, 20], 1, "model:10"],
+                )
+                check(
+                    "fault.publication",
+                    [
+                        fault.build.call_count,
+                        len(fault.built),
+                        fault.predicate.call_count,
+                        fault.summarize.call_count,
+                        fault.table.call_count,
+                        fault.jump.call_count,
+                    ],
+                    [1, 0, 0, 0, 0, 0],
+                )
+            return records
+
+        return caller_trace()
+    raise AssertionError(f"Unknown CP25 projection trace family {family!r}")
+
+
+def _test_cp25_projection_rows(module: types.ModuleType) -> None:
+    _cp25_projection_trace(module, "rows")
+
+
+def _test_cp25_projection_filter_jump(module: types.ModuleType) -> None:
+    _cp25_projection_trace(module, "filter_jump")
+
+
+def _test_cp25_projection_callers(module: types.ModuleType) -> None:
+    _cp25_projection_trace(module, "callers")
 
 
 def main() -> int:
@@ -86818,6 +88436,10 @@ def main() -> int:
                 ("cp24_kit_sources_filter", lambda: _test_cp24_kit_sources_filter(module)),
                 ("cp24_kit_settlement", lambda: _test_cp24_kit_settlement(module)),
                 ("cp24_kit_execute_callers", lambda: _test_cp24_kit_execute_callers(module)),
+                ("cp25_projection_owner_route", lambda: _test_cp25_projection_owner_route(module)),
+                ("cp25_projection_rows", lambda: _test_cp25_projection_rows(module)),
+                ("cp25_projection_filter_jump", lambda: _test_cp25_projection_filter_jump(module)),
+                ("cp25_projection_callers", lambda: _test_cp25_projection_callers(module)),
             ]
         )
         catalog_contract_tests = [
