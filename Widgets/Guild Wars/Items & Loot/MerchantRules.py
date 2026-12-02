@@ -14,7 +14,6 @@ import os
 import re
 import time
 import traceback
-from collections import Counter
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
@@ -69,7 +68,11 @@ from Sources.icefox.MerchantRules import planning as _planning
 from Sources.icefox.MerchantRules import preview as _preview
 from Sources.icefox.MerchantRules import profiles as _profiles
 from Sources.icefox.MerchantRules import protection_projection as _protection_projection
+from Sources.icefox.MerchantRules import purchasing as _purchasing
 from Sources.icefox.MerchantRules import rule_overlap as _rule_overlap
+from Sources.icefox.MerchantRules import salvage_execution as _salvage_execution
+from Sources.icefox.MerchantRules import salvage_options as _salvage_options
+from Sources.icefox.MerchantRules import shortcut_storage as _shortcut_storage
 from Sources.icefox.MerchantRules import storage_transfers as _storage_transfers
 from Sources.icefox.MerchantRules import trader_sales as _trader_sales
 from Sources.icefox.MerchantRules import xunlai_sales as _xunlai_sales
@@ -2973,14 +2976,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
         expected: ArmorUpgradeSnapshot,
         current: ArmorUpgradeSnapshot,
     ) -> bool:
-        return bool(
-            int(current.item_id) == int(expected.item_id)
-            and int(current.model_id) == int(expected.model_id)
-            and int(current.item_type_id) == int(expected.item_type_id)
-            and current.raw_modifiers == expected.raw_modifiers
-            and current.upgrades == expected.upgrades
-            and current.linkages == expected.linkages
-        )
+        return _inventory_evidence.snapshots_match(expected, current)
 
     def _verify_expected_snapshot(
         self,
@@ -3015,11 +3011,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
         before_quantities: dict[int, int],
     ) -> tuple[int, ...]:
         current_quantities = self._capture_component_quantities(identity)
-        return tuple(sorted(
-            item_id
-            for item_id, quantity in current_quantities.items()
-            if max(0, int(quantity)) > max(0, int(before_quantities.get(item_id, 0)))
-        ))
+        return _inventory_evidence.positive_gain(before_quantities, current_quantities)
 
     def _build_result(
         self,
@@ -4250,80 +4242,14 @@ def _get_armor_upgrade_post_extraction_error(
 ) -> str:
     """Require exact target/linkage removal while preserving every unselected identity carrier."""
 
-    expected_counts = Counter(expected.raw_modifiers)
-    current_counts = Counter(current.raw_modifiers)
-    expected_remaining = tuple(upgrade for upgrade in expected.upgrades if upgrade != target)
-    expected_remaining_linkages = tuple(
-        linkage
-        for linkage in expected.linkages
-        if not (
-            linkage.upgrade_identifier == target.identifier
-            and linkage.option == target.option
-        )
+    return _inventory_evidence.get_armor_upgrade_post_extraction_error(
+        expected,
+        current,
+        target,
+        io=_inventory_evidence.ArmorCarrierIO(
+            carrier_triples=lambda: _get_armor_upgrade_generic_carrier_triples,
+        ),
     )
-
-    if any(
-        upgrade.identifier == target.identifier
-        and upgrade.option == target.option
-        and upgrade.signature == target.signature
-        for upgrade in current.upgrades
-    ):
-        return "selected armor upgrade is still installed after confirmation"
-    for triple in target.signature:
-        if expected_counts[triple] != 1:
-            return "captured selected armor signature is not singular"
-        if current_counts[triple] != 0:
-            return "selected armor upgrade signature remains after confirmation"
-
-    expected_target_carriers = _get_armor_upgrade_generic_carrier_triples(
-        expected.raw_modifiers,
-        target.generic_carrier_upgrade_id,
-    )
-    if target.generic_carrier_upgrade_id is not None:
-        if len(expected_target_carriers) != 1:
-            return "captured selected generic Rune carrier is not singular"
-        current_target_carriers = _get_armor_upgrade_generic_carrier_triples(
-            current.raw_modifiers,
-            target.generic_carrier_upgrade_id,
-        )
-        if current_target_carriers:
-            return "selected generic Rune carrier remains after confirmation"
-
-    for upgrade in expected_remaining:
-        for triple in upgrade.signature:
-            if expected_counts[triple] != 1 or current_counts[triple] != 1:
-                return "unselected armor upgrade signature count changed after extraction"
-        expected_upgrade_carriers = _get_armor_upgrade_generic_carrier_triples(
-            expected.raw_modifiers,
-            upgrade.generic_carrier_upgrade_id,
-        )
-        if upgrade.generic_carrier_upgrade_id is not None:
-            current_upgrade_carriers = _get_armor_upgrade_generic_carrier_triples(
-                current.raw_modifiers,
-                upgrade.generic_carrier_upgrade_id,
-            )
-            if len(expected_upgrade_carriers) != 1 or current_upgrade_carriers != expected_upgrade_carriers:
-                return "unselected generic Rune carrier identity changed after extraction"
-
-    for linkage in expected.linkages:
-        expected_carrier_count = expected_counts[linkage.carrier]
-        if expected_carrier_count != 1:
-            return "captured armor UpgradeRune linkage carrier is not singular"
-        linkage_targets_selected_upgrade = bool(
-            linkage.upgrade_identifier == target.identifier
-            and linkage.option == target.option
-        )
-        required_current_count = 0 if linkage_targets_selected_upgrade else 1
-        if current_counts[linkage.carrier] != required_current_count:
-            if linkage_targets_selected_upgrade:
-                return "selected Rune linkage carrier remains after extraction"
-            return "unselected Rune linkage carrier count changed after extraction"
-
-    if current.upgrades != expected_remaining:
-        return "unselected armor upgrade identity changed after extraction"
-    if current.linkages != expected_remaining_linkages:
-        return "armor UpgradeRune linkage identity changed after extraction"
-    return ""
 
 
 def _is_armor_salvage_catalog_name(name: object) -> bool:
@@ -7357,157 +7283,115 @@ class MerchantRulesWidget:
         )
 
     def _is_inventory_shortcut_material_withdraw_candidate(self, item: InventoryItemInfo | None) -> bool:
-        if item is None:
-            return False
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0 or model_id not in ALL_CRAFTING_MATERIAL_MODEL_IDS:
-            return False
-        if bool(getattr(item, "is_weapon_like", False)) or bool(getattr(item, "is_armor_piece", False)):
-            return False
-        return bool(getattr(item, "is_material", False) or getattr(item, "is_rare_material", False))
+        return _shortcut_storage.is_inventory_shortcut_material_withdraw_candidate(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
+
+    def _cp28_shortcut_source_io(self) -> _shortcut_storage.ShortcutSourceIO:
+        return _shortcut_storage.ShortcutSourceIO(
+            all_crafting_material_model_ids=lambda: ALL_CRAFTING_MATERIAL_MODEL_IDS,
+            safe_int=lambda: _safe_int,
+            item_type=lambda: ItemType,
+            get_item_type_enum=lambda: self._get_inventory_shortcut_item_type_enum,
+            armor_piece_types=lambda: ARMOR_PIECE_TYPES,
+            id_kit_model_ids=lambda: ID_KIT_MODEL_IDS,
+            rune_standalone_kind=lambda: RUNE_STANDALONE_KIND,
+            supported_salvage_kit_model_ids=lambda: SUPPORTED_SALVAGE_KIT_MODEL_IDS,
+            weapon_like_item_types=lambda: WEAPON_LIKE_ITEM_TYPES,
+            weapon_mod_standalone_kind=lambda: WEAPON_MOD_STANDALONE_KIND,
+            crafter_models=lambda: CONSUMABLE_CRAFTER_RECIPES_BY_MODEL,
+            is_consumable_crafter_withdraw_candidate=lambda: self._is_inventory_shortcut_consumable_crafter_withdraw_candidate,
+            is_tome_withdraw_candidate=lambda: self._is_inventory_shortcut_tome_withdraw_candidate,
+            xunlai_withdraw_alcohol_model_ids=lambda: XUNLAI_WITHDRAW_ALCOHOL_MODEL_IDS,
+            xunlai_withdraw_dp_remover_model_ids=lambda: XUNLAI_WITHDRAW_DP_REMOVER_MODEL_IDS,
+            xunlai_withdraw_event_consumable_model_ids=lambda: XUNLAI_WITHDRAW_EVENT_CONSUMABLE_MODEL_IDS,
+            xunlai_withdraw_non_everlasting_tonic_model_ids=lambda: XUNLAI_WITHDRAW_NON_EVERLASTING_TONIC_MODEL_IDS,
+            xunlai_withdraw_party_model_ids=lambda: XUNLAI_WITHDRAW_PARTY_MODEL_IDS,
+            xunlai_withdraw_summoning_stone_model_ids=lambda: XUNLAI_WITHDRAW_SUMMONING_STONE_MODEL_IDS,
+            xunlai_withdraw_sweet_model_ids=lambda: XUNLAI_WITHDRAW_SWEET_MODEL_IDS,
+            xunlai_withdraw_usable_exact_model_ids=lambda: XUNLAI_WITHDRAW_USABLE_EXACT_MODEL_IDS,
+            get_stackable_xunlai_withdraw_category_key=lambda: self._get_inventory_shortcut_stackable_xunlai_withdraw_category_key,
+            is_stackable_item=lambda: self._is_inventory_shortcut_stackable_item,
+            is_unsafe_stackable_xunlai_type=lambda: self._is_inventory_shortcut_unsafe_stackable_xunlai_type,
+            is_material_withdraw_candidate=lambda: self._is_inventory_shortcut_material_withdraw_candidate,
+            is_stackable_xunlai_pane_withdraw_candidate=lambda: self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate,
+            is_stackable_xunlai_source_match=lambda: self._is_inventory_shortcut_stackable_xunlai_source_match,
+            collect_inventory_items=lambda: self._collect_inventory_items,
+            debug_log=lambda: self._debug_log,
+            get_inventory_free_slot_count=lambda: self._get_inventory_free_slot_count,
+            crafting_material_max_stack_size=lambda: CRAFTING_MATERIAL_MAX_STACK_SIZE,
+            stackable_destroy_max_stack_size=lambda: STACKABLE_DESTROY_MAX_STACK_SIZE,
+            get_material_withdraw_capacity=lambda: self._get_inventory_shortcut_material_withdraw_capacity,
+            get_stackable_withdraw_capacity=lambda: self._get_inventory_shortcut_stackable_withdraw_capacity,
+            collect_storage_items=lambda: self._collect_storage_items,
+            is_storage_open=lambda: self._is_storage_open,
+            get_xunlai_pane_material_sources=lambda: self._get_inventory_shortcut_xunlai_pane_material_sources,
+            get_xunlai_pane_withdraw_sources=lambda: self._get_inventory_shortcut_xunlai_pane_withdraw_sources,
+            collect_material_storage_items=lambda: self._collect_material_storage_items,
+            cleanup_blacklist_model_ids=lambda: self.cleanup_blacklist_model_ids,
+            normalize_keep_out=lambda: _normalize_cleanup_blacklist_model_ids,
+        )
 
     def _get_inventory_shortcut_item_type_enum(self, item: InventoryItemInfo | None) -> ItemType:
-        item_type_id = max(0, _safe_int(getattr(item, "item_type_id", 0), 0))
-        for item_type in ItemType:
-            if int(item_type.value) == item_type_id:
-                return item_type
-        return ItemType.Unknown
+        return _shortcut_storage.get_inventory_shortcut_item_type_enum(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _is_inventory_shortcut_stackable_item(self, item: InventoryItemInfo | None) -> bool:
-        if item is None:
-            return False
-        return bool(getattr(item, "is_stackable", False))
+        return _shortcut_storage.is_inventory_shortcut_stackable_item(item)
 
     def _is_inventory_shortcut_unsafe_stackable_xunlai_type(self, item: InventoryItemInfo | None) -> bool:
-        if item is None:
-            return True
-        if bool(getattr(item, "is_material", False)) or bool(getattr(item, "is_rare_material", False)):
-            return True
-        if bool(getattr(item, "is_weapon_like", False)) or bool(getattr(item, "is_armor_piece", False)):
-            return True
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if (
-            bool(getattr(item, "is_id_kit", False))
-            or bool(getattr(item, "is_salvage_kit", False))
-            or model_id in ID_KIT_MODEL_IDS
-            or model_id in SUPPORTED_SALVAGE_KIT_MODEL_IDS
-        ):
-            return True
-        if str(getattr(item, "standalone_kind", "") or "") in {RUNE_STANDALONE_KIND, WEAPON_MOD_STANDALONE_KIND}:
-            return True
-        item_type = self._get_inventory_shortcut_item_type_enum(item)
-        blocked_item_types = {
-            ItemType.Bag,
-            ItemType.Bundle,
-            ItemType.CC_Shards,
-            ItemType.Costume,
-            ItemType.Costume_Headpiece,
-            ItemType.Dye,
-            ItemType.EquippableItem,
-            ItemType.Gold_Coin,
-            ItemType.Kit,
-            ItemType.Materials_Zcoins,
-            ItemType.Minipet,
-            ItemType.MartialWeapon,
-            ItemType.OffhandOrShield,
-            ItemType.Present,
-            ItemType.Quest_Item,
-            ItemType.Rune_Mod,
-            ItemType.Salvage,
-            ItemType.SpellcastingWeapon,
-            ItemType.Storybook,
-            ItemType.Weapon,
-        }
-        return bool(item_type in blocked_item_types or item_type in WEAPON_LIKE_ITEM_TYPES or item_type in ARMOR_PIECE_TYPES)
+        return _shortcut_storage.is_inventory_shortcut_unsafe_stackable_xunlai_type(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _is_inventory_shortcut_consumable_crafter_withdraw_candidate(
         self,
         item: InventoryItemInfo | None,
         item_type: ItemType | None = None,
     ) -> bool:
-        if item is None:
-            return False
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0 or model_id not in CONSUMABLE_CRAFTER_RECIPES_BY_MODEL:
-            return False
-        if (item_type or self._get_inventory_shortcut_item_type_enum(item)) == ItemType.Kit:
-            return False
-        if (
-            bool(getattr(item, "is_salvage_kit", False))
-            or model_id in SUPPORTED_SALVAGE_KIT_MODEL_IDS
-            or bool(getattr(item, "is_id_kit", False))
-            or model_id in ID_KIT_MODEL_IDS
-        ):
-            return False
-        return True
+        return _shortcut_storage.is_inventory_shortcut_consumable_crafter_withdraw_candidate(
+            item,
+            item_type,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _is_inventory_shortcut_tome_withdraw_candidate(
         self,
         item: InventoryItemInfo | None,
         item_type: ItemType | None = None,
     ) -> bool:
-        if item is None:
-            return False
-        if (item_type or self._get_inventory_shortcut_item_type_enum(item)) != ItemType.Usable:
-            return False
-        return bool(getattr(item, "is_tome", False))
+        return _shortcut_storage.is_inventory_shortcut_tome_withdraw_candidate(
+            item,
+            item_type,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_stackable_xunlai_withdraw_category_key(
         self,
         item: InventoryItemInfo | None,
     ) -> str:
-        if item is None:
-            return ""
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return ""
-        item_type = self._get_inventory_shortcut_item_type_enum(item)
-        if model_id in XUNLAI_WITHDRAW_USABLE_EXACT_MODEL_IDS and item_type != ItemType.Usable:
-            return ""
-        if item_type == ItemType.Trophy:
-            return "type:trophy"
-        if item_type == ItemType.Key:
-            return "type:key"
-        if item_type == ItemType.Scroll:
-            return "type:scroll"
-        if self._is_inventory_shortcut_consumable_crafter_withdraw_candidate(item, item_type):
-            return "model:consumable_crafter"
-        if item_type != ItemType.Usable:
-            return ""
-        if self._is_inventory_shortcut_tome_withdraw_candidate(item, item_type):
-            return "usable:tome"
-        exact_model_categories: tuple[tuple[str, frozenset[int]], ...] = (
-            ("model:dp_remover", XUNLAI_WITHDRAW_DP_REMOVER_MODEL_IDS),
-            ("model:alcohol", XUNLAI_WITHDRAW_ALCOHOL_MODEL_IDS),
-            ("model:sweet", XUNLAI_WITHDRAW_SWEET_MODEL_IDS),
-            ("model:party", XUNLAI_WITHDRAW_PARTY_MODEL_IDS),
-            ("model:non_everlasting_tonic", XUNLAI_WITHDRAW_NON_EVERLASTING_TONIC_MODEL_IDS),
-            ("model:summoning_stone", XUNLAI_WITHDRAW_SUMMONING_STONE_MODEL_IDS),
-            ("model:event_consumable", XUNLAI_WITHDRAW_EVENT_CONSUMABLE_MODEL_IDS),
+        return _shortcut_storage.get_inventory_shortcut_stackable_xunlai_withdraw_category_key(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
-        for category_key, model_ids in exact_model_categories:
-            if model_id in model_ids:
-                return category_key
-        return ""
 
     def _is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(
         self,
         item: InventoryItemInfo | None,
     ) -> bool:
-        if item is None:
-            return False
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        quantity = max(0, _safe_int(getattr(item, "quantity", 0), 0))
-        if model_id <= 0 or quantity <= 0 or not self._is_inventory_shortcut_stackable_item(item):
-            return False
-        if self._is_inventory_shortcut_unsafe_stackable_xunlai_type(item):
-            return False
-        return bool(self._get_inventory_shortcut_stackable_xunlai_withdraw_category_key(item))
+        return _shortcut_storage.is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _is_inventory_shortcut_xunlai_pane_withdraw_candidate(self, item: InventoryItemInfo | None) -> bool:
-        return bool(
-            self._is_inventory_shortcut_material_withdraw_candidate(item)
-            or self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item)
+        return _shortcut_storage.is_inventory_shortcut_xunlai_pane_withdraw_candidate(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
 
     def _count_inventory_shortcut_matching_material_quantity(
@@ -7515,14 +7399,10 @@ class MerchantRulesWidget:
         item: InventoryItemInfo,
         items: list[InventoryItemInfo],
     ) -> int:
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return 0
-        return sum(
-            max(0, _safe_int(getattr(candidate, "quantity", 0), 0))
-            for candidate in items
-            if max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) == model_id
-            and self._is_inventory_shortcut_material_withdraw_candidate(candidate)
+        return _shortcut_storage.count_inventory_shortcut_matching_material_quantity(
+            item,
+            items,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
 
     def _is_inventory_shortcut_stackable_xunlai_source_match(
@@ -7530,16 +7410,10 @@ class MerchantRulesWidget:
         item: InventoryItemInfo,
         candidate: InventoryItemInfo,
     ) -> bool:
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_type_id = max(0, _safe_int(getattr(item, "item_type_id", 0), 0))
-        category_key = self._get_inventory_shortcut_stackable_xunlai_withdraw_category_key(item)
-        if model_id <= 0:
-            return False
-        return bool(
-            max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) == model_id
-            and max(0, _safe_int(getattr(candidate, "item_type_id", 0), 0)) == item_type_id
-            and self._get_inventory_shortcut_stackable_xunlai_withdraw_category_key(candidate) == category_key
-            and self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(candidate)
+        return _shortcut_storage.is_inventory_shortcut_stackable_xunlai_source_match(
+            item,
+            candidate,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
 
     def _count_inventory_shortcut_matching_stackable_xunlai_quantity(
@@ -7547,12 +7421,10 @@ class MerchantRulesWidget:
         item: InventoryItemInfo,
         items: list[InventoryItemInfo],
     ) -> int:
-        if not self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item):
-            return 0
-        return sum(
-            max(0, _safe_int(getattr(candidate, "quantity", 0), 0))
-            for candidate in items
-            if self._is_inventory_shortcut_stackable_xunlai_source_match(item, candidate)
+        return _shortcut_storage.count_inventory_shortcut_matching_stackable_xunlai_quantity(
+            item,
+            items,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
 
     def _get_inventory_shortcut_bag_quantity(self, item: InventoryItemInfo) -> int:
@@ -7678,126 +7550,52 @@ class MerchantRulesWidget:
         return max(0, int(self.inventory_shortcuts_material_storage_count_cache.get(model_id, 0)))
 
     def _get_inventory_shortcut_material_withdraw_capacity(self, item: InventoryItemInfo) -> int | None:
-        if not self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return None
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return None
-        try:
-            inventory_items = self._collect_inventory_items()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut withdraw capacity inventory scan failed: {exc}")
-            return None
-        try:
-            free_slots = self._get_inventory_free_slot_count()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut withdraw free slot count failed: {exc}")
-            return None
-        if free_slots < 0:
-            return None
-        partial_stack_capacity = 0
-        for candidate in inventory_items:
-            if max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) != model_id:
-                continue
-            if not self._is_inventory_shortcut_material_withdraw_candidate(candidate):
-                continue
-            quantity = max(0, _safe_int(getattr(candidate, "quantity", 0), 0))
-            if quantity <= 0:
-                continue
-            partial_stack_capacity += max(0, CRAFTING_MATERIAL_MAX_STACK_SIZE - quantity)
-        return max(0, partial_stack_capacity + (max(0, int(free_slots)) * CRAFTING_MATERIAL_MAX_STACK_SIZE))
+        return _shortcut_storage.get_inventory_shortcut_material_withdraw_capacity(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_stackable_withdraw_capacity(self, item: InventoryItemInfo) -> int | None:
-        if not self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item):
-            return None
-        try:
-            inventory_items = self._collect_inventory_items()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut stackable withdraw capacity inventory scan failed: {exc}")
-            return None
-        try:
-            free_slots = self._get_inventory_free_slot_count()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut stackable withdraw free slot count failed: {exc}")
-            return None
-        if free_slots < 0:
-            return None
-        partial_stack_capacity = 0
-        for candidate in inventory_items:
-            if not self._is_inventory_shortcut_stackable_xunlai_source_match(item, candidate):
-                continue
-            quantity = max(0, _safe_int(getattr(candidate, "quantity", 0), 0))
-            if quantity <= 0:
-                continue
-            partial_stack_capacity += max(0, STACKABLE_DESTROY_MAX_STACK_SIZE - quantity)
-        return max(0, partial_stack_capacity + (max(0, int(free_slots)) * STACKABLE_DESTROY_MAX_STACK_SIZE))
+        return _shortcut_storage.get_inventory_shortcut_stackable_withdraw_capacity(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_pane_withdraw_capacity(self, item: InventoryItemInfo) -> int | None:
-        if self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return self._get_inventory_shortcut_material_withdraw_capacity(item)
-        if self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item):
-            return self._get_inventory_shortcut_stackable_withdraw_capacity(item)
-        return None
+        return _shortcut_storage.get_inventory_shortcut_xunlai_pane_withdraw_capacity(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_pane_material_sources(
         self,
         item: InventoryItemInfo,
     ) -> list[InventoryItemInfo] | None:
-        if not self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return []
-        if not self._is_storage_open():
-            return None
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return []
-        try:
-            storage_items = self._collect_storage_items()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut Xunlai pane scan failed: {exc}")
-            return None
-        return [
-            candidate
-            for candidate in storage_items
-            if max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) == model_id
-            and self._is_inventory_shortcut_material_withdraw_candidate(candidate)
-            and max(0, _safe_int(getattr(candidate, "item_id", 0), 0)) > 0
-            and max(0, _safe_int(getattr(candidate, "quantity", 0), 0)) > 0
-        ]
+        return _shortcut_storage.get_inventory_shortcut_xunlai_pane_material_sources(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_pane_material_quantity(self, item: InventoryItemInfo) -> int | None:
-        sources = self._get_inventory_shortcut_xunlai_pane_material_sources(item)
-        if sources is None:
-            return None
-        return sum(max(0, _safe_int(getattr(source, "quantity", 0), 0)) for source in sources)
+        return _shortcut_storage.get_inventory_shortcut_xunlai_pane_material_quantity(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_pane_withdraw_sources(
         self,
         item: InventoryItemInfo,
     ) -> list[InventoryItemInfo] | None:
-        if self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return self._get_inventory_shortcut_xunlai_pane_material_sources(item)
-        if not self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item):
-            return []
-        if not self._is_storage_open():
-            return None
-        try:
-            storage_items = self._collect_storage_items()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut Xunlai pane stackable scan failed: {exc}")
-            return None
-        return [
-            candidate
-            for candidate in storage_items
-            if self._is_inventory_shortcut_stackable_xunlai_source_match(item, candidate)
-            and max(0, _safe_int(getattr(candidate, "item_id", 0), 0)) > 0
-            and max(0, _safe_int(getattr(candidate, "quantity", 0), 0)) > 0
-        ]
+        return _shortcut_storage.get_inventory_shortcut_xunlai_pane_withdraw_sources(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_pane_withdraw_quantity(self, item: InventoryItemInfo) -> int | None:
-        sources = self._get_inventory_shortcut_xunlai_pane_withdraw_sources(item)
-        if sources is None:
-            return None
-        return sum(max(0, _safe_int(getattr(source, "quantity", 0), 0)) for source in sources)
+        return _shortcut_storage.get_inventory_shortcut_xunlai_pane_withdraw_quantity(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _get_inventory_shortcut_xunlai_withdraw_label_state(
         self,
@@ -7968,26 +7766,10 @@ class MerchantRulesWidget:
         self,
         item: InventoryItemInfo,
     ) -> list[InventoryItemInfo] | None:
-        if not self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return []
-        if not self._is_storage_open():
-            return None
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return []
-        try:
-            material_storage_items = self._collect_material_storage_items()
-        except Exception as exc:
-            self._debug_log(f"Inventory shortcut Material Storage scan failed: {exc}")
-            return None
-        return [
-            candidate
-            for candidate in material_storage_items
-            if max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) == model_id
-            and self._is_inventory_shortcut_material_withdraw_candidate(candidate)
-            and max(0, _safe_int(getattr(candidate, "item_id", 0), 0)) > 0
-            and max(0, _safe_int(getattr(candidate, "quantity", 0), 0)) > 0
-        ]
+        return _shortcut_storage.get_inventory_shortcut_material_storage_material_sources(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _format_inventory_shortcut_menu_header_base(self, item: InventoryItemInfo | None) -> str:
         item_name = self._format_inventory_shortcut_item_name(item)
@@ -8593,8 +8375,10 @@ class MerchantRulesWidget:
         )
 
     def _is_inventory_shortcut_deposit_keep_out(self, item: InventoryItemInfo) -> bool:
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        return model_id > 0 and model_id in _normalize_cleanup_blacklist_model_ids(self.cleanup_blacklist_model_ids)
+        return _shortcut_storage.is_inventory_shortcut_deposit_keep_out(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _is_inventory_shortcut_protected_item(self, item: InventoryItemInfo) -> bool:
         model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
@@ -8610,17 +8394,9 @@ class MerchantRulesWidget:
         )
 
     def _is_inventory_shortcut_all_matching_deposit_candidate(self, item: InventoryItemInfo | None) -> bool:
-        if item is None:
-            return False
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        quantity = max(0, _safe_int(getattr(item, "quantity", 0), 0))
-        if model_id <= 0 or quantity <= 0:
-            return False
-        if not self._is_inventory_shortcut_stackable_item(item):
-            return False
-        return bool(
-            self._is_inventory_shortcut_material_withdraw_candidate(item)
-            or self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item)
+        return _shortcut_storage.is_inventory_shortcut_all_matching_deposit_candidate(
+            item,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
         )
 
     def _is_inventory_shortcut_all_matching_deposit_source_match(
@@ -8628,22 +8404,11 @@ class MerchantRulesWidget:
         item: InventoryItemInfo,
         candidate: InventoryItemInfo,
     ) -> bool:
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if model_id <= 0:
-            return False
-        if max(0, _safe_int(getattr(candidate, "model_id", 0), 0)) != model_id:
-            return False
-        if max(0, _safe_int(getattr(candidate, "item_id", 0), 0)) <= 0:
-            return False
-        if max(0, _safe_int(getattr(candidate, "quantity", 0), 0)) <= 0:
-            return False
-        if not self._is_inventory_shortcut_stackable_item(candidate):
-            return False
-        if self._is_inventory_shortcut_material_withdraw_candidate(item):
-            return self._is_inventory_shortcut_material_withdraw_candidate(candidate)
-        if self._is_inventory_shortcut_stackable_xunlai_pane_withdraw_candidate(item):
-            return self._is_inventory_shortcut_stackable_xunlai_source_match(item, candidate)
-        return False
+        return _shortcut_storage.is_inventory_shortcut_all_matching_deposit_source_match(
+            item,
+            candidate,
+            io=MerchantRulesWidget._cp28_shortcut_source_io(self),
+        )
 
     def _format_inventory_shortcut_deposit_all_matching_label(self, item: InventoryItemInfo) -> str:
         return f"Deposit All {self._format_inventory_shortcut_base_item_name(item)}"
@@ -8695,11 +8460,16 @@ class MerchantRulesWidget:
         return int(kit_id), ""
 
     def _salvage_kit_model_supports_option(self, model_id: int, option: object) -> bool:
-        safe_model_id = max(0, _safe_int(model_id, 0))
-        selected_option = _resolve_salvage_operation(option)
-        if selected_option in SALVAGE_UPGRADE_OPTIONS or _is_auto_exact_upgrade_salvage_option(option):
-            return safe_model_id in UPGRADE_SALVAGE_KIT_MODEL_IDS
-        return safe_model_id in SUPPORTED_SALVAGE_KIT_MODEL_IDS
+        return _salvage_options.salvage_kit_model_supports_option(
+            model_id,
+            option,
+            safe_int=lambda: _safe_int,
+            resolve_operation=lambda: _resolve_salvage_operation,
+            upgrade_options=lambda: SALVAGE_UPGRADE_OPTIONS,
+            is_auto_exact=lambda: _is_auto_exact_upgrade_salvage_option,
+            upgrade_models=lambda: UPGRADE_SALVAGE_KIT_MODEL_IDS,
+            supported_models=lambda: SUPPORTED_SALVAGE_KIT_MODEL_IDS,
+        )
 
     def _validate_inventory_shortcut_salvage_kit(
         self,
@@ -8708,23 +8478,21 @@ class MerchantRulesWidget:
         *,
         option: object | None = SALVAGE_OPTION_MATERIALS,
     ) -> tuple[int, str]:
-        live_kit, reason = self._get_inventory_shortcut_live_item_for_action(int(kit_id), int(kit_model_id))
-        if live_kit is None:
-            return 0, reason or "The clicked salvage kit is no longer available."
-        if not self._is_inventory_shortcut_salvage_kit(live_kit):
-            return 0, "The clicked item is no longer a salvage kit."
-
-        live_model_id = max(0, _safe_int(getattr(live_kit, "model_id", 0), 0))
-        if live_model_id not in SUPPORTED_SALVAGE_KIT_MODEL_IDS:
-            return 0, "The clicked salvage kit type is not supported by Merchant Rules."
-        if self._get_inventory_shortcut_item_uses(int(kit_id)) <= 0:
-            return 0, "The clicked salvage kit has no uses left."
-        if option is not None and not self._salvage_kit_model_supports_option(live_model_id, option):
-            return 0, (
-                f"The clicked {self._get_salvage_kit_label(int(kit_id))} is not compatible with "
-                f"{_get_salvage_option_label(option)}."
-            )
-        return int(kit_id), ""
+        return _inventory_evidence.validate_inventory_shortcut_salvage_kit(
+            kit_id,
+            kit_model_id,
+            option=option,
+            io=_inventory_evidence.ClickedKitIO(
+                get_item_uses=lambda: self._get_inventory_shortcut_item_uses,
+                get_live_item_for_action=lambda: self._get_inventory_shortcut_live_item_for_action,
+                get_salvage_kit_label=lambda: self._get_salvage_kit_label,
+                is_salvage_kit=lambda: self._is_inventory_shortcut_salvage_kit,
+                salvage_kit_model_supports_option=lambda: self._salvage_kit_model_supports_option,
+                supported_salvage_kit_model_ids=lambda: SUPPORTED_SALVAGE_KIT_MODEL_IDS,
+                get_salvage_option_label=lambda: _get_salvage_option_label,
+                safe_int=lambda: _safe_int,
+            ),
+        )
 
     def _get_kit_action_rarity_keys(self, rarity_key: str) -> set[str]:
         safe_rarity_key = _normalize_rarity_key(rarity_key)
@@ -8801,48 +8569,20 @@ class MerchantRulesWidget:
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
-            if live_item is None:
-                self.status_message = reason or f"Could not deposit {item_label}."
-                return
 
-            live_quantity = max(1, _safe_int(getattr(live_item, "quantity", 1), 1))
-            requested_quantity = max(1, _safe_int(quantity, 1))
-            if live_quantity != requested_quantity:
-                self.status_message = f"Could not deposit {item_label} because its stack count changed."
-                return
+            def pause_inventory_plus() -> None:
+                nonlocal paused_inventory_plus
+                paused_inventory_plus = self._pause_inventory_plus()
 
-            paused_inventory_plus = self._pause_inventory_plus()
-            transfer = PlannedStorageTransfer(
-                direction=STORAGE_TRANSFER_DEPOSIT,
-                key=f"right_click:{int(item_id)}",
-                label=str(item_label or f"Item {int(item_id)}"),
-                item_id=int(item_id),
-                quantity=requested_quantity,
-                model_id=max(0, int(model_id)),
-                reason="Right-click shortcut",
-            )
-            outcome = yield from self._execute_storage_transfers(
-                [transfer],
-                phase_label="Right-click Deposit",
-            )
-            if outcome.completed > 0:
-                if int(outcome.completed) >= requested_quantity:
-                    message = f"Deposited {item_label}. Preview again before execution."
-                else:
-                    message = (
-                        f"Deposited {int(outcome.completed)} of {requested_quantity} from {item_label}. "
-                        "Preview again before execution."
-                    )
-                self._mark_preview_dirty(message)
-                return
-            if outcome.depleted > 0:
-                self.status_message = f"{item_label} was already gone before it could be deposited."
-            else:
-                self.status_message = (
-                    f"Could not deposit {item_label}. It may not be storable, storage may be full, "
-                    "or storage is unavailable."
+            return (
+                yield from _shortcut_storage.run_inventory_shortcut_live_deposit(
+                    item_id,
+                    model_id,
+                    quantity,
+                    item_label,
+                    io=MerchantRulesWidget._cp28_shortcut_action_io(self, pause_inventory_plus),
                 )
+            )
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click deposit failed. See the console log for details."
@@ -8896,77 +8636,19 @@ class MerchantRulesWidget:
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
-            if live_item is None:
-                self.status_message = reason or f"Could not deposit matching {item_name} stacks."
-                return
-            if not self._is_inventory_shortcut_all_matching_deposit_candidate(live_item):
-                self.status_message = (
-                    f"Could not deposit all matching {item_name} stacks because the clicked item is no longer safe."
+
+            def pause_inventory_plus() -> None:
+                nonlocal paused_inventory_plus
+                paused_inventory_plus = self._pause_inventory_plus()
+
+            return (
+                yield from _shortcut_storage.run_inventory_shortcut_live_deposit_all_matching(
+                    item_id,
+                    model_id,
+                    item_name,
+                    io=MerchantRulesWidget._cp28_shortcut_action_io(self, pause_inventory_plus),
                 )
-                return
-
-            try:
-                inventory_items = self._collect_inventory_items()
-            except Exception as exc:
-                self._debug_log(f"Right-click Deposit All Matching inventory scan failed: {exc}")
-                self.status_message = f"Could not read inventory stacks for {item_name}."
-                return
-
-            source_items = [
-                candidate
-                for candidate in inventory_items
-                if self._is_inventory_shortcut_all_matching_deposit_source_match(live_item, candidate)
-            ]
-            if not source_items:
-                self.status_message = f"No safe matching {item_name} stacks were found in your bags."
-                return
-
-            transfers: list[PlannedStorageTransfer] = []
-            for source_item in source_items:
-                source_item_id = max(0, _safe_int(getattr(source_item, "item_id", 0), 0))
-                source_quantity = max(0, _safe_int(getattr(source_item, "quantity", 0), 0))
-                if source_item_id <= 0 or source_quantity <= 0:
-                    continue
-                transfers.append(
-                    PlannedStorageTransfer(
-                        direction=STORAGE_TRANSFER_DEPOSIT,
-                        key=f"right_click:deposit_all_matching:{int(source_item_id)}",
-                        label=str(item_name or f"Model {int(model_id)}"),
-                        item_id=int(source_item_id),
-                        quantity=int(source_quantity),
-                        model_id=max(0, int(model_id)),
-                        reason="Right-click Deposit All Matching shortcut",
-                    )
-                )
-
-            if not transfers:
-                self.status_message = f"No depositable matching {item_name} stacks were found in your bags."
-                return
-
-            requested_quantity = sum(max(0, int(transfer.quantity)) for transfer in transfers)
-            paused_inventory_plus = self._pause_inventory_plus()
-            outcome = yield from self._execute_storage_transfers(
-                transfers,
-                phase_label="Right-click Deposit All Matching",
             )
-            if outcome.completed > 0:
-                if int(outcome.completed) >= requested_quantity:
-                    message = f"Deposited all matching {item_name} stacks. Preview again before execution."
-                else:
-                    message = (
-                        f"Deposited {int(outcome.completed)} of {requested_quantity} matching {item_name}. "
-                        "Preview again before execution."
-                    )
-                self._mark_preview_dirty(message)
-                return
-            if outcome.depleted > 0:
-                self.status_message = f"Matching {item_name} stacks were already gone before they could be deposited."
-            else:
-                self.status_message = (
-                    f"Could not deposit matching {item_name} stacks. They may not be storable, storage may be full, "
-                    "or storage is unavailable."
-                )
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click Deposit All Matching failed. See the console log for details."
@@ -8988,31 +8670,49 @@ class MerchantRulesWidget:
         key_prefix: str,
         reason: str,
     ) -> list[PlannedStorageTransfer]:
-        remaining_capacity = max(0, int(capacity))
-        transfers: list[PlannedStorageTransfer] = []
-        for source_item in source_items:
-            if remaining_capacity <= 0:
-                break
-            source_item_id = max(0, _safe_int(getattr(source_item, "item_id", 0), 0))
-            source_quantity = max(0, _safe_int(getattr(source_item, "quantity", 0), 0))
-            if source_item_id <= 0 or source_quantity <= 0:
-                continue
-            move_quantity = min(source_quantity, remaining_capacity)
-            if move_quantity <= 0:
-                continue
-            transfers.append(
-                PlannedStorageTransfer(
-                    direction=STORAGE_TRANSFER_WITHDRAW,
-                    key=f"right_click:{key_prefix}:model:{int(model_id)}",
-                    label=str(item_name or f"Model {int(model_id)}"),
-                    item_id=int(source_item_id),
-                    quantity=int(move_quantity),
-                    model_id=max(0, int(model_id)),
-                    reason=str(reason or "Right-click material withdraw."),
-                )
-            )
-            remaining_capacity -= int(move_quantity)
-        return transfers
+        return _shortcut_storage.build_inventory_shortcut_material_withdraw_transfers(
+            source_items,
+            model_id=model_id,
+            item_name=item_name,
+            capacity=capacity,
+            key_prefix=key_prefix,
+            reason=reason,
+            io=_shortcut_storage.TransferBuilderIO(
+                transfer_factory=lambda: PlannedStorageTransfer,
+                storage_transfer_withdraw=lambda: STORAGE_TRANSFER_WITHDRAW,
+                safe_int=lambda: _safe_int,
+            ),
+        )
+
+    def _cp28_shortcut_action_io(self, pause_inventory_plus: Callable[[], None]) -> _shortcut_storage.ShortcutActionIO:
+        def publish_status(message: str) -> None:
+            self.status_message = message
+
+        return _shortcut_storage.ShortcutActionIO(
+            execute_storage_transfers=lambda: self._execute_storage_transfers,
+            get_live_item_for_action=lambda: self._get_inventory_shortcut_live_item_for_action,
+            mark_preview_dirty=lambda: self._mark_preview_dirty,
+            transfer_factory=lambda: PlannedStorageTransfer,
+            storage_transfer_deposit=lambda: STORAGE_TRANSFER_DEPOSIT,
+            safe_int=lambda: _safe_int,
+            pause_inventory_plus=pause_inventory_plus,
+            publish_status=publish_status,
+            collect_inventory_items=lambda: self._collect_inventory_items,
+            debug_log=lambda: self._debug_log,
+            is_all_matching_deposit_candidate=lambda: self._is_inventory_shortcut_all_matching_deposit_candidate,
+            is_all_matching_deposit_source_match=lambda: self._is_inventory_shortcut_all_matching_deposit_source_match,
+            build_material_withdraw_transfers=lambda: self._build_inventory_shortcut_material_withdraw_transfers,
+            get_xunlai_pane_withdraw_capacity=lambda: self._get_inventory_shortcut_xunlai_pane_withdraw_capacity,
+            get_xunlai_pane_withdraw_sources=lambda: self._get_inventory_shortcut_xunlai_pane_withdraw_sources,
+            is_xunlai_pane_withdraw_candidate=lambda: self._is_inventory_shortcut_xunlai_pane_withdraw_candidate,
+            is_storage_open=lambda: self._is_storage_open,
+            clear_material_storage_count_cache=lambda: self._clear_inventory_shortcut_material_storage_count_cache,
+            get_material_storage_material_sources=lambda: self._get_inventory_shortcut_material_storage_material_sources,
+            get_material_withdraw_capacity=lambda: self._get_inventory_shortcut_material_withdraw_capacity,
+            is_material_withdraw_candidate=lambda: self._is_inventory_shortcut_material_withdraw_candidate,
+            storage_transfer_withdraw=lambda: STORAGE_TRANSFER_WITHDRAW,
+            get_xunlai_pane_material_sources=lambda: self._get_inventory_shortcut_xunlai_pane_material_sources,
+        )
 
     def _queue_inventory_shortcut_live_xunlai_pane_withdraw(self, item: InventoryItemInfo) -> bool:
         if self.inventory_shortcuts_live_action_running:
@@ -9056,71 +8756,19 @@ class MerchantRulesWidget:
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
-            if live_item is None:
-                self.status_message = reason or f"Could not withdraw {item_name}."
-                return
-            if not self._is_inventory_shortcut_xunlai_pane_withdraw_candidate(live_item):
-                self.status_message = f"Could not withdraw {item_name} because the clicked item is no longer safe."
-                return
-            if not self._is_storage_open():
-                self.status_message = "Open Xunlai before using right-click pane withdraw."
-                return
 
-            capacity = self._get_inventory_shortcut_xunlai_pane_withdraw_capacity(live_item)
-            if capacity is None:
-                self.status_message = f"Could not withdraw {item_name} because inventory space could not be verified."
-                return
-            if capacity <= 0:
-                self.status_message = "Inventory full. Free space before withdrawing from Xunlai panes."
-                return
+            def pause_inventory_plus() -> None:
+                nonlocal paused_inventory_plus
+                paused_inventory_plus = self._pause_inventory_plus()
 
-            source_items = self._get_inventory_shortcut_xunlai_pane_withdraw_sources(live_item)
-            if source_items is None:
-                self.status_message = f"Could not read Xunlai panes for {item_name}."
-                return
-            if not source_items:
-                self.status_message = f"No matching {item_name} stacks were found in Xunlai panes."
-                return
-
-            transfers = self._build_inventory_shortcut_material_withdraw_transfers(
-                source_items,
-                model_id=model_id,
-                item_name=item_name,
-                capacity=int(capacity),
-                key_prefix="xunlai_panes",
-                reason="Right-click Xunlai pane withdraw.",
+            return (
+                yield from _shortcut_storage.run_inventory_shortcut_live_xunlai_pane_withdraw(
+                    item_id,
+                    model_id,
+                    item_name,
+                    io=MerchantRulesWidget._cp28_shortcut_action_io(self, pause_inventory_plus),
+                )
             )
-            if not transfers:
-                self.status_message = f"No withdrawable {item_name} stacks were found in Xunlai panes."
-                return
-
-            requested_quantity = sum(max(0, int(transfer.quantity)) for transfer in transfers)
-            paused_inventory_plus = self._pause_inventory_plus()
-            outcome = yield from self._execute_storage_transfers(
-                transfers,
-                phase_label="Right-click Xunlai Withdraw",
-            )
-            if outcome.completed > 0:
-                if int(outcome.completed) >= requested_quantity:
-                    message = (
-                        f"Withdrew {int(outcome.completed)} {item_name} from Xunlai panes. "
-                        "Preview again before execution."
-                    )
-                else:
-                    message = (
-                        f"Withdrew {int(outcome.completed)} of {requested_quantity} {item_name} from Xunlai panes. "
-                        "Preview again before execution."
-                    )
-                self._mark_preview_dirty(message)
-                return
-
-            if outcome.depleted > 0:
-                self.status_message = f"{item_name} was already gone from Xunlai panes before it could be withdrawn."
-            elif outcome.timeout_failures > 0:
-                self.status_message = f"Could not confirm withdrawing {item_name} from Xunlai panes."
-            else:
-                self.status_message = f"Could not withdraw {item_name} from Xunlai panes."
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click Xunlai pane withdraw failed. See the console log for details."
@@ -9174,95 +8822,19 @@ class MerchantRulesWidget:
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
-            if live_item is None:
-                self.status_message = reason or f"Could not withdraw {item_name} from Material Storage."
-                return
-            if not self._is_inventory_shortcut_material_withdraw_candidate(live_item):
-                self.status_message = (
-                    f"Could not withdraw {item_name} from Material Storage because the clicked item is no longer "
-                    "a crafting material."
+
+            def pause_inventory_plus() -> None:
+                nonlocal paused_inventory_plus
+                paused_inventory_plus = self._pause_inventory_plus()
+
+            return (
+                yield from _shortcut_storage.run_inventory_shortcut_live_material_storage_withdraw(
+                    item_id,
+                    model_id,
+                    item_name,
+                    io=MerchantRulesWidget._cp28_shortcut_action_io(self, pause_inventory_plus),
                 )
-                return
-            if not self._is_storage_open():
-                self.status_message = "Open Xunlai before using right-click Material Storage withdraw."
-                return
-
-            capacity = self._get_inventory_shortcut_material_withdraw_capacity(live_item)
-            if capacity is None:
-                self.status_message = (
-                    f"Could not withdraw {item_name} from Material Storage because inventory space could not be verified."
-                )
-                return
-            if capacity <= 0:
-                self.status_message = "Inventory full. Free space before withdrawing from Material Storage."
-                return
-
-            source_items = self._get_inventory_shortcut_material_storage_material_sources(live_item)
-            if source_items is None:
-                self._clear_inventory_shortcut_material_storage_count_cache("Material Storage withdraw scan failed")
-                self.status_message = f"Could not read Material Storage for {item_name}."
-                return
-            if not source_items:
-                self._clear_inventory_shortcut_material_storage_count_cache("Material Storage withdraw found no matching sources")
-                self.status_message = f"No matching {item_name} stacks were found in Material Storage."
-                return
-
-            remaining_capacity = max(0, int(capacity))
-            transfers: list[PlannedStorageTransfer] = []
-            for source_item in source_items:
-                if remaining_capacity <= 0:
-                    break
-                source_item_id = max(0, _safe_int(getattr(source_item, "item_id", 0), 0))
-                source_quantity = max(0, _safe_int(getattr(source_item, "quantity", 0), 0))
-                if source_item_id <= 0 or source_quantity <= 0:
-                    continue
-                move_quantity = min(source_quantity, remaining_capacity)
-                if move_quantity <= 0:
-                    continue
-                transfers.append(
-                    PlannedStorageTransfer(
-                        direction=STORAGE_TRANSFER_WITHDRAW,
-                        key=f"right_click:material_storage:model:{int(model_id)}",
-                        label=str(item_name or f"Model {int(model_id)}"),
-                        item_id=int(source_item_id),
-                        quantity=int(move_quantity),
-                        model_id=max(0, int(model_id)),
-                        reason="Right-click Material Storage withdraw.",
-                    )
-                )
-                remaining_capacity -= int(move_quantity)
-
-            if not transfers:
-                self.status_message = f"No withdrawable {item_name} stacks were found in Material Storage."
-                return
-
-            requested_quantity = sum(max(0, int(transfer.quantity)) for transfer in transfers)
-            paused_inventory_plus = self._pause_inventory_plus()
-            outcome = yield from self._execute_storage_transfers(
-                transfers,
-                phase_label="Right-click Material Storage Withdraw",
             )
-            if outcome.completed > 0:
-                if int(outcome.completed) >= requested_quantity:
-                    message = (
-                        f"Withdrew {int(outcome.completed)} {item_name} from Material Storage. "
-                        "Preview again before execution."
-                    )
-                else:
-                    message = (
-                        f"Withdrew {int(outcome.completed)} of {requested_quantity} {item_name} from Material Storage. "
-                        "Preview again before execution."
-                    )
-                self._mark_preview_dirty(message)
-                return
-
-            if outcome.depleted > 0:
-                self.status_message = f"{item_name} was already gone from Material Storage before it could be withdrawn."
-            elif outcome.timeout_failures > 0:
-                self.status_message = f"Could not confirm withdrawing {item_name} from Material Storage."
-            else:
-                self.status_message = f"Could not withdraw {item_name} from Material Storage."
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click Material Storage withdraw failed. See the console log for details."
@@ -9316,166 +8888,19 @@ class MerchantRulesWidget:
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
-            if live_item is None:
-                self.status_message = reason or f"Could not withdraw {item_name} from both storage sources."
-                return
-            if not self._is_inventory_shortcut_material_withdraw_candidate(live_item):
-                self.status_message = (
-                    f"Could not withdraw {item_name} from both storage sources because the clicked item is no longer "
-                    "a crafting material."
+
+            def pause_inventory_plus() -> None:
+                nonlocal paused_inventory_plus
+                paused_inventory_plus = self._pause_inventory_plus()
+
+            return (
+                yield from _shortcut_storage.run_inventory_shortcut_live_both_withdraw(
+                    item_id,
+                    model_id,
+                    item_name,
+                    io=MerchantRulesWidget._cp28_shortcut_action_io(self, pause_inventory_plus),
                 )
-                return
-            if not self._is_storage_open():
-                self.status_message = "Open Xunlai before using right-click combined withdraw."
-                return
-
-            capacity = self._get_inventory_shortcut_material_withdraw_capacity(live_item)
-            if capacity is None:
-                self.status_message = f"Could not withdraw {item_name} because inventory space could not be verified."
-                return
-            if capacity <= 0:
-                self.status_message = "Inventory full. Free space before withdrawing from storage."
-                return
-
-            pane_source_items = self._get_inventory_shortcut_xunlai_pane_material_sources(live_item)
-            if pane_source_items is None:
-                self.status_message = f"Could not read Xunlai panes for {item_name}."
-                return
-            if not pane_source_items:
-                self.status_message = f"No matching {item_name} stacks were found in Xunlai panes."
-                return
-
-            pane_transfers = self._build_inventory_shortcut_material_withdraw_transfers(
-                pane_source_items,
-                model_id=model_id,
-                item_name=item_name,
-                capacity=max(0, int(capacity)),
-                key_prefix="both_xunlai_panes",
-                reason="Right-click combined withdraw from Xunlai panes.",
             )
-            if not pane_transfers:
-                self.status_message = f"No withdrawable {item_name} stacks were found in Xunlai panes."
-                return
-
-            pane_requested = sum(max(0, int(transfer.quantity)) for transfer in pane_transfers)
-            paused_inventory_plus = self._pause_inventory_plus()
-            pane_outcome = yield from self._execute_storage_transfers(
-                pane_transfers,
-                phase_label="Right-click Combined Withdraw: Xunlai Panes",
-            )
-            pane_completed = max(0, int(pane_outcome.completed))
-            if pane_completed <= 0:
-                if pane_outcome.depleted > 0:
-                    self.status_message = (
-                        f"{item_name} was already gone from Xunlai panes before it could be withdrawn. "
-                        "Material Storage was not touched."
-                    )
-                elif pane_outcome.timeout_failures > 0:
-                    self.status_message = (
-                        f"Could not confirm withdrawing {item_name} from Xunlai panes. "
-                        "Material Storage was not touched."
-                    )
-                else:
-                    self.status_message = f"Could not withdraw {item_name} from Xunlai panes. Material Storage was not touched."
-                return
-
-            pane_uncertain = (
-                int(pane_outcome.timeout_failures) > 0
-                or int(pane_outcome.depleted) > 0
-                or pane_completed < pane_requested
-            )
-            if pane_uncertain:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} of {pane_requested} {item_name} from Xunlai panes; "
-                    "Material Storage was not touched. Preview again before execution."
-                )
-                return
-
-            remaining_capacity = self._get_inventory_shortcut_material_withdraw_capacity(live_item)
-            if remaining_capacity is None:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes, but remaining inventory space "
-                    "could not be verified. Material Storage was not touched. Preview again before execution."
-                )
-                return
-            if remaining_capacity <= 0:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes. Inventory is full, so Material Storage "
-                    "was not touched. Preview again before execution."
-                )
-                return
-
-            material_storage_source_items = self._get_inventory_shortcut_material_storage_material_sources(live_item)
-            if material_storage_source_items is None:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes, but Material Storage could not be read. "
-                    "Preview again before execution."
-                )
-                return
-            if not material_storage_source_items:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes. No matching stacks were found in "
-                    "Material Storage. Preview again before execution."
-                )
-                return
-
-            material_storage_transfers = self._build_inventory_shortcut_material_withdraw_transfers(
-                material_storage_source_items,
-                model_id=model_id,
-                item_name=item_name,
-                capacity=max(0, int(remaining_capacity)),
-                key_prefix="both_material_storage",
-                reason="Right-click combined withdraw from Material Storage.",
-            )
-            if not material_storage_transfers:
-                self._mark_preview_dirty(
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes. No withdrawable Material Storage stacks "
-                    "fit in the remaining inventory space. Preview again before execution."
-                )
-                return
-
-            material_storage_requested = sum(max(0, int(transfer.quantity)) for transfer in material_storage_transfers)
-            material_storage_outcome = yield from self._execute_storage_transfers(
-                material_storage_transfers,
-                phase_label="Right-click Combined Withdraw: Material Storage",
-            )
-            material_storage_completed = max(0, int(material_storage_outcome.completed))
-            if material_storage_completed > 0:
-                if (
-                    material_storage_completed >= material_storage_requested
-                    and int(material_storage_outcome.timeout_failures) <= 0
-                    and int(material_storage_outcome.depleted) <= 0
-                ):
-                    message = (
-                        f"Withdrew {pane_completed} {item_name} from Xunlai panes and "
-                        f"{material_storage_completed} from Material Storage. Preview again before execution."
-                    )
-                else:
-                    message = (
-                        f"Withdrew {pane_completed} {item_name} from Xunlai panes and "
-                        f"{material_storage_completed} of {material_storage_requested} from Material Storage. "
-                        "Preview again before execution."
-                    )
-                self._mark_preview_dirty(message)
-                return
-
-            if material_storage_outcome.depleted > 0:
-                message = (
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes, but the matching Material Storage stacks "
-                    "were already gone. Preview again before execution."
-                )
-            elif material_storage_outcome.timeout_failures > 0:
-                message = (
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes, but Material Storage withdrawal could "
-                    "not be confirmed. Preview again before execution."
-                )
-            else:
-                message = (
-                    f"Withdrew {pane_completed} {item_name} from Xunlai panes, but Material Storage withdrawal failed. "
-                    "Preview again before execution."
-                )
-            self._mark_preview_dirty(message)
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click combined withdraw failed. See the console log for details."
@@ -15878,29 +15303,17 @@ class MerchantRulesWidget:
         return self._salvage_planner.get_specific_upgrade_salvage_reservation_reason(item)
 
     def _get_normal_salvage_kit_id(self) -> int:
-        item_api = getattr(GLOBAL_CACHE, "Item", None)
-        if item_api is None:
-            return 0
+        return _inventory_evidence.get_normal_salvage_kit_id(
+            io=MerchantRulesWidget._cp28_carried_kit_io(self),
+        )
 
-        best_kit_id = 0
-        best_uses: int | None = None
-        for item_id in self._get_inventory_item_ids():
-            try:
-                model_id = int(item_api.GetModelID(item_id))
-            except Exception:
-                continue
-            if model_id not in NORMAL_SALVAGE_KIT_MODEL_IDS:
-                continue
-            try:
-                uses = max(0, int(item_api.Usage.GetUses(item_id)))
-            except Exception:
-                uses = 0
-            if uses <= 0:
-                continue
-            if best_uses is None or uses < best_uses:
-                best_uses = uses
-                best_kit_id = int(item_id)
-        return best_kit_id
+    def _cp28_carried_kit_io(self) -> _inventory_evidence.CarriedKitIO:
+        return _inventory_evidence.CarriedKitIO(
+            get_inventory_item_ids=lambda: self._get_inventory_item_ids,
+            item_api=lambda: getattr(GLOBAL_CACHE, "Item", None),
+            normal_salvage_kit_model_ids=lambda: NORMAL_SALVAGE_KIT_MODEL_IDS,
+            upgrade_salvage_kit_model_ids=lambda: UPGRADE_SALVAGE_KIT_MODEL_IDS,
+        )
 
     def _get_salvage_kit_model_id(self, kit_id: int) -> int:
         item_api = getattr(GLOBAL_CACHE, "Item", None)
@@ -15920,31 +15333,9 @@ class MerchantRulesWidget:
         return "No salvage kit"
 
     def _get_upgrade_salvage_kit_id(self) -> int:
-        item_api = getattr(GLOBAL_CACHE, "Item", None)
-        if item_api is None:
-            return 0
-
-        best_by_model: dict[int, int] = {}
-        for item_id in self._get_inventory_item_ids():
-            try:
-                model_id = int(item_api.GetModelID(item_id))
-            except Exception:
-                continue
-            if model_id not in UPGRADE_SALVAGE_KIT_MODEL_IDS:
-                continue
-            try:
-                uses = max(0, int(item_api.Usage.GetUses(item_id)))
-            except Exception:
-                uses = 0
-            if uses <= 0:
-                continue
-            best_by_model.setdefault(model_id, int(item_id))
-
-        for model_id in UPGRADE_SALVAGE_KIT_MODEL_IDS:
-            kit_id = int(best_by_model.get(model_id, 0))
-            if kit_id > 0:
-                return kit_id
-        return 0
+        return _inventory_evidence.get_upgrade_salvage_kit_id(
+            io=MerchantRulesWidget._cp28_carried_kit_io(self),
+        )
 
     def _get_salvage_kit_id_for_option(
         self,
@@ -15953,20 +15344,21 @@ class MerchantRulesWidget:
         preferred_kit_id: int = 0,
         preferred_kit_model_id: int = 0,
     ) -> int:
-        if max(0, _safe_int(preferred_kit_id, 0)) > 0:
-            kit_id, reason = self._validate_inventory_shortcut_salvage_kit(
-                max(0, int(preferred_kit_id)),
-                max(0, int(preferred_kit_model_id)),
-                option=option,
-            )
-            if kit_id <= 0 and reason:
-                self._debug_log(f"MR Salvage clicked kit skipped: {reason}")
-            return kit_id
-
-        resolved_option = _resolve_salvage_operation(option)
-        if resolved_option in SALVAGE_UPGRADE_OPTIONS or _is_auto_exact_upgrade_salvage_option(option):
-            return self._get_upgrade_salvage_kit_id()
-        return self._get_normal_salvage_kit_id()
+        return _inventory_evidence.get_salvage_kit_id_for_option(
+            option,
+            preferred_kit_id=preferred_kit_id,
+            preferred_kit_model_id=preferred_kit_model_id,
+            io=_inventory_evidence.SelectedKitIO(
+                debug_log=lambda: self._debug_log,
+                get_normal_salvage_kit_id=lambda: self._get_normal_salvage_kit_id,
+                get_upgrade_salvage_kit_id=lambda: self._get_upgrade_salvage_kit_id,
+                validate_salvage_kit=lambda: self._validate_inventory_shortcut_salvage_kit,
+                salvage_upgrade_options=lambda: SALVAGE_UPGRADE_OPTIONS,
+                is_auto_exact=lambda: _is_auto_exact_upgrade_salvage_option,
+                resolve_salvage_operation=lambda: _resolve_salvage_operation,
+                safe_int=lambda: _safe_int,
+            ),
+        )
 
     def _get_salvage_candidate_block_reason(
         self,
@@ -16124,16 +15516,9 @@ class MerchantRulesWidget:
         *,
         batch_size: int = 1,
     ) -> int | None:
-        """Return the live shortage bounded by the already-authorized plan quantity."""
-        if current_count is None:
-            return None
-        safe_target = max(0, int(target_count))
-        safe_remaining = max(0, int(remaining_authorized))
-        live_shortage = max(0, safe_target - max(0, int(current_count)))
-        safe_batch_size = max(1, int(batch_size))
-        if live_shortage > 0 and safe_batch_size > 1:
-            live_shortage = ((live_shortage + safe_batch_size - 1) // safe_batch_size) * safe_batch_size
-        return min(safe_remaining, live_shortage)
+        return _purchasing.get_live_target_purchase_ceiling(
+            current_count, target_count, remaining_authorized, batch_size=batch_size
+        )
 
     @staticmethod
     def _early_kit_purchase_target_key(cleanup: PurchaseTargetCleanup) -> tuple[int, str]:
@@ -16141,18 +15526,13 @@ class MerchantRulesWidget:
 
     @staticmethod
     def _early_kit_model_ids(category: str) -> tuple[int, ...]:
-        normalized_category = str(category or "").strip().lower()
-        if normalized_category == "identification":
-            return tuple(int(model_id) for model_id in ID_KIT_MODEL_IDS)
-        if normalized_category == "normal_salvage":
-            return tuple(int(model_id) for model_id in NORMAL_SALVAGE_KIT_MODEL_IDS)
-        if normalized_category == "upgrade_salvage":
-            return tuple(
-                int(model_id)
-                for model_id in UPGRADE_SALVAGE_KIT_MODEL_IDS
-                if int(model_id) != int(ModelID.Perfect_Salvage_Kit.value)
-            )
-        return ()
+        return _early_kit_authorization.early_kit_model_ids(
+            category,
+            identification=lambda: ID_KIT_MODEL_IDS,
+            normal=lambda: NORMAL_SALVAGE_KIT_MODEL_IDS,
+            upgrade=lambda: UPGRADE_SALVAGE_KIT_MODEL_IDS,
+            perfect=lambda: ModelID.Perfect_Salvage_Kit.value,
+        )
 
     @classmethod
     def _is_early_kit_model_id(cls, model_id: object) -> bool:
@@ -16327,14 +15707,12 @@ class MerchantRulesWidget:
         )
 
     def _early_kit_is_usable(self, category: str) -> bool:
-        normalized_category = str(category or "").strip().lower()
-        if normalized_category == "identification":
-            return self._get_id_kit_id() > 0
-        if normalized_category == "normal_salvage":
-            return self._get_normal_salvage_kit_id() > 0
-        if normalized_category == "upgrade_salvage":
-            return self._get_upgrade_salvage_kit_id() > 0
-        return False
+        return _early_kit_authorization.early_kit_is_usable(
+            category,
+            identification_kit=lambda: self._get_id_kit_id,
+            normal_kit=lambda: self._get_normal_salvage_kit_id,
+            upgrade_kit=lambda: self._get_upgrade_salvage_kit_id,
+        )
 
     def _execute_early_kit_prerequisite(
         self,
@@ -16342,83 +15720,30 @@ class MerchantRulesWidget:
         category: str,
         state: EarlyKitExecutionState,
         blocked_models: set[int],
-    ):
-        """Use one already-authorized storage or Merchant Stock item for one kit category."""
-
-        if self._early_kit_is_usable(category):
-            return EarlyKitPrerequisiteOutcome(category=category)
-
-        transfer = self._get_early_kit_storage_source(plan, category, blocked_models)
-        if transfer is not None:
-            model_id = max(0, int(transfer.model_id))
-            one_transfer = replace(transfer, quantity=1)
-            outcome = yield from self._execute_storage_transfers(  # pyright: ignore[reportGeneralTypeIssues]
-                [one_transfer],
-                phase_label=f"Early {category} kit withdrawal",
+    ) -> Generator[object, None, EarlyKitPrerequisiteOutcome]:
+        return (
+            yield from _early_kit_authorization.execute_early_kit_prerequisite(
+                plan,
+                category,
+                state,
+                blocked_models,
+                io=_early_kit_authorization.EarlyKitAcquisitionIO(
+                    usable=lambda: self._early_kit_is_usable,
+                    outcome=lambda: EarlyKitPrerequisiteOutcome,
+                    storage_source=lambda: self._get_early_kit_storage_source,
+                    replace_transfer=lambda: replace,
+                    execute_transfers=lambda: self._execute_storage_transfers,
+                    label=lambda: self._format_model_label,
+                    merchant_source=lambda: self._get_early_kit_merchant_source,
+                    merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
+                    open_merchant=lambda: self._open_merchant,
+                    buy_one=lambda: self._buy_merchant_model,
+                    quarantine=lambda: self._quarantine_early_kit_purchase_target,
+                    consume=lambda: self._consume_early_kit_purchase_budget,
+                    defer=lambda: self._record_early_kit_deferred_cleanup,
+                ),
             )
-            result = EarlyKitPrerequisiteOutcome(
-                category=category,
-                attempted=True,
-                completed=max(0, int(outcome.completed)),
-                xunlai_model_id=model_id,
-                source_label=str(transfer.label or self._format_model_label(model_id)),
-            )
-            transfer_failed = bool(
-                int(outcome.completed) < int(outcome.attempted)
-                or int(outcome.timeout_failures) > 0
-                or int(outcome.load_failures) > 0
-                or int(outcome.depleted) > 0
-            )
-            if result.completed > 0 and not transfer_failed and self._early_kit_is_usable(category):
-                result.acquired = True
-            else:
-                result.xunlai_failed = True
-            return result
-
-        merchant_buy = self._get_early_kit_merchant_source(
-            plan,
-            category,
-            state,
-            blocked_models,
         )
-        if merchant_buy is None:
-            return EarlyKitPrerequisiteOutcome(category=category)
-
-        merchant_coords = plan.coords.get(MERCHANT_TYPE_MERCHANT)
-        result = EarlyKitPrerequisiteOutcome(
-            category=category,
-            attempted=True,
-            source_label=str(merchant_buy.label or self._format_model_label(merchant_buy.model_id)),
-        )
-        if merchant_coords is None:
-            return result
-        merchant_items = yield from self._open_merchant(merchant_coords)
-        if not merchant_items:
-            return result
-        cleanup = merchant_buy.cleanup
-        buy_outcome = yield from self._buy_merchant_model(
-            merchant_buy.model_id,
-            1,
-            offered_items=merchant_items,
-            cleanup=None,
-            live_target_count=(
-                int(cleanup.target_count)
-                if int(getattr(cleanup, "target_count", 0)) > 0
-                else None
-            ),
-        )
-        result.completed = max(0, int(buy_outcome.completed))
-        dispatched = max(0, int(getattr(buy_outcome, "dispatched", 0)))
-        if dispatched > result.completed:
-            result.purchase_unverified = True
-            self._quarantine_early_kit_purchase_target(state, merchant_buy)
-        else:
-            self._consume_early_kit_purchase_budget(state, merchant_buy, result.completed)
-            self._record_early_kit_deferred_cleanup(state, merchant_buy, result.completed)
-            result.verified_merchant_purchase_count = result.completed
-        if result.completed > 0 and not result.purchase_unverified and self._early_kit_is_usable(category):
-            result.acquired = True
-        return result
 
     def _apply_after_purchase_cleanup(self, cleanup: PurchaseTargetCleanup, *, label: str = "") -> bool:
         if not self._merchant_rules_is_generation_current():
@@ -16426,79 +15751,34 @@ class MerchantRulesWidget:
                 f"Skipped stale after-purchase cleanup for {label or getattr(cleanup, 'target_key', '')}."
             )
             return False
-        action = _normalize_after_purchase_action(getattr(cleanup, "after_purchase", AFTER_PURCHASE_KEEP))
-        if action == AFTER_PURCHASE_KEEP:
-            return False
-        if not bool(getattr(cleanup, "completes_target", False)):
-            return False
-        if bool(getattr(cleanup, "xunlai_involved", False)):
-            self._debug_log(
-                f"After purchase cleanup skipped for {label or cleanup.target_key}: target involved Xunlai withdrawal."
-            )
-            return False
-
-        rule_index = int(getattr(cleanup, "rule_index", -1))
-        if rule_index < 0 or rule_index >= len(self.buy_rules):
-            return False
-
-        rule = _normalize_buy_rule(self.buy_rules[rule_index])
-        if rule is None or str(rule.kind) != str(getattr(cleanup, "rule_kind", "")):
-            return False
-
-        expected_target_count = max(0, int(getattr(cleanup, "target_count", 0)))
-        expected_max_per_run = max(0, int(getattr(cleanup, "max_per_run", 0)))
-
-        def _matches_target(target: object) -> bool:
-            return (
-                max(0, int(getattr(target, "target_count", 0))) == expected_target_count
-                and max(0, int(getattr(target, "max_per_run", 0))) == expected_max_per_run
-                and _normalize_after_purchase_action(getattr(target, "after_purchase", AFTER_PURCHASE_KEEP)) == action
-            )
-
-        changed = False
-        if rule.kind == BUY_KIND_MATERIAL_TARGET:
-            target_model_id = max(0, _safe_int(cleanup.target_key, 0))
-            next_targets: list[MaterialTarget] = []
-            for target in _normalize_material_targets(rule.material_targets):
-                if target.model_id == target_model_id and _matches_target(target):
-                    changed = True
-                    if action == AFTER_PURCHASE_RESET_QUANTITY:
-                        next_targets.append(replace(target, target_count=0))
-                    continue
-                next_targets.append(target)
-            if changed:
-                self._set_buy_rule_material_targets(rule, next_targets)
-        elif rule.kind == BUY_KIND_RUNE_TRADER_TARGET:
-            target_identifier = _normalize_rune_identifier(cleanup.target_key)
-            next_targets: list[RuneTraderTarget] = []
-            for target in _normalize_rune_trader_targets(rule.rune_targets):
-                if target.identifier == target_identifier and _matches_target(target):
-                    changed = True
-                    if action == AFTER_PURCHASE_RESET_QUANTITY:
-                        next_targets.append(replace(target, target_count=0))
-                    continue
-                next_targets.append(target)
-            if changed:
-                self._set_buy_rule_rune_targets(rule, next_targets)
-        else:
-            target_model_id = max(0, _safe_int(cleanup.target_key, 0))
-            next_targets: list[MerchantStockTarget] = []
-            for target in _normalize_merchant_stock_targets(rule.merchant_stock_targets):
-                if target.model_id == target_model_id and _matches_target(target):
-                    changed = True
-                    if action == AFTER_PURCHASE_RESET_QUANTITY:
-                        next_targets.append(replace(target, target_count=0))
-                    continue
-                next_targets.append(target)
-            if changed:
-                if rule.kind == BUY_KIND_SCROLL_TRADER_TARGET:
-                    self._set_buy_rule_scroll_trader_targets(rule, next_targets)
-                elif rule.kind == BUY_KIND_CONSUMABLE_CRAFTER_TARGET:
-                    self._set_buy_rule_consumable_crafter_targets(rule, next_targets)
-                else:
-                    self._set_buy_rule_merchant_stock_targets(rule, next_targets)
-
-        if not changed:
+        action = _configuration.apply_confirmed_target(
+            cleanup,
+            label=label,
+            io=_configuration.ConfirmedTargetIO(
+                after_purchase=lambda: _normalize_after_purchase_action,
+                keep=lambda: AFTER_PURCHASE_KEEP,
+                reset=lambda: AFTER_PURCHASE_RESET_QUANTITY,
+                debug=lambda: self._debug_log,
+                rules=lambda: self.buy_rules,
+                normalize_rule=lambda: _normalize_buy_rule,
+                material_kind=lambda: BUY_KIND_MATERIAL_TARGET,
+                rune_kind=lambda: BUY_KIND_RUNE_TRADER_TARGET,
+                scroll_kind=lambda: BUY_KIND_SCROLL_TRADER_TARGET,
+                crafter_kind=lambda: BUY_KIND_CONSUMABLE_CRAFTER_TARGET,
+                safe_int=lambda: _safe_int,
+                rune_identifier=lambda: _normalize_rune_identifier,
+                material_targets=lambda: _normalize_material_targets,
+                rune_targets=lambda: _normalize_rune_trader_targets,
+                stock_targets=lambda: _normalize_merchant_stock_targets,
+                reset_target=lambda: replace,
+                set_material=lambda: self._set_buy_rule_material_targets,
+                set_rune=lambda: self._set_buy_rule_rune_targets,
+                set_scroll=lambda: self._set_buy_rule_scroll_trader_targets,
+                set_crafter=lambda: self._set_buy_rule_consumable_crafter_targets,
+                set_stock=lambda: self._set_buy_rule_merchant_stock_targets,
+            ),
+        )
+        if action is None:
             return False
 
         self.preview_ready = False
@@ -17600,34 +16880,25 @@ class MerchantRulesWidget:
         return outcome
 
     def _find_offered_model_item_id(self, offered_items: list[int], model_id: int) -> int:
-        safe_model_id = max(0, int(model_id))
-        if safe_model_id <= 0:
-            return 0
-        for offered_item_id in list(offered_items or []):
-            try:
-                if int(GLOBAL_CACHE.Item.GetModelID(int(offered_item_id))) == safe_model_id:
-                    return int(offered_item_id)
-            except Exception:
-                continue
-        return 0
+        return _purchasing.find_offered_model_item_id(
+            offered_items,
+            model_id,
+            model_id_for_item=lambda: GLOBAL_CACHE.Item.GetModelID,
+        )
 
     def _get_merchant_offered_items(self, fallback_items: list[int] | None = None) -> list[int]:
-        try:
-            live_items = list(GLOBAL_CACHE.Trading.Merchant.GetOfferedItems())
-            if live_items:
-                return live_items
-        except Exception as exc:
-            self._debug_log(f"Merchant offer refresh failed: {exc}")
-        return list(fallback_items or [])
+        return _purchasing.get_merchant_offered_items(
+            fallback_items,
+            debug=lambda: self._debug_log,
+            read_offers=lambda: GLOBAL_CACHE.Trading.Merchant.GetOfferedItems,
+        )
 
     def _get_trader_offered_items(self, fallback_items: list[int] | None = None) -> list[int]:
-        try:
-            live_items = list(GLOBAL_CACHE.Trading.Trader.GetOfferedItems())
-            if live_items:
-                return live_items
-        except Exception as exc:
-            self._debug_log(f"Trader offer refresh failed: {exc}")
-        return list(fallback_items or [])
+        return _purchasing.get_trader_offered_items(
+            fallback_items,
+            debug=lambda: self._debug_log,
+            read_offers=lambda: GLOBAL_CACHE.Trading.Trader.GetOfferedItems,
+        )
 
     def _refresh_trader_items_after_gold_top_up(
         self,
@@ -17635,25 +16906,21 @@ class MerchantRulesWidget:
         *,
         using_existing_trader_items: bool,
         phase_label: str,
-    ):
-        if using_existing_trader_items:
-            refreshed_items = self._get_trader_offered_items()
-            if refreshed_items:
-                return refreshed_items
-            ConsoleLog(
-                MODULE_NAME,
-                f"{phase_label} stopped after Xunlai gold top-up because the trader window changed.",
-                Console.MessageType.Warning,
+    ) -> Generator[object, None, list[int]]:
+        return (
+            yield from _purchasing.refresh_trader_items_after_gold_top_up(
+                coords,
+                using_existing_trader_items=using_existing_trader_items,
+                phase_label=phase_label,
+                console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
+                module_name=lambda: MODULE_NAME,
+                warning=lambda: Console.MessageType.Warning,
+                interact=lambda: cast(
+                    _purchasing.TraderInteraction, getattr(Routines.Yield.Merchant, "_interact_with_trader_xy")
+                ),
+                trader_offers=lambda: self._get_trader_offered_items,
             )
-            return []
-        x, y = coords
-        refreshed_items = yield from Routines.Yield.Merchant._interact_with_trader_xy(  # pylint: disable=protected-access
-            x,
-            y,
-            inventory_timeout_ms=2500,
-            inventory_step_ms=10,
         )
-        return list(refreshed_items or [])
 
     def _buy_merchant_model(
         self,
@@ -17663,146 +16930,34 @@ class MerchantRulesWidget:
         offered_items: list[int] | None = None,
         cleanup: PurchaseTargetCleanup | None = None,
         live_target_count: int | None = None,
-    ):
-        safe_quantity = max(0, int(quantity))
-        outcome = ExecutionPhaseOutcome(
-            label="Merchant stock",
-            measure_label="items",
-            attempted=safe_quantity,
-        )
-        if safe_quantity <= 0:
-            return outcome
-
-        effective_live_target_count = live_target_count
-        if effective_live_target_count is None and cleanup is not None:
-            cleanup_target_count = max(0, int(getattr(cleanup, "target_count", 0)))
-            if cleanup_target_count > 0:
-                effective_live_target_count = cleanup_target_count
-
-        current_offers = self._get_merchant_offered_items(offered_items)
-        matched_item_id = self._find_offered_model_item_id(current_offers, model_id)
-        if matched_item_id <= 0:
-            self._debug_log(f"Merchant stock buy skipped: model={model_id} quantity={quantity} was not offered.")
-            outcome.unavailable += safe_quantity
-            return outcome
-
-        self._debug_log(f"Merchant stock buy: model={model_id} quantity={safe_quantity}")
-        target_reached_after_purchase = False
-        for _ in range(safe_quantity):
-            current_offers = self._get_merchant_offered_items(current_offers)
-            matched_item_id = self._find_offered_model_item_id(current_offers, model_id)
-            if matched_item_id <= 0:
-                outcome.unavailable += safe_quantity - outcome.completed
-                self._debug_log(f"Merchant stock buy stopped: model={model_id} is no longer offered.")
-                break
-
-            buy_price = int(GLOBAL_CACHE.Item.Properties.GetValue(matched_item_id)) * 2
-            if buy_price <= 0:
-                outcome.quote_failures += 1
-                break
-
-            gold_result = yield from self._ensure_gold_for_purchase(
-                buy_price,
-                purpose=f"merchant stock {model_id}",
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        return (
+            yield from _purchasing.buy_merchant_model(
+                model_id,
+                quantity,
+                offered_items=offered_items,
+                cleanup=cleanup,
+                live_target_count=live_target_count,
+                io=_purchasing.StockBuyIO(
+                    outcome=lambda: ExecutionPhaseOutcome,
+                    debug=lambda: self._debug_log,
+                    fund=lambda: self._ensure_gold_for_purchase,
+                    ceiling=lambda: self._get_live_target_purchase_ceiling,
+                    apply_cleanup=lambda: self._apply_after_purchase_cleanup,
+                    wait=lambda: Routines.Yield.wait,
+                    merchant_offers=lambda: self._get_merchant_offered_items,
+                    find_offered_model=lambda: self._find_offered_model_item_id,
+                    model_label=lambda: self._format_model_label,
+                    value=lambda: GLOBAL_CACHE.Item.Properties.GetValue,
+                    model_count=lambda: GLOBAL_CACHE.Inventory.GetModelCount,
+                    merchant_buy=lambda: cast(
+                        Callable[[int, int], object], getattr(GLOBAL_CACHE.Trading.Merchant, "BuyItem")
+                    ),
+                    drain=lambda: self._wait_for_action_queue_empty,
+                    wait_model_count=lambda: self._wait_for_inventory_model_count_at_least,
+                ),
             )
-            if gold_result.opened_storage:
-                current_offers = self._get_merchant_offered_items()
-                matched_item_id = self._find_offered_model_item_id(current_offers, model_id)
-                if matched_item_id <= 0:
-                    outcome.load_failures += 1
-                    self._debug_log(
-                        f"Merchant stock buy stopped after Xunlai top-up: model={model_id} merchant offers changed."
-                    )
-                    break
-                buy_price = int(GLOBAL_CACHE.Item.Properties.GetValue(matched_item_id)) * 2
-                if buy_price <= 0:
-                    outcome.quote_failures += 1
-                    break
-                gold_result = yield from self._ensure_gold_for_purchase(
-                    buy_price,
-                    purpose=f"merchant stock {model_id}",
-                )
-                if not gold_result.ready:
-                    outcome.gold_blocked += 1
-                    break
-            if not gold_result.ready:
-                outcome.gold_blocked += 1
-                self._debug_log(
-                    f"Merchant stock buy blocked by gold: model={model_id} price={buy_price} "
-                    f"carried={gold_result.carried_gold} storage={gold_result.storage_gold} reason={gold_result.reason}"
-                )
-                break
-
-            try:
-                before_count = max(0, int(GLOBAL_CACHE.Inventory.GetModelCount(int(model_id))))
-            except Exception as exc:
-                remaining = max(0, safe_quantity - outcome.completed)
-                if effective_live_target_count is not None:
-                    outcome.load_failures += remaining
-                    self._debug_log(
-                        f"Merchant stock buy stopped because the live carried count could not be read "
-                        f"for model={model_id}: {exc}"
-                    )
-                else:
-                    outcome.load_failures += 1
-                    self._debug_log(f"Merchant stock buy could not read inventory count for model={model_id}: {exc}")
-                break
-            if effective_live_target_count is not None:
-                remaining_authorized = max(0, safe_quantity - outcome.completed)
-                live_ceiling = self._get_live_target_purchase_ceiling(
-                    before_count,
-                    effective_live_target_count,
-                    remaining_authorized,
-                )
-                if live_ceiling is None:
-                    outcome.load_failures += remaining_authorized
-                    self._debug_log(
-                        f"Merchant stock buy stopped because the live carried count could not be read "
-                        f"for model={model_id}."
-                    )
-                    break
-                if live_ceiling <= 0:
-                    self._debug_log(
-                        f"Merchant stock buy stopped at live target: model={model_id} carried={before_count} "
-                        f"target={max(0, int(effective_live_target_count))}."
-                    )
-                    break
-            GLOBAL_CACHE.Trading.Merchant.BuyItem(matched_item_id, buy_price)
-            outcome.dispatched += 1
-            queue_cleared = yield from self._wait_for_action_queue_empty("ACTION", timeout_ms=1500, step_ms=50)
-            if not queue_cleared:
-                outcome.timeout_failures += 1
-                break
-            after_count = yield from self._wait_for_inventory_model_count_at_least(
-                int(model_id),
-                before_count + 1,
-                timeout_ms=1500,
-                step_ms=50,
-            )
-            if after_count <= before_count:
-                outcome.timeout_failures += 1
-                self._debug_log(
-                    f"Merchant stock buy verification failed: model={model_id} before={before_count} after={after_count}."
-                )
-                break
-            outcome.completed += 1
-            if effective_live_target_count is not None and after_count >= max(0, int(effective_live_target_count)):
-                target_reached_after_purchase = True
-            yield from Routines.Yield.wait(40)
-
-        if cleanup is not None:
-            if effective_live_target_count is None:
-                cleanup_ready = outcome.completed >= safe_quantity
-            else:
-                cleanup_ready = outcome.completed > 0 and target_reached_after_purchase
-            if cleanup_ready:
-                self._apply_after_purchase_cleanup(cleanup, label=self._format_model_label(model_id))
-
-        self._debug_log(
-            f"Merchant stock buy completed: model={model_id} completed={outcome.completed}/{safe_quantity} "
-            f"unavailable={outcome.unavailable} gold_blocked={outcome.gold_blocked}"
         )
-        return outcome
 
     def _buy_planned_materials(
         self,
@@ -17811,326 +16966,46 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Material buys",
         trader_items: list[int] | None = None,
-    ) -> ExecutionPhaseOutcome:
-        """Execute planned material purchases with model-aware unit authorization and verified gains."""
-
-        outcome = ExecutionPhaseOutcome(
-            label=phase_label,
-            measure_label="items",
-            attempted=sum(max(0, int(planned_buy.quantity)) for planned_buy in material_buys),
-        )
-        if not material_buys:
-            return outcome
-
-        def _read_carried_material_count(model_id: int) -> int | None:
-            inventory_api = getattr(GLOBAL_CACHE, "Inventory", None)
-            get_model_count = getattr(inventory_api, "GetModelCount", None) if inventory_api is not None else None
-            if not callable(get_model_count):
-                self._debug_log(f"{phase_label} cannot verify material buys because GetModelCount is unavailable.")
-                return None
-            try:
-                raw_count = get_model_count(int(model_id))
-                if raw_count is None:
-                    self._debug_log(f"{phase_label} carried count read returned no value for model={model_id}.")
-                    return None
-                return max(0, int(cast(int, raw_count)))
-            except Exception as exc:
-                self._debug_log(f"{phase_label} carried count read failed for model={model_id}: {exc}")
-                return None
-
-        def _read_trader_offer_quantity(item_id: int, model_id: int) -> int | None:
-            try:
-                quantity = max(0, int(GLOBAL_CACHE.Item.Properties.GetQuantity(int(item_id)) or 0))
-            except Exception as exc:
-                self._debug_log(f"{phase_label} offer quantity read failed for model={model_id} item_id={item_id}: {exc}")
-                return None
-            if quantity <= 0:
-                self._debug_log(f"{phase_label} offer quantity was unavailable for model={model_id} item_id={item_id}.")
-                return None
-            return quantity
-
-        def _wait_for_carried_material_count_increase(
-            model_id: int,
-            previous_count: int,
-            *,
-            timeout_ms: int = 1000,
-            step_ms: int = 50,
-        ):
-            waited_ms = 0
-            current_count = _read_carried_material_count(model_id)
-            while waited_ms <= max(0, int(timeout_ms)):
-                if current_count is None:
-                    return None
-                if current_count > previous_count:
-                    return current_count
-                if waited_ms >= max(0, int(timeout_ms)):
-                    break
-                waited_ms += max(1, int(step_ms))
-                yield from Routines.Yield.wait(max(1, int(step_ms)))
-                current_count = _read_carried_material_count(model_id)
-            return current_count
-
-        self._debug_log(
-            f"{phase_label}: coords={self._format_debug_coords(coords)} planned_targets={len(material_buys)} "
-            f"planned_units={sum(max(0, int(buy.quantity)) for buy in material_buys)}"
-        )
-        using_existing_trader_items = trader_items is not None
-        if trader_items is None:
-            x, y = coords
-            trader_items = yield from Routines.Yield.Merchant._interact_with_trader_xy(  # pylint: disable=protected-access
-                x,
-                y,
-                inventory_timeout_ms=2500,
-                inventory_step_ms=10,
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        return (
+            yield from _purchasing.buy_planned_materials(
+                coords,
+                material_buys,
+                phase_label=phase_label,
+                trader_items=trader_items,
+                io=_purchasing.MaterialBuyIO(
+                    outcome=lambda: ExecutionPhaseOutcome,
+                    debug=lambda: self._debug_log,
+                    fund=lambda: self._ensure_gold_for_purchase,
+                    ceiling=lambda: self._get_live_target_purchase_ceiling,
+                    apply_cleanup=lambda: self._apply_after_purchase_cleanup,
+                    wait=lambda: Routines.Yield.wait,
+                    find_offered_model=lambda: self._find_offered_model_item_id,
+                    console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
+                    module_name=lambda: MODULE_NAME,
+                    warning=lambda: Console.MessageType.Warning,
+                    interact=lambda: cast(
+                        _purchasing.TraderInteraction, getattr(Routines.Yield.Merchant, "_interact_with_trader_xy")
+                    ),
+                    wait_quote=lambda: cast(_purchasing.QuoteWait, getattr(Routines.Yield.Merchant, "_wait_for_quote")),
+                    wait_transaction=lambda: cast(
+                        _purchasing.TransactionWait, getattr(Routines.Yield.Merchant, "_wait_for_transaction")
+                    ),
+                    request_quote=lambda: cast(
+                        Callable[[int], None], getattr(GLOBAL_CACHE.Trading.Trader, "RequestQuote")
+                    ),
+                    trader_buy=lambda: cast(
+                        Callable[[int, int], object], getattr(GLOBAL_CACHE.Trading.Trader, "BuyItem")
+                    ),
+                    refresh=lambda: self._refresh_trader_items_after_gold_top_up,
+                    format_coords=lambda: self._format_debug_coords,
+                    model_id_for_item=lambda: GLOBAL_CACHE.Item.GetModelID,
+                    inventory=lambda: getattr(GLOBAL_CACHE, "Inventory", None),
+                    quantity=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
+                    material_batch_size=lambda: self._get_material_batch_size,
+                ),
             )
-        else:
-            trader_items = list(trader_items)
-        if not trader_items:
-            ConsoleLog(MODULE_NAME, f"{phase_label} inventory did not load.", Console.MessageType.Warning)
-            outcome.load_failures += 1
-            self._debug_log(f"{phase_label}: trader inventory failed to load at {self._format_debug_coords(coords)}.")
-            return outcome
-
-        for planned_buy in material_buys:
-            trader_item_id = 0
-            for candidate in trader_items:
-                if int(GLOBAL_CACHE.Item.GetModelID(candidate)) == int(planned_buy.model_id):
-                    trader_item_id = int(candidate)
-                    break
-            if trader_item_id <= 0:
-                outcome.unavailable += max(0, int(planned_buy.quantity))
-                ConsoleLog(
-                    MODULE_NAME,
-                    f"Crafting material target {planned_buy.model_id} was not offered by the trader.",
-                    Console.MessageType.Warning,
-                )
-                continue
-
-            requested_units = max(0, int(planned_buy.quantity))
-            if requested_units <= 0:
-                continue
-            try:
-                transaction_units = int(self._get_material_batch_size(planned_buy.model_id))
-                planned_batch_size = int(planned_buy.batch_size)
-            except Exception as exc:
-                outcome.load_failures += requested_units
-                self._debug_log(
-                    f"{phase_label} stopped because material transaction units could not be resolved: "
-                    f"model={planned_buy.model_id} error={exc}"
-                )
-                continue
-            if transaction_units <= 0 or planned_batch_size <= 0 or transaction_units != planned_batch_size:
-                outcome.load_failures += requested_units
-                self._debug_log(
-                    f"{phase_label} stopped because material transaction units disagree with the plan: "
-                    f"model={planned_buy.model_id} transaction_units={transaction_units} "
-                    f"planned_batch_size={planned_batch_size}."
-                )
-                continue
-
-            completed_for_target = 0
-            dispatched_units = 0
-            target_count = max(0, int(getattr(planned_buy.cleanup, "target_count", 0)))
-            target_guard_active = target_count > 0
-            target_reached_after_purchase = False
-            while dispatched_units < requested_units:
-                remaining_authorized_units = max(0, requested_units - dispatched_units)
-                if transaction_units > remaining_authorized_units:
-                    self._debug_log(
-                        f"{phase_label} stopped before overbuy because one material transaction exceeds "
-                        f"remaining authorization: model={planned_buy.model_id} "
-                        f"transaction_units={transaction_units} remaining={remaining_authorized_units}."
-                    )
-                    break
-                offered_quantity = _read_trader_offer_quantity(trader_item_id, planned_buy.model_id)
-                if offered_quantity is None:
-                    outcome.load_failures += 1
-                    break
-
-                quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                    GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                    trader_item_id,
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if quoted_value <= 0:
-                    outcome.quote_failures += 1
-                    break
-                gold_result = yield from self._ensure_gold_for_purchase(
-                    quoted_value,
-                    purpose=f"{phase_label} {planned_buy.model_id}",
-                )
-                if gold_result.opened_storage:
-                    trader_items = yield from self._refresh_trader_items_after_gold_top_up(
-                        coords,
-                        using_existing_trader_items=using_existing_trader_items,
-                        phase_label=phase_label,
-                    )
-                    if not trader_items:
-                        outcome.load_failures += 1
-                        break
-                    trader_item_id = self._find_offered_model_item_id(trader_items, planned_buy.model_id)
-                    if trader_item_id <= 0:
-                        outcome.unavailable += remaining_authorized_units
-                        break
-                    offered_quantity = _read_trader_offer_quantity(trader_item_id, planned_buy.model_id)
-                    if offered_quantity is None:
-                        outcome.load_failures += 1
-                        break
-                    quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                        GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                        trader_item_id,
-                        timeout_ms=750,
-                        step_ms=10,
-                    )
-                    if quoted_value <= 0:
-                        outcome.quote_failures += 1
-                        break
-                    gold_result = yield from self._ensure_gold_for_purchase(
-                        quoted_value,
-                        purpose=f"{phase_label} {planned_buy.model_id}",
-                    )
-                    if not gold_result.ready:
-                        outcome.gold_blocked += 1
-                        break
-                if not gold_result.ready:
-                    outcome.gold_blocked += 1
-                    self._debug_log(
-                        f"{phase_label} blocked by gold: model={planned_buy.model_id} quote={quoted_value} "
-                        f"carried={gold_result.carried_gold} storage={gold_result.storage_gold} "
-                        f"reason={gold_result.reason}"
-                    )
-                    break
-
-                before_count = _read_carried_material_count(planned_buy.model_id)
-                if before_count is None:
-                    outcome.load_failures += remaining_authorized_units if target_guard_active else 1
-                    break
-                if target_guard_active:
-                    live_ceiling = self._get_live_target_purchase_ceiling(
-                        before_count,
-                        target_count,
-                        remaining_authorized_units,
-                        batch_size=transaction_units,
-                    )
-                    if live_ceiling is None:
-                        outcome.load_failures += remaining_authorized_units
-                        self._debug_log(
-                            f"{phase_label} stopped because the live carried count could not be read "
-                            f"for model={planned_buy.model_id}."
-                        )
-                        break
-                    if live_ceiling <= 0:
-                        self._debug_log(
-                            f"{phase_label} stopped at live target: model={planned_buy.model_id} carried={before_count} "
-                            f"target={target_count}."
-                        )
-                        break
-                    if transaction_units > live_ceiling:
-                        outcome.unavailable += remaining_authorized_units
-                        self._debug_log(
-                            f"{phase_label} stopped before overbuy: model={planned_buy.model_id} "
-                            f"live_ceiling={live_ceiling} transaction_units={transaction_units} "
-                            f"offer_quantity={offered_quantity}."
-                        )
-                        break
-                final_offered_quantity = _read_trader_offer_quantity(trader_item_id, planned_buy.model_id)
-                if final_offered_quantity is None:
-                    outcome.load_failures += 1
-                    break
-                # The trader pseudo-item quantity is only a positive sanity signal; the model-aware
-                # transaction size is the material-unit authorization boundary.
-                if final_offered_quantity != transaction_units:
-                    self._debug_log(
-                        f"{phase_label} observed a trader offer pseudo-quantity different from the "
-                        f"canonical material transaction units: model={planned_buy.model_id} "
-                        f"transaction_units={transaction_units} offer_quantity={final_offered_quantity}."
-                    )
-                if target_guard_active:
-                    final_live_ceiling = self._get_live_target_purchase_ceiling(
-                        before_count,
-                        target_count,
-                        remaining_authorized_units,
-                        batch_size=transaction_units,
-                    )
-                    if final_live_ceiling is None or final_live_ceiling <= 0:
-                        self._debug_log(
-                            f"{phase_label} stopped at the final live target check: model={planned_buy.model_id}."
-                        )
-                        break
-                    if transaction_units > final_live_ceiling:
-                        outcome.unavailable += remaining_authorized_units
-                        self._debug_log(
-                            f"{phase_label} stopped before dispatch because the canonical transaction exceeds "
-                            f"the live target ceiling: model={planned_buy.model_id} "
-                            f"live_ceiling={final_live_ceiling} transaction_units={transaction_units} "
-                            f"offer_quantity={final_offered_quantity}."
-                        )
-                        break
-                try:
-                    dispatch_result = GLOBAL_CACHE.Trading.Trader.BuyItem(trader_item_id, quoted_value)
-                except Exception as exc:
-                    outcome.load_failures += 1
-                    self._debug_log(
-                        f"{phase_label} dispatch failed before authorization was consumed: "
-                        f"model={planned_buy.model_id} error={exc}"
-                    )
-                    break
-                if dispatch_result is False:
-                    outcome.timeout_failures += 1
-                    self._debug_log(
-                        f"{phase_label} dispatch was rejected before authorization was consumed: "
-                        f"model={planned_buy.model_id}."
-                    )
-                    break
-                dispatched_units += transaction_units
-                completed = yield from Routines.Yield.Merchant._wait_for_transaction(  # pylint: disable=protected-access
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if not completed:
-                    outcome.timeout_failures += 1
-                    break
-                after_count = yield from _wait_for_carried_material_count_increase(
-                    planned_buy.model_id,
-                    before_count,
-                )
-                verified_gain = 0 if after_count is None else max(0, int(after_count) - int(before_count))
-                if verified_gain <= 0:
-                    outcome.timeout_failures += 1
-                    self._debug_log(
-                        f"{phase_label} buy verification failed: model={planned_buy.model_id} "
-                        f"before={before_count} after={after_count} "
-                        f"expected_transaction_units={transaction_units} offer_quantity={final_offered_quantity}."
-                    )
-                    break
-                verification_remaining = max(0, requested_units - completed_for_target)
-                counted_gain = min(verified_gain, verification_remaining)
-                completed_for_target += counted_gain
-                outcome.completed += counted_gain
-                if target_guard_active and after_count is not None and after_count >= target_count:
-                    target_reached_after_purchase = True
-                if verified_gain != transaction_units:
-                    self._debug_log(
-                        f"{phase_label} buy verified unusual gain: model={planned_buy.model_id} "
-                        f"gain={verified_gain} transaction_units={transaction_units} "
-                        f"offer_quantity={final_offered_quantity}."
-                    )
-                yield from Routines.Yield.wait(40)
-
-            if target_guard_active:
-                cleanup_ready = completed_for_target > 0 and target_reached_after_purchase
-            else:
-                cleanup_ready = requested_units > 0 and completed_for_target >= requested_units
-            if cleanup_ready:
-                self._apply_after_purchase_cleanup(planned_buy.cleanup, label=planned_buy.label)
-
-        self._debug_log(
-            f"{phase_label}: completed={outcome.completed}/{outcome.attempted} quote_failures={outcome.quote_failures} "
-            f"timeouts={outcome.timeout_failures} unavailable_targets={outcome.unavailable} "
-            f"gold_blocked={outcome.gold_blocked} load_failures={outcome.load_failures}"
         )
-        return outcome
 
     def _trader_sale_loop_ops[V](self, get_validate: Callable[[], V]) -> _trader_sales.LoopOps[V]:
         return _trader_sales.LoopOps(
@@ -18237,7 +17112,7 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Material sales",
         trader_items: list[int] | None = None,
-    ) -> ExecutionPhaseOutcome:
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
         """Execute planned material sales with fresh quotes and verified stack reductions."""
 
         outcome = ExecutionPhaseOutcome(
@@ -18288,7 +17163,7 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Rune trader sales",
         trader_items: list[int] | None = None,
-    ) -> ExecutionPhaseOutcome:
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
         outcome = ExecutionPhaseOutcome(
             label=phase_label,
             measure_label="items",
@@ -18404,199 +17279,45 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Rune trader buys",
         trader_items: list[int] | None = None,
-    ) -> ExecutionPhaseOutcome:
-        outcome = ExecutionPhaseOutcome(
-            label=phase_label,
-            measure_label="items",
-            attempted=sum(max(0, int(planned_buy.quantity)) for planned_buy in rune_buys),
-        )
-        if not rune_buys:
-            return outcome
-
-        self._debug_log(
-            f"{phase_label}: coords={self._format_debug_coords(coords)} "
-            f"planned_targets={len(rune_buys)} planned_items={outcome.attempted}"
-        )
-        using_existing_trader_items = trader_items is not None
-        if trader_items is None:
-            x, y = coords
-            trader_items = yield from Routines.Yield.Merchant._interact_with_trader_xy(  # pylint: disable=protected-access
-                x,
-                y,
-                inventory_timeout_ms=2500,
-                inventory_step_ms=10,
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        return (
+            yield from _purchasing.buy_planned_rune_trader_items(
+                coords,
+                rune_buys,
+                phase_label=phase_label,
+                trader_items=trader_items,
+                io=_purchasing.RuneBuyIO(
+                    outcome=lambda: ExecutionPhaseOutcome,
+                    debug=lambda: self._debug_log,
+                    fund=lambda: self._ensure_gold_for_purchase,
+                    ceiling=lambda: self._get_live_target_purchase_ceiling,
+                    apply_cleanup=lambda: self._apply_after_purchase_cleanup,
+                    wait=lambda: Routines.Yield.wait,
+                    console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
+                    module_name=lambda: MODULE_NAME,
+                    warning=lambda: Console.MessageType.Warning,
+                    interact=lambda: cast(
+                        _purchasing.TraderInteraction, getattr(Routines.Yield.Merchant, "_interact_with_trader_xy")
+                    ),
+                    wait_quote=lambda: cast(_purchasing.QuoteWait, getattr(Routines.Yield.Merchant, "_wait_for_quote")),
+                    wait_transaction=lambda: cast(
+                        _purchasing.TransactionWait, getattr(Routines.Yield.Merchant, "_wait_for_transaction")
+                    ),
+                    request_quote=lambda: cast(
+                        Callable[[int], None], getattr(GLOBAL_CACHE.Trading.Trader, "RequestQuote")
+                    ),
+                    trader_buy=lambda: cast(
+                        Callable[[int, int], object], getattr(GLOBAL_CACHE.Trading.Trader, "BuyItem")
+                    ),
+                    refresh=lambda: self._refresh_trader_items_after_gold_top_up,
+                    format_coords=lambda: self._format_debug_coords,
+                    rune_identifiers=lambda: self._get_standalone_rune_identifiers_for_item_id,
+                    rune_count=lambda: self._get_inventory_standalone_rune_identifier_count,
+                    wait_rune_count=lambda: self._wait_for_inventory_standalone_rune_identifier_count_at_least,
+                    rune_identifier=lambda: _normalize_rune_identifier,
+                ),
             )
-        else:
-            trader_items = list(trader_items)
-        if not trader_items:
-            ConsoleLog(MODULE_NAME, f"{phase_label} inventory did not load.", Console.MessageType.Warning)
-            outcome.load_failures += 1
-            self._debug_log(f"{phase_label}: trader inventory failed to load at {self._format_debug_coords(coords)}.")
-            return outcome
-
-        for planned_buy in rune_buys:
-            safe_identifier = _normalize_rune_identifier(planned_buy.identifier)
-            if not safe_identifier:
-                continue
-
-            trader_item_id = 0
-            for candidate in trader_items:
-                candidate_identifiers = self._get_standalone_rune_identifiers_for_item_id(int(candidate))
-                if safe_identifier in candidate_identifiers:
-                    trader_item_id = int(candidate)
-                    break
-            if trader_item_id <= 0:
-                outcome.unavailable += max(0, int(planned_buy.quantity))
-                ConsoleLog(
-                    MODULE_NAME,
-                    f"{planned_buy.label} was not offered by the Rune Trader.",
-                    Console.MessageType.Warning,
-                )
-                continue
-
-            completed_for_target = 0
-            target_count = max(0, int(getattr(planned_buy.cleanup, "target_count", 0)))
-            target_guard_active = target_count > 0
-            target_reached_after_purchase = False
-            for _ in range(max(0, int(planned_buy.quantity))):
-                quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                    GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                    trader_item_id,
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if quoted_value <= 0:
-                    outcome.quote_failures += 1
-                    break
-                gold_result = yield from self._ensure_gold_for_purchase(
-                    quoted_value,
-                    purpose=f"{phase_label} {planned_buy.label}",
-                )
-                if gold_result.opened_storage:
-                    trader_items = yield from self._refresh_trader_items_after_gold_top_up(
-                        coords,
-                        using_existing_trader_items=using_existing_trader_items,
-                        phase_label=phase_label,
-                    )
-                    if not trader_items:
-                        outcome.load_failures += 1
-                        break
-                    trader_item_id = 0
-                    for candidate in trader_items:
-                        candidate_identifiers = self._get_standalone_rune_identifiers_for_item_id(int(candidate))
-                        if safe_identifier in candidate_identifiers:
-                            trader_item_id = int(candidate)
-                            break
-                    if trader_item_id <= 0:
-                        outcome.unavailable += 1
-                        break
-                    quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                        GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                        trader_item_id,
-                        timeout_ms=750,
-                        step_ms=10,
-                    )
-                    if quoted_value <= 0:
-                        outcome.quote_failures += 1
-                        break
-                    gold_result = yield from self._ensure_gold_for_purchase(
-                        quoted_value,
-                        purpose=f"{phase_label} {planned_buy.label}",
-                    )
-                    if not gold_result.ready:
-                        outcome.gold_blocked += 1
-                        break
-                if not gold_result.ready:
-                    outcome.gold_blocked += 1
-                    self._debug_log(
-                        f"{phase_label} blocked by gold: identifier={safe_identifier} quote={quoted_value} "
-                        f"carried={gold_result.carried_gold} storage={gold_result.storage_gold} "
-                        f"reason={gold_result.reason}"
-                    )
-                    break
-
-                remaining_authorized = max(0, int(planned_buy.quantity) - completed_for_target)
-                try:
-                    before_count = self._get_inventory_standalone_rune_identifier_count(safe_identifier)
-                except Exception as exc:
-                    outcome.load_failures += remaining_authorized if target_guard_active else 1
-                    self._debug_log(
-                        f"{phase_label} stopped because the live rune count could not be read "
-                        f"for identifier={safe_identifier}: {exc}"
-                    )
-                    break
-                if before_count is None:
-                    outcome.load_failures += remaining_authorized if target_guard_active else 1
-                    self._debug_log(
-                        f"{phase_label} stopped because the live rune count could not be read "
-                        f"for identifier={safe_identifier}."
-                    )
-                    break
-                before_count = max(0, int(before_count))
-                if target_guard_active:
-                    live_ceiling = self._get_live_target_purchase_ceiling(
-                        before_count,
-                        target_count,
-                        remaining_authorized,
-                    )
-                    if live_ceiling is None:
-                        outcome.load_failures += remaining_authorized
-                        break
-                    if live_ceiling <= 0:
-                        self._debug_log(
-                            f"{phase_label} stopped at live target: identifier={safe_identifier} "
-                            f"carried={before_count} target={target_count}."
-                        )
-                        break
-                GLOBAL_CACHE.Trading.Trader.BuyItem(trader_item_id, quoted_value)
-                completed = yield from Routines.Yield.Merchant._wait_for_transaction(  # pylint: disable=protected-access
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if not completed:
-                    outcome.timeout_failures += 1
-                    break
-                try:
-                    after_count = yield from self._wait_for_inventory_standalone_rune_identifier_count_at_least(
-                        safe_identifier,
-                        before_count + 1,
-                        timeout_ms=1500,
-                        step_ms=50,
-                    )
-                except Exception as exc:
-                    outcome.load_failures += 1
-                    self._debug_log(
-                        f"{phase_label} stopped because the live rune count could not be verified "
-                        f"for identifier={safe_identifier}: {exc}"
-                    )
-                    break
-                if after_count is None or after_count <= before_count:
-                    outcome.timeout_failures += 1
-                    self._debug_log(
-                        f"{phase_label} buy verification failed: identifier={safe_identifier} "
-                        f"before={before_count} after={after_count}."
-                    )
-                    break
-                outcome.completed += 1
-                completed_for_target += 1
-                if target_guard_active and after_count >= target_count:
-                    target_reached_after_purchase = True
-                yield from Routines.Yield.wait(40)
-
-            if target_guard_active:
-                cleanup_ready = completed_for_target > 0 and target_reached_after_purchase
-            else:
-                cleanup_ready = int(planned_buy.quantity) > 0 and completed_for_target >= int(planned_buy.quantity)
-            if cleanup_ready:
-                self._apply_after_purchase_cleanup(planned_buy.cleanup, label=planned_buy.label)
-
-        self._debug_log(
-            f"{phase_label}: completed={outcome.completed}/{outcome.attempted} "
-            f"unavailable={outcome.unavailable} quote_failures={outcome.quote_failures} "
-            f"timeouts={outcome.timeout_failures} gold_blocked={outcome.gold_blocked} "
-            f"load_failures={outcome.load_failures}"
         )
-        return outcome
 
     def _buy_planned_scroll_trader_items(
         self,
@@ -18605,178 +17326,48 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Scroll trader buys",
         trader_items: list[int] | None = None,
-    ) -> ExecutionPhaseOutcome:
-        outcome = ExecutionPhaseOutcome(
-            label=phase_label,
-            measure_label="items",
-            attempted=sum(max(0, int(planned_buy.quantity)) for planned_buy in scroll_buys),
-        )
-        if not scroll_buys:
-            return outcome
-
-        self._debug_log(
-            f"{phase_label}: coords={self._format_debug_coords(coords)} "
-            f"planned_targets={len(scroll_buys)} planned_items={outcome.attempted}"
-        )
-        using_existing_trader_items = trader_items is not None
-        if trader_items is None:
-            x, y = coords
-            trader_items = yield from Routines.Yield.Merchant._interact_with_trader_xy(  # pylint: disable=protected-access
-                x,
-                y,
-                inventory_timeout_ms=2500,
-                inventory_step_ms=10,
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        return (
+            yield from _purchasing.buy_planned_scroll_trader_items(
+                coords,
+                scroll_buys,
+                phase_label=phase_label,
+                trader_items=trader_items,
+                io=_purchasing.ScrollBuyIO(
+                    outcome=lambda: ExecutionPhaseOutcome,
+                    debug=lambda: self._debug_log,
+                    fund=lambda: self._ensure_gold_for_purchase,
+                    ceiling=lambda: self._get_live_target_purchase_ceiling,
+                    apply_cleanup=lambda: self._apply_after_purchase_cleanup,
+                    wait=lambda: Routines.Yield.wait,
+                    find_offered_model=lambda: self._find_offered_model_item_id,
+                    model_count=lambda: GLOBAL_CACHE.Inventory.GetModelCount,
+                    wait_model_count=lambda: self._wait_for_inventory_model_count_at_least,
+                    console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
+                    module_name=lambda: MODULE_NAME,
+                    warning=lambda: Console.MessageType.Warning,
+                    interact=lambda: cast(
+                        _purchasing.TraderInteraction, getattr(Routines.Yield.Merchant, "_interact_with_trader_xy")
+                    ),
+                    wait_quote=lambda: cast(_purchasing.QuoteWait, getattr(Routines.Yield.Merchant, "_wait_for_quote")),
+                    wait_transaction=lambda: cast(
+                        _purchasing.TransactionWait, getattr(Routines.Yield.Merchant, "_wait_for_transaction")
+                    ),
+                    request_quote=lambda: cast(
+                        Callable[[int], None], getattr(GLOBAL_CACHE.Trading.Trader, "RequestQuote")
+                    ),
+                    trader_buy=lambda: cast(
+                        Callable[[int, int], object], getattr(GLOBAL_CACHE.Trading.Trader, "BuyItem")
+                    ),
+                    refresh=lambda: self._refresh_trader_items_after_gold_top_up,
+                    format_coords=lambda: self._format_debug_coords,
+                    model_id_for_item=lambda: GLOBAL_CACHE.Item.GetModelID,
+                    is_scroll_model=lambda: _is_scroll_trader_stock_model,
+                    safe_int=lambda: _safe_int,
+                    scroll_service_label=lambda: self._get_scroll_trader_service_label,
+                ),
             )
-        else:
-            trader_items = list(trader_items)
-        if not trader_items:
-            ConsoleLog(MODULE_NAME, f"{phase_label} inventory did not load.", Console.MessageType.Warning)
-            outcome.load_failures += 1
-            self._debug_log(f"{phase_label}: trader inventory failed to load at {self._format_debug_coords(coords)}.")
-            return outcome
-
-        for planned_buy in scroll_buys:
-            safe_model_id = max(0, _safe_int(planned_buy.model_id, 0))
-            if safe_model_id <= 0 or not _is_scroll_trader_stock_model(safe_model_id):
-                outcome.unavailable += max(0, int(planned_buy.quantity))
-                continue
-
-            trader_item_id = 0
-            for candidate in trader_items:
-                if int(GLOBAL_CACHE.Item.GetModelID(candidate)) == safe_model_id:
-                    trader_item_id = int(candidate)
-                    break
-            if trader_item_id <= 0:
-                outcome.unavailable += max(0, int(planned_buy.quantity))
-                ConsoleLog(
-                    MODULE_NAME,
-                    f"{planned_buy.label} was not offered by the {self._get_scroll_trader_service_label()}.",
-                    Console.MessageType.Warning,
-                )
-                continue
-
-            completed_for_target = 0
-            target_count = max(0, int(getattr(planned_buy.cleanup, "target_count", 0)))
-            target_guard_active = target_count > 0
-            target_reached_after_purchase = False
-            for _ in range(max(0, int(planned_buy.quantity))):
-                quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                    GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                    trader_item_id,
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if quoted_value <= 0:
-                    outcome.quote_failures += 1
-                    break
-                gold_result = yield from self._ensure_gold_for_purchase(
-                    quoted_value,
-                    purpose=f"{phase_label} {planned_buy.model_id}",
-                )
-                if gold_result.opened_storage:
-                    trader_items = yield from self._refresh_trader_items_after_gold_top_up(
-                        coords,
-                        using_existing_trader_items=using_existing_trader_items,
-                        phase_label=phase_label,
-                    )
-                    if not trader_items:
-                        outcome.load_failures += 1
-                        break
-                    trader_item_id = self._find_offered_model_item_id(trader_items, safe_model_id)
-                    if trader_item_id <= 0:
-                        outcome.unavailable += 1
-                        break
-                    quoted_value = yield from Routines.Yield.Merchant._wait_for_quote(  # pylint: disable=protected-access
-                        GLOBAL_CACHE.Trading.Trader.RequestQuote,
-                        trader_item_id,
-                        timeout_ms=750,
-                        step_ms=10,
-                    )
-                    if quoted_value <= 0:
-                        outcome.quote_failures += 1
-                        break
-                    gold_result = yield from self._ensure_gold_for_purchase(
-                        quoted_value,
-                        purpose=f"{phase_label} {planned_buy.model_id}",
-                    )
-                    if not gold_result.ready:
-                        outcome.gold_blocked += 1
-                        break
-                if not gold_result.ready:
-                    outcome.gold_blocked += 1
-                    self._debug_log(
-                        f"{phase_label} blocked by gold: model={safe_model_id} quote={quoted_value} "
-                        f"carried={gold_result.carried_gold} storage={gold_result.storage_gold} "
-                        f"reason={gold_result.reason}"
-                    )
-                    break
-
-                remaining_authorized = max(0, int(planned_buy.quantity) - completed_for_target)
-                try:
-                    before_count = max(0, int(GLOBAL_CACHE.Inventory.GetModelCount(safe_model_id)))
-                except Exception as exc:
-                    outcome.load_failures += remaining_authorized if target_guard_active else 1
-                    self._debug_log(
-                        f"{phase_label} stopped because the live carried count could not be read "
-                        f"for model={safe_model_id}: {exc}"
-                    )
-                    break
-                if target_guard_active:
-                    live_ceiling = self._get_live_target_purchase_ceiling(
-                        before_count,
-                        target_count,
-                        remaining_authorized,
-                    )
-                    if live_ceiling is None:
-                        outcome.load_failures += remaining_authorized
-                        break
-                    if live_ceiling <= 0:
-                        self._debug_log(
-                            f"{phase_label} stopped at live target: model={safe_model_id} carried={before_count} "
-                            f"target={target_count}."
-                        )
-                        break
-                GLOBAL_CACHE.Trading.Trader.BuyItem(trader_item_id, quoted_value)
-                completed = yield from Routines.Yield.Merchant._wait_for_transaction(  # pylint: disable=protected-access
-                    timeout_ms=750,
-                    step_ms=10,
-                )
-                if not completed:
-                    outcome.timeout_failures += 1
-                    break
-                after_count = yield from self._wait_for_inventory_model_count_at_least(
-                    safe_model_id,
-                    before_count + 1,
-                    timeout_ms=1500,
-                    step_ms=50,
-                )
-                if after_count <= before_count:
-                    outcome.timeout_failures += 1
-                    self._debug_log(
-                        f"{phase_label} buy verification failed: model={safe_model_id} "
-                        f"before={before_count} after={after_count}."
-                    )
-                    break
-                outcome.completed += 1
-                completed_for_target += 1
-                if target_guard_active and after_count >= target_count:
-                    target_reached_after_purchase = True
-                yield from Routines.Yield.wait(40)
-
-            if target_guard_active:
-                cleanup_ready = completed_for_target > 0 and target_reached_after_purchase
-            else:
-                cleanup_ready = int(planned_buy.quantity) > 0 and completed_for_target >= int(planned_buy.quantity)
-            if cleanup_ready:
-                self._apply_after_purchase_cleanup(planned_buy.cleanup, label=planned_buy.label)
-
-        self._debug_log(
-            f"{phase_label}: completed={outcome.completed}/{outcome.attempted} "
-            f"unavailable={outcome.unavailable} quote_failures={outcome.quote_failures} "
-            f"timeouts={outcome.timeout_failures} gold_blocked={outcome.gold_blocked} "
-            f"load_failures={outcome.load_failures}"
         )
-        return outcome
 
     def _format_execution_phase_summary(self, outcome: ExecutionPhaseOutcome) -> str:
         if (
@@ -19512,26 +18103,16 @@ class MerchantRulesWidget:
         model_id: int = 0,
         label: str = "",
     ) -> PlannedManualMerchantSale | None:
-        safe_item_id = max(0, _safe_int(item_id, 0))
-        if safe_item_id <= 0:
-            return None
-        item = self._build_inventory_item_info(safe_item_id)
-        if item is not None:
-            safe_model_id = int(item.model_id)
-            safe_label = str(item.name or "").strip() or self._format_model_label(safe_model_id)
-        else:
-            safe_model_id = max(0, _safe_int(model_id, 0))
-            if safe_model_id <= 0:
-                try:
-                    safe_model_id = max(0, int(GLOBAL_CACHE.Item.GetModelID(safe_item_id)))
-                except Exception:
-                    safe_model_id = 0
-            safe_label = str(label or "").strip() or self._format_model_label(safe_model_id) or f"Item {safe_item_id}"
-        return PlannedManualMerchantSale(
-            item_id=safe_item_id,
-            model_id=safe_model_id,
-            label=safe_label,
-            quantity_to_sell=max(0, _safe_int(quantity_to_sell, 0)),
+        return _merchant_sales.get_manual_merchant_sale_for_item_id(
+            item_id,
+            quantity_to_sell,
+            model_id=model_id,
+            label=label,
+            safe_int=lambda: _safe_int,
+            item_info=lambda: self._build_inventory_item_info,
+            model_label=lambda: self._format_model_label,
+            item_model=lambda: GLOBAL_CACHE.Item.GetModelID,
+            make_sale=lambda: PlannedManualMerchantSale,
         )
 
     def _add_manual_merchant_sale(
@@ -19539,60 +18120,24 @@ class MerchantRulesWidget:
         sales_by_item_id: dict[int, PlannedManualMerchantSale],
         sale: PlannedManualMerchantSale | None,
     ) -> None:
-        if sale is None or int(sale.item_id) <= 0:
-            return
-        existing = sales_by_item_id.get(int(sale.item_id))
-        if existing is None:
-            sales_by_item_id[int(sale.item_id)] = sale
-            return
-        existing_quantity = max(0, int(existing.quantity_to_sell))
-        next_quantity = max(0, int(sale.quantity_to_sell))
-        existing.quantity_to_sell = 0 if existing_quantity <= 0 or next_quantity <= 0 else max(existing_quantity, next_quantity)
+        return _merchant_sales.add_manual_merchant_sale(sales_by_item_id, sale)
 
     def _get_manual_material_fallback_merchant_sell_item_ids(self, plan: PlanResult) -> set[int]:
-        fallback_model_ids = {
-            int(entry.model_id)
-            for entry in plan.entries
-            if str(entry.action_type) == "sell"
-            and str(entry.merchant_type) == MERCHANT_TYPE_MERCHANT
-            and str(entry.state) == PLAN_STATE_WILL_EXECUTE
-            and int(entry.model_id) in ALL_CRAFTING_MATERIAL_MODEL_IDS
-            and "merchant fallback" in str(entry.reason or "").casefold()
-        }
-        if not fallback_model_ids:
-            return set()
-
-        fallback_item_ids: set[int] = set()
-        for item_id in plan.merchant_sell_item_ids:
-            safe_item_id = max(0, _safe_int(item_id, 0))
-            if safe_item_id <= 0:
-                continue
-            try:
-                model_id = int(GLOBAL_CACHE.Item.GetModelID(safe_item_id))
-            except Exception:
-                item = self._build_inventory_item_info(safe_item_id)
-                model_id = int(item.model_id) if item is not None else 0
-            if model_id in fallback_model_ids:
-                fallback_item_ids.add(safe_item_id)
-        return fallback_item_ids
+        return _merchant_sales.get_manual_material_fallback_merchant_sell_item_ids(
+            plan,
+            safe_int=lambda: _safe_int,
+            item_info=lambda: self._build_inventory_item_info,
+            item_model=lambda: GLOBAL_CACHE.Item.GetModelID,
+            merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
+            will_execute=lambda: PLAN_STATE_WILL_EXECUTE,
+            materials=lambda: ALL_CRAFTING_MATERIAL_MODEL_IDS,
+        )
 
     def _get_manual_matching_merchant_sell_item_ids(self, plan: PlanResult) -> list[int]:
-        trader_owned_item_ids = {
-            int(sale.item_id)
-            for sale in plan.material_sales
-            if int(sale.item_id) > 0
-        }
-        trader_owned_item_ids.update(
-            int(sale.item_id)
-            for sale in plan.rune_trader_sales
-            if int(sale.item_id) > 0
+        return _merchant_sales.get_manual_matching_merchant_sell_item_ids(
+            plan,
+            fallback=lambda: self._get_manual_material_fallback_merchant_sell_item_ids,
         )
-        trader_owned_item_ids.update(self._get_manual_material_fallback_merchant_sell_item_ids(plan))
-        return [
-            int(item_id)
-            for item_id in plan.merchant_sell_item_ids
-            if int(item_id) > 0 and int(item_id) not in trader_owned_item_ids
-        ]
 
     def _debug_manual_vendor_sell_filter(
         self,
@@ -19600,47 +18145,16 @@ class MerchantRulesWidget:
         matching_merchant_sell_item_ids: list[int],
         material_fallback_item_ids: set[int],
     ) -> None:
-        if not self.debug_logging or not plan.merchant_sell_item_ids:
-            return
-        trader_sale_item_ids = {
-            int(sale.item_id)
-            for sale in plan.material_sales
-            if int(sale.item_id) > 0
-        }
-        trader_sale_item_ids.update(
-            int(sale.item_id)
-            for sale in plan.rune_trader_sales
-            if int(sale.item_id) > 0
+        return _merchant_sales.debug_manual_vendor_sell_filter(
+            plan,
+            matching_merchant_sell_item_ids,
+            material_fallback_item_ids,
+            debug=lambda: self._debug_log,
+            debug_enabled=lambda: self.debug_logging,
+            any_merchant=lambda: self.auto_sell_to_any_merchant,
+            sell_materials=lambda: self.auto_sell_any_merchant_materials,
+            sell_runes=lambda: self.auto_sell_any_merchant_runes,
         )
-        trader_sale_item_ids.update(int(item_id) for item_id in material_fallback_item_ids)
-        excluded_count = len(
-            [
-                item_id
-                for item_id in plan.merchant_sell_item_ids
-                if int(item_id) in trader_sale_item_ids
-            ]
-        )
-        self._debug_log(
-            "Manual vendor merchant-sell filter: "
-            f"planned={len(plan.merchant_sell_item_ids)} matching={len(matching_merchant_sell_item_ids)} "
-            f"trader_owned_or_fallback={excluded_count}"
-        )
-        if excluded_count <= 0:
-            return
-        if not self.auto_sell_to_any_merchant:
-            self._debug_log(
-                "Manual vendor skipped trader-targeted merchant fallback item(s) because "
-                "'Allow selected sell groups at any regular merchant' is off."
-            )
-            return
-        if material_fallback_item_ids and not self.auto_sell_any_merchant_materials:
-            self._debug_log(
-                "Manual vendor skipped material merchant fallback item(s) because the materials fallback group is off."
-            )
-        if plan.rune_trader_sales and not self.auto_sell_any_merchant_runes:
-            self._debug_log(
-                "Manual vendor skipped rune/insignia merchant fallback item(s) because the rune fallback group is off."
-            )
 
     def _execute_open_merchant_sell_phase(
         self,
@@ -19690,7 +18204,7 @@ class MerchantRulesWidget:
         context: ManualVendorContext,
         *,
         running_already_marked: bool = False,
-    ):
+    ) -> Generator[object, None, ExecutionPhaseOutcome | None]:
         """Run opt-in automation for the merchant window the user opened manually.
 
         The generator limits work to services and offers present in the captured context, pauses
@@ -19754,62 +18268,24 @@ class MerchantRulesWidget:
             )
 
             paused_inventory_plus = self._pause_inventory_plus()
-            normal_merchant_sales: dict[int, PlannedManualMerchantSale] = {}
-            material_fallback_item_ids = self._get_manual_material_fallback_merchant_sell_item_ids(plan)
-            matching_merchant_sell_item_ids = self._get_manual_matching_merchant_sell_item_ids(plan)
-            self._debug_manual_vendor_sell_filter(
+            normal_merchant_sales = _merchant_sales.select_manual_sales(
                 plan,
-                matching_merchant_sell_item_ids,
-                material_fallback_item_ids,
+                io=_merchant_sales.ManualSaleSelectionIO(
+                    merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
+                    fallback=lambda: self._get_manual_material_fallback_merchant_sell_item_ids,
+                    matching=lambda: self._get_manual_matching_merchant_sell_item_ids,
+                    debug_filter=lambda: self._debug_manual_vendor_sell_filter,
+                    add_sale=lambda: self._add_manual_merchant_sale,
+                    select_sale=lambda: self._get_manual_merchant_sale_for_item_id,
+                    has_groups=lambda: self._manual_vendor_any_merchant_groups_enabled,
+                    manual_sell=lambda: self.auto_sell_on_manual_vendor_interaction,
+                    any_merchant=lambda: self.auto_sell_to_any_merchant,
+                    sell_materials=lambda: self.auto_sell_any_merchant_materials,
+                    sell_runes=lambda: self.auto_sell_any_merchant_runes,
+                    sell_normal=lambda: self.auto_sell_any_merchant_normal_items,
+                    merchant_types=lambda: context.merchant_types,
+                ),
             )
-            if (
-                self.auto_sell_on_manual_vendor_interaction
-                and MERCHANT_TYPE_MERCHANT in context.merchant_types
-            ):
-                for item_id in matching_merchant_sell_item_ids:
-                    self._add_manual_merchant_sale(
-                        normal_merchant_sales,
-                        self._get_manual_merchant_sale_for_item_id(int(item_id)),
-                    )
-
-            if (
-                self.auto_sell_to_any_merchant
-                and MERCHANT_TYPE_MERCHANT in context.merchant_types
-                and self._manual_vendor_any_merchant_groups_enabled()
-            ):
-                if self.auto_sell_any_merchant_normal_items:
-                    for item_id in matching_merchant_sell_item_ids:
-                        self._add_manual_merchant_sale(
-                            normal_merchant_sales,
-                            self._get_manual_merchant_sale_for_item_id(int(item_id)),
-                        )
-                if self.auto_sell_any_merchant_materials:
-                    for sale in plan.material_sales:
-                        self._add_manual_merchant_sale(
-                            normal_merchant_sales,
-                            self._get_manual_merchant_sale_for_item_id(
-                                int(sale.item_id),
-                                int(sale.quantity_to_sell),
-                                model_id=int(sale.model_id),
-                                label=sale.label,
-                            ),
-                        )
-                    for item_id in material_fallback_item_ids:
-                        self._add_manual_merchant_sale(
-                            normal_merchant_sales,
-                            self._get_manual_merchant_sale_for_item_id(int(item_id)),
-                        )
-                if self.auto_sell_any_merchant_runes:
-                    for sale in plan.rune_trader_sales:
-                        self._add_manual_merchant_sale(
-                            normal_merchant_sales,
-                            self._get_manual_merchant_sale_for_item_id(
-                                int(sale.item_id),
-                                model_id=int(sale.model_id),
-                                label=sale.label,
-                            ),
-                        )
-
             if normal_merchant_sales:
                 outcome = yield from self._execute_open_merchant_sell_phase(
                     list(normal_merchant_sales.values()),
@@ -21581,82 +20057,25 @@ class MerchantRulesWidget:
     ) -> tuple[ArmorUpgradeSnapshot | None, str]:
         """Capture a strict carried-armor identity for repeated transaction revalidation."""
 
-        safe_item_id = max(0, _safe_int(item_id, 0))
-        if safe_item_id <= 0:
-            return None, "invalid item id"
-        try:
-            if safe_item_id not in {
-                int(candidate_id) for candidate_id in self._get_inventory_item_ids()
-            }:
-                return None, "item is no longer in carried inventory"
-        except Exception as exc:
-            return None, f"inventory membership check failed: {exc}"
-
-        item = self._build_inventory_item_info(safe_item_id)
-        if item is None:
-            return None, "live item snapshot is unavailable"
-        if not bool(item.is_armor_piece):
-            return None, "item is not armor"
-        if int(item.item_type_id) == int(ItemType.Rune_Mod):
-            return None, "standalone Rune/Insignia components cannot be source armor"
-        if str(item.standalone_kind or "").strip():
-            return None, "standalone upgrade components cannot be source armor"
-        if not bool(item.identified):
-            return None, "armor is not identified"
-        if not bool(item.salvageable):
-            return None, "armor is not salvageable"
-        if bool(item.is_stackable) or max(0, int(item.quantity)) != 1:
-            return None, "stacked or malformed armor quantity is unsupported"
-
-        raw_modifiers = tuple(getattr(item, "raw_modifiers", ()) or ())
-        if not raw_modifiers:
-            try:
-                raw_modifiers = self._get_item_modifier_values(safe_item_id)
-            except Exception as exc:
-                return None, f"raw modifier read failed: {exc}"
-        try:
-            item_type_enum = ItemType(int(item.item_type_id))
-        except Exception:
-            item_type_enum = ItemType.Unknown
-        try:
-            _is_weapon_like, is_armor_piece, parse_item_type = self._classify_inventory_item_type(
-                safe_item_id,
-                item_type_enum,
-            )
-        except Exception as exc:
-            return None, f"armor type classification failed: {exc}"
-        if not is_armor_piece or parse_item_type not in ARMOR_PIECE_TYPES:
-            return None, "armor type cannot be parsed deterministically"
-
-        corroborating_upgrades: tuple[object, ...] | None = None
-        corroborating_upgrades_error = ""
-        if _has_superior_ritualist_rune_carrier(raw_modifiers):
-            corroborating_upgrades, corroborating_upgrades_error = _read_item_mods_upgrades(safe_item_id)
-        parse_state = _parse_exact_armor_upgrade_state(
-            raw_modifiers,
-            parse_item_type,
-            int(item.model_id),
-            mod_db=MOD_DB,
-            mod_db_load_error=MOD_DB_LOAD_ERROR,
-            parser=parse_modifiers,
-            corroborating_upgrades=corroborating_upgrades,
-            corroborating_upgrades_error=corroborating_upgrades_error,
-        )
-        if parse_state.error:
-            return None, parse_state.error
-        if not parse_state.upgrades and not allow_no_upgrades:
-            return None, "no exact runes.json Rune or Insignia identity is installed"
-        return (
-            ArmorUpgradeSnapshot(
-                item_id=safe_item_id,
-                model_id=int(item.model_id),
-                item_type_id=int(item.item_type_id),
-                name=str(item.name or f"Model {int(item.model_id)}"),
-                raw_modifiers=tuple(raw_modifiers),
-                upgrades=parse_state.upgrades,
-                linkages=parse_state.linkages,
+        return _inventory_evidence.capture_armor_upgrade_snapshot(
+            item_id,
+            allow_no_upgrades=allow_no_upgrades,
+            io=_inventory_evidence.ArmorSnapshotIO(
+                build_inventory_item_info=lambda: self._build_inventory_item_info,
+                classify_inventory_item_type=lambda: self._classify_inventory_item_type,
+                get_inventory_item_ids=lambda: self._get_inventory_item_ids,
+                get_item_modifier_values=lambda: self._get_item_modifier_values,
+                armor_piece_types=lambda: ARMOR_PIECE_TYPES,
+                snapshot_factory=lambda: ArmorUpgradeSnapshot,
+                item_type=lambda: ItemType,
+                mod_db=lambda: MOD_DB,
+                mod_db_load_error=lambda: MOD_DB_LOAD_ERROR,
+                has_superior_ritualist_rune_carrier=lambda: _has_superior_ritualist_rune_carrier,
+                parse_armor=lambda: _parse_exact_armor_upgrade_state,
+                read_item_mods_upgrades=lambda: _read_item_mods_upgrades,
+                safe_int=lambda: _safe_int,
+                parse_modifiers=lambda: parse_modifiers,
             ),
-            "",
         )
 
     def _capture_standalone_armor_upgrade_component_quantities(
@@ -21665,23 +20084,17 @@ class MerchantRulesWidget:
     ) -> dict[int, int]:
         """Find carried loose components with the exact extracted runes.json signature."""
 
-        quantities: dict[int, int] = {}
-        for item_id in self._get_inventory_item_ids():
-            item = self._build_inventory_item_info(int(item_id))
-            if item is None:
-                continue
-            if int(item.item_type_id) != int(ItemType.Rune_Mod):
-                continue
-            if str(item.standalone_kind or "") != RUNE_STANDALONE_KIND:
-                continue
-            raw_modifiers = tuple(getattr(item, "raw_modifiers", ()) or ())
-            if not _armor_upgrade_signature_is_exactly_present(raw_modifiers, identity):
-                continue
-            exact_identifiers = _dedupe_identifiers(getattr(item, "rune_identifiers", []))
-            if exact_identifiers != [identity.identifier]:
-                continue
-            quantities[int(item.item_id)] = max(1, int(item.quantity))
-        return quantities
+        return _inventory_evidence.capture_standalone_armor_upgrade_component_quantities(
+            identity,
+            io=_inventory_evidence.LooseComponentIO(
+                build_inventory_item_info=lambda: self._build_inventory_item_info,
+                get_inventory_item_ids=lambda: self._get_inventory_item_ids,
+                item_type=lambda: ItemType,
+                rune_standalone_kind=lambda: RUNE_STANDALONE_KIND,
+                has_signature=lambda: _armor_upgrade_signature_is_exactly_present,
+                dedupe_identifiers=lambda: _dedupe_identifiers,
+            ),
+        )
 
     def _reserve_execute_item_ids(self, item_ids: Iterable[int]) -> None:
         """Reserve live item IDs only until the current top-level Execute finishes."""
@@ -21954,332 +20367,67 @@ class MerchantRulesWidget:
         auto_triggered: bool = False,
         preferred_salvage_kit_id: int = 0,
         preferred_salvage_kit_model_id: int = 0,
-    ):
-        mode = "auto" if auto_triggered else "manual"
-        item = candidate.item
-        rule = _normalize_salvage_rule(candidate.rule) or SalvageRule()
-        if self._get_salvage_rule_armor_upgrade_target_matches(rule, item):
-            self._reserve_execute_item_ids((int(item.item_id),))
-        live_item = self._build_inventory_item_info(int(item.item_id))
-        if live_item is None:
-            return "missing_item"
-
-        live_item_label = self._format_inventory_item_log_label(live_item)
-        preflight_block_reason = self._get_salvage_candidate_block_reason(
-            live_item,
-            enabled_sell_rules,
-            salvage_rule=rule,
-            require_salvage_kit=False,
-            mode=mode,
+    ) -> Generator[object, None, str]:
+        return (
+            yield from _salvage_execution.salvage_one_item_with_rule(
+                candidate,
+                enabled_sell_rules,
+                auto_triggered=auto_triggered,
+                preferred_salvage_kit_id=preferred_salvage_kit_id,
+                preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
+                io=_salvage_execution.SalvageItemIO(
+                    build_inventory_item_info=lambda: self._build_inventory_item_info,
+                    cancel_active_salvage_choice_dialog=lambda: self._cancel_active_salvage_choice_dialog,
+                    capture_armor_upgrade_snapshot=lambda: self._capture_armor_upgrade_snapshot,
+                    debug_log=lambda: self._debug_log,
+                    format_compact_list=lambda: cast(_salvage_execution.FormatLabels, self._format_compact_list),
+                    format_inventory_item_log_label=lambda: self._format_inventory_item_log_label,
+                    format_salvage_rule_reference=lambda: self._format_salvage_rule_reference,
+                    get_active_salvage_popup=lambda: self._get_active_salvage_popup,
+                    get_armor_upgrade_salvage_bridge=lambda: self._get_armor_upgrade_salvage_bridge,
+                    get_auto_salvage_upgrade_slot_resolution=lambda: self._get_auto_salvage_upgrade_slot_resolution,
+                    get_exact_upgrade_salvage_bridge=lambda: self._get_exact_upgrade_salvage_bridge,
+                    get_inventory_item_ids=lambda: self._get_inventory_item_ids,
+                    get_salvage_candidate_block_reason=lambda: self._get_salvage_candidate_block_reason,
+                    get_salvage_kit_id_for_option=lambda: self._get_salvage_kit_id_for_option,
+                    get_salvage_kit_label=lambda: self._get_salvage_kit_label,
+                    get_salvage_kit_model_id=lambda: self._get_salvage_kit_model_id,
+                    get_salvage_rule_armor_upgrade_target_matches=lambda: self._get_salvage_rule_armor_upgrade_target_matches,
+                    get_salvage_rule_filter_reason=lambda: self._get_salvage_rule_filter_reason,
+                    handle_material_salvage_choice_dialog=lambda: self._handle_material_salvage_choice_dialog,
+                    mark_preview_dirty=lambda: self._mark_preview_dirty,
+                    queue_salvage_start=lambda: self._queue_salvage_start,
+                    reserve_execute_item_ids=lambda: self._reserve_execute_item_ids,
+                    salvage_flow_log=lambda: cast(Callable[[str], None], getattr(self, "_salvage_flow_log")),
+                    wait_and_confirm_materials_popup=lambda: self._wait_and_confirm_materials_popup,
+                    debug_logging=lambda: self.debug_logging,
+                    quantity_reader=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
+                    wait=lambda: Routines.Yield.wait,
+                    warning_type=lambda: Console.MessageType.Warning,
+                    console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
+                    module_name=lambda: MODULE_NAME,
+                    salvage_option_materials=lambda: SALVAGE_OPTION_MATERIALS,
+                    salvage_upgrade_options=lambda: SALVAGE_UPGRADE_OPTIONS,
+                    rule_factory=lambda: SalvageRule,
+                    slot_resolution_factory=lambda: SalvageUpgradeSlotResolution,
+                    upgrade_salvage_kit_model_ids=lambda: UPGRADE_SALVAGE_KIT_MODEL_IDS,
+                    transaction_factory=lambda: _MerchantRulesMaterialsSalvageTransaction,
+                    get_salvage_option_label=lambda: _get_salvage_option_label,
+                    is_auto_exact=lambda: _is_auto_exact_upgrade_salvage_option,
+                    normalize_rarity_key=lambda: _normalize_rarity_key,
+                    normalize_rule=lambda: _normalize_salvage_rule,
+                    normalize_salvage_rule_mode=lambda: _normalize_salvage_rule_mode,
+                    resolve_salvage_operation=lambda: _resolve_salvage_operation,
+                    safe_int=lambda: _safe_int,
+                ),
+            )
         )
-        if preflight_block_reason:
-            skip_message = f"MR Salvage recheck skipped {live_item_label} ({live_item.item_id}): {preflight_block_reason}"
-            if max(0, _safe_int(preferred_salvage_kit_id, 0)) > 0:
-                ConsoleLog(MODULE_NAME, skip_message, Console.MessageType.Warning)
-            else:
-                self._debug_log(skip_message)
-            return "blocked"
-
-        configured_option = _normalize_salvage_rule_mode(rule.salvage_option)
-        selected_option = _resolve_salvage_operation(configured_option)
-        auto_slot_resolution = SalvageUpgradeSlotResolution()
-        if _is_auto_exact_upgrade_salvage_option(configured_option):
-            auto_slot_resolution = self._get_auto_salvage_upgrade_slot_resolution(rule, live_item)
-            if auto_slot_resolution.selected_option:
-                selected_option = auto_slot_resolution.selected_option
-        if max(0, _safe_int(preferred_salvage_kit_id, 0)) > 0:
-            salvage_kit_id = self._get_salvage_kit_id_for_option(
-                selected_option,
-                preferred_kit_id=preferred_salvage_kit_id,
-                preferred_kit_model_id=preferred_salvage_kit_model_id,
-            )
-        else:
-            salvage_kit_id = self._get_salvage_kit_id_for_option(selected_option)
-        block_reason = self._get_salvage_candidate_block_reason(
-            live_item,
-            enabled_sell_rules,
-            salvage_rule=rule,
-            require_salvage_kit=True,
-            salvage_kit_id=salvage_kit_id,
-            mode=mode,
-        )
-        if block_reason:
-            skip_message = f"MR Salvage recheck skipped {live_item_label} ({live_item.item_id}): {block_reason}"
-            if max(0, _safe_int(preferred_salvage_kit_id, 0)) > 0:
-                ConsoleLog(MODULE_NAME, skip_message, Console.MessageType.Warning)
-            else:
-                self._debug_log(skip_message)
-            return "blocked"
-
-        item_id = int(live_item.item_id)
-        starting_quantity = max(1, int(live_item.quantity))
-        rarity_key = _normalize_rarity_key(str(live_item.rarity or ""))
-        selection_reason = candidate.reason or self._get_salvage_rule_filter_reason(rule, live_item)
-        option_label = _get_salvage_option_label(configured_option)
-        if _is_auto_exact_upgrade_salvage_option(configured_option):
-            if selected_option not in SALVAGE_UPGRADE_OPTIONS:
-                skip_message = (
-                    f"MR Salvage recheck skipped {live_item_label} ({live_item.item_id}): "
-                    "specific upgrade salvage did not resolve to an upgrade slot"
-                )
-                if max(0, _safe_int(preferred_salvage_kit_id, 0)) > 0:
-                    ConsoleLog(MODULE_NAME, skip_message, Console.MessageType.Warning)
-                else:
-                    self._debug_log(skip_message)
-                return "blocked"
-            inferred_label = _get_salvage_option_label(selected_option)
-            matched_label_text = self._format_compact_list(auto_slot_resolution.matched_labels, limit=3)
-            option_label = f"{option_label} -> {inferred_label}"
-            if matched_label_text:
-                selection_reason = f"{selection_reason}; inferred {inferred_label} from {matched_label_text}"
-        self._debug_log(
-            f"MR Salvage starting {live_item_label} ({item_id}) using kit {int(salvage_kit_id)}; "
-            f"{selection_reason}; {option_label}."
-        )
-        rule_reference = self._format_salvage_rule_reference(int(candidate.rule_index), rule) if int(candidate.rule_index) >= 0 else "Salvage Rule"
-        self._salvage_flow_log(
-            f"MR Salvage matched {live_item_label} ({item_id}) with {rule_reference}: "
-            f"requested={option_label}; kit={int(salvage_kit_id)} ({self._get_salvage_kit_label(int(salvage_kit_id))})."
-        )
-
-        if selected_option in SALVAGE_UPGRADE_OPTIONS:
-            armor_target_matches = self._get_salvage_rule_armor_upgrade_target_matches(
-                rule,
-                live_item,
-            )
-            if armor_target_matches:
-                if len(armor_target_matches) != 1:
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage skipped {live_item_label} ({item_id}): "
-                        "specific upgrade salvage ambiguous: one rule matched both installed armor upgrades.",
-                        Console.MessageType.Warning,
-                    )
-                    return "blocked"
-                target_match = armor_target_matches[0]
-                expected_armor, capture_reason = self._capture_armor_upgrade_snapshot(item_id)
-                if expected_armor is None:
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage skipped {live_item_label} ({item_id}): "
-                        f"{capture_reason or 'exact armor-upgrade snapshot is unavailable'}.",
-                        Console.MessageType.Warning,
-                    )
-                    return "blocked"
-                expected_target = next(
-                    (
-                        upgrade
-                        for upgrade in expected_armor.upgrades
-                        if upgrade.identifier == target_match.identifier
-                        and upgrade.option == selected_option
-                    ),
-                    None,
-                )
-                if expected_target is None:
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage skipped {live_item_label} ({item_id}): "
-                        "selected exact armor target changed before extraction.",
-                        Console.MessageType.Warning,
-                    )
-                    return "blocked"
-                armor_bridge_result = yield from (
-                    self._get_armor_upgrade_salvage_bridge().salvage_exact_armor_upgrade(
-                        expected_armor,
-                        expected_target,
-                        preferred_kit_id=int(salvage_kit_id),
-                        timeout_ms=5000,
-                    )
-                )
-                self._reserve_execute_item_ids(
-                    tuple(
-                        getattr(armor_bridge_result, "reserved_item_ids", ()) or ()
-                    )
-                )
-                armor_bridge_status = str(
-                    getattr(armor_bridge_result, "status", "") or "failed"
-                )
-                armor_bridge_reason = str(
-                    getattr(armor_bridge_result, "reason", "") or ""
-                ).strip()
-                if not bool(getattr(armor_bridge_result, "success", False)):
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage skipped {live_item_label} ({item_id}): "
-                        f"{armor_bridge_reason or 'exact armor-upgrade salvage failed'}.",
-                        Console.MessageType.Warning,
-                    )
-                    return (
-                        armor_bridge_status
-                        if armor_bridge_status in {"blocked", "failed"}
-                        else "failed"
-                    )
-                completion_detail = (
-                    f" ({armor_bridge_reason})" if armor_bridge_reason else ""
-                )
-                self._salvage_flow_log(
-                    f"MR Salvage verified exact {expected_target.semantic_kind} removal "
-                    f"for item {item_id}{completion_detail}."
-                )
-                return (
-                    armor_bridge_status
-                    if armor_bridge_status in {"processed", "salvaged"}
-                    else "processed"
-                )
-
-            exact_bridge = self._get_exact_upgrade_salvage_bridge()
-            expected_upgrade, capture_reason = exact_bridge.get_upgrade_for_option(item_id, selected_option)
-            if capture_reason or not expected_upgrade:
-                ConsoleLog(
-                    MODULE_NAME,
-                    f"MR Salvage skipped {live_item_label} ({item_id}): "
-                    f"{capture_reason or 'targeted upgrade slot is empty'}.",
-                    Console.MessageType.Warning,
-                )
-                return "blocked"
-            bridge_result = yield from exact_bridge.salvage_exact_upgrade(
-                item_id,
-                selected_option,
-                expected_upgrade=expected_upgrade,
-                preferred_kit_id=int(salvage_kit_id),
-                timeout_ms=5000,
-                debug_enabled=bool(self.debug_logging),
-            )
-            bridge_status = str(getattr(bridge_result, "status", "") or "failed")
-            bridge_reason = str(getattr(bridge_result, "reason", "") or "").strip()
-            if not bool(getattr(bridge_result, "success", False)):
-                ConsoleLog(
-                    MODULE_NAME,
-                    f"MR Salvage skipped {live_item_label} ({item_id}): "
-                    f"{bridge_reason or 'exact-upgrade salvage backend failed'}.",
-                    Console.MessageType.Warning,
-                )
-                return bridge_status if bridge_status in {"blocked", "failed"} else "failed"
-            self._salvage_flow_log(
-                f"MR Salvage verified {_get_salvage_option_label(selected_option)} removal for item {item_id}."
-            )
-            return bridge_status if bridge_status in {"processed", "salvaged"} else "processed"
-
-        else:
-            salvage_kit_model_id = self._get_salvage_kit_model_id(int(salvage_kit_id))
-            uses_upgrade_kit_choice = int(salvage_kit_model_id) in UPGRADE_SALVAGE_KIT_MODEL_IDS
-            active_popup = self._get_active_salvage_popup()
-            if active_popup is not None:
-                cancelled = self._cancel_active_salvage_choice_dialog(active_popup)
-                stale_popup_message = (
-                    f"MR Salvage found a stale salvage popup before starting item {item_id}; "
-                    f"it was {'cancelled' if cancelled else 'not safely cancellable'}. "
-                    "Run Preview again before Execute."
-                )
-                self._mark_preview_dirty(stale_popup_message)
-                ConsoleLog(MODULE_NAME, stale_popup_message, Console.MessageType.Warning)
-                return "failed"
-
-            started = yield from self._queue_salvage_start(item_id, int(salvage_kit_id), 1)
-            if not started:
-                return "failed"
-            materials_transaction = _MerchantRulesMaterialsSalvageTransaction(
-                item_id=int(item_id),
-                model_id=int(live_item.model_id),
-                item_type_id=int(live_item.item_type_id),
-                starting_quantity=int(starting_quantity),
-                kit_id=int(salvage_kit_id),
-                kit_model_id=int(salvage_kit_model_id),
-                selected_option=str(selected_option),
-                rule_index=int(candidate.rule_index),
-                rule=rule,
-                mode=mode,
-                original_protection_rules=tuple(enabled_sell_rules),
-                started=True,
-                materials_authorized=selected_option == SALVAGE_OPTION_MATERIALS,
-            )
-            choice_dialog_status = "not_visible"
-            if uses_upgrade_kit_choice:
-                choice_dialog_status = yield from self._handle_material_salvage_choice_dialog(item_id)
-                if choice_dialog_status not in {"handled", "not_visible"}:
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage could not select materials for item {item_id}: {choice_dialog_status}.",
-                        Console.MessageType.Warning,
-                    )
-                    return "failed"
-            if choice_dialog_status == "handled":
-                materials_confirm_status = "handled"
-            elif rarity_key in {"purple", "gold"}:
-                if uses_upgrade_kit_choice:
-                    materials_confirm_status = yield from self._handle_material_salvage_choice_dialog(
-                        item_id,
-                        timeout_ms=2500,
-                    )
-                else:
-                    materials_confirm_status = yield from self._wait_and_confirm_materials_popup(
-                        materials_transaction,
-                        timeout_ms=2500,
-                    )
-                if materials_confirm_status != "handled":
-                    ConsoleLog(MODULE_NAME, f"MR Salvage did not find the materials confirmation for item {item_id}.", Console.MessageType.Warning)
-                    return "failed"
-            else:
-                popup_timeout_ms = 700
-                if (
-                    rarity_key in {"white", "common"}
-                    and bool(getattr(live_item, "is_stackable", False))
-                    and selected_option == SALVAGE_OPTION_MATERIALS
-                    and not uses_upgrade_kit_choice
-                ):
-                    popup_timeout_ms = 50
-                if uses_upgrade_kit_choice:
-                    materials_confirm_status = yield from self._handle_material_salvage_choice_dialog(
-                        item_id,
-                        timeout_ms=popup_timeout_ms,
-                    )
-                else:
-                    materials_confirm_status = yield from self._wait_and_confirm_materials_popup(
-                        materials_transaction,
-                        timeout_ms=popup_timeout_ms,
-                    )
-                if materials_confirm_status not in {"handled", "not_visible"}:
-                    ConsoleLog(
-                        MODULE_NAME,
-                        f"MR Salvage could not accept materials confirmation for item {item_id}: {materials_confirm_status}.",
-                        Console.MessageType.Warning,
-                    )
-                    return "failed"
-
-        waited_ms = 0
-        while waited_ms <= 10000:
-            yield from Routines.Yield.wait(50)
-            waited_ms += 50
-            if item_id not in set(self._get_inventory_item_ids()):
-                self._debug_log(f"MR Salvage completed {live_item_label} ({item_id}); item left inventory.")
-                return "salvaged_item_gone"
-            try:
-                current_quantity = max(0, int(GLOBAL_CACHE.Item.Properties.GetQuantity(item_id)))
-            except Exception:
-                current_quantity = starting_quantity
-            if current_quantity < starting_quantity:
-                self._debug_log(f"MR Salvage completed {live_item_label} ({item_id}); quantity dropped.")
-                return "salvaged"
-            current_item = self._build_inventory_item_info(item_id)
-            if current_item is not None and not bool(current_item.salvageable):
-                self._debug_log(f"MR Salvage processed {live_item_label} ({item_id}); item is no longer salvageable.")
-                return "processed"
-        ConsoleLog(MODULE_NAME, f"MR Salvage timed out waiting for result on item {item_id}.", Console.MessageType.Warning)
-        return "failed"
 
     def _salvage_candidate_allows_stack_drain(self, candidate: SalvageCandidate) -> bool:
         return self._salvage_planner.salvage_candidate_allows_stack_drain(candidate)
 
     def _add_salvage_status_to_outcome(self, outcome: ExecutionPhaseOutcome, status: str) -> None:
-        safe_status = str(status or "")
-        if safe_status in {"salvaged", "salvaged_item_gone", "processed"}:
-            outcome.completed += 1
-        elif safe_status == "missing_item":
-            outcome.depleted += 1
-        elif safe_status == "blocked":
-            outcome.unavailable += 1
-        else:
-            outcome.timeout_failures += 1
+        return _salvage_execution.add_salvage_status_to_outcome(outcome, status)
 
     def _get_salvage_stack_drain_stop_reason(
         self,
@@ -22292,27 +20440,23 @@ class MerchantRulesWidget:
         preferred_salvage_kit_id: int = 0,
         preferred_salvage_kit_model_id: int = 0,
     ) -> str:
-        if live_item is None:
-            return "stack is gone"
-        if int(live_item.model_id) != int(original_model_id):
-            return "item changed"
-        rule = _normalize_salvage_rule(candidate.rule) or SalvageRule()
-        selected_option = _resolve_salvage_operation(getattr(rule, "salvage_option", SALVAGE_OPTION_DEFAULT))
-        if max(0, _safe_int(preferred_salvage_kit_id, 0)) > 0:
-            salvage_kit_id = self._get_salvage_kit_id_for_option(
-                selected_option,
-                preferred_kit_id=preferred_salvage_kit_id,
-                preferred_kit_model_id=preferred_salvage_kit_model_id,
-            )
-        else:
-            salvage_kit_id = self._get_salvage_kit_id_for_option(selected_option)
-        return self._get_salvage_candidate_block_reason(
+        return _salvage_execution.get_salvage_stack_drain_stop_reason(
             live_item,
+            candidate,
             enabled_sell_rules,
-            salvage_rule=rule,
-            require_salvage_kit=True,
-            salvage_kit_id=salvage_kit_id,
             mode=mode,
+            original_model_id=original_model_id,
+            preferred_salvage_kit_id=preferred_salvage_kit_id,
+            preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
+            io=_salvage_execution.SalvageStopIO(
+                get_salvage_candidate_block_reason=lambda: self._get_salvage_candidate_block_reason,
+                get_salvage_kit_id_for_option=lambda: self._get_salvage_kit_id_for_option,
+                salvage_option_default=lambda: SALVAGE_OPTION_DEFAULT,
+                rule_factory=lambda: SalvageRule,
+                normalize_rule=lambda: _normalize_salvage_rule,
+                resolve_salvage_operation=lambda: _resolve_salvage_operation,
+                safe_int=lambda: _safe_int,
+            ),
         )
 
     def _salvage_candidate_with_stack_drain(
@@ -22323,98 +20467,29 @@ class MerchantRulesWidget:
         auto_triggered: bool = False,
         preferred_salvage_kit_id: int = 0,
         preferred_salvage_kit_model_id: int = 0,
-    ):
-        outcome = ExecutionPhaseOutcome(label="MR Salvage", measure_label="items")
-        mode = "auto" if auto_triggered else "manual"
-        original_item_id = max(0, _safe_int(getattr(candidate.item, "item_id", 0), 0))
-        original_model_id = max(0, _safe_int(getattr(candidate.item, "model_id", 0), 0))
-        drain_stack = self._salvage_candidate_allows_stack_drain(candidate)
-        max_attempts = max(1, int(getattr(candidate.item, "quantity", 1))) if drain_stack else 1
-        rule = _normalize_salvage_rule(candidate.rule) or SalvageRule()
-
-        for _attempt_index in range(max_attempts):
-            live_item = self._build_inventory_item_info(original_item_id)
-            if live_item is None:
-                if outcome.completed <= 0:
-                    outcome.depleted += 1
-                else:
-                    self._debug_log(f"MR Salvage stack drain stopped for item {original_item_id}: stack is gone.")
-                break
-            if int(live_item.model_id) != int(original_model_id):
-                if outcome.completed <= 0:
-                    outcome.unavailable += 1
-                self._debug_log(
-                    f"MR Salvage stack drain stopped for item {original_item_id}: "
-                    f"model changed from {original_model_id} to {int(live_item.model_id)}."
-                )
-                break
-
-            before_quantity = max(1, int(live_item.quantity))
-            live_candidate = SalvageCandidate(
-                item=live_item,
-                rule_index=int(candidate.rule_index),
-                rule=rule,
-                reason=str(candidate.reason or ""),
-            )
-            status = yield from self._salvage_one_item_with_rule(
-                live_candidate,
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        return (
+            yield from _salvage_execution.salvage_candidate_with_stack_drain(
+                candidate,
                 enabled_sell_rules,
                 auto_triggered=auto_triggered,
                 preferred_salvage_kit_id=preferred_salvage_kit_id,
                 preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
+                io=_salvage_execution.SalvageStackIO(
+                    add_salvage_status_to_outcome=lambda: self._add_salvage_status_to_outcome,
+                    build_inventory_item_info=lambda: self._build_inventory_item_info,
+                    debug_log=lambda: self._debug_log,
+                    get_salvage_stack_drain_stop_reason=lambda: self._get_salvage_stack_drain_stop_reason,
+                    salvage_candidate_allows_stack_drain=lambda: self._salvage_candidate_allows_stack_drain,
+                    salvage_one_item=lambda: self._salvage_one_item_with_rule,
+                    outcome_factory=lambda: ExecutionPhaseOutcome,
+                    candidate_factory=lambda: SalvageCandidate,
+                    rule_factory=lambda: SalvageRule,
+                    normalize_rule=lambda: _normalize_salvage_rule,
+                    safe_int=lambda: _safe_int,
+                ),
             )
-            if not drain_stack:
-                self._add_salvage_status_to_outcome(outcome, status)
-                break
-            if status != "salvaged":
-                if status == "salvaged_item_gone":
-                    outcome.completed += 1
-                    break
-                self._add_salvage_status_to_outcome(outcome, status)
-                break
-
-            live_after = self._build_inventory_item_info(original_item_id)
-            if live_after is None:
-                outcome.completed += 1
-                break
-            if int(live_after.model_id) != int(original_model_id):
-                outcome.completed += 1
-                self._debug_log(
-                    f"MR Salvage stack drain stopped for item {original_item_id}: "
-                    f"model changed from {original_model_id} to {int(live_after.model_id)}."
-                )
-                break
-
-            after_quantity = max(0, int(live_after.quantity))
-            if after_quantity >= before_quantity:
-                outcome.timeout_failures += 1
-                self._debug_log(
-                    f"MR Salvage stack drain stopped for item {original_item_id}: "
-                    f"quantity did not decrease ({before_quantity} -> {after_quantity})."
-                )
-                break
-
-            outcome.completed += 1
-            if after_quantity <= 0:
-                break
-
-            stop_reason = self._get_salvage_stack_drain_stop_reason(
-                live_after,
-                live_candidate,
-                enabled_sell_rules,
-                mode=mode,
-                original_model_id=original_model_id,
-                preferred_salvage_kit_id=preferred_salvage_kit_id,
-                preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
-            )
-            if stop_reason:
-                outcome.unavailable += 1
-                self._debug_log(
-                    f"MR Salvage stack drain stopped for item {original_item_id}: {stop_reason}."
-                )
-                break
-
-        return outcome
+        )
 
     def _run_salvage_pass(
         self,
@@ -22428,7 +20503,7 @@ class MerchantRulesWidget:
         explicit_salvage_request: bool = False,
         planned_salvage_item_ids: set[int] | list[int] | tuple[int, ...] | None = None,
         planned_specific_upgrade_owners: dict[int, PlannedSpecificUpgradeSalvageOwner] | None = None,
-    ):
+    ) -> Generator[object, None, ExecutionPhaseOutcome]:
         """Run a bounded salvage pass with rule claims, kit checks, and stack-progress guards.
 
         Exact-upgrade candidates use only the deterministic bridge and remain protected when it

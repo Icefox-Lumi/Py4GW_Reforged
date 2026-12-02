@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from enum import IntEnum
 from hashlib import md5
+from typing import TYPE_CHECKING
 from typing import Protocol
 
 from Sources.icefox.MerchantRules.item_values import dedupe_identifiers as _dedupe_identifiers
@@ -22,6 +23,9 @@ from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_DEFAULT
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_MATERIALS
 from Sources.icefox.MerchantRules.salvage_options import normalize_salvage_rule_mode as _normalize_salvage_rule_mode
+
+if TYPE_CHECKING:
+    from Sources.icefox.MerchantRules.planning import PurchaseTargetCleanup
 
 PROFILE_VERSION = 40
 
@@ -2490,3 +2494,112 @@ class ActiveConfiguration:
         self.protected_item_model_ids = self._bindings.get_protected_models_normalizer()(self.protected_item_model_ids)
         self.protected_item_targets = self._bindings.get_protected_targets_normalizer()(self.protected_item_targets)
         return ConfigurationApplyResult(cleanup_targets_changed=self.cleanup_targets != previous_cleanup_targets)
+
+
+type _Get[T] = Callable[[], T]
+
+
+class _ResetTarget(Protocol):
+    def __call__[T: (MaterialTarget, RuneTraderTarget, MerchantStockTarget)](
+        self, target: T, /, *, target_count: int
+    ) -> T: ...
+
+
+@dataclass(frozen=True)
+class ConfirmedTargetIO:
+    after_purchase: _Get[Callable[[object], str]]
+    keep: _Get[str]
+    reset: _Get[str]
+    debug: _Get[Callable[[str], None]]
+    rules: _Get[list[BuyRule]]
+    normalize_rule: _Get[Callable[[BuyRule], BuyRule | None]]
+    material_kind: _Get[str]
+    rune_kind: _Get[str]
+    scroll_kind: _Get[str]
+    crafter_kind: _Get[str]
+    safe_int: _Get[Callable[[object, int], int]]
+    rune_identifier: _Get[Callable[[object], str]]
+    material_targets: _Get[Callable[[object], list[MaterialTarget]]]
+    rune_targets: _Get[Callable[[object], list[RuneTraderTarget]]]
+    stock_targets: _Get[Callable[[object], list[MerchantStockTarget]]]
+    reset_target: _Get[_ResetTarget]
+    set_material: _Get[Callable[[BuyRule, list[MaterialTarget]], bool]]
+    set_rune: _Get[Callable[[BuyRule, list[RuneTraderTarget]], bool]]
+    set_scroll: _Get[Callable[[BuyRule, list[MerchantStockTarget]], bool]]
+    set_crafter: _Get[Callable[[BuyRule, list[MerchantStockTarget]], bool]]
+    set_stock: _Get[Callable[[BuyRule, list[MerchantStockTarget]], bool]]
+
+
+def apply_confirmed_target(cleanup: "PurchaseTargetCleanup", *, label: str, io: ConfirmedTargetIO) -> str | None:
+    action = io.after_purchase()(getattr(cleanup, "after_purchase", io.keep()))
+    if action == io.keep():
+        return None
+    if not bool(getattr(cleanup, "completes_target", False)):
+        return None
+    if bool(getattr(cleanup, "xunlai_involved", False)):
+        io.debug()(
+            f"After purchase cleanup skipped for {label or cleanup.target_key}: target involved Xunlai withdrawal."
+        )
+        return None
+
+    rule_index = int(getattr(cleanup, "rule_index", -1))
+    if rule_index < 0 or rule_index >= len(io.rules()):
+        return None
+
+    rule = io.normalize_rule()(io.rules()[rule_index])
+    if rule is None or str(rule.kind) != str(getattr(cleanup, "rule_kind", "")):
+        return None
+
+    expected_target_count = max(0, int(getattr(cleanup, "target_count", 0)))
+    expected_max_per_run = max(0, int(getattr(cleanup, "max_per_run", 0)))
+
+    def _matches_target(target: object) -> bool:
+        return (
+            max(0, int(getattr(target, "target_count", 0))) == expected_target_count
+            and max(0, int(getattr(target, "max_per_run", 0))) == expected_max_per_run
+            and io.after_purchase()(getattr(target, "after_purchase", io.keep())) == action
+        )
+
+    changed = False
+    if rule.kind == io.material_kind():
+        target_model_id = max(0, io.safe_int()(cleanup.target_key, 0))
+        next_material_targets: list[MaterialTarget] = []
+        for target in io.material_targets()(rule.material_targets):
+            if target.model_id == target_model_id and _matches_target(target):
+                changed = True
+                if action == io.reset():
+                    next_material_targets.append(io.reset_target()(target, target_count=0))
+                continue
+            next_material_targets.append(target)
+        if changed:
+            io.set_material()(rule, next_material_targets)
+    elif rule.kind == io.rune_kind():
+        target_identifier = io.rune_identifier()(cleanup.target_key)
+        next_rune_targets: list[RuneTraderTarget] = []
+        for target in io.rune_targets()(rule.rune_targets):
+            if target.identifier == target_identifier and _matches_target(target):
+                changed = True
+                if action == io.reset():
+                    next_rune_targets.append(io.reset_target()(target, target_count=0))
+                continue
+            next_rune_targets.append(target)
+        if changed:
+            io.set_rune()(rule, next_rune_targets)
+    else:
+        target_model_id = max(0, io.safe_int()(cleanup.target_key, 0))
+        next_stock_targets: list[MerchantStockTarget] = []
+        for target in io.stock_targets()(rule.merchant_stock_targets):
+            if target.model_id == target_model_id and _matches_target(target):
+                changed = True
+                if action == io.reset():
+                    next_stock_targets.append(io.reset_target()(target, target_count=0))
+                continue
+            next_stock_targets.append(target)
+        if changed:
+            if rule.kind == io.scroll_kind():
+                io.set_scroll()(rule, next_stock_targets)
+            elif rule.kind == io.crafter_kind():
+                io.set_crafter()(rule, next_stock_targets)
+            else:
+                io.set_stock()(rule, next_stock_targets)
+    return action if changed else None

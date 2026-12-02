@@ -1,5 +1,7 @@
 """Keep persisted salvage modes distinct from internal operations and upgrade slots."""
 
+from _collections_abc import Callable
+
 SALVAGE_OPTION_DEFAULT = "default"
 SALVAGE_OPTION_MATERIALS = "materials"
 SALVAGE_OPTION_AUTO_UPGRADE = "auto_upgrade"
@@ -97,3 +99,21 @@ def get_salvage_option_dropdown_label(raw_option: object) -> str:
 
 def is_auto_exact_upgrade_salvage_option(raw_option: object) -> bool:
     return normalize_salvage_operation(raw_option) == SALVAGE_OPTION_AUTO_UPGRADE
+
+
+def salvage_kit_model_supports_option(
+    model_id: int,
+    option: object,
+    *,
+    safe_int: Callable[[], Callable[[object, int], int]],
+    resolve_operation: Callable[[], Callable[[object], str]],
+    upgrade_options: Callable[[], frozenset[str]],
+    is_auto_exact: Callable[[], Callable[[object], bool]],
+    upgrade_models: Callable[[], tuple[int, ...]],
+    supported_models: Callable[[], tuple[int, ...]],
+) -> bool:
+    safe_model_id = max(0, safe_int()(model_id, 0))
+    selected_option = resolve_operation()(option)
+    if selected_option in upgrade_options() or is_auto_exact()(option):
+        return safe_model_id in upgrade_models()
+    return safe_model_id in supported_models()

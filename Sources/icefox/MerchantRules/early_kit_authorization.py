@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections.abc import Generator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from typing import Protocol
@@ -314,3 +316,198 @@ def merchant_source(
         ):
             return merchant_buy
     return None
+
+
+class _Acquisition(Protocol):
+    completed: int
+    acquired: bool
+    xunlai_failed: bool
+    purchase_unverified: bool
+    verified_merchant_purchase_count: int
+
+
+class _AcquisitionFactory[O](Protocol):
+    def __call__(
+        self,
+        *,
+        category: str,
+        attempted: bool = False,
+        completed: int = 0,
+        xunlai_model_id: int = 0,
+        source_label: str = "",
+    ) -> O: ...
+
+
+class _TransferCounts(Protocol):
+    @property
+    def completed(self) -> int: ...
+    @property
+    def attempted(self) -> int: ...
+    @property
+    def timeout_failures(self) -> int: ...
+    @property
+    def load_failures(self) -> int: ...
+    @property
+    def depleted(self) -> int: ...
+
+
+class _Bought(Protocol):
+    @property
+    def completed(self) -> int: ...
+
+
+class _ReplaceTransfer(Protocol):
+    def __call__(self, transfer: PlannedStorageTransfer, /, *, quantity: int) -> PlannedStorageTransfer: ...
+
+
+class _Transfers(Protocol):
+    def __call__(
+        self, transfers: list[PlannedStorageTransfer], /, *, phase_label: str
+    ) -> Generator[object, None, _TransferCounts]: ...
+
+
+class _BuyOne(Protocol):
+    def __call__(
+        self,
+        model: int,
+        count: int,
+        /,
+        *,
+        offered_items: list[int],
+        cleanup: PurchaseTargetCleanup | None,
+        live_target_count: int | None,
+    ) -> Generator[object, None, _Bought]: ...
+
+
+@dataclass(frozen=True)
+class EarlyKitAcquisitionIO[S, O: _Acquisition]:
+    usable: _Get[Callable[[str], bool]]
+    outcome: _Get[_AcquisitionFactory[O]]
+    storage_source: _Get[Callable[[PlanResult, str, set[int]], PlannedStorageTransfer | None]]
+    replace_transfer: _Get[_ReplaceTransfer]
+    execute_transfers: _Get[_Transfers]
+    label: _Get[Callable[[int], str]]
+    merchant_source: _Get[Callable[[PlanResult, str, S, set[int]], PlannedMerchantBuy | None]]
+    merchant_type: _Get[str]
+    open_merchant: _Get[Callable[[tuple[float, float]], Generator[object, None, list[int]]]]
+    buy_one: _Get[_BuyOne]
+    quarantine: _Get[Callable[[S, PlannedMerchantBuy], None]]
+    consume: _Get[Callable[[S, PlannedMerchantBuy, int], None]]
+    defer: _Get[Callable[[S, PlannedMerchantBuy, int], None]]
+
+
+def early_kit_model_ids(
+    category: str,
+    *,
+    identification: _Get[Iterable[int]],
+    normal: _Get[Iterable[int]],
+    upgrade: _Get[Iterable[int]],
+    perfect: _Get[int],
+) -> tuple[int, ...]:
+    normalized_category = str(category or "").strip().lower()
+    if normalized_category == "identification":
+        return tuple(int(model_id) for model_id in identification())
+    if normalized_category == "normal_salvage":
+        return tuple(int(model_id) for model_id in normal())
+    if normalized_category == "upgrade_salvage":
+        return tuple(int(model_id) for model_id in upgrade() if int(model_id) != int(perfect()))
+    return ()
+
+
+def early_kit_is_usable(
+    category: str,
+    *,
+    identification_kit: _Get[Callable[[], int]],
+    normal_kit: _Get[Callable[[], int]],
+    upgrade_kit: _Get[Callable[[], int]],
+) -> bool:
+    normalized_category = str(category or "").strip().lower()
+    if normalized_category == "identification":
+        return identification_kit()() > 0
+    if normalized_category == "normal_salvage":
+        return normal_kit()() > 0
+    if normalized_category == "upgrade_salvage":
+        return upgrade_kit()() > 0
+    return False
+
+
+def execute_early_kit_prerequisite[S, O: _Acquisition](
+    plan: PlanResult,
+    category: str,
+    state: S,
+    blocked_models: set[int],
+    *,
+    io: EarlyKitAcquisitionIO[S, O],
+) -> Generator[object, None, O]:
+    """Use one already-authorized storage or Merchant Stock item for one kit category."""
+
+    if io.usable()(category):
+        return io.outcome()(category=category)
+
+    transfer = io.storage_source()(plan, category, blocked_models)
+    if transfer is not None:
+        model_id = max(0, int(transfer.model_id))
+        one_transfer = io.replace_transfer()(transfer, quantity=1)
+        outcome = yield from io.execute_transfers()(
+            [one_transfer],
+            phase_label=f"Early {category} kit withdrawal",
+        )
+        result = io.outcome()(
+            category=category,
+            attempted=True,
+            completed=max(0, int(outcome.completed)),
+            xunlai_model_id=model_id,
+            source_label=str(transfer.label or io.label()(model_id)),
+        )
+        transfer_failed = bool(
+            int(outcome.completed) < int(outcome.attempted)
+            or int(outcome.timeout_failures) > 0
+            or int(outcome.load_failures) > 0
+            or int(outcome.depleted) > 0
+        )
+        if result.completed > 0 and not transfer_failed and io.usable()(category):
+            result.acquired = True
+        else:
+            result.xunlai_failed = True
+        return result
+
+    merchant_buy = io.merchant_source()(
+        plan,
+        category,
+        state,
+        blocked_models,
+    )
+    if merchant_buy is None:
+        return io.outcome()(category=category)
+
+    merchant_coords = plan.coords.get(io.merchant_type())
+    result = io.outcome()(
+        category=category,
+        attempted=True,
+        source_label=str(merchant_buy.label or io.label()(merchant_buy.model_id)),
+    )
+    if merchant_coords is None:
+        return result
+    merchant_items = yield from io.open_merchant()(merchant_coords)
+    if not merchant_items:
+        return result
+    cleanup = merchant_buy.cleanup
+    buy_outcome = yield from io.buy_one()(
+        merchant_buy.model_id,
+        1,
+        offered_items=merchant_items,
+        cleanup=None,
+        live_target_count=(int(cleanup.target_count) if int(getattr(cleanup, "target_count", 0)) > 0 else None),
+    )
+    result.completed = max(0, int(buy_outcome.completed))
+    dispatched = max(0, int(getattr(buy_outcome, "dispatched", 0)))
+    if dispatched > result.completed:
+        result.purchase_unverified = True
+        io.quarantine()(state, merchant_buy)
+    else:
+        io.consume()(state, merchant_buy, result.completed)
+        io.defer()(state, merchant_buy, result.completed)
+        result.verified_merchant_purchase_count = result.completed
+    if result.completed > 0 and not result.purchase_unverified and io.usable()(category):
+        result.acquired = True
+    return result

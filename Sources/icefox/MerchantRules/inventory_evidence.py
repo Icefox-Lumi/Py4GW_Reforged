@@ -26,6 +26,7 @@ from Sources.icefox.MerchantRules.item_values import (
     normalize_weapon_requirement_level as _normalize_weapon_requirement_level,
 )
 from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
+from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_MATERIALS
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_PREFIX
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_SUFFIX
 from Sources.icefox.MerchantRules.weapon_mod_normalization import ParsedUpgradeMatch
@@ -1175,3 +1176,400 @@ class InventoryEvidence:
         if not self.is_storage_open():
             return []
         return self._collect_item_infos_from_ids(self.get_bag_item_ids((self._material_storage_bag_id,)))
+
+
+class _CarriedKitUses(Protocol):
+    def GetUses(self, item_id: int, /) -> int: ...
+
+
+class _CarriedKitItem(Protocol):
+    def GetModelID(self, item_id: int, /) -> int: ...
+
+    @property
+    def Usage(self) -> _CarriedKitUses: ...
+
+
+class _ClickedKit(Protocol):
+    def __call__(self, kit_id: int, kit_model_id: int, /, *, option: object | None) -> tuple[int, str]: ...
+
+
+class _ArmorParser(Protocol):
+    def __call__(
+        self,
+        raw_modifiers: tuple[tuple[int, int, int], ...],
+        parse_item_type: ItemType,
+        model_id: int,
+        /,
+        *,
+        mod_db: "ModDatabase",
+        mod_db_load_error: str,
+        parser: ModifierParser,
+        corroborating_upgrades: tuple[object, ...] | None,
+        corroborating_upgrades_error: str,
+    ) -> ArmorUpgradeParseState: ...
+
+
+@dataclass(frozen=True)
+class ArmorCarrierIO:
+    carrier_triples: Callable[
+        [], Callable[[tuple[tuple[int, int, int], ...], int | None], tuple[tuple[int, int, int], ...]]
+    ]
+
+
+@dataclass(frozen=True)
+class ClickedKitIO:
+    get_item_uses: Callable[[], Callable[[int], int]]
+    get_live_item_for_action: Callable[[], Callable[[int, int], tuple[InventoryItemInfo | None, str]]]
+    get_salvage_kit_label: Callable[[], Callable[[int], str]]
+    is_salvage_kit: Callable[[], Callable[[InventoryItemInfo], bool]]
+    salvage_kit_model_supports_option: Callable[[], Callable[[int, object], bool]]
+    supported_salvage_kit_model_ids: Callable[[], tuple[int, ...]]
+    get_salvage_option_label: Callable[[], Callable[[object], str]]
+    safe_int: Callable[[], Callable[[object, int], int]]
+
+
+@dataclass(frozen=True)
+class CarriedKitIO:
+    get_inventory_item_ids: Callable[[], Callable[[], list[int]]]
+    item_api: Callable[[], _CarriedKitItem | None]
+    normal_salvage_kit_model_ids: Callable[[], tuple[int, ...]]
+    upgrade_salvage_kit_model_ids: Callable[[], tuple[int, ...]]
+
+
+@dataclass(frozen=True)
+class SelectedKitIO:
+    debug_log: Callable[[], Callable[[str], None]]
+    get_normal_salvage_kit_id: Callable[[], Callable[[], int]]
+    get_upgrade_salvage_kit_id: Callable[[], Callable[[], int]]
+    validate_salvage_kit: Callable[[], _ClickedKit]
+    salvage_upgrade_options: Callable[[], frozenset[str]]
+    is_auto_exact: Callable[[], Callable[[object], bool]]
+    resolve_salvage_operation: Callable[[], Callable[[object], str]]
+    safe_int: Callable[[], Callable[[object, int], int]]
+
+
+@dataclass(frozen=True)
+class ArmorSnapshotIO:
+    build_inventory_item_info: Callable[[], Callable[[int], InventoryItemInfo | None]]
+    classify_inventory_item_type: Callable[[], Callable[[int, ItemType], tuple[bool, bool, ItemType]]]
+    get_inventory_item_ids: Callable[[], Callable[[], list[int]]]
+    get_item_modifier_values: Callable[[], Callable[[int], tuple[tuple[int, int, int], ...]]]
+    armor_piece_types: Callable[[], frozenset[ItemType]]
+    snapshot_factory: Callable[[], type[ArmorUpgradeSnapshot]]
+    item_type: Callable[[], type[ItemType]]
+    mod_db: Callable[[], "ModDatabase"]
+    mod_db_load_error: Callable[[], str]
+    has_superior_ritualist_rune_carrier: Callable[[], Callable[[tuple[tuple[int, int, int], ...]], bool]]
+    parse_armor: Callable[[], _ArmorParser]
+    read_item_mods_upgrades: Callable[[], Callable[[int], tuple[tuple[object, ...] | None, str]]]
+    safe_int: Callable[[], Callable[[object, int], int]]
+    parse_modifiers: Callable[[], ModifierParser]
+
+
+@dataclass(frozen=True)
+class LooseComponentIO:
+    build_inventory_item_info: Callable[[], Callable[[int], InventoryItemInfo | None]]
+    get_inventory_item_ids: Callable[[], Callable[[], list[int]]]
+    item_type: Callable[[], type[ItemType]]
+    rune_standalone_kind: Callable[[], str]
+    has_signature: Callable[[], Callable[[tuple[tuple[int, int, int], ...], ArmorUpgradeIdentity], bool]]
+    dedupe_identifiers: Callable[[], Callable[[list[object]], list[str]]]
+
+
+def snapshots_match(expected: ArmorUpgradeSnapshot, current: ArmorUpgradeSnapshot) -> bool:
+    return bool(
+        int(current.item_id) == int(expected.item_id)
+        and int(current.model_id) == int(expected.model_id)
+        and int(current.item_type_id) == int(expected.item_type_id)
+        and current.raw_modifiers == expected.raw_modifiers
+        and current.upgrades == expected.upgrades
+        and current.linkages == expected.linkages
+    )
+
+
+def positive_gain(before: dict[int, int], current: dict[int, int]) -> tuple[int, ...]:
+    return tuple(
+        sorted(
+            item_id
+            for item_id, quantity in current.items()
+            if max(0, int(quantity)) > max(0, int(before.get(item_id, 0)))
+        )
+    )
+
+
+def get_armor_upgrade_post_extraction_error(
+    expected: ArmorUpgradeSnapshot, current: ArmorUpgradeSnapshot, target: ArmorUpgradeIdentity, *, io: ArmorCarrierIO
+) -> str:
+    """Require exact target/linkage removal while preserving every unselected identity carrier."""
+
+    expected_counts = Counter(expected.raw_modifiers)
+    current_counts = Counter(current.raw_modifiers)
+    expected_remaining = tuple(upgrade for upgrade in expected.upgrades if upgrade != target)
+    expected_remaining_linkages = tuple(
+        linkage
+        for linkage in expected.linkages
+        if not (linkage.upgrade_identifier == target.identifier and linkage.option == target.option)
+    )
+
+    if any(
+        upgrade.identifier == target.identifier
+        and upgrade.option == target.option
+        and upgrade.signature == target.signature
+        for upgrade in current.upgrades
+    ):
+        return "selected armor upgrade is still installed after confirmation"
+    for triple in target.signature:
+        if expected_counts[triple] != 1:
+            return "captured selected armor signature is not singular"
+        if current_counts[triple] != 0:
+            return "selected armor upgrade signature remains after confirmation"
+
+    expected_target_carriers = io.carrier_triples()(
+        expected.raw_modifiers,
+        target.generic_carrier_upgrade_id,
+    )
+    if target.generic_carrier_upgrade_id is not None:
+        if len(expected_target_carriers) != 1:
+            return "captured selected generic Rune carrier is not singular"
+        current_target_carriers = io.carrier_triples()(
+            current.raw_modifiers,
+            target.generic_carrier_upgrade_id,
+        )
+        if current_target_carriers:
+            return "selected generic Rune carrier remains after confirmation"
+
+    for upgrade in expected_remaining:
+        for triple in upgrade.signature:
+            if expected_counts[triple] != 1 or current_counts[triple] != 1:
+                return "unselected armor upgrade signature count changed after extraction"
+        expected_upgrade_carriers = io.carrier_triples()(
+            expected.raw_modifiers,
+            upgrade.generic_carrier_upgrade_id,
+        )
+        if upgrade.generic_carrier_upgrade_id is not None:
+            current_upgrade_carriers = io.carrier_triples()(
+                current.raw_modifiers,
+                upgrade.generic_carrier_upgrade_id,
+            )
+            if len(expected_upgrade_carriers) != 1 or current_upgrade_carriers != expected_upgrade_carriers:
+                return "unselected generic Rune carrier identity changed after extraction"
+
+    for linkage in expected.linkages:
+        expected_carrier_count = expected_counts[linkage.carrier]
+        if expected_carrier_count != 1:
+            return "captured armor UpgradeRune linkage carrier is not singular"
+        linkage_targets_selected_upgrade = bool(
+            linkage.upgrade_identifier == target.identifier and linkage.option == target.option
+        )
+        required_current_count = 0 if linkage_targets_selected_upgrade else 1
+        if current_counts[linkage.carrier] != required_current_count:
+            if linkage_targets_selected_upgrade:
+                return "selected Rune linkage carrier remains after extraction"
+            return "unselected Rune linkage carrier count changed after extraction"
+
+    if current.upgrades != expected_remaining:
+        return "unselected armor upgrade identity changed after extraction"
+    if current.linkages != expected_remaining_linkages:
+        return "armor UpgradeRune linkage identity changed after extraction"
+    return ""
+
+
+def validate_inventory_shortcut_salvage_kit(
+    kit_id: int, kit_model_id: int = 0, *, option: object | None = SALVAGE_OPTION_MATERIALS, io: ClickedKitIO
+) -> tuple[int, str]:
+    live_kit, reason = io.get_live_item_for_action()(int(kit_id), int(kit_model_id))
+    if live_kit is None:
+        return 0, reason or "The clicked salvage kit is no longer available."
+    if not io.is_salvage_kit()(live_kit):
+        return 0, "The clicked item is no longer a salvage kit."
+
+    live_model_id = max(0, io.safe_int()(getattr(live_kit, "model_id", 0), 0))
+    if live_model_id not in io.supported_salvage_kit_model_ids():
+        return 0, "The clicked salvage kit type is not supported by Merchant Rules."
+    if io.get_item_uses()(int(kit_id)) <= 0:
+        return 0, "The clicked salvage kit has no uses left."
+    if option is not None and not io.salvage_kit_model_supports_option()(live_model_id, option):
+        return 0, (
+            f"The clicked {io.get_salvage_kit_label()(int(kit_id))} is not compatible with "
+            f"{io.get_salvage_option_label()(option)}."
+        )
+    return int(kit_id), ""
+
+
+def get_normal_salvage_kit_id(*, io: CarriedKitIO) -> int:
+    item_api = io.item_api()
+    if item_api is None:
+        return 0
+
+    best_kit_id = 0
+    best_uses: int | None = None
+    for item_id in io.get_inventory_item_ids()():
+        try:
+            model_id = int(item_api.GetModelID(item_id))
+        except Exception:
+            continue
+        if model_id not in io.normal_salvage_kit_model_ids():
+            continue
+        try:
+            uses = max(0, int(item_api.Usage.GetUses(item_id)))
+        except Exception:
+            uses = 0
+        if uses <= 0:
+            continue
+        if best_uses is None or uses < best_uses:
+            best_uses = uses
+            best_kit_id = int(item_id)
+    return best_kit_id
+
+
+def get_upgrade_salvage_kit_id(*, io: CarriedKitIO) -> int:
+    item_api = io.item_api()
+    if item_api is None:
+        return 0
+
+    best_by_model: dict[int, int] = {}
+    for item_id in io.get_inventory_item_ids()():
+        try:
+            model_id = int(item_api.GetModelID(item_id))
+        except Exception:
+            continue
+        if model_id not in io.upgrade_salvage_kit_model_ids():
+            continue
+        try:
+            uses = max(0, int(item_api.Usage.GetUses(item_id)))
+        except Exception:
+            uses = 0
+        if uses <= 0:
+            continue
+        best_by_model.setdefault(model_id, int(item_id))
+
+    for model_id in io.upgrade_salvage_kit_model_ids():
+        kit_id = int(best_by_model.get(model_id, 0))
+        if kit_id > 0:
+            return kit_id
+    return 0
+
+
+def get_salvage_kit_id_for_option(
+    option: object, *, preferred_kit_id: int = 0, preferred_kit_model_id: int = 0, io: SelectedKitIO
+) -> int:
+    if max(0, io.safe_int()(preferred_kit_id, 0)) > 0:
+        kit_id, reason = io.validate_salvage_kit()(
+            max(0, int(preferred_kit_id)),
+            max(0, int(preferred_kit_model_id)),
+            option=option,
+        )
+        if kit_id <= 0 and reason:
+            io.debug_log()(f"MR Salvage clicked kit skipped: {reason}")
+        return kit_id
+
+    resolved_option = io.resolve_salvage_operation()(option)
+    if resolved_option in io.salvage_upgrade_options() or io.is_auto_exact()(option):
+        return io.get_upgrade_salvage_kit_id()()
+    return io.get_normal_salvage_kit_id()()
+
+
+def capture_armor_upgrade_snapshot(
+    item_id: int, *, allow_no_upgrades: bool = False, io: ArmorSnapshotIO
+) -> tuple[ArmorUpgradeSnapshot | None, str]:
+    """Capture a strict carried-armor identity for repeated transaction revalidation."""
+
+    safe_item_id = max(0, io.safe_int()(item_id, 0))
+    if safe_item_id <= 0:
+        return None, "invalid item id"
+    try:
+        if safe_item_id not in {int(candidate_id) for candidate_id in io.get_inventory_item_ids()()}:
+            return None, "item is no longer in carried inventory"
+    except Exception as exc:
+        return None, f"inventory membership check failed: {exc}"
+
+    item = io.build_inventory_item_info()(safe_item_id)
+    if item is None:
+        return None, "live item snapshot is unavailable"
+    if not bool(item.is_armor_piece):
+        return None, "item is not armor"
+    if int(item.item_type_id) == int(io.item_type().Rune_Mod):
+        return None, "standalone Rune/Insignia components cannot be source armor"
+    if str(item.standalone_kind or "").strip():
+        return None, "standalone upgrade components cannot be source armor"
+    if not bool(item.identified):
+        return None, "armor is not identified"
+    if not bool(item.salvageable):
+        return None, "armor is not salvageable"
+    if bool(item.is_stackable) or max(0, int(item.quantity)) != 1:
+        return None, "stacked or malformed armor quantity is unsupported"
+
+    raw_modifiers = tuple(getattr(item, "raw_modifiers", ()) or ())
+    if not raw_modifiers:
+        try:
+            raw_modifiers = io.get_item_modifier_values()(safe_item_id)
+        except Exception as exc:
+            return None, f"raw modifier read failed: {exc}"
+    try:
+        item_type_enum = io.item_type()(int(item.item_type_id))
+    except Exception:
+        item_type_enum = io.item_type().Unknown
+    try:
+        _is_weapon_like, is_armor_piece, parse_item_type = io.classify_inventory_item_type()(
+            safe_item_id,
+            item_type_enum,
+        )
+    except Exception as exc:
+        return None, f"armor type classification failed: {exc}"
+    if not is_armor_piece or parse_item_type not in io.armor_piece_types():
+        return None, "armor type cannot be parsed deterministically"
+
+    corroborating_upgrades: tuple[object, ...] | None = None
+    corroborating_upgrades_error = ""
+    if io.has_superior_ritualist_rune_carrier()(raw_modifiers):
+        corroborating_upgrades, corroborating_upgrades_error = io.read_item_mods_upgrades()(safe_item_id)
+    parse_state = io.parse_armor()(
+        raw_modifiers,
+        parse_item_type,
+        int(item.model_id),
+        mod_db=io.mod_db(),
+        mod_db_load_error=io.mod_db_load_error(),
+        parser=io.parse_modifiers(),
+        corroborating_upgrades=corroborating_upgrades,
+        corroborating_upgrades_error=corroborating_upgrades_error,
+    )
+    if parse_state.error:
+        return None, parse_state.error
+    if not parse_state.upgrades and not allow_no_upgrades:
+        return None, "no exact runes.json Rune or Insignia identity is installed"
+    return (
+        io.snapshot_factory()(
+            item_id=safe_item_id,
+            model_id=int(item.model_id),
+            item_type_id=int(item.item_type_id),
+            name=str(item.name or f"Model {int(item.model_id)}"),
+            raw_modifiers=tuple(raw_modifiers),
+            upgrades=parse_state.upgrades,
+            linkages=parse_state.linkages,
+        ),
+        "",
+    )
+
+
+def capture_standalone_armor_upgrade_component_quantities(
+    identity: ArmorUpgradeIdentity, *, io: LooseComponentIO
+) -> dict[int, int]:
+    """Find carried loose components with the exact extracted runes.json signature."""
+
+    quantities: dict[int, int] = {}
+    for item_id in io.get_inventory_item_ids()():
+        item = io.build_inventory_item_info()(int(item_id))
+        if item is None:
+            continue
+        if int(item.item_type_id) != int(io.item_type().Rune_Mod):
+            continue
+        if str(item.standalone_kind or "") != io.rune_standalone_kind():
+            continue
+        raw_modifiers = tuple(getattr(item, "raw_modifiers", ()) or ())
+        if not io.has_signature()(raw_modifiers, identity):
+            continue
+        exact_identifiers = io.dedupe_identifiers()(getattr(item, "rune_identifiers", []))
+        if exact_identifiers != [identity.identifier]:
+            continue
+        quantities[int(item.item_id)] = max(1, int(item.quantity))
+    return quantities

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections.abc import Container
 from collections.abc import Generator
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from typing import Protocol
+
+if TYPE_CHECKING:
+    from Sources.icefox.MerchantRules.inventory_evidence import InventoryItemInfo
+    from Sources.icefox.MerchantRules.planning import PlanResult
 
 type _Steps[T] = Generator[object, None, T]
 type _Get[T] = Callable[[], T]
@@ -159,3 +165,233 @@ def execute_open_merchant_sales(
         else:
             counts.timeout_failures += 1
         yield from io.get_wait()(40)
+
+
+class _MutableSale(Protocol):
+    @property
+    def item_id(self) -> int: ...
+
+    quantity_to_sell: int
+
+
+class _MakeSale[S](Protocol):
+    def __call__(self, *, item_id: int, model_id: int, label: str, quantity_to_sell: int) -> S: ...
+
+
+class _SelectSale[S](Protocol):
+    def __call__(
+        self, item_id: int, quantity_to_sell: int = 0, /, *, model_id: int = 0, label: str = ""
+    ) -> S | None: ...
+
+
+@dataclass(frozen=True)
+class ManualSaleSelectionIO[S]:
+    merchant_type: _Get[str]
+    fallback: _Get[Callable[[PlanResult], set[int]]]
+    matching: _Get[Callable[[PlanResult], list[int]]]
+    debug_filter: _Get[Callable[[PlanResult, list[int], set[int]], None]]
+    add_sale: _Get[Callable[[dict[int, S], S | None], None]]
+    select_sale: _Get[_SelectSale[S]]
+    has_groups: _Get[Callable[[], bool]]
+    manual_sell: _Get[bool]
+    any_merchant: _Get[bool]
+    sell_materials: _Get[bool]
+    sell_runes: _Get[bool]
+    sell_normal: _Get[bool]
+    merchant_types: _Get[set[str]]
+
+
+def get_manual_merchant_sale_for_item_id[S](
+    item_id: int,
+    quantity_to_sell: int = 0,
+    *,
+    model_id: int = 0,
+    label: str = "",
+    safe_int: _Get[Callable[[object, int], int]],
+    item_info: _Get[Callable[[int], InventoryItemInfo | None]],
+    model_label: _Get[Callable[[int], str]],
+    item_model: _Get[Callable[[int], int]],
+    make_sale: _Get[_MakeSale[S]],
+) -> S | None:
+    safe_item_id = max(0, safe_int()(item_id, 0))
+    if safe_item_id <= 0:
+        return None
+    item = item_info()(safe_item_id)
+    if item is not None:
+        safe_model_id = int(item.model_id)
+        safe_label = str(item.name or "").strip() or model_label()(safe_model_id)
+    else:
+        safe_model_id = max(0, safe_int()(model_id, 0))
+        if safe_model_id <= 0:
+            try:
+                safe_model_id = max(0, int(item_model()(safe_item_id)))
+            except Exception:
+                safe_model_id = 0
+        safe_label = str(label or "").strip() or model_label()(safe_model_id) or f"Item {safe_item_id}"
+    return make_sale()(
+        item_id=safe_item_id,
+        model_id=safe_model_id,
+        label=safe_label,
+        quantity_to_sell=max(0, safe_int()(quantity_to_sell, 0)),
+    )
+
+
+def add_manual_merchant_sale[S: _MutableSale](
+    sales_by_item_id: dict[int, S],
+    sale: S | None,
+) -> None:
+    if sale is None or int(sale.item_id) <= 0:
+        return
+    existing = sales_by_item_id.get(int(sale.item_id))
+    if existing is None:
+        sales_by_item_id[int(sale.item_id)] = sale
+        return
+    existing_quantity = max(0, int(existing.quantity_to_sell))
+    next_quantity = max(0, int(sale.quantity_to_sell))
+    existing.quantity_to_sell = (
+        0 if existing_quantity <= 0 or next_quantity <= 0 else max(existing_quantity, next_quantity)
+    )
+
+
+def get_manual_material_fallback_merchant_sell_item_ids(
+    plan: PlanResult,
+    *,
+    safe_int: _Get[Callable[[object, int], int]],
+    item_info: _Get[Callable[[int], InventoryItemInfo | None]],
+    item_model: _Get[Callable[[int], int]],
+    merchant_type: _Get[str],
+    will_execute: _Get[str],
+    materials: _Get[Container[int]],
+) -> set[int]:
+    fallback_model_ids = {
+        int(entry.model_id)
+        for entry in plan.entries
+        if str(entry.action_type) == "sell"
+        and str(entry.merchant_type) == merchant_type()
+        and str(entry.state) == will_execute()
+        and int(entry.model_id) in materials()
+        and "merchant fallback" in str(entry.reason or "").casefold()
+    }
+    if not fallback_model_ids:
+        return set()
+
+    fallback_item_ids: set[int] = set()
+    for item_id in plan.merchant_sell_item_ids:
+        safe_item_id = max(0, safe_int()(item_id, 0))
+        if safe_item_id <= 0:
+            continue
+        try:
+            model_id = int(item_model()(safe_item_id))
+        except Exception:
+            item = item_info()(safe_item_id)
+            model_id = int(item.model_id) if item is not None else 0
+        if model_id in fallback_model_ids:
+            fallback_item_ids.add(safe_item_id)
+    return fallback_item_ids
+
+
+def get_manual_matching_merchant_sell_item_ids(
+    plan: PlanResult,
+    *,
+    fallback: _Get[Callable[[PlanResult], set[int]]],
+) -> list[int]:
+    trader_owned_item_ids = {int(sale.item_id) for sale in plan.material_sales if int(sale.item_id) > 0}
+    trader_owned_item_ids.update(int(sale.item_id) for sale in plan.rune_trader_sales if int(sale.item_id) > 0)
+    trader_owned_item_ids.update(fallback()(plan))
+    return [
+        int(item_id)
+        for item_id in plan.merchant_sell_item_ids
+        if int(item_id) > 0 and int(item_id) not in trader_owned_item_ids
+    ]
+
+
+def debug_manual_vendor_sell_filter(
+    plan: PlanResult,
+    matching_merchant_sell_item_ids: list[int],
+    material_fallback_item_ids: set[int],
+    *,
+    debug: _Get[Callable[[str], None]],
+    debug_enabled: _Get[bool],
+    any_merchant: _Get[bool],
+    sell_materials: _Get[bool],
+    sell_runes: _Get[bool],
+) -> None:
+    if not debug_enabled() or not plan.merchant_sell_item_ids:
+        return
+    trader_sale_item_ids = {int(sale.item_id) for sale in plan.material_sales if int(sale.item_id) > 0}
+    trader_sale_item_ids.update(int(sale.item_id) for sale in plan.rune_trader_sales if int(sale.item_id) > 0)
+    trader_sale_item_ids.update(int(item_id) for item_id in material_fallback_item_ids)
+    excluded_count = len([item_id for item_id in plan.merchant_sell_item_ids if int(item_id) in trader_sale_item_ids])
+    debug()(
+        "Manual vendor merchant-sell filter: "
+        f"planned={len(plan.merchant_sell_item_ids)} matching={len(matching_merchant_sell_item_ids)} "
+        f"trader_owned_or_fallback={excluded_count}"
+    )
+    if excluded_count <= 0:
+        return
+    if not any_merchant():
+        debug()(
+            "Manual vendor skipped trader-targeted merchant fallback item(s) because "
+            "'Allow selected sell groups at any regular merchant' is off."
+        )
+        return
+    if material_fallback_item_ids and not sell_materials():
+        debug()("Manual vendor skipped material merchant fallback item(s) because the materials fallback group is off.")
+    if plan.rune_trader_sales and not sell_runes():
+        debug()("Manual vendor skipped rune/insignia merchant fallback item(s) because the rune fallback group is off.")
+
+
+def select_manual_sales[S](
+    plan: PlanResult,
+    *,
+    io: ManualSaleSelectionIO[S],
+) -> dict[int, S]:
+    normal_merchant_sales: dict[int, S] = {}
+    material_fallback_item_ids = io.fallback()(plan)
+    matching_merchant_sell_item_ids = io.matching()(plan)
+    io.debug_filter()(
+        plan,
+        matching_merchant_sell_item_ids,
+        material_fallback_item_ids,
+    )
+    if io.manual_sell() and io.merchant_type() in io.merchant_types():
+        for item_id in matching_merchant_sell_item_ids:
+            io.add_sale()(
+                normal_merchant_sales,
+                io.select_sale()(int(item_id)),
+            )
+
+    if io.any_merchant() and io.merchant_type() in io.merchant_types() and io.has_groups()():
+        if io.sell_normal():
+            for item_id in matching_merchant_sell_item_ids:
+                io.add_sale()(
+                    normal_merchant_sales,
+                    io.select_sale()(int(item_id)),
+                )
+        if io.sell_materials():
+            for sale in plan.material_sales:
+                io.add_sale()(
+                    normal_merchant_sales,
+                    io.select_sale()(
+                        int(sale.item_id),
+                        int(sale.quantity_to_sell),
+                        model_id=int(sale.model_id),
+                        label=sale.label,
+                    ),
+                )
+            for item_id in material_fallback_item_ids:
+                io.add_sale()(
+                    normal_merchant_sales,
+                    io.select_sale()(int(item_id)),
+                )
+        if io.sell_runes():
+            for sale in plan.rune_trader_sales:
+                io.add_sale()(
+                    normal_merchant_sales,
+                    io.select_sale()(
+                        int(sale.item_id),
+                        model_id=int(sale.model_id),
+                        label=sale.label,
+                    ),
+                )
+    return normal_merchant_sales
