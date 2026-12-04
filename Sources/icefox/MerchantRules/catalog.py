@@ -21,6 +21,13 @@ from Sources.icefox.MerchantRules.configuration import SELL_KIND_ARMOR
 from Sources.icefox.MerchantRules.configuration import SELL_KIND_WEAPONS
 from Sources.icefox.MerchantRules.configuration import dedupe_model_ids as _session_dedupe_model_ids
 from Sources.icefox.MerchantRules.item_values import safe_int as _session_safe_int
+from Sources.icefox.MerchantRules.weapon_mod_normalization import get_weapon_mod_type_name as _get_weapon_mod_type_name
+from Sources.icefox.MerchantRules.weapon_mod_normalization import (
+    normalize_weapon_mod_component_kind as _normalize_weapon_mod_component_kind,
+)
+from Sources.icefox.MerchantRules.weapon_mod_normalization import (
+    normalize_weapon_mod_target_item_type as _normalize_weapon_mod_target_item_type,
+)
 
 # The following helpers build the Merchant Rules runtime index from normalized rows.  The shipped
 # ``CATALOG`` above remains the canonical package data; this index is deliberately fed by this
@@ -62,25 +69,8 @@ _EXACT_NON_RUNTIME_ITEM_TYPES = frozenset(
 )
 
 
-def _safe_int(value: object, default: int = 0) -> int:
-    try:
-        if isinstance(value, str):
-            return int(value.strip(), 0)
-        return int(cast(Any, value))
-    except Exception:
-        return default
-
-
-def _dedupe_model_ids(model_ids: list[int]) -> list[int]:
-    unique: list[int] = []
-    seen: set[int] = set()
-    for value in model_ids:
-        model_id = max(0, _safe_int(value, 0))
-        if model_id <= 0 or model_id in seen:
-            continue
-        seen.add(model_id)
-        unique.append(model_id)
-    return unique
+_safe_int = _session_safe_int
+_dedupe_model_ids = _session_dedupe_model_ids
 
 
 def _resolve_model_id_value(raw_value: object) -> int:
@@ -974,32 +964,6 @@ def _get_catalog_entry_priority(
     return priority
 
 
-def _normalize_weapon_mod_target_item_type(raw_value: object) -> str:
-    if raw_value is None:
-        return ''
-    enum_name = str(getattr(raw_value, 'name', '') or '').strip()
-    if enum_name:
-        return enum_name
-    if isinstance(raw_value, str):
-        candidate = raw_value.strip()
-        if not candidate:
-            return ''
-        if candidate in getattr(ItemType, '__members__', {}):
-            return candidate
-        try:
-            return ItemType(int(candidate, 0)).name
-        except Exception:
-            return candidate
-    try:
-        return ItemType(int(cast(Any, raw_value))).name
-    except Exception:
-        return str(raw_value or '').strip()
-
-
-def _normalize_weapon_mod_component_kind(raw_value: object) -> str:
-    return str(raw_value or '').strip()
-
-
 def _normalize_weapon_mod_variant_parts(
     identifier: object,
     target_item_type: object,
@@ -1041,11 +1005,6 @@ def _humanize_weapon_mod_component_kind(component_kind: object) -> str:
     if not safe_component_kind:
         return ''
     return re.sub(r'(?<!^)(?=[A-Z])', ' ', safe_component_kind).strip()
-
-
-def _get_weapon_mod_type_name(weapon_mod: object) -> str:
-    mod_type = getattr(weapon_mod, 'mod_type', None)
-    return str(getattr(mod_type, 'name', mod_type) or '').strip()
 
 
 def _is_expandable_weapon_mod_type(weapon_mod: object) -> bool:
@@ -1665,6 +1624,63 @@ def humanize_exact_item_type(
     return re.sub(r"\s+", " ", raw_name.replace("_", " ")).strip()
 
 
+def get_exact_catalog_filter_entry(entry: dict[str, object]) -> dict[str, object]:
+    """Classify typed Exact rows from their typed metadata, not a colliding model number."""
+    if entry.get("item_type_id") is None:
+        return entry
+    filtered_entry = dict(entry)
+    filtered_entry["model_id"] = 0
+    return filtered_entry
+
+
+@dataclass(frozen=True)
+class CatalogFilterInputs:
+    get_catalog_entry_filter_text: Callable[[], Callable[[dict[str, object]], str]]
+    get_catalog_entry_rune_model_kinds: Callable[[], Callable[[dict[str, object], str], set[str]]]
+    catalog_entry_is_common_material: Callable[[], Callable[[dict[str, object], str, str], bool]]
+    catalog_entry_is_rare_material: Callable[[], Callable[[dict[str, object], str, str], bool]]
+    get_cleanup_deposit_filter_match_keys: Callable[[], Callable[[dict[str, object]], set[str]]]
+    safe_int: Callable[[], Callable[[object, int], int]]
+    normalize_text: Callable[[], Callable[[object], str]]
+    normalize_category: Callable[[], Callable[[object], str]]
+    normalize_subcategory: Callable[[], Callable[[str, object], str]]
+    is_common_material: Callable[[], Callable[[int], bool]]
+    is_rare_material: Callable[[], Callable[[int], bool]]
+    is_scroll_model: Callable[[], Callable[[int], bool]]
+    materials_filter: Callable[[], str]
+    materials_common_filter: Callable[[], str]
+    materials_rare_filter: Callable[[], str]
+    upgrades_filter: Callable[[], str]
+    upgrades_bag_filter: Callable[[], str]
+    upgrades_runes_filter: Callable[[], str]
+    upgrades_insignias_filter: Callable[[], str]
+    upgrades_inscriptions_filter: Callable[[], str]
+    weapon_prefix_fragments_filter: Callable[[], tuple[str, ...]]
+    upgrades_weapon_prefix_filter: Callable[[], str]
+    weapon_suffix_fragments_filter: Callable[[], tuple[str, ...]]
+    upgrades_weapon_suffix_filter: Callable[[], str]
+    equipment_filter: Callable[[], str]
+    equipment_offhands_filter: Callable[[], str]
+    equipment_weapons_filter: Callable[[], str]
+    equipment_armor_filter: Callable[[], str]
+    consumables_filter: Callable[[], str]
+    consumables_scrolls_filter: Callable[[], str]
+    combat_consumable_fragments_filter: Callable[[], tuple[str, ...]]
+    consumables_combat_filter: Callable[[], str]
+    party_consumable_fragments_filter: Callable[[], tuple[str, ...]]
+    consumables_party_filter: Callable[[], str]
+    summoning_fragments_filter: Callable[[], tuple[str, ...]]
+    consumables_summoning_filter: Callable[[], str]
+    consumables_other_filter: Callable[[], str]
+    other_filter: Callable[[], str]
+    other_utility_filter: Callable[[], str]
+    other_trophies_filter: Callable[[], str]
+    top_keys_filter: Callable[[], frozenset[str]]
+    all_filter: Callable[[], str]
+    other_unknown_filter: Callable[[], str]
+    is_recipe_model: Callable[[int], bool]
+
+
 class CatalogSession:
     """Own one widget's published Catalog state, indexes and queries."""
 
@@ -1683,7 +1699,9 @@ class CatalogSession:
         is_armor_rune_catalog_name: Callable[[Callable[[], object]], bool],
         is_armor_salvage_catalog_name: Callable[[Callable[[], object]], bool],
         get_search_result_limit: Callable[[], int],
+        filter_inputs: CatalogFilterInputs | None = None,
     ) -> None:
+        self._catalog_filter_inputs = filter_inputs
         self._ranked_catalog_search = ranker
         self._item_type_enum = item_type_enum
         self._weapon_item_type_ids = weapon_item_type_ids
@@ -2499,9 +2517,194 @@ class CatalogSession:
         matches.sort(key=lambda match: match[0])
         return [entry for _, entry in matches[: max(1, int(limit))]]
 
+    @property
+    def _filter_inputs(self) -> CatalogFilterInputs:
+        if self._catalog_filter_inputs is None:
+            raise ValueError("Catalog facet operations require filter_inputs.")
+        return self._catalog_filter_inputs
+
+    def get_catalog_entry_filter_text(self, entry: dict[str, object]) -> str:
+        parts: list[object] = [
+            entry.get("name", ""),
+            entry.get("item_type", ""),
+            entry.get("material_type", ""),
+            entry.get("category", ""),
+            entry.get("sub_category", ""),
+            entry.get("skin", ""),
+            entry.get("wiki_url", ""),
+        ]
+        for key in ("attributes", "enum_names", "rune_model_names"):
+            raw_values = entry.get(key, [])
+            if isinstance(raw_values, (list, tuple, set)):
+                parts.extend(cast(Iterable[object], raw_values))
+
+        alias_labels = entry.get("alias_labels", {})
+        if isinstance(alias_labels, dict):
+            for raw_alias, display_name in cast(dict[object, object], alias_labels).items():
+                parts.append(raw_alias)
+                parts.append(display_name)
+
+        return self._filter_inputs.normalize_text()(" ".join(str(part or "") for part in parts))
+
+    def get_catalog_entry_rune_model_kinds(self, entry: dict[str, object], entry_text: str) -> set[str]:
+        kinds: set[str] = set()
+        raw_kinds = entry.get("rune_model_kinds", [])
+        if isinstance(raw_kinds, (list, tuple, set)):
+            for raw_kind in cast(Iterable[object], raw_kinds):
+                kind = str(raw_kind or "").strip().lower()
+                if kind in {"rune", "insignia"}:
+                    kinds.add(kind)
+
+        if "insignia" in entry_text:
+            kinds.add("insignia")
+        if "rune" in entry_text and "rune of holding" not in entry_text:
+            kinds.add("rune")
+        return kinds
+
+    def catalog_entry_is_common_material(
+        self,
+        entry: dict[str, object],
+        material_type: str,
+        sub_category: str,
+    ) -> bool:
+        model_id = max(0, self._filter_inputs.safe_int()(entry.get("model_id", 0), 0))
+        return (
+            material_type == "common"
+            or sub_category in {"commonmaterial", "common materials"}
+            or self._filter_inputs.is_common_material()(model_id)
+        )
+
+    def catalog_entry_is_rare_material(
+        self,
+        entry: dict[str, object],
+        material_type: str,
+        sub_category: str,
+    ) -> bool:
+        model_id = max(0, self._filter_inputs.safe_int()(entry.get("model_id", 0), 0))
+        return (
+            material_type == "rare"
+            or sub_category in {"rarematerial", "rare materials"}
+            or self._filter_inputs.is_rare_material()(model_id)
+        )
+
+    def get_cleanup_deposit_filter_match_keys(self, entry: dict[str, object]) -> set[str]:
+        matches: set[str] = set()
+        model_id = max(0, self._filter_inputs.safe_int()(entry.get("model_id", 0), 0))
+        item_type = self._filter_inputs.normalize_text()(entry.get("item_type", ""))
+        material_type = self._filter_inputs.normalize_text()(entry.get("material_type", ""))
+        category = self._filter_inputs.normalize_text()(entry.get("category", ""))
+        sub_category = self._filter_inputs.normalize_text()(entry.get("sub_category", ""))
+        entry_text = self._filter_inputs.get_catalog_entry_filter_text()(entry)
+
+        def add_match(top_key: str, sub_key: str) -> None:
+            matches.add(top_key)
+            matches.add(sub_key)
+
+        if self._filter_inputs.catalog_entry_is_common_material()(entry, material_type, sub_category):
+            add_match(self._filter_inputs.materials_filter(), self._filter_inputs.materials_common_filter())
+        if self._filter_inputs.catalog_entry_is_rare_material()(entry, material_type, sub_category):
+            add_match(self._filter_inputs.materials_filter(), self._filter_inputs.materials_rare_filter())
+
+        is_bag_upgrade = "rune of holding" in entry_text
+        if is_bag_upgrade:
+            add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_bag_filter())
+
+        rune_kinds = self._filter_inputs.get_catalog_entry_rune_model_kinds()(entry, entry_text)
+        if "rune" in rune_kinds and not is_bag_upgrade:
+            add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_runes_filter())
+        if "insignia" in rune_kinds:
+            add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_insignias_filter())
+
+        is_rune_mod = item_type == "rune mod"
+        is_inscription = bool(is_rune_mod and "inscription" in entry_text)
+        if is_inscription:
+            add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_inscriptions_filter())
+        if is_rune_mod and not is_inscription:
+            if any(fragment in entry_text for fragment in self._filter_inputs.weapon_prefix_fragments_filter()):
+                add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_weapon_prefix_filter())
+            if any(fragment in entry_text for fragment in self._filter_inputs.weapon_suffix_fragments_filter()):
+                add_match(self._filter_inputs.upgrades_filter(), self._filter_inputs.upgrades_weapon_suffix_filter())
+
+        if item_type in {"offhand", "shield", "focus", "offhandorshield", "offhand or shield"}:
+            add_match(self._filter_inputs.equipment_filter(), self._filter_inputs.equipment_offhands_filter())
+        elif self._is_weapon_catalog_item_type(item_type):
+            add_match(self._filter_inputs.equipment_filter(), self._filter_inputs.equipment_weapons_filter())
+        if self._is_armor_catalog_item_type(item_type) or (
+            item_type == "salvage"
+            and self._is_armor_salvage_catalog_name(lambda: entry.get("name", ""))
+            and not self._is_armor_rune_catalog_name(lambda: entry.get("name", ""))
+        ):
+            add_match(self._filter_inputs.equipment_filter(), self._filter_inputs.equipment_armor_filter())
+
+        consumable_specific = False
+        if (
+            item_type == "scroll"
+            or category == "scroll"
+            or "scroll" in sub_category
+            or self._filter_inputs.is_scroll_model()(model_id)
+        ):
+            add_match(self._filter_inputs.consumables_filter(), self._filter_inputs.consumables_scrolls_filter())
+            consumable_specific = True
+        if (
+            self._filter_inputs.is_recipe_model(model_id)
+            or category == "deathpenaltyremoval"
+            or any(fragment in entry_text for fragment in self._filter_inputs.combat_consumable_fragments_filter())
+        ):
+            add_match(self._filter_inputs.consumables_filter(), self._filter_inputs.consumables_combat_filter())
+            consumable_specific = True
+        if (
+            category in {"alcohol", "party", "sweet"}
+            or item_type == "present"
+            or any(fragment in entry_text for fragment in self._filter_inputs.party_consumable_fragments_filter())
+        ):
+            add_match(self._filter_inputs.consumables_filter(), self._filter_inputs.consumables_party_filter())
+            consumable_specific = True
+        if any(fragment in entry_text for fragment in self._filter_inputs.summoning_fragments_filter()):
+            add_match(self._filter_inputs.consumables_filter(), self._filter_inputs.consumables_summoning_filter())
+            consumable_specific = True
+        if item_type == "usable" and not consumable_specific:
+            add_match(self._filter_inputs.consumables_filter(), self._filter_inputs.consumables_other_filter())
+
+        if item_type in {"bag", "dye", "key", "kit"} and not is_bag_upgrade:
+            add_match(self._filter_inputs.other_filter(), self._filter_inputs.other_utility_filter())
+        if item_type in {
+            "bundle",
+            "cc shards",
+            "costume",
+            "costume headpiece",
+            "gold coin",
+            "materials zcoins",
+            "minipet",
+            "quest item",
+            "storybook",
+            "trophy",
+        }:
+            add_match(self._filter_inputs.other_filter(), self._filter_inputs.other_trophies_filter())
+
+        if not (matches & (self._filter_inputs.top_keys_filter() - {self._filter_inputs.all_filter()})):
+            add_match(self._filter_inputs.other_filter(), self._filter_inputs.other_unknown_filter())
+        return matches
+
+    def catalog_entry_matches_cleanup_deposit_filter(
+        self,
+        entry: dict[str, object],
+        category: object,
+        subcategory: object,
+    ) -> bool:
+        safe_category = self._filter_inputs.normalize_category()(category)
+        safe_subcategory = self._filter_inputs.normalize_subcategory()(safe_category, subcategory)
+        if safe_category == self._filter_inputs.all_filter():
+            return True
+        match_keys = self._filter_inputs.get_cleanup_deposit_filter_match_keys()(entry)
+        if safe_subcategory == self._filter_inputs.all_filter():
+            return safe_category in match_keys
+        return safe_subcategory in match_keys
+
 
 __all__ = [
+    'CatalogFilterInputs',
     'CatalogSession',
+    'get_exact_catalog_filter_entry',
     'humanize_exact_item_type',
     'CatalogLoadResult',
     'CatalogLoader',

@@ -63,6 +63,7 @@ from Sources.icefox.MerchantRules import identify_execution as _identify_executi
 from Sources.icefox.MerchantRules import inventory_evidence as _inventory_evidence
 from Sources.icefox.MerchantRules import item_values as _item_values
 from Sources.icefox.MerchantRules import merchant_sales as _merchant_sales
+from Sources.icefox.MerchantRules import multibox_batch as _multibox_batch
 from Sources.icefox.MerchantRules import owned_work as _owned_work
 from Sources.icefox.MerchantRules import planning as _planning
 from Sources.icefox.MerchantRules import preview as _preview
@@ -114,9 +115,13 @@ from Sources.icefox.MerchantRules.catalog import WEAPON_MOD_CHOICE_KIND_VARIANT
 from Sources.icefox.MerchantRules.catalog import WEAPON_MOD_CHOICE_SEPARATOR
 from Sources.icefox.MerchantRules.catalog import WEAPON_MOD_GENERIC_KEY_PREFIX
 from Sources.icefox.MerchantRules.catalog import WEAPON_MOD_VARIANT_KEY_PREFIX
+from Sources.icefox.MerchantRules.catalog import CatalogFilterInputs
 from Sources.icefox.MerchantRules.catalog import CatalogSession
 from Sources.icefox.MerchantRules.catalog import build_catalog_alias_labels as _catalog_build_catalog_alias_labels
 from Sources.icefox.MerchantRules.catalog import get_catalog_entry_priority as _catalog_get_catalog_entry_priority
+from Sources.icefox.MerchantRules.catalog import (
+    get_exact_catalog_filter_entry as _catalog_get_exact_catalog_filter_entry,
+)
 from Sources.icefox.MerchantRules.catalog import humanize_model_id_enum_name as _humanize_model_id_enum_name
 from Sources.icefox.MerchantRules.catalog import get_rune_profession_label as _get_rune_profession_label
 from Sources.icefox.MerchantRules.catalog import get_weapon_mod_type_name as _get_weapon_mod_type_name
@@ -133,6 +138,7 @@ from Sources.icefox.MerchantRules.catalog import normalize_weapon_mod_variant_pa
 from Sources.icefox.MerchantRules.catalog import resolve_rune_description_template as _catalog_resolve_rune_description_template
 from Sources.icefox.MerchantRules.catalog import format_weapon_mod_variant_label as _format_weapon_mod_variant_label
 from Sources.icefox.MerchantRules.catalog_search import RankedCatalogSearch
+from Sources.icefox.MerchantRules.preview import normalize_preview_entry_reason_display_text
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_NOT_CHANGED_STATUS_ORDER
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_ALREADY_DONE
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_BLOCKED
@@ -142,7 +148,6 @@ from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_SKIPPED
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_UNSAFE
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_WARNING
 from Sources.icefox.MerchantRules.preview_status import classify_skipped_preview_entry as _classify_skipped_preview_entry
-from Sources.icefox.MerchantRules.preview_text import normalize_preview_entry_reason_display_text
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPERATION_ORDER as SALVAGE_OPERATION_ORDER
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPERATION_VALUES as SALVAGE_OPERATION_VALUES
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_AUTO_UPGRADE as SALVAGE_OPTION_AUTO_UPGRADE
@@ -3621,19 +3626,7 @@ class ManualVendorContext:
     trader_item_ids: list[int] = field(default_factory=list)
 
 
-@dataclass
-class MultiboxAccountStatus:
-    """Track one follower's request lifecycle, summary counts, and terminal success state."""
-
-    email: str
-    display_name: str = ""
-    state: str = "idle"
-    status_label: str = ""
-    summary: str = ""
-    detail: str = ""
-    primary_count: int = 0
-    secondary_count: int = 0
-    success: bool = False
+MultiboxAccountStatus = _multibox_batch.MultiboxAccountStatus
 
 
 @dataclass
@@ -3844,37 +3837,15 @@ _dedupe_weapon_item_type_ids = _rule_normalizer.dedupe_weapon_item_type_ids
 
 
 def _parse_agent_selector_point(step: dict[str, object]) -> tuple[float, float] | None:
-    point = step.get("point")
-    if isinstance(point, (list, tuple)) and len(point) >= 2:
-        try:
-            return float(point[0]), float(point[1])
-        except (TypeError, ValueError):
-            return None
-    if "x" in step and "y" in step:
-        try:
-            return float(step["x"]), float(step["y"])
-        except (TypeError, ValueError):
-            return None
-    return None
+    return _service_observation.parse_agent_selector_point(step)
 
 
 def _parse_agent_selector_float(value: object, default: float) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
+    return _service_observation.parse_agent_selector_float(value, default)
 
 
 def _parse_agent_selector_bool(value: object, default: bool) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"1", "true", "yes", "on"}:
-            return True
-        if normalized in {"0", "false", "no", "off"}:
-            return False
-    return default
+    return _service_observation.parse_agent_selector_bool(value, default)
 
 
 def _get_named_agent_target_definition(agent_kind: object, target_key: object) -> object | None:
@@ -3932,13 +3903,9 @@ def _get_agent_search_origin(agent_api: object) -> tuple[tuple[float, float] | N
 
 
 def _named_agent_target_has_authoritative_identity(agent_kind: str, target_key: object) -> bool:
-    target = _get_named_agent_target_definition(agent_kind, target_key)
-    if target is None:
-        return False
-    if getattr(target, "encoded_names", ()):
-        return True
-    model_id = getattr(target, "model_id", None)
-    return model_id is not None and _safe_int(model_id, 0) > 0
+    return _service_observation.named_agent_target_has_authoritative_identity(
+        agent_kind, target_key, io=_AGENT_SELECTOR_IO
+    )
 
 
 def _agent_named_target_display_matches(agent_id: int, named_target: object) -> bool:
@@ -3994,6 +3961,27 @@ def _log_agent_selector_failure(recipe_name: object, message: str) -> None:
         pass
 
 
+def _acquire_agent_selector_apis() -> tuple[object, object]:
+    from Py4GWCoreLib import Agent
+    from Py4GWCoreLib import AgentArray
+
+    return Agent, AgentArray
+
+
+_AGENT_SELECTOR_IO = _service_observation.AgentSelectorBindings(
+    acquire_agent_and_agent_array=_acquire_agent_selector_apis,
+    read_default_radius=lambda: OUTPOST_SERVICE_SEARCH_MAX_DIST,
+    get_point_parser=lambda: _parse_agent_selector_point,
+    get_float_parser=lambda: _parse_agent_selector_float,
+    get_bool_parser=lambda: _parse_agent_selector_bool,
+    get_named_target=lambda: _get_named_agent_target_definition,
+    get_safe_int=lambda: _safe_int,
+    get_encoded_match=lambda: _agent_encoded_name_matches,
+    get_search_origin=lambda: _get_agent_search_origin,
+    get_log_failure=lambda: _log_agent_selector_failure,
+)
+
+
 def resolve_agent_xy_from_step(
     step: dict[str, object],
     *,
@@ -4010,112 +3998,15 @@ def resolve_agent_xy_from_step(
     return ``None`` and can optionally be logged for the calling recipe.
     """
 
-    try:
-        from Py4GWCoreLib import Agent
-        from Py4GWCoreLib import AgentArray
-    except Exception as exc:
-        if log_failures:
-            _log_agent_selector_failure(recipe_name, f"Agent resolver unavailable at index {step_idx}: {exc}")
-        return None
-
-    safe_step = step if isinstance(step, dict) else {}
-    if default_max_dist is None:
-        default_max_dist = OUTPOST_SERVICE_SEARCH_MAX_DIST
-
-    explicit_point = _parse_agent_selector_point(safe_step)
-    if explicit_point is not None:
-        return explicit_point
-
-    max_dist = _parse_agent_selector_float(safe_step.get("max_dist", default_max_dist), default_max_dist)
-    if max_dist <= 0:
-        max_dist = default_max_dist
-
-    named_target_key = str(safe_step.get(agent_kind, "") or "").strip()
-    named_target = _get_named_agent_target_definition(agent_kind, named_target_key)
-    target_name = str(
-        safe_step.get(
-            "target",
-            safe_step.get("name_contains", safe_step.get("agent_name", safe_step.get("enemy_name", ""))),
-        )
-        or ""
-    ).strip()
-    model_id_raw = safe_step.get("model_id", None)
-    model_id = _safe_int(model_id_raw, 0) if model_id_raw is not None else None
-    if model_id is None:
-        named_model_id = getattr(named_target, "model_id", None)
-        if named_model_id is not None:
-            model_id = _safe_int(named_model_id, 0)
-
-    encoded_names = getattr(named_target, "encoded_names", ()) if named_target is not None else ()
-    if not target_name and named_target is not None and not encoded_names and model_id is None:
-        target_name = str(getattr(named_target, "display_name", "") or "").strip()
-
-    safe_agent_kind = str(agent_kind or "").strip()
-    if safe_agent_kind == "npc":
-        agent_array = AgentArray.GetNPCMinipetArray()
-    elif safe_agent_kind == "gadget":
-        agent_array = AgentArray.GetGadgetArray()
-    else:
-        if log_failures:
-            _log_agent_selector_failure(recipe_name, f"Unsupported agent resolver kind: {safe_agent_kind!r}")
-        return None
-
-    player_xy, player_xy_source = _get_agent_search_origin(Agent)
-    if player_xy is None:
-        if log_failures:
-            _log_agent_selector_failure(
-                recipe_name,
-                f"Could not resolve a safe player position at index {step_idx}: {player_xy_source}",
-            )
-        return None
-    px, py = player_xy
-    agent_array = AgentArray.Filter.ByDistance(agent_array, (px, py), max_dist)
-    agent_array = AgentArray.Sort.ByDistance(agent_array, (px, py))
-    nearest = _parse_agent_selector_bool(safe_step.get("nearest", False), False)
-    if nearest and not target_name and model_id is None and not encoded_names:
-        if agent_array:
-            return Agent.GetXY(int(agent_array[0]))
-        if log_failures:
-            _log_agent_selector_failure(
-                recipe_name,
-                f"No nearest {safe_agent_kind} found within {max_dist:.0f} at index {step_idx}",
-            )
-        return None
-
-    exact_name = _parse_agent_selector_bool(safe_step.get("exact_name", False), False)
-
-    def matches_agent(agent_id: int) -> bool:
-        try:
-            if model_id is not None and _safe_int(Agent.GetModelID(agent_id), 0) != model_id:
-                return False
-
-            if encoded_names and not _agent_encoded_name_matches(agent_id, encoded_names):
-                return False
-
-            if target_name:
-                agent_name = str(Agent.GetNameByID(agent_id) or "").strip()
-                if not agent_name:
-                    return False
-                agent_name_l = agent_name.casefold()
-                target_name_cmp = target_name.casefold()
-                return agent_name_l == target_name_cmp if exact_name else target_name_cmp in agent_name_l
-
-            return model_id is not None or bool(encoded_names)
-        except Exception:
-            return False
-
-    if target_name or model_id is not None or encoded_names:
-        matches = AgentArray.Filter.ByCondition(agent_array, matches_agent)
-        matches = AgentArray.Sort.ByDistance(matches, (px, py))
-        if matches:
-            return Agent.GetXY(int(matches[0]))
-
-    if log_failures:
-        _log_agent_selector_failure(
-            recipe_name,
-            f"Could not resolve {safe_agent_kind} within {max_dist:.0f} at index {step_idx}",
-        )
-    return None
+    return _service_observation.resolve_agent_xy_from_step(
+        step,
+        recipe_name=recipe_name,
+        step_idx=step_idx,
+        agent_kind=agent_kind,
+        default_max_dist=default_max_dist,
+        log_failures=log_failures,
+        io=_AGENT_SELECTOR_IO,
+    )
 
 
 _is_common_crafting_material_model = _planning.is_common_crafting_material_model
@@ -6002,6 +5893,78 @@ class MerchantRulesWidget:
     def protected_item_targets(self, value: list[ExactProtectionTarget]) -> None:
         self._active_configuration.protected_item_targets = value
 
+    @property
+    def multibox_statuses(self) -> dict[str, MultiboxAccountStatus]:
+        return self._multibox_batch.statuses
+
+    @multibox_statuses.setter
+    def multibox_statuses(self, value: dict[str, MultiboxAccountStatus]) -> None:
+        self._multibox_batch.statuses = value
+
+    @property
+    def multibox_active_request_id(self) -> str:
+        return self._multibox_batch.active_request_id
+
+    @multibox_active_request_id.setter
+    def multibox_active_request_id(self, value: str) -> None:
+        self._multibox_batch.active_request_id = value
+
+    @property
+    def multibox_active_action(self) -> str:
+        return self._multibox_batch.active_action
+
+    @multibox_active_action.setter
+    def multibox_active_action(self, value: str) -> None:
+        self._multibox_batch.active_action = value
+
+    @property
+    def multibox_active_profile_generation(self) -> int | None:
+        return self._multibox_batch.active_profile_generation
+
+    @multibox_active_profile_generation.setter
+    def multibox_active_profile_generation(self, value: int | None) -> None:
+        self._multibox_batch.active_profile_generation = value
+
+    @property
+    def multibox_pending_accounts(self) -> list[str]:
+        return self._multibox_batch.pending_accounts
+
+    @multibox_pending_accounts.setter
+    def multibox_pending_accounts(self, value: list[str]) -> None:
+        self._multibox_batch.pending_accounts = value
+
+    @property
+    def multibox_running_email(self) -> str:
+        return self._multibox_batch.running_email
+
+    @multibox_running_email.setter
+    def multibox_running_email(self, value: str) -> None:
+        self._multibox_batch.running_email = value
+
+    @property
+    def multibox_running_started_at_ms(self) -> int:
+        return self._multibox_batch.running_started_at_ms
+
+    @multibox_running_started_at_ms.setter
+    def multibox_running_started_at_ms(self, value: int) -> None:
+        self._multibox_batch.running_started_at_ms = value
+
+    @property
+    def multibox_running_accounts(self) -> dict[str, int]:
+        return self._multibox_batch.running_accounts
+
+    @multibox_running_accounts.setter
+    def multibox_running_accounts(self, value: dict[str, int]) -> None:
+        self._multibox_batch.running_accounts = value
+
+    @property
+    def multibox_request_counter(self) -> int:
+        return self._multibox_batch.request_counter
+
+    @multibox_request_counter.setter
+    def multibox_request_counter(self, value: int) -> None:
+        self._multibox_batch.request_counter = value
+
     def __init__(self):
         self.initialized = False
         self._active_configuration = _configuration.ActiveConfiguration(
@@ -6082,6 +6045,9 @@ class MerchantRulesWidget:
                 association_from_json=lambda: character_profile_association_from_json,
                 association_to_json=lambda: character_profile_association_to_json,
                 copy_payload=lambda: deepcopy,
+                get_multibox_live_doc=lambda: self._live_config_doc,
+                get_multibox_writer=lambda: self._write_live_profile_payload,
+                get_multibox_serializer=lambda: self._serialize_profile_payload,
                 path_lexists=lambda: os.path.lexists,
                 path_basename=lambda: os.path.basename,
                 path_splitext=lambda: os.path.splitext,
@@ -6421,6 +6387,52 @@ class MerchantRulesWidget:
             is_armor_rune_catalog_name=lambda read: _is_armor_rune_catalog_name(read()),
             is_armor_salvage_catalog_name=lambda read: _is_armor_salvage_catalog_name(read()),
             get_search_result_limit=lambda: SEARCH_RESULT_LIMIT,
+            filter_inputs=CatalogFilterInputs(
+                get_catalog_entry_filter_text=lambda: self._get_catalog_entry_filter_text,
+                get_catalog_entry_rune_model_kinds=lambda: self._get_catalog_entry_rune_model_kinds,
+                catalog_entry_is_common_material=lambda: self._catalog_entry_is_common_material,
+                catalog_entry_is_rare_material=lambda: self._catalog_entry_is_rare_material,
+                get_cleanup_deposit_filter_match_keys=lambda: self._get_cleanup_deposit_filter_match_keys,
+                safe_int=lambda: _safe_int,
+                normalize_text=lambda: _normalize_catalog_search_text,
+                normalize_category=lambda: _normalize_deposit_filter_category,
+                normalize_subcategory=lambda: _normalize_deposit_filter_subcategory,
+                is_common_material=lambda: _is_common_crafting_material_model,
+                is_rare_material=lambda: _is_rare_crafting_material_model,
+                is_scroll_model=lambda: _is_scroll_trader_stock_model,
+                materials_filter=lambda: DEPOSIT_FILTER_MATERIALS,
+                materials_common_filter=lambda: DEPOSIT_FILTER_MATERIALS_COMMON,
+                materials_rare_filter=lambda: DEPOSIT_FILTER_MATERIALS_RARE,
+                upgrades_filter=lambda: DEPOSIT_FILTER_UPGRADES,
+                upgrades_bag_filter=lambda: DEPOSIT_FILTER_UPGRADES_BAG,
+                upgrades_runes_filter=lambda: DEPOSIT_FILTER_UPGRADES_RUNES,
+                upgrades_insignias_filter=lambda: DEPOSIT_FILTER_UPGRADES_INSIGNIAS,
+                upgrades_inscriptions_filter=lambda: DEPOSIT_FILTER_UPGRADES_INSCRIPTIONS,
+                weapon_prefix_fragments_filter=lambda: DEPOSIT_FILTER_WEAPON_PREFIX_FRAGMENTS,
+                upgrades_weapon_prefix_filter=lambda: DEPOSIT_FILTER_UPGRADES_WEAPON_PREFIX,
+                weapon_suffix_fragments_filter=lambda: DEPOSIT_FILTER_WEAPON_SUFFIX_FRAGMENTS,
+                upgrades_weapon_suffix_filter=lambda: DEPOSIT_FILTER_UPGRADES_WEAPON_SUFFIX,
+                equipment_filter=lambda: DEPOSIT_FILTER_EQUIPMENT,
+                equipment_offhands_filter=lambda: DEPOSIT_FILTER_EQUIPMENT_OFFHANDS,
+                equipment_weapons_filter=lambda: DEPOSIT_FILTER_EQUIPMENT_WEAPONS,
+                equipment_armor_filter=lambda: DEPOSIT_FILTER_EQUIPMENT_ARMOR,
+                consumables_filter=lambda: DEPOSIT_FILTER_CONSUMABLES,
+                consumables_scrolls_filter=lambda: DEPOSIT_FILTER_CONSUMABLES_SCROLLS,
+                combat_consumable_fragments_filter=lambda: DEPOSIT_FILTER_COMBAT_CONSUMABLE_FRAGMENTS,
+                consumables_combat_filter=lambda: DEPOSIT_FILTER_CONSUMABLES_COMBAT,
+                party_consumable_fragments_filter=lambda: DEPOSIT_FILTER_PARTY_CONSUMABLE_FRAGMENTS,
+                consumables_party_filter=lambda: DEPOSIT_FILTER_CONSUMABLES_PARTY,
+                summoning_fragments_filter=lambda: DEPOSIT_FILTER_SUMMONING_FRAGMENTS,
+                consumables_summoning_filter=lambda: DEPOSIT_FILTER_CONSUMABLES_SUMMONING,
+                consumables_other_filter=lambda: DEPOSIT_FILTER_CONSUMABLES_OTHER,
+                other_filter=lambda: DEPOSIT_FILTER_OTHER,
+                other_utility_filter=lambda: DEPOSIT_FILTER_OTHER_UTILITY,
+                other_trophies_filter=lambda: DEPOSIT_FILTER_OTHER_TROPHIES,
+                top_keys_filter=lambda: DEPOSIT_FILTER_TOP_KEYS,
+                all_filter=lambda: DEPOSIT_FILTER_ALL,
+                other_unknown_filter=lambda: DEPOSIT_FILTER_OTHER_UNKNOWN,
+                is_recipe_model=lambda model_id: model_id in CONSUMABLE_CRAFTER_RECIPES_BY_MODEL,
+            ),
         )
         self._protection_policy = ProtectionPolicy(
             normalizer=_rule_normalizer,
@@ -6600,11 +6612,38 @@ class MerchantRulesWidget:
         self.sell_protection_jump_target: SellProtectionJumpTarget | None = None
         self.rule_ui_structure_changed = False
         self.multibox_selected_accounts: dict[str, bool] = {}
-        self.multibox_statuses: dict[str, MultiboxAccountStatus] = {}
+        self._multibox_batch = _multibox_batch.MultiboxBatchSession(
+            _multibox_batch.BatchBindings(
+                get_normalize_email=lambda: _normalize_multibox_account_email,
+                get_status_type=lambda: MultiboxAccountStatus,
+                get_display_name=lambda: self._get_multibox_display_name_from_email,
+                read_generation=lambda: self.merchant_rules_profile_generation,
+                wall_time=lambda: time.time(),
+                get_active_email_map=lambda: self._get_multibox_active_email_map,
+                include_protected=lambda: self.destroy_include_protected_items,
+                instant_destroy=lambda: self._is_destroy_auto_enabled(),
+                get_debug=lambda: self._debug_log,
+                get_build_profile=lambda: self._build_profile_payload,
+                get_write_profile=lambda: self._write_profile_payload_for_account,
+                get_send=lambda: self._send_multibox_command,
+                reload_opcode=lambda: MERCHANT_RULES_OPCODE_RELOAD_PROFILE,
+                preview_opcode=lambda: MERCHANT_RULES_OPCODE_PREVIEW,
+                execute_result_opcode=lambda: MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                execute_opcode=lambda: MERCHANT_RULES_OPCODE_EXECUTE,
+                status_opcode=lambda: MERCHANT_RULES_OPCODE_STATUS_RESULT,
+                error_opcode=lambda: MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                single_or_preview_timeout=lambda: MULTIBOX_REMOTE_TIMEOUT_MS,
+                execute_map_timeout=lambda: MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS,
+                get_next_request_id=lambda: self._next_multibox_request_id,
+                get_clear=lambda: self._clear_multibox_batch_runtime,
+                get_set_status=lambda: self._set_multibox_status,
+            )
+        )
+        self.multibox_statuses = {}
         self.multibox_active_request_id = ""
         self.multibox_active_action = ""
-        self.multibox_active_profile_generation: int | None = None
-        self.multibox_pending_accounts: list[str] = []
+        self.multibox_active_profile_generation = None
+        self.multibox_pending_accounts = []
         self.multibox_running_email = ""
         self.multibox_running_started_at_ms = 0
         self.show_main_window = False
@@ -6637,7 +6676,7 @@ class MerchantRulesWidget:
         self.floating_ui_ini_key = ""
         self.floating_ui_ini_loaded = False
         self.floating_button = None
-        self.multibox_running_accounts: dict[str, int] = {}
+        self.multibox_running_accounts = {}
         self.multibox_request_counter = 0
 
     def _emit_saved_profile_warning(self, message: Callable[[], str]) -> None:
@@ -7995,159 +8034,174 @@ class MerchantRulesWidget:
         if protections_workspace:
             self.active_protections_workspace = protections_workspace
 
-    def _apply_inventory_shortcut_protect(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_type_id = _safe_int(getattr(item, "item_type_id", -1), -1)
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_protect(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not protect this item because Merchant Rules could not read it."
-            return
-        target = ExactProtectionTarget(
-            model_id=model_id,
-            item_type_id=item_type_id if _is_valid_exact_item_type_id(item_type_id) else None,
-        )
-        if target.item_type_id is None and model_id in _normalize_protected_item_model_ids(self.protected_item_model_ids):
+
+        def duplicate(item_label: str) -> None:
             self.status_message = f"{item_label} is already protected."
-            return
-        if target.item_type_id is not None and (
-            target.item_type_id,
-            target.model_id,
-        ) in self._get_protected_item_typed_target_set():
-            self.status_message = f"{item_label} is already protected."
-            return
-        if not self._add_exact_protection_target(target):
+
+        def failed(item_label: str) -> None:
             self.status_message = f"Could not add {item_label} to Protected Items."
-            return
-        self._focus_inventory_shortcut_workspace(
-            RULES_WORKSPACE_PROTECTIONS,
-            protections_workspace=PROTECTIONS_WORKSPACE_PROTECTED_ITEMS,
-        )
-        self.active_protected_items_workspace = PROTECTED_ITEMS_WORKSPACE_EXACT
-        if target.item_type_id is None:
-            status_message = (
-                "Item protected with a broad protection because its type could not be determined: "
-                f"{item_label}. Preview again before execution."
+
+        def finish(target: ExactProtectionTarget, item_label: str) -> None:
+            self._focus_inventory_shortcut_workspace(
+                RULES_WORKSPACE_PROTECTIONS,
+                protections_workspace=PROTECTIONS_WORKSPACE_PROTECTED_ITEMS,
             )
-            log_message = f"added broad model protection for {item_label} because item type could not be determined."
-        else:
-            status_message = f"Protected {item_label}. Preview again before execution."
-            log_message = f"added {item_label} to Protected Items."
-        self._finish_inventory_shortcut_config_change(
-            status_message,
-            log_message=log_message,
+            self.active_protected_items_workspace = PROTECTED_ITEMS_WORKSPACE_EXACT
+            if target.item_type_id is None:
+                status_message = (
+                    "Item protected with a broad protection because its type could not be determined: "
+                    f"{item_label}. Preview again before execution."
+                )
+                log_message = (
+                    f"added broad model protection for {item_label} because item type could not be determined."
+                )
+            else:
+                status_message = f"Protected {item_label}. Preview again before execution."
+                log_message = f"added {item_label} to Protected Items."
+            self._finish_inventory_shortcut_config_change(
+                status_message,
+                log_message=log_message,
+            )
+
+        _configuration.apply_inventory_shortcut_protect(
+            item,
+            io=_configuration.ProtectShortcutIO(
+                add_target=lambda: self._add_exact_protection_target,
+                typed_targets=lambda: self._get_protected_item_typed_target_set,
+                protected_models=lambda: self.protected_item_model_ids,
+                normalize_models=lambda: _normalize_protected_item_model_ids,
+                is_valid_type=lambda: _is_valid_exact_item_type_id,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate=duplicate,
+                failed=failed,
+                finish=finish,
+            ),
         )
 
-    def _apply_inventory_shortcut_deposit_target(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        target_scope = _infer_cleanup_target_scope_from_inventory_item(item)
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_deposit_target(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not add this item because Merchant Rules could not read it."
-            return
-        existing_targets = _normalize_cleanup_targets(self.cleanup_targets)
-        if any(_cleanup_target_key(target) == (model_id, target_scope) for target in existing_targets):
+
+        def duplicate(item_label: str) -> None:
             self.status_message = f"{item_label} is already in Deposit Targets."
-            return
-        if not self._add_cleanup_target(model_id, keep_on_character=0, scope=target_scope):
+
+        def failed(item_label: str) -> None:
             self.status_message = f"Could not add {item_label} to Deposit Targets."
-            return
-        self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_CLEANUP)
-        self._finish_inventory_shortcut_config_change(
-            f"Added {item_label} to Deposit Targets. Preview again before execution.",
-            log_message=f"added {item_label} to Deposit Targets.",
+
+        def finish(item_label: str) -> None:
+            self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_CLEANUP)
+            self._finish_inventory_shortcut_config_change(
+                f"Added {item_label} to Deposit Targets. Preview again before execution.",
+                log_message=f"added {item_label} to Deposit Targets.",
+            )
+
+        _configuration.apply_inventory_shortcut_deposit_target(
+            item,
+            io=_configuration.DepositTargetShortcutIO(
+                add_target=lambda: self._add_cleanup_target,
+                target_key=lambda: _cleanup_target_key,
+                targets=lambda: self.cleanup_targets,
+                normalize_targets=lambda: _normalize_cleanup_targets,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                item_scope=lambda: _infer_cleanup_target_scope_from_inventory_item,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate=duplicate,
+                failed=failed,
+                finish=finish,
+            ),
         )
 
-    def _apply_inventory_shortcut_deposit_keep_out(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_deposit_keep_out(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not keep this item out because Merchant Rules could not read it."
-            return
-        if model_id in _normalize_cleanup_blacklist_model_ids(self.cleanup_blacklist_model_ids):
+
+        def duplicate(item_label: str) -> None:
             self.status_message = f"{item_label} is already kept out of deposits."
-            return
-        if not self._add_cleanup_blacklist_model_id(model_id):
+
+        def failed(item_label: str) -> None:
             self.status_message = f"Could not keep {item_label} out of deposits."
-            return
-        self._focus_inventory_shortcut_workspace(
-            RULES_WORKSPACE_PROTECTIONS,
-            protections_workspace=PROTECTIONS_WORKSPACE_CLEANUP,
-        )
-        self._finish_inventory_shortcut_config_change(
-            f"Kept {item_label} out of deposits. Preview again before execution.",
-            log_message=f"added {item_label} to Keep Out Of Deposits.",
+
+        def finish(item_label: str) -> None:
+            self._focus_inventory_shortcut_workspace(
+                RULES_WORKSPACE_PROTECTIONS,
+                protections_workspace=PROTECTIONS_WORKSPACE_CLEANUP,
+            )
+            self._finish_inventory_shortcut_config_change(
+                f"Kept {item_label} out of deposits. Preview again before execution.",
+                log_message=f"added {item_label} to Keep Out Of Deposits.",
+            )
+
+        _configuration.apply_inventory_shortcut_deposit_keep_out(
+            item,
+            io=_configuration.DepositKeepOutShortcutIO(
+                add_model=lambda: self._add_cleanup_blacklist_model_id,
+                blocked_models=lambda: self.cleanup_blacklist_model_ids,
+                normalize_models=lambda: _normalize_cleanup_blacklist_model_ids,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate=duplicate,
+                failed=failed,
+                finish=finish,
+            ),
         )
 
     def _get_exact_sell_rule_model_ids(self, rule: SellRule) -> list[int]:
-        if str(getattr(rule, "kind", "")) not in (SELL_KIND_COMMON_MATERIALS, SELL_KIND_EXPLICIT_MODELS):
-            return []
-        return _get_whitelist_target_model_ids(_normalize_whitelist_targets(getattr(rule, "whitelist_targets", [])))
+        return _configuration.get_exact_sell_rule_model_ids(
+            rule,
+            normalize_targets=lambda: _normalize_whitelist_targets,
+            target_models=lambda: _get_whitelist_target_model_ids,
+            sell_kind_explicit_models=lambda: SELL_KIND_EXPLICIT_MODELS,
+            sell_kind_common_materials=lambda: SELL_KIND_COMMON_MATERIALS,
+        )
 
     def _get_inventory_shortcut_rune_identifier(self, item: InventoryItemInfo) -> str:
-        identifiers = _dedupe_identifiers(_coerce_list(getattr(item, "rune_identifiers", [])))
-        return identifiers[0] if identifiers else ""
+        return _configuration.get_inventory_shortcut_rune_identifier(
+            item,
+            coerce_list=lambda: _coerce_list,
+            dedupe_identifiers=lambda: _dedupe_identifiers,
+        )
 
     def _get_inventory_shortcut_sell_rule_target(self, item: InventoryItemInfo) -> tuple[str, str, str]:
-        destination = self._get_explicit_sell_destination(item)
-        if bool(getattr(item, "is_material", False)) and destination in (
-            MERCHANT_TYPE_MATERIALS,
-            MERCHANT_TYPE_RARE_MATERIALS,
-        ):
-            return SELL_KIND_COMMON_MATERIALS, "Materials", ""
-        if destination == MERCHANT_TYPE_RUNE_TRADER:
-            rune_identifier = self._get_inventory_shortcut_rune_identifier(item)
-            if rune_identifier:
-                return SELL_KIND_RUNE_TRADER_TARGET, "Runes and Insignias", rune_identifier
-        return SELL_KIND_EXPLICIT_MODELS, "Items", ""
+        return _configuration.get_inventory_shortcut_sell_rule_target(
+            item,
+            sell_kind_explicit_models=lambda: SELL_KIND_EXPLICIT_MODELS,
+            sell_kind_rune_trader_target=lambda: SELL_KIND_RUNE_TRADER_TARGET,
+            get_rune_identifier=lambda: self._get_inventory_shortcut_rune_identifier,
+            merchant_type_rune_trader=lambda: MERCHANT_TYPE_RUNE_TRADER,
+            sell_kind_common_materials=lambda: SELL_KIND_COMMON_MATERIALS,
+            merchant_type_rare_materials=lambda: MERCHANT_TYPE_RARE_MATERIALS,
+            merchant_type_materials=lambda: MERCHANT_TYPE_MATERIALS,
+            get_destination=lambda: self._get_explicit_sell_destination,
+        )
 
     def _get_inventory_shortcut_sell_rule_name(self, target_kind: str) -> str:
-        if target_kind == SELL_KIND_COMMON_MATERIALS:
-            return "Review right-click sell materials"
-        if target_kind == SELL_KIND_RUNE_TRADER_TARGET:
-            return "Review right-click sell runes and insignias"
-        return "Review right-click sell items"
+        return _configuration.get_inventory_shortcut_sell_rule_name(
+            target_kind,
+            sell_kind_rune_trader_target=lambda: SELL_KIND_RUNE_TRADER_TARGET,
+            sell_kind_common_materials=lambda: SELL_KIND_COMMON_MATERIALS,
+        )
 
-    def _apply_inventory_shortcut_sell_rule(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_sell_rule(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not add this item because Merchant Rules could not read it."
-            return
 
-        target_kind, target_area_label, rune_identifier = self._get_inventory_shortcut_sell_rule_target(item)
-        if target_kind == SELL_KIND_RUNE_TRADER_TARGET:
-            rune_label = self._get_rune_label(rune_identifier)
-            target_index = -1
-            for index, rule in enumerate(self.sell_rules):
-                if str(getattr(rule, "kind", "")) != SELL_KIND_RUNE_TRADER_TARGET:
-                    continue
-                rune_targets = _normalize_rune_sell_targets(getattr(rule, "rune_sell_targets", []))
-                if any(target.identifier == rune_identifier for target in rune_targets):
-                    self.status_message = f"{rune_label} is already in Sell Runes and Insignias."
-                    return
-                if target_index < 0:
-                    target_index = index
+        def duplicate_rune(rune_label: str) -> None:
+            self.status_message = f"{rune_label} is already in Sell Runes and Insignias."
 
-            created_rule = False
-            if target_index < 0:
-                if not self._append_sell_rule_of_kind(SELL_KIND_RUNE_TRADER_TARGET):
-                    self.status_message = f"Could not create a Sell Runes and Insignias rule for {rune_label}."
-                    return
-                target_index = len(self.sell_rules) - 1
-                self.sell_rules[target_index].enabled = False
-                self.sell_rules[target_index].name = self._get_inventory_shortcut_sell_rule_name(target_kind)
-                created_rule = True
+        def create_rune_failed(rune_label: str) -> None:
+            self.status_message = f"Could not create a Sell Runes and Insignias rule for {rune_label}."
 
-            if not (0 <= target_index < len(self.sell_rules)):
-                self.status_message = f"Could not find a Sell Runes and Insignias rule for {rune_label}."
-                return
+        def missing_rune(rune_label: str) -> None:
+            self.status_message = f"Could not find a Sell Runes and Insignias rule for {rune_label}."
 
-            rule = self.sell_rules[target_index]
-            if not self._add_sell_rule_rune_sell_target(rule, rune_identifier):
-                self.status_message = f"{rune_label} is already in Sell Runes and Insignias."
-                return
-
-            self.sell_rules = _normalize_sell_rules(self.sell_rules)
+        def finish_rune(created_rule: bool, rune_label: str) -> None:
             self._refresh_rule_ui_caches()
             self._focus_inventory_shortcut_workspace(
                 RULES_WORKSPACE_SELL,
@@ -8159,173 +8213,169 @@ class MerchantRulesWidget:
                 else f"Added {rune_label} to Sell Runes and Insignias. Rule on/off state was left unchanged."
             )
             self._finish_inventory_shortcut_config_change(message)
-            return
 
-        target_index = -1
-        for index, rule in enumerate(self.sell_rules):
-            if str(getattr(rule, "kind", "")) != target_kind:
-                continue
-            model_ids = self._get_exact_sell_rule_model_ids(rule)
-            if model_id in model_ids:
-                self.status_message = f"{item_label} is already in Sell {target_area_label}."
-                return
-            if target_index < 0:
-                target_index = index
-
-        created_rule = False
-        if target_index < 0:
-            if not self._append_sell_rule_of_kind(target_kind):
-                self.status_message = f"Could not create a Sell {target_area_label} rule for {item_label}."
-                return
-            target_index = len(self.sell_rules) - 1
-            self.sell_rules[target_index].enabled = False
-            self.sell_rules[target_index].name = self._get_inventory_shortcut_sell_rule_name(target_kind)
-            created_rule = True
-
-        if not (0 <= target_index < len(self.sell_rules)):
-            self.status_message = f"Could not find a Sell {target_area_label} rule for {item_label}."
-            return
-
-        rule = self.sell_rules[target_index]
-        next_model_ids = self._get_exact_sell_rule_model_ids(rule) + [model_id]
-        if not self._set_sell_rule_model_ids(target_index, rule, next_model_ids):
+        def duplicate(item_label: str, target_area_label: str) -> None:
             self.status_message = f"{item_label} is already in Sell {target_area_label}."
-            return
 
-        self.sell_rules = _normalize_sell_rules(self.sell_rules)
-        self._refresh_rule_ui_caches()
-        self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_SELL, sell_rule_kind=target_kind)
-        message = (
-            f"Created a disabled Sell {target_area_label} rule for {item_label}. Review and enable it when ready."
-            if created_rule
-            else f"Added {item_label} to Sell {target_area_label}. Rule on/off state was left unchanged."
+        def create_failed(item_label: str, target_area_label: str) -> None:
+            self.status_message = f"Could not create a Sell {target_area_label} rule for {item_label}."
+
+        def missing(item_label: str, target_area_label: str) -> None:
+            self.status_message = f"Could not find a Sell {target_area_label} rule for {item_label}."
+
+        def finish(target_kind: str, created_rule: bool, item_label: str, target_area_label: str) -> None:
+            self._refresh_rule_ui_caches()
+            self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_SELL, sell_rule_kind=target_kind)
+            message = (
+                f"Created a disabled Sell {target_area_label} rule for {item_label}. Review and enable it when ready."
+                if created_rule
+                else f"Added {item_label} to Sell {target_area_label}. Rule on/off state was left unchanged."
+            )
+            self._finish_inventory_shortcut_config_change(message)
+
+        _configuration.apply_inventory_shortcut_sell_rule(
+            item,
+            io=_configuration.SellShortcutIO(
+                set_models=lambda: self._set_sell_rule_model_ids,
+                model_ids=lambda: self._get_exact_sell_rule_model_ids,
+                normalize_rules=lambda: _normalize_sell_rules,
+                add_rune=lambda: self._add_sell_rule_rune_sell_target,
+                rule_name=lambda: self._get_inventory_shortcut_sell_rule_name,
+                append_rule=lambda: self._append_sell_rule_of_kind,
+                rune_targets=lambda: _normalize_rune_sell_targets,
+                rules=lambda: self.sell_rules,
+                rune_label=lambda: self._get_rune_label,
+                sell_kind_rune_trader_target=lambda: SELL_KIND_RUNE_TRADER_TARGET,
+                target=lambda: self._get_inventory_shortcut_sell_rule_target,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate_rune=duplicate_rune,
+                create_rune_failed=create_rune_failed,
+                missing_rune=missing_rune,
+                finish_rune=finish_rune,
+                duplicate=duplicate,
+                create_failed=create_failed,
+                missing=missing,
+                finish=finish,
+                publish=lambda value: setattr(self, "sell_rules", value),
+            ),
         )
-        self._finish_inventory_shortcut_config_change(message)
 
     def _salvage_rule_is_exact_item_list(self, rule: SalvageRule) -> bool:
-        rarities = _normalize_salvage_rarity_flags(getattr(rule, "rarities", {}))
-        categories = _normalize_salvage_category_flags(getattr(rule, "categories", {}))
-        return not (
-            any(bool(value) for value in rarities.values())
-            or any(bool(value) for value in categories.values())
-            or _salvage_rule_has_upgrade_targets(rule)
+        return _configuration.salvage_rule_is_exact_item_list(
+            rule,
+            has_upgrades=lambda: _salvage_rule_has_upgrade_targets,
+            get_categories=lambda: _normalize_salvage_category_flags,
+            get_rarities=lambda: _normalize_salvage_rarity_flags,
         )
 
-    def _apply_inventory_shortcut_salvage_rule(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_salvage_rule(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not add this item because Merchant Rules could not read it."
-            return
 
-        settings = _normalize_salvage_settings(self.salvage_settings)
-        target_index = -1
-        for index, rule in enumerate(settings.rules):
-            model_ids = _dedupe_model_ids(getattr(rule, "model_ids", []))
-            if model_id in model_ids:
-                self.status_message = f"{item_label} is already in a salvage rule."
-                return
-            if target_index < 0 and self._salvage_rule_is_exact_item_list(rule):
-                target_index = index
-
-        created_rule = False
-        if target_index < 0:
-            settings.rules.append(
-                SalvageRule(
-                    enabled=False,
-                    model_ids=[],
-                    name="Review right-click salvage items",
-                )
-            )
-            target_index = len(settings.rules) - 1
-            created_rule = True
-
-        if not (0 <= target_index < len(settings.rules)):
-            self.status_message = f"Could not find a salvage rule for {item_label}."
-            return
-
-        rule = settings.rules[target_index]
-        next_model_ids = _dedupe_model_ids(getattr(rule, "model_ids", [])) + [model_id]
-        if not self._set_salvage_rule_model_ids(rule, next_model_ids):
+        def duplicate(item_label: str) -> None:
             self.status_message = f"{item_label} is already in a salvage rule."
-            return
 
-        self.salvage_settings = _normalize_salvage_settings(settings)
-        self._refresh_rule_ui_caches()
-        self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_SALVAGE)
-        message = (
-            f"Created a disabled salvage rule for {item_label}. Review and enable it when ready."
-            if created_rule
-            else f"Added {item_label} to an existing salvage rule. Rule on/off state was left unchanged."
+        def missing(item_label: str) -> None:
+            self.status_message = f"Could not find a salvage rule for {item_label}."
+
+        def finish(created_rule: bool, item_label: str) -> None:
+            self._refresh_rule_ui_caches()
+            self._focus_inventory_shortcut_workspace(RULES_WORKSPACE_SALVAGE)
+            message = (
+                f"Created a disabled salvage rule for {item_label}. Review and enable it when ready."
+                if created_rule
+                else f"Added {item_label} to an existing salvage rule. Rule on/off state was left unchanged."
+            )
+            self._finish_inventory_shortcut_config_change(message)
+
+        _configuration.apply_inventory_shortcut_salvage_rule(
+            item,
+            io=_configuration.SalvageShortcutIO(
+                set_models=lambda: self._set_salvage_rule_model_ids,
+                is_exact=lambda: self._salvage_rule_is_exact_item_list,
+                dedupe_models=lambda: _dedupe_model_ids,
+                settings=lambda: self.salvage_settings,
+                normalize_settings=lambda: _normalize_salvage_settings,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate=duplicate,
+                missing=missing,
+                finish=finish,
+                publish=lambda value: setattr(self, "salvage_settings", value),
+            ),
         )
-        self._finish_inventory_shortcut_config_change(message)
 
     def _get_exact_destroy_rule_model_ids(self, rule: DestroyRule) -> list[int]:
-        if str(getattr(rule, "kind", "")) not in (DESTROY_KIND_EXPLICIT_MODELS, DESTROY_KIND_MATERIALS):
-            return []
-        return _get_whitelist_target_model_ids(_normalize_whitelist_targets(getattr(rule, "whitelist_targets", [])))
+        return _configuration.get_exact_destroy_rule_model_ids(
+            rule,
+            normalize_targets=lambda: _normalize_whitelist_targets,
+            target_models=lambda: _get_whitelist_target_model_ids,
+            destroy_kind_materials=lambda: DESTROY_KIND_MATERIALS,
+            destroy_kind_explicit_models=lambda: DESTROY_KIND_EXPLICIT_MODELS,
+        )
 
     def _get_inventory_shortcut_destroy_rule_target(self, item: InventoryItemInfo) -> tuple[str, str]:
-        if bool(getattr(item, "is_material", False)):
-            return DESTROY_KIND_MATERIALS, "Materials"
-        return DESTROY_KIND_EXPLICIT_MODELS, "Items"
+        return _configuration.get_inventory_shortcut_destroy_rule_target(
+            item,
+            destroy_kind_explicit_models=lambda: DESTROY_KIND_EXPLICIT_MODELS,
+            destroy_kind_materials=lambda: DESTROY_KIND_MATERIALS,
+        )
 
     def _get_inventory_shortcut_destroy_rule_name(self, target_kind: str) -> str:
-        if target_kind == DESTROY_KIND_MATERIALS:
-            return "Review right-click destroy materials"
-        return "Review right-click destroy items"
+        return _configuration.get_inventory_shortcut_destroy_rule_name(
+            target_kind,
+            destroy_kind_materials=lambda: DESTROY_KIND_MATERIALS,
+        )
 
-    def _apply_inventory_shortcut_destroy_rule(self, item: InventoryItemInfo):
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_label = self._format_inventory_shortcut_item_label(item)
-        if model_id <= 0:
+    def _apply_inventory_shortcut_destroy_rule(self, item: InventoryItemInfo) -> None:
+        def unreadable() -> None:
             self.status_message = "Could not add this item because Merchant Rules could not read it."
-            return
 
-        target_kind, target_area_label = self._get_inventory_shortcut_destroy_rule_target(item)
-        target_index = -1
-        for index, rule in enumerate(self.destroy_rules):
-            if str(getattr(rule, "kind", "")) != target_kind:
-                continue
-            model_ids = self._get_exact_destroy_rule_model_ids(rule)
-            if model_id in model_ids:
-                self.status_message = f"{item_label} is already in Destroy {target_area_label}."
-                return
-            if target_index < 0:
-                target_index = index
-
-        created_rule = False
-        if target_index < 0:
-            if not self._append_destroy_rule_of_kind(target_kind):
-                self.status_message = f"Could not create a Destroy {target_area_label} rule for {item_label}."
-                return
-            target_index = len(self.destroy_rules) - 1
-            self.destroy_rules[target_index].enabled = False
-            self.destroy_rules[target_index].name = self._get_inventory_shortcut_destroy_rule_name(target_kind)
-            created_rule = True
-
-        if not (0 <= target_index < len(self.destroy_rules)):
-            self.status_message = f"Could not find a Destroy {target_area_label} rule for {item_label}."
-            return
-
-        rule = self.destroy_rules[target_index]
-        next_model_ids = self._get_exact_destroy_rule_model_ids(rule) + [model_id]
-        if not self._set_destroy_rule_model_ids(target_index, rule, next_model_ids):
+        def duplicate(item_label: str, target_area_label: str) -> None:
             self.status_message = f"{item_label} is already in Destroy {target_area_label}."
-            return
 
-        self.destroy_rules = _normalize_destroy_rules(self.destroy_rules)
-        self._refresh_rule_ui_caches()
-        self._focus_inventory_shortcut_workspace(
-            RULES_WORKSPACE_DESTROY,
-            destroy_rule_kind=target_kind,
+        def create_failed(item_label: str, target_area_label: str) -> None:
+            self.status_message = f"Could not create a Destroy {target_area_label} rule for {item_label}."
+
+        def missing(item_label: str, target_area_label: str) -> None:
+            self.status_message = f"Could not find a Destroy {target_area_label} rule for {item_label}."
+
+        def finish(target_kind: str, created_rule: bool, item_label: str, target_area_label: str) -> None:
+            self._refresh_rule_ui_caches()
+            self._focus_inventory_shortcut_workspace(
+                RULES_WORKSPACE_DESTROY,
+                destroy_rule_kind=target_kind,
+            )
+            message = (
+                f"Created a disabled Destroy {target_area_label} rule for {item_label}. Review and enable it when ready."
+                if created_rule
+                else f"Added {item_label} to Destroy {target_area_label}. Rule on/off state was left unchanged."
+            )
+            self._finish_inventory_shortcut_config_change(message)
+
+        _configuration.apply_inventory_shortcut_destroy_rule(
+            item,
+            io=_configuration.DestroyShortcutIO(
+                normalize_rules=lambda: _normalize_destroy_rules,
+                set_models=lambda: self._set_destroy_rule_model_ids,
+                rule_name=lambda: self._get_inventory_shortcut_destroy_rule_name,
+                append_rule=lambda: self._append_destroy_rule_of_kind,
+                model_ids=lambda: self._get_exact_destroy_rule_model_ids,
+                rules=lambda: self.destroy_rules,
+                target=lambda: self._get_inventory_shortcut_destroy_rule_target,
+                label=lambda: self._format_inventory_shortcut_item_label,
+                safe_int=lambda: _safe_int,
+                unreadable=unreadable,
+                duplicate=duplicate,
+                create_failed=create_failed,
+                missing=missing,
+                finish=finish,
+                publish=lambda value: setattr(self, "destroy_rules", value),
+            ),
         )
-        message = (
-            f"Created a disabled Destroy {target_area_label} rule for {item_label}. Review and enable it when ready."
-            if created_rule
-            else f"Added {item_label} to Destroy {target_area_label}. Rule on/off state was left unchanged."
-        )
-        self._finish_inventory_shortcut_config_change(message)
 
     def _get_inventory_shortcut_live_action_subject(self, item: InventoryItemInfo) -> str:
         quantity = max(1, _safe_int(getattr(item, "quantity", 1), 1))
@@ -10085,21 +10135,7 @@ class MerchantRulesWidget:
         )
 
     def _read_validated_multibox_profile_payload(self) -> dict[str, object]:
-        live_doc = self._live_config_doc()
-        if not live_doc.reload():
-            raise OSError("Merchant Rules could not refresh the synchronized live config.")
-        raw_payload = live_doc.get_json("", None)
-        if raw_payload in (None, {}):
-            raise ValueError("The synchronized Merchant Rules live config is empty.")
-        if not isinstance(raw_payload, dict):
-            raise ValueError("The synchronized Merchant Rules live config is malformed.")
-        raw_version = _safe_int(raw_payload.get("version", 0), 0)
-        if raw_version > PROFILE_VERSION:
-            raise ValueError(
-                f"The synchronized Merchant Rules live config version {raw_version} is newer than "
-                f"version {PROFILE_VERSION}."
-            )
-        return deepcopy(self._normalize_profile_payload(raw_payload))
+        return self._live_profile_session.read_validated_multibox_profile_payload()
 
     def _capture_multibox_profile_reload_payload(self) -> dict[str, object] | None:
         try:
@@ -10226,22 +10262,7 @@ class MerchantRulesWidget:
         self._clear_loaded_profile_provenance("multibox synchronization")
         try:
             if profile_payload is not None:
-                normalized_payload = self._normalize_profile_payload(deepcopy(profile_payload))
-                self._write_live_profile_payload(
-                    normalized_payload,
-                    create_backup=False,
-                    force_save=True,
-                )
-                live_doc = self._live_config_doc()
-                if not live_doc.reload():
-                    raise OSError("Merchant Rules could not verify the deferred synchronized live config.")
-                persisted_payload = live_doc.get_json("", None)
-                if not isinstance(persisted_payload, dict):
-                    raise RuntimeError("The deferred synchronized live config is malformed after saving.")
-                if self._serialize_profile_payload(persisted_payload) != self._serialize_profile_payload(
-                    normalized_payload
-                ):
-                    raise RuntimeError("The deferred synchronized live config failed post-save verification.")
+                self._live_profile_session.verify_deferred_multibox_profile_payload(profile_payload)
             return self.reload_profile_from_disk(
                 status_message="Merchant Rules live config reloaded by multibox sync.",
                 preserve_window_geometry=bool(preserve_workspace_state),
@@ -11732,12 +11753,7 @@ class MerchantRulesWidget:
 
     @staticmethod
     def _get_exact_catalog_filter_entry(entry: dict[str, object]) -> dict[str, object]:
-        """Classify typed Exact rows from their typed metadata, not a colliding model number."""
-        if entry.get("item_type_id") is None:
-            return entry
-        filtered_entry = dict(entry)
-        filtered_entry["model_id"] = 0
-        return filtered_entry
+        return _catalog_get_exact_catalog_filter_entry(entry)
 
     def _exact_protection_target_matches_filter(
         self,
@@ -12134,42 +12150,10 @@ class MerchantRulesWidget:
         return True
 
     def _get_catalog_entry_filter_text(self, entry: dict[str, object]) -> str:
-        parts = [
-            entry.get("name", ""),
-            entry.get("item_type", ""),
-            entry.get("material_type", ""),
-            entry.get("category", ""),
-            entry.get("sub_category", ""),
-            entry.get("skin", ""),
-            entry.get("wiki_url", ""),
-        ]
-        for key in ("attributes", "enum_names", "rune_model_names"):
-            raw_values = entry.get(key, [])
-            if isinstance(raw_values, (list, tuple, set)):
-                parts.extend(raw_values)
-
-        alias_labels = entry.get("alias_labels", {})
-        if isinstance(alias_labels, dict):
-            for raw_alias, display_name in alias_labels.items():
-                parts.append(raw_alias)
-                parts.append(display_name)
-
-        return _normalize_catalog_search_text(" ".join(str(part or "") for part in parts))
+        return self._catalog_session.get_catalog_entry_filter_text(entry)
 
     def _get_catalog_entry_rune_model_kinds(self, entry: dict[str, object], entry_text: str) -> set[str]:
-        kinds: set[str] = set()
-        raw_kinds = entry.get("rune_model_kinds", [])
-        if isinstance(raw_kinds, (list, tuple, set)):
-            for raw_kind in raw_kinds:
-                kind = str(raw_kind or "").strip().lower()
-                if kind in {"rune", "insignia"}:
-                    kinds.add(kind)
-
-        if "insignia" in entry_text:
-            kinds.add("insignia")
-        if "rune" in entry_text and "rune of holding" not in entry_text:
-            kinds.add("rune")
-        return kinds
+        return self._catalog_session.get_catalog_entry_rune_model_kinds(entry, entry_text)
 
     def _catalog_entry_is_common_material(
         self,
@@ -12177,12 +12161,7 @@ class MerchantRulesWidget:
         material_type: str,
         sub_category: str,
     ) -> bool:
-        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
-        return (
-            material_type == "common"
-            or sub_category in {"commonmaterial", "common materials"}
-            or _is_common_crafting_material_model(model_id)
-        )
+        return self._catalog_session.catalog_entry_is_common_material(entry, material_type, sub_category)
 
     def _catalog_entry_is_rare_material(
         self,
@@ -12190,110 +12169,10 @@ class MerchantRulesWidget:
         material_type: str,
         sub_category: str,
     ) -> bool:
-        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
-        return (
-            material_type == "rare"
-            or sub_category in {"rarematerial", "rare materials"}
-            or _is_rare_crafting_material_model(model_id)
-        )
+        return self._catalog_session.catalog_entry_is_rare_material(entry, material_type, sub_category)
 
     def _get_cleanup_deposit_filter_match_keys(self, entry: dict[str, object]) -> set[str]:
-        matches: set[str] = set()
-        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
-        item_type = _normalize_catalog_search_text(entry.get("item_type", ""))
-        material_type = _normalize_catalog_search_text(entry.get("material_type", ""))
-        category = _normalize_catalog_search_text(entry.get("category", ""))
-        sub_category = _normalize_catalog_search_text(entry.get("sub_category", ""))
-        entry_text = self._get_catalog_entry_filter_text(entry)
-
-        def add_match(top_key: str, sub_key: str):
-            matches.add(top_key)
-            matches.add(sub_key)
-
-        if self._catalog_entry_is_common_material(entry, material_type, sub_category):
-            add_match(DEPOSIT_FILTER_MATERIALS, DEPOSIT_FILTER_MATERIALS_COMMON)
-        if self._catalog_entry_is_rare_material(entry, material_type, sub_category):
-            add_match(DEPOSIT_FILTER_MATERIALS, DEPOSIT_FILTER_MATERIALS_RARE)
-
-        is_bag_upgrade = "rune of holding" in entry_text
-        if is_bag_upgrade:
-            add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_BAG)
-
-        rune_kinds = self._get_catalog_entry_rune_model_kinds(entry, entry_text)
-        if "rune" in rune_kinds and not is_bag_upgrade:
-            add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_RUNES)
-        if "insignia" in rune_kinds:
-            add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_INSIGNIAS)
-
-        is_rune_mod = item_type == "rune mod"
-        is_inscription = bool(is_rune_mod and "inscription" in entry_text)
-        if is_inscription:
-            add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_INSCRIPTIONS)
-        if is_rune_mod and not is_inscription:
-            if any(fragment in entry_text for fragment in DEPOSIT_FILTER_WEAPON_PREFIX_FRAGMENTS):
-                add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_WEAPON_PREFIX)
-            if any(fragment in entry_text for fragment in DEPOSIT_FILTER_WEAPON_SUFFIX_FRAGMENTS):
-                add_match(DEPOSIT_FILTER_UPGRADES, DEPOSIT_FILTER_UPGRADES_WEAPON_SUFFIX)
-
-        if item_type in {"offhand", "shield", "focus", "offhandorshield", "offhand or shield"}:
-            add_match(DEPOSIT_FILTER_EQUIPMENT, DEPOSIT_FILTER_EQUIPMENT_OFFHANDS)
-        elif _is_weapon_catalog_item_type(item_type):
-            add_match(DEPOSIT_FILTER_EQUIPMENT, DEPOSIT_FILTER_EQUIPMENT_WEAPONS)
-        if _is_armor_catalog_item_type(item_type) or (
-            item_type == "salvage"
-            and _is_armor_salvage_catalog_name(entry.get("name", ""))
-            and not _is_armor_rune_catalog_name(entry.get("name", ""))
-        ):
-            add_match(DEPOSIT_FILTER_EQUIPMENT, DEPOSIT_FILTER_EQUIPMENT_ARMOR)
-
-        consumable_specific = False
-        if (
-            item_type == "scroll"
-            or category == "scroll"
-            or "scroll" in sub_category
-            or _is_scroll_trader_stock_model(model_id)
-        ):
-            add_match(DEPOSIT_FILTER_CONSUMABLES, DEPOSIT_FILTER_CONSUMABLES_SCROLLS)
-            consumable_specific = True
-        if (
-            model_id in CONSUMABLE_CRAFTER_RECIPES_BY_MODEL
-            or category == "deathpenaltyremoval"
-            or any(fragment in entry_text for fragment in DEPOSIT_FILTER_COMBAT_CONSUMABLE_FRAGMENTS)
-        ):
-            add_match(DEPOSIT_FILTER_CONSUMABLES, DEPOSIT_FILTER_CONSUMABLES_COMBAT)
-            consumable_specific = True
-        if (
-            category in {"alcohol", "party", "sweet"}
-            or item_type == "present"
-            or any(fragment in entry_text for fragment in DEPOSIT_FILTER_PARTY_CONSUMABLE_FRAGMENTS)
-        ):
-            add_match(DEPOSIT_FILTER_CONSUMABLES, DEPOSIT_FILTER_CONSUMABLES_PARTY)
-            consumable_specific = True
-        if any(fragment in entry_text for fragment in DEPOSIT_FILTER_SUMMONING_FRAGMENTS):
-            add_match(DEPOSIT_FILTER_CONSUMABLES, DEPOSIT_FILTER_CONSUMABLES_SUMMONING)
-            consumable_specific = True
-        if item_type == "usable" and not consumable_specific:
-            add_match(DEPOSIT_FILTER_CONSUMABLES, DEPOSIT_FILTER_CONSUMABLES_OTHER)
-
-        if item_type in {"bag", "dye", "key", "kit"} and not is_bag_upgrade:
-            add_match(DEPOSIT_FILTER_OTHER, DEPOSIT_FILTER_OTHER_UTILITY)
-        if item_type in {
-            "bundle",
-            "cc shards",
-            "costume",
-            "costume headpiece",
-            "gold coin",
-            "materials zcoins",
-            "minipet",
-            "quest item",
-            "storybook",
-            "trophy",
-        }:
-            add_match(DEPOSIT_FILTER_OTHER, DEPOSIT_FILTER_OTHER_TROPHIES)
-
-        if not (matches & (DEPOSIT_FILTER_TOP_KEYS - {DEPOSIT_FILTER_ALL})):
-            add_match(DEPOSIT_FILTER_OTHER, DEPOSIT_FILTER_OTHER_UNKNOWN)
-        return matches
+        return self._catalog_session.get_cleanup_deposit_filter_match_keys(entry)
 
     def _catalog_entry_matches_cleanup_deposit_filter(
         self,
@@ -12301,14 +12180,7 @@ class MerchantRulesWidget:
         category: object,
         subcategory: object,
     ) -> bool:
-        safe_category = _normalize_deposit_filter_category(category)
-        safe_subcategory = _normalize_deposit_filter_subcategory(safe_category, subcategory)
-        if safe_category == DEPOSIT_FILTER_ALL:
-            return True
-        match_keys = self._get_cleanup_deposit_filter_match_keys(entry)
-        if safe_subcategory == DEPOSIT_FILTER_ALL:
-            return safe_category in match_keys
-        return safe_subcategory in match_keys
+        return self._catalog_session.catalog_entry_matches_cleanup_deposit_filter(entry, category, subcategory)
 
     def _catalog_entry_matches_item_type_filter(
         self,
@@ -12383,24 +12255,26 @@ class MerchantRulesWidget:
         category: object = DEPOSIT_FILTER_ALL,
         subcategory: object = DEPOSIT_FILTER_ALL,
     ) -> str:
-        safe_category = _normalize_deposit_filter_category(category)
-        safe_subcategory = _normalize_deposit_filter_subcategory(safe_category, subcategory)
-        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
-        material_type = _normalize_catalog_search_text(entry.get("material_type", ""))
-        sub_category = _normalize_catalog_search_text(entry.get("sub_category", ""))
-        if safe_category == DEPOSIT_FILTER_MATERIALS:
-            if safe_subcategory == DEPOSIT_FILTER_MATERIALS_RARE:
-                return CLEANUP_TARGET_SCOPE_RARE_MATERIAL
-            if safe_subcategory == DEPOSIT_FILTER_MATERIALS_COMMON:
-                return CLEANUP_TARGET_SCOPE_COMMON_MATERIAL
-            return _infer_cleanup_target_scope_from_model_id(model_id)
-        if safe_category in (DEPOSIT_FILTER_EQUIPMENT, DEPOSIT_FILTER_UPGRADES):
-            return CLEANUP_TARGET_SCOPE_EXACT
-        if material_type == "rare" or sub_category in {"rarematerial", "rare materials"}:
-            return CLEANUP_TARGET_SCOPE_RARE_MATERIAL
-        if material_type == "common" or sub_category in {"commonmaterial", "common materials"}:
-            return CLEANUP_TARGET_SCOPE_COMMON_MATERIAL
-        return _infer_cleanup_target_scope_from_model_id(model_id)
+        return _configuration.get_cleanup_target_scope_for_catalog_entry(
+            entry,
+            category,
+            subcategory,
+            inputs=_configuration.CleanupCatalogScopeInputs(
+                cleanup_target_scope_exact=lambda: CLEANUP_TARGET_SCOPE_EXACT,
+                deposit_filter_upgrades=lambda: DEPOSIT_FILTER_UPGRADES,
+                deposit_filter_equipment=lambda: DEPOSIT_FILTER_EQUIPMENT,
+                infer_scope=lambda: _infer_cleanup_target_scope_from_model_id,
+                cleanup_target_scope_common_material=lambda: CLEANUP_TARGET_SCOPE_COMMON_MATERIAL,
+                deposit_filter_materials_common=lambda: DEPOSIT_FILTER_MATERIALS_COMMON,
+                cleanup_target_scope_rare_material=lambda: CLEANUP_TARGET_SCOPE_RARE_MATERIAL,
+                deposit_filter_materials_rare=lambda: DEPOSIT_FILTER_MATERIALS_RARE,
+                deposit_filter_materials=lambda: DEPOSIT_FILTER_MATERIALS,
+                normalize_text=lambda: _normalize_catalog_search_text,
+                safe_int=lambda: _safe_int,
+                normalize_subcategory=lambda: _normalize_deposit_filter_subcategory,
+                normalize_category=lambda: _normalize_deposit_filter_category,
+            ),
+        )
 
     def _make_cleanup_target_from_catalog_entry(
         self,
@@ -12410,14 +12284,15 @@ class MerchantRulesWidget:
         category: object = DEPOSIT_FILTER_ALL,
         subcategory: object = DEPOSIT_FILTER_ALL,
     ) -> CleanupTarget | None:
-        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
-        if model_id <= 0:
-            return None
-        scope = self._get_cleanup_target_scope_for_catalog_entry(entry, category, subcategory)
-        return CleanupTarget(
-            model_id=model_id,
-            keep_on_character=max(0, int(keep_on_character)),
-            scope=scope,
+        return _configuration.make_cleanup_target_from_catalog_entry(
+            entry,
+            keep_on_character=keep_on_character,
+            category=category,
+            subcategory=subcategory,
+            inputs=_configuration.CleanupCatalogTargetInputs(
+                scope=lambda: self._get_cleanup_target_scope_for_catalog_entry,
+                safe_int=lambda: _safe_int,
+            ),
         )
 
     def _make_cleanup_target_from_model_filter(
@@ -22153,11 +22028,10 @@ class MerchantRulesWidget:
         self._mark_preview_dirty("Destroy rules changed. Preview again before execution.")
 
     def _is_multibox_batch_running(self) -> bool:
-        return bool(self.multibox_running_accounts)
+        return self._multibox_batch.is_running()
 
     def _next_multibox_request_id(self, action: str) -> str:
-        self.multibox_request_counter += 1
-        return f"{str(action or 'merchant').strip()}_{int(time.time() * 1000)}_{self.multibox_request_counter}"
+        return self._multibox_batch.next_request_id(action)
 
     def _get_account_display_name(self, account) -> str:
         character_name = str(getattr(getattr(account, "AgentData", None), "CharacterName", "") or "").strip()
@@ -22249,32 +22123,20 @@ class MerchantRulesWidget:
         primary_count: int = 0,
         secondary_count: int = 0,
         success: bool = False,
-    ):
-        normalized_email = _normalize_multibox_account_email(account_email)
-        if not normalized_email:
-            return
-        status = self.multibox_statuses.get(normalized_email)
-        if status is None:
-            status = MultiboxAccountStatus(
-                email=normalized_email,
-                display_name=self._get_multibox_display_name_from_email(normalized_email),
-            )
-            self.multibox_statuses[normalized_email] = status
-        else:
-            status.display_name = self._get_multibox_display_name_from_email(normalized_email) or status.display_name
-        status.state = str(state or "idle")
-        status.status_label = str(status_label or "").strip()
-        status.summary = str(summary or "").strip()
-        status.detail = str(detail or "").strip()
-        status.primary_count = max(0, int(primary_count))
-        status.secondary_count = max(0, int(secondary_count))
-        status.success = bool(success)
+    ) -> None:
+        return self._multibox_batch.set_status(
+            account_email,
+            state=state,
+            status_label=status_label,
+            summary=summary,
+            detail=detail,
+            primary_count=primary_count,
+            secondary_count=secondary_count,
+            success=success,
+        )
 
-    def _clear_multibox_batch_runtime(self):
-        self.multibox_pending_accounts = []
-        self.multibox_running_email = ""
-        self.multibox_running_started_at_ms = 0
-        self.multibox_running_accounts = {}
+    def _clear_multibox_batch_runtime(self) -> None:
+        return self._multibox_batch.clear_runtime()
 
     def _send_multibox_command(
         self,
@@ -22327,55 +22189,7 @@ class MerchantRulesWidget:
         selected_emails = self._get_selected_multibox_emails()
         if not selected_emails:
             return
-        self.multibox_active_action = "sync"
-        self.multibox_active_request_id = self._next_multibox_request_id("sync")
-        self.multibox_active_profile_generation = int(self.merchant_rules_profile_generation)
-        self._clear_multibox_batch_runtime()
-        payload = self._build_profile_payload()
-        for account_email in selected_emails:
-            self._set_multibox_status(
-                account_email,
-                state="running",
-                status_label="Syncing",
-                summary="Writing leader live config to follower config.",
-            )
-            try:
-                self._write_profile_payload_for_account(
-                    account_email,
-                    payload,
-                )
-                send_succeeded = self._send_multibox_command(
-                    account_email,
-                    MERCHANT_RULES_OPCODE_RELOAD_PROFILE,
-                    self.multibox_active_request_id,
-                    "Sync",
-                )
-                if send_succeeded:
-                    self._set_multibox_status(
-                        account_email,
-                        state="synced",
-                        status_label="Synced",
-                        summary="Live config written and reload requested.",
-                        success=True,
-                    )
-                else:
-                    self._set_multibox_status(
-                        account_email,
-                        state="error",
-                        status_label="Reload Not Queued",
-                        summary="Live config was written, but the follower reload request was not queued.",
-                        detail="Shared-memory send failed before enqueue.",
-                        success=False,
-                    )
-            except Exception as exc:
-                self._set_multibox_status(
-                    account_email,
-                    state="error",
-                    status_label="Sync Failed",
-                    summary="Could not sync Merchant Rules live config.",
-                    detail=str(exc),
-                    success=False,
-                )
+        return self._multibox_batch.start_sync(selected_emails)
 
     def _start_multibox_batch(self, action: str, opcode: int):
         """Create a request-scoped preview or execute batch for selected active followers."""
@@ -22389,95 +22203,7 @@ class MerchantRulesWidget:
         selected_emails = self._get_selected_multibox_emails()
         if not selected_emails:
             return
-        self.multibox_active_action = str(action or "").strip() or "preview"
-        self.multibox_active_request_id = self._next_multibox_request_id(self.multibox_active_action)
-        self.multibox_active_profile_generation = int(self.merchant_rules_profile_generation)
-        self._clear_multibox_batch_runtime()
-        include_protected_flag = "1" if self.destroy_include_protected_items else "0"
-        instant_destroy_flag = "1" if self._is_destroy_auto_enabled() else "0"
-        if opcode == MERCHANT_RULES_OPCODE_PREVIEW:
-            active_email_map = self._get_multibox_active_email_map()
-            started_at_ms = int(time.time() * 1000)
-            for account_email in selected_emails:
-                normalized_email = _normalize_multibox_account_email(account_email)
-                target_email = active_email_map.get(normalized_email, "")
-                if not target_email:
-                    self._set_multibox_status(
-                        account_email,
-                        state="error",
-                        status_label="Unavailable",
-                        summary="Selected account is no longer active.",
-                        success=False,
-                    )
-                    continue
-                send_succeeded = self._send_multibox_command(
-                    target_email,
-                    MERCHANT_RULES_OPCODE_PREVIEW,
-                    self.multibox_active_request_id,
-                    "Preview",
-                    include_protected_flag,
-                    instant_destroy_flag,
-                )
-                if not send_succeeded:
-                    self._set_multibox_status(
-                        account_email,
-                        state="error",
-                        status_label="Request Not Queued",
-                        summary="Remote preview request was not queued.",
-                        detail="Shared-memory send failed before enqueue.",
-                        success=False,
-                    )
-                    continue
-                self.multibox_running_accounts[normalized_email] = started_at_ms
-                self._set_multibox_status(
-                    account_email,
-                    state="running",
-                    status_label="Running",
-                    summary="Remote preview in progress.",
-                    success=False,
-                )
-            return
-
-        active_email_map = self._get_multibox_active_email_map()
-        started_at_ms = int(time.time() * 1000)
-        for account_email in selected_emails:
-            normalized_email = _normalize_multibox_account_email(account_email)
-            target_email = active_email_map.get(normalized_email, "")
-            if not target_email:
-                self._set_multibox_status(
-                    account_email,
-                    state="error",
-                    status_label="Unavailable",
-                    summary="Selected account is no longer active.",
-                    success=False,
-                )
-                continue
-            send_succeeded = self._send_multibox_command(
-                target_email,
-                MERCHANT_RULES_OPCODE_EXECUTE,
-                self.multibox_active_request_id,
-                "Execute",
-                include_protected_flag,
-                instant_destroy_flag,
-            )
-            if not send_succeeded:
-                self._set_multibox_status(
-                    account_email,
-                    state="error",
-                    status_label="Request Not Queued",
-                    summary="Remote execute request was not queued.",
-                    detail="Shared-memory send failed before enqueue.",
-                    success=False,
-                )
-                continue
-            self.multibox_running_accounts[normalized_email] = started_at_ms
-            self._set_multibox_status(
-                account_email,
-                state="pending",
-                status_label="Queued",
-                summary="Remote execute request queued.",
-                success=False,
-            )
+        return self._multibox_batch.start_batch(action, opcode, selected_emails)
 
     def _advance_multibox_batch(self):
         """Advance remote requests sequentially and convert elapsed deadlines into terminal timeouts.
@@ -22486,115 +22212,7 @@ class MerchantRulesWidget:
         or inactive clients are resolved independently so they cannot stall the whole batch.
         """
 
-        if self.multibox_active_action not in ("preview", "execute"):
-            return
-        if (
-            self.multibox_active_profile_generation is not None
-            and int(self.multibox_active_profile_generation) != int(self.merchant_rules_profile_generation)
-        ):
-            self._debug_log(
-                "Discarded stale Merchant Rules multibox batch after a profile generation change."
-            )
-            self._clear_multibox_batch_runtime()
-            return
-        current_time_ms = int(time.time() * 1000)
-        if self.multibox_active_action == "execute" and self.multibox_running_email:
-            elapsed_ms = max(0, current_time_ms - int(self.multibox_running_started_at_ms))
-            if elapsed_ms >= MULTIBOX_REMOTE_TIMEOUT_MS:
-                timed_out_email = self.multibox_running_email
-                normalized_timeout_email = _normalize_multibox_account_email(timed_out_email)
-                self.multibox_running_email = ""
-                self.multibox_running_started_at_ms = 0
-                self.multibox_running_accounts.pop(normalized_timeout_email, None)
-                self._debug_log(
-                    f"Merchant Rules multibox timeout: action=execute follower={normalized_timeout_email} "
-                    f"request_id={self.multibox_active_request_id}"
-                )
-                self._set_multibox_status(
-                    timed_out_email,
-                    state="error",
-                    status_label="Timed Out",
-                    summary="No response received from follower.",
-                    detail="The follower did not answer the Merchant Rules request in time.",
-                    success=False,
-                )
-
-        timeout_ms = (
-            MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS
-            if self.multibox_active_action == "execute"
-            else MULTIBOX_REMOTE_TIMEOUT_MS
-        )
-        for normalized_email, last_update_at_ms in list(self.multibox_running_accounts.items()):
-            elapsed_ms = max(0, current_time_ms - int(last_update_at_ms))
-            if elapsed_ms < timeout_ms:
-                continue
-            self.multibox_running_accounts.pop(normalized_email, None)
-            self._debug_log(
-                f"Merchant Rules multibox timeout: action={self.multibox_active_action} follower={normalized_email} "
-                f"request_id={self.multibox_active_request_id}"
-            )
-            detail = (
-                "The follower did not report execute progress or completion in time."
-                if self.multibox_active_action == "execute"
-                else "The follower did not answer the Merchant Rules preview request in time."
-            )
-            self._set_multibox_status(
-                normalized_email,
-                state="error",
-                status_label="Timed Out",
-                summary="No response received from follower.",
-                detail=detail,
-                success=False,
-            )
-
-        if self.multibox_active_action == "execute" and not self.multibox_running_email and self.multibox_pending_accounts:
-            active_email_map = self._get_multibox_active_email_map()
-            include_protected_flag = "1" if self.destroy_include_protected_items else "0"
-            instant_destroy_flag = "1" if self._is_destroy_auto_enabled() else "0"
-            pending_accounts = list(self.multibox_pending_accounts)
-            self.multibox_pending_accounts = []
-            for index, account_email in enumerate(pending_accounts):
-                normalized_email = _normalize_multibox_account_email(account_email)
-                target_email = active_email_map.get(normalized_email, "")
-                if not target_email:
-                    self._set_multibox_status(
-                        account_email,
-                        state="error",
-                        status_label="Unavailable",
-                        summary="Selected account is no longer active.",
-                        success=False,
-                    )
-                    continue
-                send_succeeded = self._send_multibox_command(
-                    target_email,
-                    MERCHANT_RULES_OPCODE_EXECUTE,
-                    self.multibox_active_request_id,
-                    "Execute",
-                    include_protected_flag,
-                    instant_destroy_flag,
-                )
-                if not send_succeeded:
-                    self._set_multibox_status(
-                        account_email,
-                        state="error",
-                        status_label="Request Not Queued",
-                        summary="Remote execute request was not queued.",
-                        detail="Shared-memory send failed before enqueue.",
-                        success=False,
-                    )
-                    continue
-                self.multibox_running_email = normalized_email
-                self.multibox_running_started_at_ms = current_time_ms
-                self.multibox_running_accounts[normalized_email] = current_time_ms
-                self._set_multibox_status(
-                    account_email,
-                    state="running",
-                    status_label="Running",
-                    summary="Remote execute in progress.",
-                    success=False,
-                )
-                self.multibox_pending_accounts = pending_accounts[index + 1 :]
-                break
+        return self._multibox_batch.advance()
 
     def _get_multibox_state_color(self, status: MultiboxAccountStatus) -> tuple[float, float, float, float]:
         if status.state in ("error", "failed"):
@@ -23141,75 +22759,17 @@ class MerchantRulesWidget:
     ) -> bool:
         """Accept a correlated follower result and ignore stale, duplicate, or unknown responses."""
 
-        normalized_email = _normalize_multibox_account_email(sender_email)
-        if not normalized_email:
-            return False
-        if request_id and self.multibox_active_request_id and request_id != self.multibox_active_request_id:
-            self._debug_log(
-                f"Ignored Merchant Rules multibox result from {normalized_email}: request_id={request_id} current={self.multibox_active_request_id}"
-            )
-            return False
-        if (
-            self.multibox_active_profile_generation is not None
-            and int(self.multibox_active_profile_generation) != int(self.merchant_rules_profile_generation)
-        ):
-            self._debug_log(
-                f"Ignored stale Merchant Rules multibox result from {normalized_email}: "
-                f"request_id={request_id} generation={self.multibox_active_profile_generation} "
-                f"current_generation={self.merchant_rules_profile_generation}"
-            )
-            return False
-
-        current_time_ms = int(time.time() * 1000)
-        if opcode == MERCHANT_RULES_OPCODE_STATUS_RESULT:
-            status_key = str(status_label or "").strip().lower()
-            state = "running"
-            if status_key == "waiting":
-                state = "waiting"
-            elif status_key == "starting":
-                state = "starting"
-            self.multibox_running_accounts[normalized_email] = current_time_ms
-            self._set_multibox_status(
-                normalized_email,
-                state=state,
-                status_label=status_label or "Running",
-                summary=summary,
-                detail=detail,
-                primary_count=primary_count,
-                secondary_count=secondary_count,
-                success=False,
-            )
-            self._debug_log(
-                f"Accepted Merchant Rules multibox status from {normalized_email}: opcode={int(opcode)} "
-                f"request_id={request_id} status={status_label}"
-            )
-            return True
-
-        state = "preview_result"
-        if opcode == MERCHANT_RULES_OPCODE_EXECUTE_RESULT:
-            state = "execute_result"
-        elif opcode == MERCHANT_RULES_OPCODE_ERROR_RESULT:
-            state = "error"
-
-        self._set_multibox_status(
-            normalized_email,
-            state=state,
-            status_label=status_label or ("Error" if state == "error" else "Done"),
-            summary=summary,
-            detail=detail,
+        return self._multibox_batch.handle_result(
+            sender_email,
+            request_id=request_id,
+            opcode=opcode,
             primary_count=primary_count,
             secondary_count=secondary_count,
-            success=bool(success_flag) and state != "error",
+            success_flag=success_flag,
+            status_label=status_label,
+            summary=summary,
+            detail=detail,
         )
-        self._debug_log(
-            f"Accepted Merchant Rules multibox result from {normalized_email}: opcode={int(opcode)} "
-            f"request_id={request_id} status={status_label} success={bool(success_flag)}"
-        )
-        if normalized_email == _normalize_multibox_account_email(self.multibox_running_email):
-            self.multibox_running_email = ""
-            self.multibox_running_started_at_ms = 0
-        self.multibox_running_accounts.pop(normalized_email, None)
-        return True
 
     def _draw_multibox_section(self):
         self._draw_section_heading("Multibox")

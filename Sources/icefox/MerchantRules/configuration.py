@@ -25,6 +25,7 @@ from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_MATERIAL
 from Sources.icefox.MerchantRules.salvage_options import normalize_salvage_rule_mode as _normalize_salvage_rule_mode
 
 if TYPE_CHECKING:
+    from Sources.icefox.MerchantRules.inventory_evidence import InventoryItemInfo
     from Sources.icefox.MerchantRules.planning import PurchaseTargetCleanup
 
 PROFILE_VERSION = 40
@@ -2603,3 +2604,511 @@ def apply_confirmed_target(cleanup: "PurchaseTargetCleanup", *, label: str, io: 
             else:
                 io.set_stock()(rule, next_stock_targets)
     return action if changed else None
+
+
+class _AddCleanupTarget(Protocol):
+    def __call__(self, model_id: int, /, *, keep_on_character: int, scope: str) -> bool: ...
+
+
+@dataclass(frozen=True)
+class ProtectShortcutIO:
+    add_target: _Get[Callable[[ExactProtectionTarget], bool]]
+    typed_targets: _Get[Callable[[], set[tuple[int, int]]]]
+    protected_models: _Get[list[int]]
+    normalize_models: _Get[Callable[[list[int]], list[int]]]
+    is_valid_type: _Get[Callable[[object], bool]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate: Callable[[str], None]
+    failed: Callable[[str], None]
+    finish: Callable[[ExactProtectionTarget, str], None]
+
+
+def apply_inventory_shortcut_protect(item: "InventoryItemInfo", *, io: ProtectShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    item_type_id = io.safe_int()(getattr(item, "item_type_id", -1), -1)
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+    target = ExactProtectionTarget(
+        model_id=model_id,
+        item_type_id=item_type_id if io.is_valid_type()(item_type_id) else None,
+    )
+    if target.item_type_id is None and model_id in io.normalize_models()(io.protected_models()):
+        io.duplicate(item_label)
+        return
+    if target.item_type_id is not None and (
+        target.item_type_id,
+        target.model_id,
+    ) in io.typed_targets()():
+        io.duplicate(item_label)
+        return
+    if not io.add_target()(target):
+        io.failed(item_label)
+        return
+    io.finish(target, item_label)
+
+
+@dataclass(frozen=True)
+class DepositTargetShortcutIO:
+    add_target: _Get[_AddCleanupTarget]
+    target_key: _Get[Callable[[CleanupTarget], tuple[int, str]]]
+    targets: _Get[list[CleanupTarget]]
+    normalize_targets: _Get[Callable[[object], list[CleanupTarget]]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    item_scope: _Get[Callable[[object], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate: Callable[[str], None]
+    failed: Callable[[str], None]
+    finish: Callable[[str], None]
+
+
+def apply_inventory_shortcut_deposit_target(item: "InventoryItemInfo", *, io: DepositTargetShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    target_scope = io.item_scope()(item)
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+    existing_targets = io.normalize_targets()(io.targets())
+    if any(io.target_key()(target) == (model_id, target_scope) for target in existing_targets):
+        io.duplicate(item_label)
+        return
+    if not io.add_target()(model_id, keep_on_character=0, scope=target_scope):
+        io.failed(item_label)
+        return
+    io.finish(item_label)
+
+
+@dataclass(frozen=True)
+class DepositKeepOutShortcutIO:
+    add_model: _Get[Callable[[int], bool]]
+    blocked_models: _Get[list[int]]
+    normalize_models: _Get[Callable[[list[int]], list[int]]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate: Callable[[str], None]
+    failed: Callable[[str], None]
+    finish: Callable[[str], None]
+
+
+def apply_inventory_shortcut_deposit_keep_out(item: "InventoryItemInfo", *, io: DepositKeepOutShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+    if model_id in io.normalize_models()(io.blocked_models()):
+        io.duplicate(item_label)
+        return
+    if not io.add_model()(model_id):
+        io.failed(item_label)
+        return
+    io.finish(item_label)
+
+
+def get_exact_sell_rule_model_ids(
+    rule: SellRule,
+    *,
+    normalize_targets: _Get[Callable[[object], list[WhitelistTarget]]],
+    target_models: _Get[Callable[[list[WhitelistTarget]], list[int]]],
+    sell_kind_explicit_models: _Get[str],
+    sell_kind_common_materials: _Get[str],
+) -> list[int]:
+    if str(getattr(rule, "kind", "")) not in (sell_kind_common_materials(), sell_kind_explicit_models()):
+        return []
+    return target_models()(normalize_targets()(getattr(rule, "whitelist_targets", [])))
+
+
+def get_inventory_shortcut_rune_identifier(
+    item: "InventoryItemInfo",
+    *,
+    coerce_list: _Get[Callable[[object], list[object]]],
+    dedupe_identifiers: _Get[Callable[[list[object]], list[str]]],
+) -> str:
+    identifiers = dedupe_identifiers()(coerce_list()(getattr(item, "rune_identifiers", [])))
+    return identifiers[0] if identifiers else ""
+
+
+def get_inventory_shortcut_sell_rule_target(
+    item: "InventoryItemInfo",
+    *,
+    sell_kind_explicit_models: _Get[str],
+    sell_kind_rune_trader_target: _Get[str],
+    get_rune_identifier: _Get[Callable[["InventoryItemInfo"], str]],
+    merchant_type_rune_trader: _Get[str],
+    sell_kind_common_materials: _Get[str],
+    merchant_type_rare_materials: _Get[str],
+    merchant_type_materials: _Get[str],
+    get_destination: _Get[Callable[["InventoryItemInfo"], str]],
+) -> tuple[str, str, str]:
+    destination = get_destination()(item)
+    if bool(getattr(item, "is_material", False)) and destination in (
+        merchant_type_materials(),
+        merchant_type_rare_materials(),
+    ):
+        return sell_kind_common_materials(), "Materials", ""
+    if destination == merchant_type_rune_trader():
+        rune_identifier = get_rune_identifier()(item)
+        if rune_identifier:
+            return sell_kind_rune_trader_target(), "Runes and Insignias", rune_identifier
+    return sell_kind_explicit_models(), "Items", ""
+
+
+def get_inventory_shortcut_sell_rule_name(
+    target_kind: str,
+    *,
+    sell_kind_rune_trader_target: _Get[str],
+    sell_kind_common_materials: _Get[str],
+) -> str:
+    if target_kind == sell_kind_common_materials():
+        return "Review right-click sell materials"
+    if target_kind == sell_kind_rune_trader_target():
+        return "Review right-click sell runes and insignias"
+    return "Review right-click sell items"
+
+
+@dataclass(frozen=True)
+class SellShortcutIO:
+    set_models: _Get[Callable[[int, SellRule, list[int]], bool]]
+    model_ids: _Get[Callable[[SellRule], list[int]]]
+    normalize_rules: _Get[Callable[[list[SellRule]], list[SellRule]]]
+    add_rune: _Get[Callable[[SellRule, str], bool]]
+    rule_name: _Get[Callable[[str], str]]
+    append_rule: _Get[Callable[[str], bool]]
+    rune_targets: _Get[Callable[[object], list[RuneSellTarget]]]
+    rules: _Get[list[SellRule]]
+    rune_label: _Get[Callable[[str], str]]
+    sell_kind_rune_trader_target: _Get[str]
+    target: _Get[Callable[["InventoryItemInfo"], tuple[str, str, str]]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate_rune: Callable[[str], None]
+    create_rune_failed: Callable[[str], None]
+    missing_rune: Callable[[str], None]
+    finish_rune: Callable[[bool, str], None]
+    duplicate: Callable[[str, str], None]
+    create_failed: Callable[[str, str], None]
+    missing: Callable[[str, str], None]
+    finish: Callable[[str, bool, str, str], None]
+    publish: Callable[[list[SellRule]], None]
+
+
+def apply_inventory_shortcut_sell_rule(item: "InventoryItemInfo", *, io: SellShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+
+    target_kind, target_area_label, rune_identifier = io.target()(item)
+    if target_kind == io.sell_kind_rune_trader_target():
+        rune_label = io.rune_label()(rune_identifier)
+        target_index = -1
+        for index, rule in enumerate(io.rules()):
+            if str(getattr(rule, "kind", "")) != io.sell_kind_rune_trader_target():
+                continue
+            rune_targets = io.rune_targets()(getattr(rule, "rune_sell_targets", []))
+            if any(target.identifier == rune_identifier for target in rune_targets):
+                io.duplicate_rune(rune_label)
+                return
+            if target_index < 0:
+                target_index = index
+
+        created_rule = False
+        if target_index < 0:
+            if not io.append_rule()(io.sell_kind_rune_trader_target()):
+                io.create_rune_failed(rune_label)
+                return
+            target_index = len(io.rules()) - 1
+            io.rules()[target_index].enabled = False
+            io.rules()[target_index].name = io.rule_name()(target_kind)
+            created_rule = True
+
+        if not (0 <= target_index < len(io.rules())):
+            io.missing_rune(rune_label)
+            return
+
+        rule = io.rules()[target_index]
+        if not io.add_rune()(rule, rune_identifier):
+            io.duplicate_rune(rune_label)
+            return
+
+        io.publish(io.normalize_rules()(io.rules()))
+        io.finish_rune(created_rule, rune_label)
+        return
+
+    target_index = -1
+    for index, rule in enumerate(io.rules()):
+        if str(getattr(rule, "kind", "")) != target_kind:
+            continue
+        model_ids = io.model_ids()(rule)
+        if model_id in model_ids:
+            io.duplicate(item_label, target_area_label)
+            return
+        if target_index < 0:
+            target_index = index
+
+    created_rule = False
+    if target_index < 0:
+        if not io.append_rule()(target_kind):
+            io.create_failed(item_label, target_area_label)
+            return
+        target_index = len(io.rules()) - 1
+        io.rules()[target_index].enabled = False
+        io.rules()[target_index].name = io.rule_name()(target_kind)
+        created_rule = True
+
+    if not (0 <= target_index < len(io.rules())):
+        io.missing(item_label, target_area_label)
+        return
+
+    rule = io.rules()[target_index]
+    next_model_ids = io.model_ids()(rule) + [model_id]
+    if not io.set_models()(target_index, rule, next_model_ids):
+        io.duplicate(item_label, target_area_label)
+        return
+
+    io.publish(io.normalize_rules()(io.rules()))
+    io.finish(target_kind, created_rule, item_label, target_area_label)
+
+
+def salvage_rule_is_exact_item_list(
+    rule: SalvageRule,
+    *,
+    has_upgrades: _Get[Callable[[object], bool]],
+    get_categories: _Get[Callable[[object], dict[str, bool]]],
+    get_rarities: _Get[Callable[[object], dict[str, bool]]],
+) -> bool:
+    rarities = get_rarities()(getattr(rule, "rarities", {}))
+    categories = get_categories()(getattr(rule, "categories", {}))
+    return not (
+        any(bool(value) for value in rarities.values())
+        or any(bool(value) for value in categories.values())
+        or has_upgrades()(rule)
+    )
+
+
+@dataclass(frozen=True)
+class SalvageShortcutIO:
+    set_models: _Get[Callable[[SalvageRule, list[int]], bool]]
+    is_exact: _Get[Callable[[SalvageRule], bool]]
+    dedupe_models: _Get[Callable[[list[int]], list[int]]]
+    settings: _Get[SalvageSettings]
+    normalize_settings: _Get[Callable[[SalvageSettings], SalvageSettings]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate: Callable[[str], None]
+    missing: Callable[[str], None]
+    finish: Callable[[bool, str], None]
+    publish: Callable[[SalvageSettings], None]
+
+
+def apply_inventory_shortcut_salvage_rule(item: "InventoryItemInfo", *, io: SalvageShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+
+    settings = io.normalize_settings()(io.settings())
+    target_index = -1
+    for index, rule in enumerate(settings.rules):
+        model_ids = io.dedupe_models()(getattr(rule, "model_ids", []))
+        if model_id in model_ids:
+            io.duplicate(item_label)
+            return
+        if target_index < 0 and io.is_exact()(rule):
+            target_index = index
+
+    created_rule = False
+    if target_index < 0:
+        settings.rules.append(
+            SalvageRule(
+                enabled=False,
+                model_ids=[],
+                name="Review right-click salvage items",
+            )
+        )
+        target_index = len(settings.rules) - 1
+        created_rule = True
+
+    if not (0 <= target_index < len(settings.rules)):
+        io.missing(item_label)
+        return
+
+    rule = settings.rules[target_index]
+    next_model_ids = io.dedupe_models()(getattr(rule, "model_ids", [])) + [model_id]
+    if not io.set_models()(rule, next_model_ids):
+        io.duplicate(item_label)
+        return
+
+    io.publish(io.normalize_settings()(settings))
+    io.finish(created_rule, item_label)
+
+
+def get_exact_destroy_rule_model_ids(
+    rule: DestroyRule,
+    *,
+    normalize_targets: _Get[Callable[[object], list[WhitelistTarget]]],
+    target_models: _Get[Callable[[list[WhitelistTarget]], list[int]]],
+    destroy_kind_materials: _Get[str],
+    destroy_kind_explicit_models: _Get[str],
+) -> list[int]:
+    if str(getattr(rule, "kind", "")) not in (destroy_kind_explicit_models(), destroy_kind_materials()):
+        return []
+    return target_models()(normalize_targets()(getattr(rule, "whitelist_targets", [])))
+
+
+def get_inventory_shortcut_destroy_rule_target(
+    item: "InventoryItemInfo",
+    *,
+    destroy_kind_explicit_models: _Get[str],
+    destroy_kind_materials: _Get[str],
+) -> tuple[str, str]:
+    if bool(getattr(item, "is_material", False)):
+        return destroy_kind_materials(), "Materials"
+    return destroy_kind_explicit_models(), "Items"
+
+
+def get_inventory_shortcut_destroy_rule_name(target_kind: str, *, destroy_kind_materials: _Get[str]) -> str:
+    if target_kind == destroy_kind_materials():
+        return "Review right-click destroy materials"
+    return "Review right-click destroy items"
+
+
+@dataclass(frozen=True)
+class DestroyShortcutIO:
+    normalize_rules: _Get[Callable[[list[DestroyRule]], list[DestroyRule]]]
+    set_models: _Get[Callable[[int, DestroyRule, list[int]], bool]]
+    rule_name: _Get[Callable[[str], str]]
+    append_rule: _Get[Callable[[str], bool]]
+    model_ids: _Get[Callable[[DestroyRule], list[int]]]
+    rules: _Get[list[DestroyRule]]
+    target: _Get[Callable[["InventoryItemInfo"], tuple[str, str]]]
+    label: _Get[Callable[["InventoryItemInfo"], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    unreadable: Callable[[], None]
+    duplicate: Callable[[str, str], None]
+    create_failed: Callable[[str, str], None]
+    missing: Callable[[str, str], None]
+    finish: Callable[[str, bool, str, str], None]
+    publish: Callable[[list[DestroyRule]], None]
+
+
+def apply_inventory_shortcut_destroy_rule(item: "InventoryItemInfo", *, io: DestroyShortcutIO) -> None:
+    model_id = max(0, io.safe_int()(getattr(item, "model_id", 0), 0))
+    item_label = io.label()(item)
+    if model_id <= 0:
+        io.unreadable()
+        return
+
+    target_kind, target_area_label = io.target()(item)
+    target_index = -1
+    for index, rule in enumerate(io.rules()):
+        if str(getattr(rule, "kind", "")) != target_kind:
+            continue
+        model_ids = io.model_ids()(rule)
+        if model_id in model_ids:
+            io.duplicate(item_label, target_area_label)
+            return
+        if target_index < 0:
+            target_index = index
+
+    created_rule = False
+    if target_index < 0:
+        if not io.append_rule()(target_kind):
+            io.create_failed(item_label, target_area_label)
+            return
+        target_index = len(io.rules()) - 1
+        io.rules()[target_index].enabled = False
+        io.rules()[target_index].name = io.rule_name()(target_kind)
+        created_rule = True
+
+    if not (0 <= target_index < len(io.rules())):
+        io.missing(item_label, target_area_label)
+        return
+
+    rule = io.rules()[target_index]
+    next_model_ids = io.model_ids()(rule) + [model_id]
+    if not io.set_models()(target_index, rule, next_model_ids):
+        io.duplicate(item_label, target_area_label)
+        return
+
+    io.publish(io.normalize_rules()(io.rules()))
+    io.finish(target_kind, created_rule, item_label, target_area_label)
+
+
+@dataclass(frozen=True)
+class CleanupCatalogScopeInputs:
+    cleanup_target_scope_exact: _Get[str]
+    deposit_filter_upgrades: _Get[str]
+    deposit_filter_equipment: _Get[str]
+    infer_scope: _Get[Callable[[int], str]]
+    cleanup_target_scope_common_material: _Get[str]
+    deposit_filter_materials_common: _Get[str]
+    cleanup_target_scope_rare_material: _Get[str]
+    deposit_filter_materials_rare: _Get[str]
+    deposit_filter_materials: _Get[str]
+    normalize_text: _Get[Callable[[object], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+    normalize_subcategory: _Get[Callable[[object, object], str]]
+    normalize_category: _Get[Callable[[object], str]]
+
+
+def get_cleanup_target_scope_for_catalog_entry(
+    entry: dict[str, object],
+    category: object,
+    subcategory: object,
+    *,
+    inputs: CleanupCatalogScopeInputs,
+) -> str:
+    safe_category = inputs.normalize_category()(category)
+    safe_subcategory = inputs.normalize_subcategory()(safe_category, subcategory)
+    model_id = max(0, inputs.safe_int()(entry.get("model_id", 0), 0))
+    material_type = inputs.normalize_text()(entry.get("material_type", ""))
+    sub_category = inputs.normalize_text()(entry.get("sub_category", ""))
+    if safe_category == inputs.deposit_filter_materials():
+        if safe_subcategory == inputs.deposit_filter_materials_rare():
+            return inputs.cleanup_target_scope_rare_material()
+        if safe_subcategory == inputs.deposit_filter_materials_common():
+            return inputs.cleanup_target_scope_common_material()
+        return inputs.infer_scope()(model_id)
+    if safe_category in (inputs.deposit_filter_equipment(), inputs.deposit_filter_upgrades()):
+        return inputs.cleanup_target_scope_exact()
+    if material_type == "rare" or sub_category in {"rarematerial", "rare materials"}:
+        return inputs.cleanup_target_scope_rare_material()
+    if material_type == "common" or sub_category in {"commonmaterial", "common materials"}:
+        return inputs.cleanup_target_scope_common_material()
+    return inputs.infer_scope()(model_id)
+
+
+@dataclass(frozen=True)
+class CleanupCatalogTargetInputs:
+    scope: _Get[Callable[[dict[str, object], object, object], str]]
+    safe_int: _Get[Callable[[object, int], int]]
+
+
+def make_cleanup_target_from_catalog_entry(
+    entry: dict[str, object],
+    *,
+    keep_on_character: int = 0,
+    category: object,
+    subcategory: object,
+    inputs: CleanupCatalogTargetInputs,
+) -> CleanupTarget | None:
+    model_id = max(0, inputs.safe_int()(entry.get("model_id", 0), 0))
+    if model_id <= 0:
+        return None
+    scope = inputs.scope()(entry, category, subcategory)
+    return CleanupTarget(
+        model_id=model_id,
+        keep_on_character=max(0, int(keep_on_character)),
+        scope=scope,
+    )

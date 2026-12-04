@@ -1069,3 +1069,189 @@ def classify_manual_vendor_stock(
         ",".join(str(model_id) for model_id in sorted(trader_models)),
     ]
     return merchant_types, signature_parts
+
+
+@dataclass(frozen=True)
+class AgentSelectorBindings:
+    """Late host lookups used by named and filtered agent selection."""
+
+    acquire_agent_and_agent_array: Callable[[], tuple[Any, Any]]
+    read_default_radius: Callable[[], float]
+    get_point_parser: Callable[[], Callable[[dict[str, object]], tuple[float, float] | None]]
+    get_float_parser: Callable[[], Callable[[object, float], float]]
+    get_bool_parser: Callable[[], Callable[[object, bool], bool]]
+    get_named_target: Callable[[], Callable[[object, object], object | None]]
+    get_safe_int: Callable[[], Callable[[object, int], int]]
+    get_encoded_match: Callable[[], Callable[[int, object], bool]]
+    get_search_origin: Callable[[], Callable[[object], tuple[tuple[float, float] | None, str]]]
+    get_log_failure: Callable[[], Callable[[object, str], None]]
+
+
+def parse_agent_selector_point(step: dict[str, object]) -> tuple[float, float] | None:
+    point = step.get("point")
+    if isinstance(point, (list, tuple)) and len(cast(Any, point)) >= 2:
+        try:
+            return float(cast(Any, point)[0]), float(cast(Any, point)[1])
+        except (TypeError, ValueError):
+            return None
+    if "x" in step and "y" in step:
+        try:
+            return float(cast(Any, step["x"])), float(cast(Any, step["y"]))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def parse_agent_selector_float(value: object, default: float) -> float:
+    try:
+        return float(cast(Any, value))
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_agent_selector_bool(value: object, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+    return default
+
+
+def named_agent_target_has_authoritative_identity(
+    agent_kind: str, target_key: object, *, io: AgentSelectorBindings
+) -> bool:
+    target = io.get_named_target()(agent_kind, target_key)
+    if target is None:
+        return False
+    if getattr(target, "encoded_names", ()):
+        return True
+    model_id = getattr(target, "model_id", None)
+    return model_id is not None and io.get_safe_int()(model_id, 0) > 0
+
+
+def resolve_agent_xy_from_step(
+    step: object,
+    *,
+    recipe_name: str,
+    step_idx: int,
+    agent_kind: str,
+    default_max_dist: float | None = None,
+    log_failures: bool = True,
+    io: AgentSelectorBindings,
+) -> tuple[float, float] | None:
+    """Resolve a recipe agent selector to live coordinates without guessing on failure.
+
+    The resolver accepts explicit points and named or filtered live-agent selectors. Missing
+    Reforged agent APIs, ambiguous matches, distance violations, or malformed selector data
+    return ``None`` and can optionally be logged for the calling recipe.
+    """
+
+    try:
+        agent_api, array_api = io.acquire_agent_and_agent_array()
+    except Exception as exc:
+        if log_failures:
+            io.get_log_failure()(recipe_name, f"Agent resolver unavailable at index {step_idx}: {exc}")
+        return None
+
+    safe_step = cast(dict[str, object], step) if isinstance(step, dict) else {}
+    if default_max_dist is None:
+        default_max_dist = io.read_default_radius()
+
+    explicit_point = io.get_point_parser()(safe_step)
+    if explicit_point is not None:
+        return explicit_point
+
+    max_dist = io.get_float_parser()(safe_step.get("max_dist", default_max_dist), default_max_dist)
+    if max_dist <= 0:
+        max_dist = default_max_dist
+
+    named_target_key = str(safe_step.get(agent_kind, "") or "").strip()
+    named_target = io.get_named_target()(agent_kind, named_target_key)
+    target_name = str(
+        safe_step.get(
+            "target",
+            safe_step.get("name_contains", safe_step.get("agent_name", safe_step.get("enemy_name", ""))),
+        )
+        or ""
+    ).strip()
+    model_id_raw = safe_step.get("model_id", None)
+    model_id = io.get_safe_int()(model_id_raw, 0) if model_id_raw is not None else None
+    if model_id is None:
+        named_model_id = getattr(named_target, "model_id", None)
+        if named_model_id is not None:
+            model_id = io.get_safe_int()(named_model_id, 0)
+
+    encoded_names = getattr(named_target, "encoded_names", ()) if named_target is not None else ()
+    if not target_name and named_target is not None and not encoded_names and model_id is None:
+        target_name = str(getattr(named_target, "display_name", "") or "").strip()
+
+    safe_agent_kind = str(agent_kind or "").strip()
+    if safe_agent_kind == "npc":
+        agent_array = array_api.GetNPCMinipetArray()
+    elif safe_agent_kind == "gadget":
+        agent_array = array_api.GetGadgetArray()
+    else:
+        if log_failures:
+            io.get_log_failure()(recipe_name, f"Unsupported agent resolver kind: {safe_agent_kind!r}")
+        return None
+
+    player_xy, player_xy_source = io.get_search_origin()(agent_api)
+    if player_xy is None:
+        if log_failures:
+            io.get_log_failure()(
+                recipe_name,
+                f"Could not resolve a safe player position at index {step_idx}: {player_xy_source}",
+            )
+        return None
+    px, py = player_xy
+    agent_array = array_api.Filter.ByDistance(agent_array, (px, py), max_dist)
+    agent_array = array_api.Sort.ByDistance(agent_array, (px, py))
+    nearest = io.get_bool_parser()(safe_step.get("nearest", False), False)
+    if nearest and not target_name and model_id is None and not encoded_names:
+        if agent_array:
+            return agent_api.GetXY(int(agent_array[0]))
+        if log_failures:
+            io.get_log_failure()(
+                recipe_name,
+                f"No nearest {safe_agent_kind} found within {max_dist:.0f} at index {step_idx}",
+            )
+        return None
+
+    exact_name = io.get_bool_parser()(safe_step.get("exact_name", False), False)
+
+    def matches_agent(agent_id: int) -> bool:
+        try:
+            if model_id is not None and io.get_safe_int()(agent_api.GetModelID(agent_id), 0) != model_id:
+                return False
+
+            if encoded_names and not io.get_encoded_match()(agent_id, encoded_names):
+                return False
+
+            if target_name:
+                agent_name = str(agent_api.GetNameByID(agent_id) or "").strip()
+                if not agent_name:
+                    return False
+                agent_name_l = agent_name.casefold()
+                target_name_cmp = target_name.casefold()
+                return agent_name_l == target_name_cmp if exact_name else target_name_cmp in agent_name_l
+
+            return model_id is not None or bool(encoded_names)
+        except Exception:
+            return False
+
+    if target_name or model_id is not None or encoded_names:
+        matches = array_api.Filter.ByCondition(agent_array, matches_agent)
+        matches = array_api.Sort.ByDistance(matches, (px, py))
+        if matches:
+            return agent_api.GetXY(int(matches[0]))
+
+    if log_failures:
+        io.get_log_failure()(
+            recipe_name,
+            f"Could not resolve {safe_agent_kind} within {max_dist:.0f} at index {step_idx}",
+        )
+    return None

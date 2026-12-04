@@ -6,19 +6,16 @@ from typing import Any
 from typing import cast
 
 from Py4GWCoreLib.enums_src.Item_enums import ItemType
-from Sources.icefox.MerchantRules.catalog import get_weapon_mod_type_name as _get_weapon_mod_type_name
-from Sources.icefox.MerchantRules.catalog import (
-    normalize_weapon_mod_component_kind as _normalize_weapon_mod_component_kind,
-)
-from Sources.icefox.MerchantRules.catalog import (
-    normalize_weapon_mod_target_item_type as _normalize_weapon_mod_target_item_type,
-)
+from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
 
 __all__ = [
     "ParsedUpgradeMatch",
     "WEAPON_MOD_TARGET_ITEM_TYPE_MODIFIER_ID",
     "build_parsed_weapon_mod_match",
+    "get_weapon_mod_type_name",
     "get_weapon_mod_variable_range",
+    "normalize_weapon_mod_component_kind",
+    "normalize_weapon_mod_target_item_type",
 ]
 
 WEAPON_MOD_TARGET_ITEM_TYPE_MODIFIER_ID = 9656
@@ -36,13 +33,40 @@ class ParsedUpgradeMatch:
     is_maxed: bool = False
 
 
-def _safe_int(value: object, default: int = 0) -> int:
+def _normalize_weapon_mod_target_item_type(raw_value: object) -> str:
+    if raw_value is None:
+        return ""
+    enum_name = str(getattr(raw_value, "name", "") or "").strip()
+    if enum_name:
+        return enum_name
+    if isinstance(raw_value, str):
+        candidate = raw_value.strip()
+        if not candidate:
+            return ""
+        if candidate in getattr(ItemType, "__members__", {}):
+            return candidate
+        try:
+            return ItemType(int(candidate, 0)).name
+        except Exception:
+            return candidate
     try:
-        if isinstance(value, str):
-            return int(value.strip(), 0)
-        return int(cast(Any, value))
+        return ItemType(int(cast(Any, raw_value))).name
     except Exception:
-        return default
+        return str(raw_value or "").strip()
+
+
+def _normalize_weapon_mod_component_kind(raw_value: object) -> str:
+    return str(raw_value or "").strip()
+
+
+def _get_weapon_mod_type_name(weapon_mod: object) -> str:
+    mod_type = getattr(weapon_mod, "mod_type", None)
+    return str(getattr(mod_type, "name", mod_type) or "").strip()
+
+
+get_weapon_mod_type_name = _get_weapon_mod_type_name
+normalize_weapon_mod_component_kind = _normalize_weapon_mod_component_kind
+normalize_weapon_mod_target_item_type = _normalize_weapon_mod_target_item_type
 
 
 def _get_weapon_mod_variable_range(weapon_mod: object) -> tuple[int, int] | None:

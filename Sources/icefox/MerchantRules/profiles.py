@@ -18,7 +18,7 @@ from copy import deepcopy
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from hashlib import md5
-from typing import Any, cast
+from typing import cast
 from uuid import uuid4
 
 
@@ -107,13 +107,7 @@ class ProfileSummary:
         return self.filename
 
 
-def _safe_int(value: object, default: int = 0) -> int:
-    try:
-        if isinstance(value, str):
-            return int(value.strip(), 0)
-        return int(cast(Any, value))
-    except Exception:
-        return default
+_safe_int = safe_int
 
 
 def _normalize_shared_profile_display_name(raw_value: object) -> str:
@@ -1969,6 +1963,10 @@ class LiveProfileConfiguration(Protocol):
         raise NotImplementedError
 
 
+class _MultiboxLiveWriter(Protocol):
+    def __call__(self, payload: dict[str, object], *, create_backup: bool, force_save: bool) -> None: ...
+
+
 @dataclass(frozen=True)
 class LiveProfileBindings:
     factory_type: Callable[[], type[JsonFactory]]
@@ -1995,6 +1993,9 @@ class LiveProfileBindings:
     association_from_json: Callable[[], Callable[[object], CharacterProfileAssociation]]
     association_to_json: Callable[[], Callable[[CharacterProfileAssociation], dict[str, object]]]
     copy_payload: Callable[[], Callable[[dict[str, object]], dict[str, object]]]
+    get_multibox_live_doc: Callable[[], Callable[[], JsonFactory]]
+    get_multibox_writer: Callable[[], _MultiboxLiveWriter]
+    get_multibox_serializer: Callable[[], Callable[[dict[str, object]], str]]
     path_lexists: Callable[[], Callable[[str], bool]]
     path_basename: Callable[[], Callable[[str], str]]
     path_splitext: Callable[[], Callable[[str], tuple[str, str]]]
@@ -2793,6 +2794,43 @@ class LiveProfileSession:
         live_doc.set_json("", normalized_payload)
         if force_save and not live_doc.save():
             raise OSError("JsonFactory could not flush the Merchant Rules live config")
+
+    def read_validated_multibox_profile_payload(self) -> dict[str, object]:
+        live_doc = self._bindings.get_multibox_live_doc()()
+        if not live_doc.reload():
+            raise OSError("Merchant Rules could not refresh the synchronized live config.")
+        raw_payload = live_doc.get_json("", None)
+        if raw_payload in (None, {}):
+            raise ValueError("The synchronized Merchant Rules live config is empty.")
+        if not isinstance(raw_payload, dict):
+            raise ValueError("The synchronized Merchant Rules live config is malformed.")
+        validated_payload = cast(dict[str, object], raw_payload)
+        raw_version = self._bindings.safe_int()(validated_payload.get("version", 0), 0)
+        if raw_version > self._bindings.profile_version():
+            raise ValueError(
+                f"The synchronized Merchant Rules live config version {raw_version} is newer than "
+                f"version {self._bindings.profile_version()}."
+            )
+        return self._bindings.copy_payload()(self._configuration.normalize_profile_payload(validated_payload))
+
+    def verify_deferred_multibox_profile_payload(self, profile_payload: dict[str, object]) -> None:
+        normalized_payload = self._configuration.normalize_profile_payload(
+            self._bindings.copy_payload()(profile_payload)
+        )
+        self._bindings.get_multibox_writer()(
+            normalized_payload,
+            create_backup=False,
+            force_save=True,
+        )
+        live_doc = self._bindings.get_multibox_live_doc()()
+        if not live_doc.reload():
+            raise OSError("Merchant Rules could not verify the deferred synchronized live config.")
+        persisted_payload = live_doc.get_json("", None)
+        if not isinstance(persisted_payload, dict):
+            raise RuntimeError("The deferred synchronized live config is malformed after saving.")
+        persisted_serialized = self._bindings.get_multibox_serializer()(cast(dict[str, object], persisted_payload))
+        if persisted_serialized != self._bindings.get_multibox_serializer()(normalized_payload):
+            raise RuntimeError("The deferred synchronized live config failed post-save verification.")
 
     def restore_profile_from_backup(self) -> bool:
         """Restore the account-scoped last-known-good JsonFactory profile."""
