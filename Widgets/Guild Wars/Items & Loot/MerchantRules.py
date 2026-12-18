@@ -17637,30 +17637,247 @@ class MerchantRulesWidget:
         merchant_coords: tuple[float, float] | None,
         merchant_sell_item_ids: list[int],
     ) -> Generator[object, None, ExecutionPhaseOutcome]:
+        admitted_item_ids = list(merchant_sell_item_ids)
+        occurrence_counts: dict[int, int] = {}
+        planned_item_ids: list[int] = []
+        for item_id in admitted_item_ids:
+            occurrence_counts[item_id] = occurrence_counts.get(item_id, 0) + 1
+            if occurrence_counts[item_id] == 1:
+                planned_item_ids.append(item_id)
         outcome = ExecutionPhaseOutcome(
             label="Merchant sells",
             measure_label="items",
-            attempted=len(merchant_sell_item_ids),
+            attempted=len(admitted_item_ids),
         )
-        if not merchant_coords or not merchant_sell_item_ids:
+        if not merchant_coords or not admitted_item_ids:
             return outcome
 
         self._debug_log(
             f"Merchant sell phase: coords={self._format_debug_coords(merchant_coords)} "
-            f"item_count={len(merchant_sell_item_ids)}"
+            f"item_count={len(admitted_item_ids)}"
         )
+
+        def sale_identity_error(
+            item: InventoryItemInfo | None,
+            item_id: int,
+        ) -> tuple[str, tuple[int, str, int] | None]:
+            item_api = getattr(GLOBAL_CACHE, "Item", None)
+            get_item_type = getattr(item_api, "GetItemType", None)
+            get_model_id = getattr(item_api, "GetModelID", None)
+            if not callable(get_item_type) or not callable(get_model_id):
+                return "inventory identity providers are unavailable", None
+            try:
+                raw_type: object = get_item_type(item_id)
+                raw_model_id: object = get_model_id(item_id)
+            except Exception as exc:
+                return f"inventory identity providers failed: {exc}", None
+            if not isinstance(raw_type, (list, tuple)):
+                return "inventory item type is malformed", None
+            raw_type_pair = cast(tuple[object, object], raw_type)
+            if len(raw_type_pair) != 2:
+                return "inventory item type is malformed", None
+            raw_type_id, raw_type_name = raw_type_pair
+            if isinstance(raw_type_id, bool) or not isinstance(raw_type_id, int):
+                return "inventory item type id is malformed", None
+            try:
+                item_type = ItemType(raw_type_id)
+            except (TypeError, ValueError):
+                return f"inventory item type {raw_type_id!r} is unrecognized", None
+            if item_type in _EXACT_NON_RUNTIME_ITEM_TYPES:
+                return f"inventory item type {item_type.name} is not a concrete sellable identity", None
+            if not isinstance(raw_type_name, str) or not raw_type_name.strip():
+                return "inventory item type name is unreadable", None
+            if isinstance(raw_model_id, bool) or not isinstance(raw_model_id, int) or raw_model_id <= 0:
+                return "inventory model id is unreadable", None
+            aliases = {
+                ItemType.Materials_Zcoins: {"materials", "materials zcoins"},
+                ItemType.Gold_Coin: {"gold", "gold coin"},
+                ItemType.CC_Shards: {"cc shards", "collector shards"},
+            }.get(item_type, set())
+            expected_names = {item_type.name.casefold(), *aliases}
+            normalized_expected = {
+                "".join(character for character in name.casefold() if character.isalnum()) for name in expected_names
+            }
+            normalized_name = "".join(character for character in raw_type_name.casefold() if character.isalnum())
+            if normalized_name not in normalized_expected:
+                return "inventory item type id and name disagree", None
+            canonical_identity = (raw_type_id, item_type.name, raw_model_id)
+            if item is None:
+                return "", canonical_identity
+            try:
+                built_identity_matches = (
+                    int(getattr(item, "item_id", 0)) == item_id
+                    and int(getattr(item, "model_id", 0)) == raw_model_id
+                    and int(getattr(item, "item_type_id", -1)) == raw_type_id
+                    and str(getattr(item, "item_type_name", "")).strip() == raw_type_name.strip()
+                )
+            except Exception:
+                return "inventory identity is internally inconsistent", None
+            if not built_identity_matches:
+                return "inventory identity is internally inconsistent", None
+            return "", canonical_identity
+
+        pre_open_identity_states: dict[int, tuple[str, tuple[int, str, int] | None, str]] = {}
+        pre_open_item_ids: set[int] | None = None
+        pre_open_membership_error = ""
+        try:
+            pre_open_item_ids = {int(item_id) for item_id in self._get_inventory_item_ids()}
+        except Exception as exc:
+            pre_open_membership_error = f"pre-open inventory membership is unreadable: {exc}"
+        if pre_open_item_ids is None:
+            for item_id in planned_item_ids:
+                pre_open_identity_states[item_id] = ("unprovable", None, pre_open_membership_error)
+        else:
+            for item_id in planned_item_ids:
+                if item_id not in pre_open_item_ids:
+                    pre_open_identity_states[item_id] = (
+                        "absent",
+                        None,
+                        "item was absent in pre-open membership",
+                    )
+                    continue
+                pre_open_identity_error, pre_open_identity = sale_identity_error(None, item_id)
+                if pre_open_identity_error or pre_open_identity is None:
+                    pre_open_reason = pre_open_identity_error or "pre-open inventory identity is unavailable"
+                    pre_open_identity_states[item_id] = (
+                        "unprovable",
+                        None,
+                        f"pre-open inventory identity is unprovable: {pre_open_reason}",
+                    )
+                else:
+                    pre_open_identity_states[item_id] = ("verified", pre_open_identity, "")
+
         merchant_items = yield from self._open_merchant(merchant_coords)
         if not merchant_items:
             outcome.load_failures += 1
-            ConsoleLog(MODULE_NAME, "Merchant inventory did not load for merchant-sell actions.", Console.MessageType.Warning)
+            ConsoleLog(
+                MODULE_NAME,
+                "Merchant inventory did not load for merchant-sell actions.",
+                Console.MessageType.Warning,
+            )
             self._debug_log("Merchant sell phase: inventory did not load.")
             return outcome
 
+        try:
+            authorization_error = self._character_profile_gate_block_reason()
+        except Exception as exc:
+            authorization_error = f"character profile gate could not be evaluated: {exc}"
+
+        try:
+            carried_item_ids = {int(item_id) for item_id in self._get_inventory_item_ids()}
+        except Exception as exc:
+            for item_id in planned_item_ids:
+                outcome.unavailable += occurrence_counts[item_id]
+                self._debug_log(
+                    f"Merchant sell withheld item {item_id}: carried inventory membership is unreadable: {exc}"
+                )
+            return outcome
+
+        quantity_error = ""
+        current_quantities: dict[int, int] | None = {}
+        try:
+            item_api = getattr(GLOBAL_CACHE, "Item", None)
+            quantity_reader = getattr(getattr(item_api, "Properties", None), "GetQuantity", None)
+            if not callable(quantity_reader):
+                raise TypeError("inventory quantity provider is unavailable")
+            for item_id in planned_item_ids:
+                if item_id not in carried_item_ids:
+                    continue
+                raw_quantity = quantity_reader(item_id)
+                if isinstance(raw_quantity, bool) or not isinstance(raw_quantity, int):
+                    raise TypeError(f"inventory quantity for item {item_id} is not an integer")
+                current_quantities[item_id] = max(0, int(raw_quantity))
+        except Exception as exc:
+            current_quantities = None
+            quantity_error = str(exc)
+
+        enabled_sell_rules: list[tuple[int, SellRule]] | None = None
+        protection_error = ""
+        pre_sale_quantities: dict[int, int] = {}
+        withheld_item_ids: set[int] = set()
+        for item_id in planned_item_ids:
+            if item_id not in carried_item_ids:
+                continue
+
+            reason = ""
+            quantity = None if current_quantities is None else current_quantities.get(item_id)
+            if quantity is None:
+                reason = f"current stack quantity is unreadable: {quantity_error or 'no quantity was returned'}"
+            elif quantity <= 0:
+                continue
+            elif authorization_error:
+                reason = authorization_error
+            else:
+                try:
+                    item = self._build_inventory_item_info(item_id)
+                except Exception as exc:
+                    item = None
+                    reason = f"current item identity is unreadable: {exc}"
+
+                if item is None:
+                    reason = reason or "current item identity is unreadable"
+                else:
+                    current_identity_error, current_identity = sale_identity_error(item, item_id)
+                    if current_identity_error or current_identity is None:
+                        reason = current_identity_error or "current item identity is unreadable"
+                    else:
+                        pre_open_state, pre_open_identity, pre_open_reason = pre_open_identity_states.get(
+                            item_id,
+                            ("unprovable", None, "pre-open inventory identity was not captured"),
+                        )
+                        if pre_open_state == "absent":
+                            reason = "item was absent in pre-open membership and is present after merchant opening"
+                        elif pre_open_state != "verified" or pre_open_identity is None:
+                            reason = pre_open_reason or "pre-open inventory identity is unprovable"
+                        elif current_identity != pre_open_identity:
+                            reason = (
+                                "inventory identity changed across merchant opening: "
+                                f"pre-open={pre_open_identity!r}, current={current_identity!r}"
+                            )
+                        else:
+                            if enabled_sell_rules is None and not protection_error:
+                                try:
+                                    enabled_sell_rules = self._collect_enabled_sell_rules()
+                                except Exception as exc:
+                                    protection_error = str(exc)
+                            if protection_error:
+                                reason = f"accepted Keep protections are unreadable: {protection_error}"
+                            else:
+                                try:
+                                    protection_hit = self._get_hard_protection_hit(
+                                        item,
+                                        enabled_sell_rules or [],
+                                    )
+                                except Exception as exc:
+                                    protection_hit = None
+                                    reason = f"accepted Keep protections could not be evaluated: {exc}"
+                                if protection_hit is not None:
+                                    reason = f"{protection_hit[0]}: {protection_hit[1]}"
+                                elif not reason:
+                                    pre_sale_quantities[item_id] = int(quantity)
+
+            if item_id not in pre_sale_quantities:
+                withheld_item_ids.add(item_id)
+                outcome.unavailable += occurrence_counts[item_id]
+                self._debug_log(f"Merchant sell withheld item {item_id}: {reason}.")
+
+        sale_item_ids = (
+            admitted_item_ids
+            if not withheld_item_ids
+            else [item_id for item_id in admitted_item_ids if item_id not in withheld_item_ids]
+        )
+        if not sale_item_ids:
+            self._debug_log("Merchant sell phase skipped: no planned items remained eligible after revalidation.")
+            return outcome
+
+        def get_ordered_pre_sale_quantities(_item_ids: list[int]) -> dict[int, int]:
+            return pre_sale_quantities
+
         yield from _merchant_sales.execute_planned_merchant_sales(
-            merchant_sell_item_ids,
+            sale_item_ids,
             counts=outcome,
             io=_merchant_sales.PlannedSaleIO(
-                get_stack_quantities=lambda: self._get_inventory_stack_quantities,
+                get_stack_quantities=lambda: get_ordered_pre_sale_quantities,
                 get_sell_items=lambda: Routines.Yield.Merchant.SellItems,
                 get_confirmation=lambda: self._wait_for_merchant_sell_confirmation,
                 get_debug=lambda: self._debug_log,
