@@ -3576,6 +3576,16 @@ class MaterialStorageDepositResult:
     moved_quantity: int = 0
     remaining_quantity: int = 0
     abort_regular_fallback: bool = False
+    authorization_blocked: bool = False
+
+
+@dataclass(frozen=True)
+class _InventoryShortcutDestroyAdmission:
+    item_id: int
+    model_id: int
+    item_type_id: int | None
+    quantity: int
+    protected_confirmed: bool
 
 
 @dataclass(frozen=True)
@@ -6498,6 +6508,7 @@ class MerchantRulesWidget:
             keep_out=lambda: self.cleanup_blacklist_model_ids,
             rules=lambda: self.sell_rules,
             normalize_rule=lambda rule: _normalize_sell_rule(rule),
+            serialize_rule=lambda rule: _rule_normalizer.serialize_sell_rule(rule),
             collect_enabled_rules=lambda: self._collect_enabled_sell_rules(),
             policy=lambda: self._protection_policy,
             storage_available=lambda: self._can_use_local_storage_actions(),
@@ -6665,6 +6676,9 @@ class MerchantRulesWidget:
         self.inventory_shortcuts_live_confirm_action = ""
         self.inventory_shortcuts_live_confirm_item_id = 0
         self.inventory_shortcuts_live_confirm_model_id = 0
+        self.inventory_shortcuts_live_confirm_item_type_id: int | None = None
+        self.inventory_shortcuts_live_confirm_quantity = 0
+        self.inventory_shortcuts_live_confirm_protected = False
         self.inventory_shortcuts_live_confirm_started_at_ms = 0
         self.inventory_shortcuts_live_action_running = False
         self.inventory_shortcuts_material_storage_count_cache: dict[int, int] = {}
@@ -7913,12 +7927,26 @@ class MerchantRulesWidget:
         self.inventory_shortcuts_live_confirm_action = ""
         self.inventory_shortcuts_live_confirm_item_id = 0
         self.inventory_shortcuts_live_confirm_model_id = 0
+        self.inventory_shortcuts_live_confirm_item_type_id = None
+        self.inventory_shortcuts_live_confirm_quantity = 0
+        self.inventory_shortcuts_live_confirm_protected = False
         self.inventory_shortcuts_live_confirm_started_at_ms = 0
 
-    def _set_inventory_shortcut_live_confirmation(self, action: str, item: InventoryItemInfo):
+    def _set_inventory_shortcut_live_confirmation(
+        self,
+        action: str,
+        item: InventoryItemInfo,
+        *,
+        protected_confirmed: bool = False,
+    ):
         self.inventory_shortcuts_live_confirm_action = str(action or "")
         self.inventory_shortcuts_live_confirm_item_id = max(0, _safe_int(getattr(item, "item_id", 0), 0))
         self.inventory_shortcuts_live_confirm_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
+        raw_item_type_id = getattr(item, "item_type_id", None)
+        safe_item_type_id = _safe_int(raw_item_type_id, -1) if raw_item_type_id is not None else -1
+        self.inventory_shortcuts_live_confirm_item_type_id = safe_item_type_id if safe_item_type_id >= 0 else None
+        self.inventory_shortcuts_live_confirm_quantity = max(1, _safe_int(getattr(item, "quantity", 1), 1))
+        self.inventory_shortcuts_live_confirm_protected = bool(protected_confirmed)
         self.inventory_shortcuts_live_confirm_started_at_ms = int(time.time() * 1000)
 
     def _prune_inventory_shortcut_live_confirmation(self, now_ms: int | None = None):
@@ -7942,7 +7970,23 @@ class MerchantRulesWidget:
             return False
         confirm_model_id = max(0, _safe_int(self.inventory_shortcuts_live_confirm_model_id, 0))
         item_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        return confirm_model_id <= 0 or item_model_id <= 0 or confirm_model_id == item_model_id
+        if not (confirm_model_id <= 0 or item_model_id <= 0 or confirm_model_id == item_model_id):
+            return False
+        if str(self.inventory_shortcuts_live_confirm_action) != INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY:
+            return True
+        if confirm_model_id <= 0 or item_model_id <= 0 or confirm_model_id != item_model_id:
+            return False
+        confirm_item_type_id = self.inventory_shortcuts_live_confirm_item_type_id
+        if confirm_item_type_id is None:
+            return False
+        item_type_id = _safe_int(getattr(item, "item_type_id", -1), -1)
+        item_quantity = max(1, _safe_int(getattr(item, "quantity", 1), 1))
+        if confirm_item_type_id != item_type_id or int(self.inventory_shortcuts_live_confirm_quantity) != item_quantity:
+            return False
+        protected, protection_error = self._get_inventory_shortcut_destroy_protection_state(item)
+        if protection_error or protected is None:
+            return False
+        return bool(protected) == bool(self.inventory_shortcuts_live_confirm_protected)
 
     def _close_inventory_shortcuts_popup(self, *, clear_confirmation: bool = False):
         self.inventory_shortcuts_popup_visible = False
@@ -8410,19 +8454,126 @@ class MerchantRulesWidget:
             return None, "The clicked item is no longer available."
         return live_item, ""
 
+    def _get_typed_live_item_identity_error(
+        self,
+        item: InventoryItemInfo | None,
+        *,
+        expected_item_id: object,
+        expected_model_id: object,
+        expected_item_type_id: object,
+    ) -> str:
+        if item is None:
+            return "live inventory item is unreadable"
+        if (
+            isinstance(expected_item_id, bool)
+            or not isinstance(expected_item_id, int)
+            or expected_item_id <= 0
+            or isinstance(expected_model_id, bool)
+            or not isinstance(expected_model_id, int)
+            or expected_model_id <= 0
+            or expected_item_type_id is None
+            or isinstance(expected_item_type_id, bool)
+            or not isinstance(expected_item_type_id, int)
+            or expected_item_type_id < 0
+        ):
+            return "expected typed item identity is invalid"
+        try:
+            expected_item_type = ItemType(int(expected_item_type_id))
+        except (TypeError, ValueError):
+            return "expected item type is unrecognized"
+        if expected_item_type in _EXACT_NON_RUNTIME_ITEM_TYPES:
+            return "expected item type is not concrete"
+
+        item_api = getattr(GLOBAL_CACHE, "Item", None)
+        get_item_type = getattr(item_api, "GetItemType", None)
+        get_model_id = getattr(item_api, "GetModelID", None)
+        if not callable(get_item_type) or not callable(get_model_id):
+            return "inventory identity providers are unavailable"
+        try:
+            raw_type: object = get_item_type(int(expected_item_id))
+            raw_model_id: object = get_model_id(int(expected_item_id))
+        except Exception as exc:
+            return f"inventory identity providers failed: {exc}"
+        if not isinstance(raw_type, (list, tuple)):
+            return "inventory item type is malformed"
+        raw_type_pair = cast(tuple[object, object], raw_type)
+        if len(raw_type_pair) != 2:
+            return "inventory item type is malformed"
+        raw_type_id, raw_type_name = raw_type_pair
+        if isinstance(raw_type_id, bool) or not isinstance(raw_type_id, int):
+            return "inventory item type id is malformed"
+        try:
+            item_type = ItemType(int(raw_type_id))
+        except (TypeError, ValueError):
+            return "inventory item type is unrecognized"
+        if item_type in _EXACT_NON_RUNTIME_ITEM_TYPES:
+            return "inventory item type is not concrete"
+        if not isinstance(raw_type_name, str) or not raw_type_name.strip():
+            return "inventory item type name is unreadable"
+        aliases = {
+            ItemType.Materials_Zcoins: {"materials", "materials zcoins"},
+            ItemType.Gold_Coin: {"gold", "gold coin"},
+            ItemType.CC_Shards: {"cc shards", "collector shards"},
+        }.get(item_type, set())
+        expected_names = {item_type.name.casefold(), *aliases}
+        normalized_expected = {
+            "".join(character for character in name.casefold() if character.isalnum()) for name in expected_names
+        }
+        normalized_name = "".join(character for character in raw_type_name.casefold() if character.isalnum())
+        if normalized_name not in normalized_expected:
+            return "inventory item type id and name disagree"
+        if (
+            isinstance(raw_model_id, bool)
+            or not isinstance(raw_model_id, int)
+            or raw_model_id <= 0
+            or raw_model_id != expected_model_id
+            or raw_type_id != expected_item_type_id
+        ):
+            return "live typed identity does not match the admitted action"
+        if (
+            _safe_int(getattr(item, "item_id", 0), 0) != expected_item_id
+            or _safe_int(getattr(item, "model_id", 0), 0) != expected_model_id
+            or _safe_int(getattr(item, "item_type_id", -1), -1) != expected_item_type_id
+            or str(getattr(item, "item_type_name", "") or "").strip() != raw_type_name.strip()
+        ):
+            return "built inventory identity is internally inconsistent"
+        return ""
+
+    def _get_inventory_shortcut_destroy_protection_state(
+        self,
+        item: InventoryItemInfo,
+    ) -> tuple[bool | None, str]:
+        try:
+            enabled_sell_rules = self._collect_enabled_sell_rules()
+            return self._get_hard_protection_hit(item, enabled_sell_rules) is not None, ""
+        except Exception as exc:
+            return None, f"could not read current destroy protection state: {exc}"
+
     def _inventory_shortcut_live_confirmation_matches(self, action: str, item: InventoryItemInfo) -> bool:
         self._prune_inventory_shortcut_live_confirmation()
-        return (
+        if not (
             str(self.inventory_shortcuts_live_confirm_action) == str(action)
             and max(0, _safe_int(self.inventory_shortcuts_live_confirm_item_id, 0))
             == max(0, _safe_int(getattr(item, "item_id", 0), 0))
-            and (
-                max(0, _safe_int(self.inventory_shortcuts_live_confirm_model_id, 0)) <= 0
-                or max(0, _safe_int(getattr(item, "model_id", 0), 0)) <= 0
-                or max(0, _safe_int(self.inventory_shortcuts_live_confirm_model_id, 0))
-                == max(0, _safe_int(getattr(item, "model_id", 0), 0))
-            )
-        )
+        ):
+            return False
+        confirm_model_id = max(0, _safe_int(self.inventory_shortcuts_live_confirm_model_id, 0))
+        item_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
+        if str(action) != INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY:
+            return confirm_model_id <= 0 or item_model_id <= 0 or confirm_model_id == item_model_id
+        if confirm_model_id <= 0 or item_model_id <= 0 or confirm_model_id != item_model_id:
+            return False
+        confirm_item_type_id = self.inventory_shortcuts_live_confirm_item_type_id
+        if confirm_item_type_id is None:
+            return False
+        item_type_id = _safe_int(getattr(item, "item_type_id", -1), -1)
+        item_quantity = max(1, _safe_int(getattr(item, "quantity", 1), 1))
+        if confirm_item_type_id != item_type_id or int(self.inventory_shortcuts_live_confirm_quantity) != item_quantity:
+            return False
+        protected, protection_error = self._get_inventory_shortcut_destroy_protection_state(item)
+        if protection_error or protected is None:
+            return False
+        return bool(protected) == bool(self.inventory_shortcuts_live_confirm_protected)
 
     def _is_inventory_shortcut_deposit_keep_out(self, item: InventoryItemInfo) -> bool:
         return _shortcut_storage.is_inventory_shortcut_deposit_keep_out(
@@ -9053,60 +9204,82 @@ class MerchantRulesWidget:
             self.inventory_shortcuts_live_action_running = False
             yield
 
-    def _queue_inventory_shortcut_live_destroy(self, item: InventoryItemInfo) -> bool:
+    def _queue_inventory_shortcut_live_destroy(
+        self,
+        admission: object,
+        item_label: str,
+    ) -> bool:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        item_id = max(0, _safe_int(getattr(item, "item_id", 0), 0))
-        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        quantity = max(1, _safe_int(getattr(item, "quantity", 1), 1))
-        if item_id <= 0 or model_id <= 0:
+        if not isinstance(admission, _InventoryShortcutDestroyAdmission):
             self.status_message = "Could not destroy this item because Merchant Rules could not target it exactly."
             return False
-
-        item_label = self._format_inventory_shortcut_item_label(item)
+        if (
+            admission.item_id <= 0
+            or admission.model_id <= 0
+            or admission.item_type_id is None
+            or admission.quantity <= 0
+        ):
+            self.status_message = "Could not destroy this item because Merchant Rules could not target it exactly."
+            return False
+        safe_label = str(item_label or f"Item {int(admission.item_id)}")
         self.inventory_shortcuts_live_action_running = True
-        self.status_message = f"Destroying {item_label}..."
+        self.status_message = f"Destroying {safe_label}..."
         try:
             self._queue_merchant_rules_owned_work(
-                self._run_inventory_shortcut_live_destroy(item_id, model_id, quantity, item_label),
+                self._run_inventory_shortcut_live_destroy(admission, safe_label),
                 reset_flags=("inventory_shortcuts_live_action_running",),
             )
             return True
         except Exception as exc:
             self.inventory_shortcuts_live_action_running = False
-            self.status_message = f"Could not start destroying {item_label}."
+            self.status_message = f"Could not start destroying {safe_label}."
             ConsoleLog(MODULE_NAME, f"Right-click destroy queue error: {exc}", Console.MessageType.Error)
             ConsoleLog(MODULE_NAME, traceback.format_exc(), Console.MessageType.Error)
             return False
 
     def _run_inventory_shortcut_live_destroy(
         self,
-        item_id: int,
-        model_id: int,
-        quantity: int,
+        admission: _InventoryShortcutDestroyAdmission,
         item_label: str,
     ):
         paused_inventory_plus = None
         try:
-            live_item, reason = self._get_inventory_shortcut_live_item_for_action(item_id, model_id)
+            live_item, reason = self._get_inventory_shortcut_live_item_for_action(
+                admission.item_id,
+                admission.model_id,
+            )
             if live_item is None:
                 self.status_message = reason or f"Could not destroy {item_label}."
                 return
 
+            identity_error = self._get_typed_live_item_identity_error(
+                live_item,
+                expected_item_id=admission.item_id,
+                expected_model_id=admission.model_id,
+                expected_item_type_id=admission.item_type_id,
+            )
+            if identity_error:
+                self.status_message = f"Could not destroy {item_label}: {identity_error}."
+                return
+
             live_quantity = max(1, _safe_int(getattr(live_item, "quantity", 1), 1))
-            requested_quantity = max(1, _safe_int(quantity, 1))
-            if live_quantity != requested_quantity:
+            if live_quantity != int(admission.quantity):
                 self.status_message = f"Could not destroy {item_label} because its stack count changed."
                 return
 
             paused_inventory_plus = self._pause_inventory_plus()
             action = PlannedDestroyAction(
-                item_id=int(item_id),
-                model_id=max(0, int(model_id)),
-                label=str(item_label or f"Item {int(item_id)}"),
-                quantity_to_destroy=requested_quantity,
-                source_quantity=requested_quantity,
+                item_id=int(admission.item_id),
+                model_id=int(admission.model_id),
+                label=str(item_label or f"Item {int(admission.item_id)}"),
+                quantity_to_destroy=int(admission.quantity),
+                source_quantity=int(admission.quantity),
+                item_type_id=admission.item_type_id,
+                include_protected=False,
+                single_item_confirmed=True,
+                clicked_protected_admitted=bool(admission.protected_confirmed),
             )
             outcome = yield from self._execute_destroy_phase([action])
             if outcome.completed > 0:
@@ -9115,9 +9288,7 @@ class MerchantRulesWidget:
             if outcome.depleted > 0:
                 self.status_message = f"{item_label} was already gone before it could be destroyed."
             else:
-                self.status_message = (
-                    f"Could not confirm destroying {item_label}. The item may have changed or moved."
-                )
+                self.status_message = f"Could not confirm destroying {item_label}. The item may have changed or moved."
         except Exception as exc:
             self.last_error = f"{exc}"
             self.status_message = "Right-click destroy failed. See the console log for details."
@@ -9147,14 +9318,70 @@ class MerchantRulesWidget:
         return self._queue_inventory_shortcut_live_deposit_all_matching(item)
 
     def _handle_inventory_shortcut_live_destroy_click(self, item: InventoryItemInfo) -> bool:
-        if not self._inventory_shortcut_live_confirmation_matches(INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY, item):
-            self._set_inventory_shortcut_live_confirmation(INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY, item)
-            protected = self._is_inventory_shortcut_protected_item(item)
-            subject = self._get_inventory_shortcut_live_action_subject(item)
-            confirm_label = f"Confirm Destroy Protected {subject}" if protected else "Confirm Destroy"
-            self.status_message = f"Click '{confirm_label}' to destroy only this {subject.lower()}."
+        try:
+            requested_item_id = max(0, _safe_int(getattr(item, "item_id", 0), 0))
+            requested_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
+            live_item, reason = self._get_inventory_shortcut_live_item_for_action(
+                requested_item_id,
+                requested_model_id,
+            )
+            if live_item is None:
+                self.status_message = reason or "Could not target this item because Merchant Rules could not read it."
+                return False
+
+            live_item_type_id = _safe_int(getattr(live_item, "item_type_id", -1), -1)
+            identity_error = self._get_typed_live_item_identity_error(
+                live_item,
+                expected_item_id=requested_item_id,
+                expected_model_id=requested_model_id,
+                expected_item_type_id=live_item_type_id if live_item_type_id >= 0 else None,
+            )
+            if identity_error:
+                self.status_message = f"Could not destroy this item: {identity_error}."
+                return False
+
+            protected, protection_error = self._get_inventory_shortcut_destroy_protection_state(live_item)
+            if protection_error or protected is None:
+                self.status_message = protection_error or "Could not read current destroy protection state."
+                return False
+            reservation_reason = self._get_specific_upgrade_salvage_reservation_reason(live_item)
+            if reservation_reason:
+                self.status_message = f"Could not destroy this item: {reservation_reason}."
+                return False
+
+            if not self._inventory_shortcut_live_confirmation_matches(
+                INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY,
+                live_item,
+            ):
+                self._set_inventory_shortcut_live_confirmation(
+                    INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY,
+                    live_item,
+                    protected_confirmed=bool(protected),
+                )
+                subject = self._get_inventory_shortcut_live_action_subject(live_item)
+                confirm_label = f"Confirm Destroy Protected {subject}" if protected else "Confirm Destroy"
+                self.status_message = f"Click '{confirm_label}' to destroy only this {subject.lower()}."
+                return False
+
+            gate_reason = self._character_profile_gate_block_reason()
+            if gate_reason:
+                self.status_message = gate_reason
+                return False
+
+            admission = _InventoryShortcutDestroyAdmission(
+                item_id=int(live_item.item_id),
+                model_id=int(live_item.model_id),
+                item_type_id=int(live_item_type_id),
+                quantity=max(1, _safe_int(getattr(live_item, "quantity", 1), 1)),
+                protected_confirmed=bool(protected),
+            )
+            item_label = self._format_inventory_shortcut_item_label(live_item)
+            self._clear_inventory_shortcut_live_confirmation()
+            return self._queue_inventory_shortcut_live_destroy(admission, item_label)
+        except Exception as exc:
+            self._debug_log(f"Inventory shortcut destroy click failed: {exc}")
+            self.status_message = "Could not destroy this item because Merchant Rules could not verify it safely."
             return False
-        return self._queue_inventory_shortcut_live_destroy(item)
 
     def _handle_inventory_shortcut_live_xunlai_pane_withdraw_click(self, item: InventoryItemInfo) -> bool:
         return self._queue_inventory_shortcut_live_xunlai_pane_withdraw(item)
@@ -16498,6 +16725,7 @@ class MerchantRulesWidget:
         *,
         current_quantity: int | None = None,
         planned_model_id: int = 0,
+        authorize_handoff: Callable[[int], bool] | None = None,
     ) -> Generator[object, None, MaterialStorageDepositResult]:
         """Deposit a bounded quantity into material storage before considering regular storage.
 
@@ -16516,6 +16744,7 @@ class MerchantRulesWidget:
             safe_requested_quantity,
             current_quantity=current_quantity,
             planned_model_id=planned_model_id,
+            authorize_handoff=authorize_handoff,
             result=result,
             io=_storage_transfers.MaterialSlotIO(
                 get_live_model=lambda: GLOBAL_CACHE.Item.GetModelID,
@@ -16538,8 +16767,242 @@ class MerchantRulesWidget:
         )
         return result
 
+    def _authorize_planned_deposit(self, transfer: object, quantity: object) -> bool:
+        try:
+            if not isinstance(transfer, PlannedStorageTransfer):
+                return False
+            if str(getattr(transfer, "direction", "")) != STORAGE_TRANSFER_DEPOSIT:
+                return False
+
+            item_id = getattr(transfer, "item_id", None)
+            model_id = getattr(transfer, "model_id", None)
+            item_type_id = getattr(transfer, "item_type_id", None)
+            planned_quantity = getattr(transfer, "quantity", None)
+            protection_source_rule_id = getattr(transfer, "protection_source_rule_id", "")
+            protection_source_fingerprint = getattr(transfer, "protection_source_fingerprint", "")
+            if not isinstance(protection_source_rule_id, str) or not isinstance(protection_source_fingerprint, str):
+                return False
+
+            if (
+                isinstance(item_id, bool)
+                or not isinstance(item_id, int)
+                or int(item_id) <= 0
+                or isinstance(model_id, bool)
+                or not isinstance(model_id, int)
+                or int(model_id) <= 0
+                or item_type_id is None
+                or isinstance(item_type_id, bool)
+                or not isinstance(item_type_id, int)
+                or int(item_type_id) < 0
+                or isinstance(planned_quantity, bool)
+                or not isinstance(planned_quantity, int)
+                or int(planned_quantity) <= 0
+                or isinstance(quantity, bool)
+                or not isinstance(quantity, int)
+                or int(quantity) <= 0
+                or int(quantity) > int(planned_quantity)
+            ):
+                return False
+
+            source_rule_id = protection_source_rule_id.strip()
+            source_fingerprint = protection_source_fingerprint.strip()
+            if source_rule_id != protection_source_rule_id or source_fingerprint != protection_source_fingerprint:
+                return False
+            if bool(source_rule_id) != bool(source_fingerprint):
+                return False
+
+            if self._character_profile_gate_block_reason():
+                return False
+
+            try:
+                inventory_item_ids = {int(candidate_id) for candidate_id in self._get_inventory_item_ids()}
+            except Exception:
+                return False
+            if int(item_id) not in inventory_item_ids:
+                return False
+
+            live_item = self._build_inventory_item_info(int(item_id))
+            identity_error = self._get_typed_live_item_identity_error(
+                live_item,
+                expected_item_id=int(item_id),
+                expected_model_id=int(model_id),
+                expected_item_type_id=int(item_type_id),
+            )
+            if identity_error or live_item is None:
+                return False
+
+            raw_quantity: object = GLOBAL_CACHE.Item.Properties.GetQuantity(int(item_id))
+            if type(raw_quantity) is not int:
+                return False
+            current_quantity = raw_quantity
+            if current_quantity < int(quantity):
+                return False
+            live_quantity = getattr(live_item, "quantity", None)
+            if (
+                isinstance(live_quantity, bool)
+                or not isinstance(live_quantity, int)
+                or live_quantity != current_quantity
+            ):
+                return False
+
+            enabled_sell_rules = self._collect_enabled_sell_rules()
+            keep_out_model_ids = self._cleanup_planner.get_cleanup_blacklist_model_id_set()
+            if int(model_id) in keep_out_model_ids:
+                return False
+
+            if source_rule_id:
+                matching_rules = [
+                    rule
+                    for _rule_index, rule in enabled_sell_rules
+                    if _normalize_rule_id(getattr(rule, "rule_id", "")) == source_rule_id
+                ]
+                if len(matching_rules) != 1:
+                    return False
+                sell_rule = matching_rules[0]
+                if not bool(getattr(sell_rule, "enabled", False)) or sell_rule.kind not in (
+                    SELL_KIND_WEAPONS,
+                    SELL_KIND_ARMOR,
+                ):
+                    return False
+
+                effective_sources = self._get_effective_cleanup_protection_sources(enabled_sell_rules)
+                if not any(
+                    _normalize_rule_id(getattr(source, "sell_rule_id", "")) == source_rule_id
+                    for source in effective_sources
+                ):
+                    return False
+
+                current_fingerprint = (
+                    _planning._canonical_protection_rule_fingerprint(  # pyright: ignore[reportPrivateUsage]
+                        _rule_normalizer.serialize_sell_rule(sell_rule)
+                    )
+                )
+                if not current_fingerprint or current_fingerprint != source_fingerprint:
+                    return False
+
+                protection_match = self._get_hard_protection_match(live_item, enabled_sell_rules)
+                if protection_match is None:
+                    return False
+                _rule_index, matched_rule, _destination, _detail = protection_match
+                if matched_rule is not sell_rule:
+                    return False
+                if self._get_exact_model_protection_hit(live_item) is not None:
+                    return False
+                if self._get_equippable_explicit_deposit_reason(live_item, sell_rule) is None:
+                    return False
+                return True
+
+            cleanup_targets = self._get_effective_cleanup_targets(enabled_sell_rules)
+            return any(self._cleanup_target_matches_item(target, live_item) for target in cleanup_targets)
+        except Exception:
+            return False
+
+    def _authorize_planned_destroy(self, action: object, expected_quantity: object) -> bool:
+        try:
+            if not isinstance(action, PlannedDestroyAction):
+                return False
+            item_id = getattr(action, "item_id", None)
+            model_id = getattr(action, "model_id", None)
+            item_type_id = getattr(action, "item_type_id", None)
+            source_quantity = getattr(action, "source_quantity", None)
+            destroy_quantity = getattr(action, "quantity_to_destroy", None)
+            keep_quantity = getattr(action, "keep_quantity", None)
+            requires_split = getattr(action, "requires_split", None)
+            include_protected = getattr(action, "include_protected", None)
+            single_item_confirmed = getattr(action, "single_item_confirmed", None)
+            clicked_protected_admitted = getattr(action, "clicked_protected_admitted", None)
+            if (
+                isinstance(item_id, bool)
+                or not isinstance(item_id, int)
+                or int(item_id) <= 0
+                or isinstance(model_id, bool)
+                or not isinstance(model_id, int)
+                or int(model_id) <= 0
+                or item_type_id is None
+                or isinstance(item_type_id, bool)
+                or not isinstance(item_type_id, int)
+                or int(item_type_id) < 0
+                or isinstance(source_quantity, bool)
+                or not isinstance(source_quantity, int)
+                or int(source_quantity) <= 0
+                or isinstance(destroy_quantity, bool)
+                or not isinstance(destroy_quantity, int)
+                or int(destroy_quantity) <= 0
+                or isinstance(keep_quantity, bool)
+                or not isinstance(keep_quantity, int)
+                or int(keep_quantity) < 0
+                or not isinstance(requires_split, bool)
+                or not isinstance(include_protected, bool)
+                or not isinstance(single_item_confirmed, bool)
+                or not isinstance(clicked_protected_admitted, bool)
+                or isinstance(expected_quantity, bool)
+                or not isinstance(expected_quantity, int)
+                or int(expected_quantity) <= 0
+            ):
+                return False
+            if single_item_confirmed:
+                if (
+                    requires_split
+                    or int(keep_quantity) != 0
+                    or int(source_quantity) != int(destroy_quantity)
+                    or include_protected
+                ):
+                    return False
+            else:
+                if clicked_protected_admitted:
+                    return False
+                if requires_split:
+                    if int(keep_quantity) <= 0 or int(source_quantity) != int(destroy_quantity) + int(keep_quantity):
+                        return False
+                elif int(keep_quantity) != 0 or int(source_quantity) != int(destroy_quantity):
+                    return False
+            if int(expected_quantity) not in {int(source_quantity), int(destroy_quantity)}:
+                return False
+
+            if self._character_profile_gate_block_reason():
+                return False
+            live_item, _reason = self._get_inventory_shortcut_live_item_for_action(
+                int(item_id),
+                int(model_id),
+            )
+            if live_item is None:
+                return False
+            identity_error = self._get_typed_live_item_identity_error(
+                live_item,
+                expected_item_id=int(item_id),
+                expected_model_id=int(model_id),
+                expected_item_type_id=int(item_type_id),
+            )
+            if identity_error:
+                return False
+            raw_quantity: object = GLOBAL_CACHE.Item.Properties.GetQuantity(int(item_id))
+            if type(raw_quantity) is not int:
+                return False
+            current_quantity = raw_quantity
+            if current_quantity <= 0 or current_quantity != int(expected_quantity):
+                return False
+            live_quantity = getattr(live_item, "quantity", None)
+            if (
+                isinstance(live_quantity, bool)
+                or not isinstance(live_quantity, int)
+                or live_quantity != current_quantity
+            ):
+                return False
+
+            enabled_sell_rules = self._collect_enabled_sell_rules()
+            if self._get_specific_upgrade_salvage_reservation_reason(live_item):
+                return False
+            hard_protection = self._get_hard_protection_hit(live_item, enabled_sell_rules)
+            if hard_protection is None:
+                return True
+            if single_item_confirmed:
+                return clicked_protected_admitted
+            return bool(include_protected) and bool(self.destroy_include_protected_items)
+        except Exception:
+            return False
+
     def _execute_destroy_phase(
-        self, destroy_actions: list[PlannedDestroyAction] | list[int]
+        self, destroy_actions: Iterable[PlannedDestroyAction | int] | None
     ) -> Generator[object, None, ExecutionPhaseOutcome]:
         """Yield through planned destruction, moving the kept quantity when a split is required.
 
@@ -16548,17 +17011,19 @@ class MerchantRulesWidget:
         """
 
         raw_destroy_actions = list(destroy_actions or [])
-        tracked_item_ids = [
-            int(action.item_id) if isinstance(action, PlannedDestroyAction) else int(action)
-            for action in raw_destroy_actions
-            if int(action.item_id if isinstance(action, PlannedDestroyAction) else action) > 0
-        ]
+        tracked_item_ids = list(
+            dict.fromkeys(
+                int(action.item_id)
+                for action in raw_destroy_actions
+                if isinstance(action, PlannedDestroyAction) and int(action.item_id) > 0
+            )
+        )
         outcome = ExecutionPhaseOutcome(
             label="Destroy",
             measure_label="items",
-            attempted=len(tracked_item_ids),
+            attempted=len(raw_destroy_actions),
         )
-        if not tracked_item_ids:
+        if not raw_destroy_actions:
             return outcome
 
         lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
@@ -16582,6 +17047,7 @@ class MerchantRulesWidget:
                 get_wait=lambda: Routines.Yield.wait,
                 get_debug=lambda: self._debug_log,
                 read_timeout_ms=lambda: DESTROY_CONFIRM_TIMEOUT_MS,
+                get_authorize=lambda: self._authorize_planned_destroy,
             ),
         )
         self._debug_log(
@@ -17119,6 +17585,125 @@ class MerchantRulesWidget:
             f"{phase_label}: transfers={len(normalized_transfers)} "
             f"planned_items={sum(max(0, int(transfer.quantity)) for transfer in normalized_transfers)}"
         )
+
+        xunlai_sell_withdrawals: dict[int, PlannedStorageTransfer | None] = {}
+        other_withdraw_item_ids: set[int] = set()
+        for transfer in normalized_transfers:
+            if str(getattr(transfer, "direction", "")) != STORAGE_TRANSFER_WITHDRAW:
+                continue
+            transfer_item_id = int(transfer.item_id)
+            transfer_key = getattr(transfer, "key", "")
+            if isinstance(transfer_key, str) and transfer_key.startswith("xunlai_sell:"):
+                if transfer_item_id in xunlai_sell_withdrawals:
+                    xunlai_sell_withdrawals[transfer_item_id] = None
+                else:
+                    xunlai_sell_withdrawals[transfer_item_id] = transfer
+            else:
+                other_withdraw_item_ids.add(transfer_item_id)
+        for transfer_item_id in other_withdraw_item_ids:
+            if transfer_item_id in xunlai_sell_withdrawals:
+                xunlai_sell_withdrawals[transfer_item_id] = None
+
+        def authorize_xunlai_sell_withdrawal(transfer: PlannedStorageTransfer, requested_quantity: object) -> bool:
+            try:
+                item_id = getattr(transfer, "item_id", None)
+                model_id = getattr(transfer, "model_id", None)
+                item_type_id = getattr(transfer, "item_type_id", None)
+                planned_quantity = getattr(transfer, "quantity", None)
+                if (
+                    str(getattr(transfer, "direction", "")) != STORAGE_TRANSFER_WITHDRAW
+                    or isinstance(item_id, bool)
+                    or not isinstance(item_id, int)
+                    or int(item_id) <= 0
+                    or isinstance(model_id, bool)
+                    or not isinstance(model_id, int)
+                    or int(model_id) <= 0
+                    or item_type_id is None
+                    or isinstance(item_type_id, bool)
+                    or not isinstance(item_type_id, int)
+                    or int(item_type_id) < 0
+                    or isinstance(planned_quantity, bool)
+                    or not isinstance(planned_quantity, int)
+                    or int(planned_quantity) <= 0
+                    or isinstance(requested_quantity, bool)
+                    or not isinstance(requested_quantity, int)
+                    or int(requested_quantity) <= 0
+                    or int(requested_quantity) > int(planned_quantity)
+                ):
+                    return False
+                if self._character_profile_gate_block_reason():
+                    return False
+                if not self._is_storage_open():
+                    return False
+
+                storage_item_ids = {
+                    int(candidate_id)
+                    for candidate_id in self._get_bag_item_ids([MATERIAL_STORAGE_BAG_ID, *range(8, 22)])
+                }
+                if int(item_id) not in storage_item_ids:
+                    return False
+
+                live_item = self._build_inventory_item_info(int(item_id))
+                identity_error = self._get_typed_live_item_identity_error(
+                    live_item,
+                    expected_item_id=int(item_id),
+                    expected_model_id=int(model_id),
+                    expected_item_type_id=int(item_type_id),
+                )
+                if identity_error or live_item is None:
+                    return False
+
+                raw_quantity: object = GLOBAL_CACHE.Item.Properties.GetQuantity(int(item_id))
+                if type(raw_quantity) is not int:
+                    return False
+                current_quantity = raw_quantity
+                if current_quantity <= 0 or int(requested_quantity) > current_quantity:
+                    return False
+                live_quantity = getattr(live_item, "quantity", None)
+                if (
+                    isinstance(live_quantity, bool)
+                    or not isinstance(live_quantity, int)
+                    or live_quantity != current_quantity
+                ):
+                    return False
+
+                enabled_sell_rules = self._collect_enabled_sell_rules()
+                return self._get_hard_protection_hit(live_item, enabled_sell_rules) is None
+            except Exception:
+                return False
+
+        def withdraw_item(item_id: int, /, *, ammount: int) -> object:
+            safe_item_id = int(item_id)
+            if safe_item_id in xunlai_sell_withdrawals:
+                transfer = xunlai_sell_withdrawals[safe_item_id]
+                if transfer is None or not authorize_xunlai_sell_withdrawal(transfer, ammount):
+                    self._debug_log(
+                        f"{phase_label} Xunlai-sale withdrawal denied: item_id={safe_item_id} requested={ammount}"
+                    )
+                    return False
+                try:
+                    return GLOBAL_CACHE.Inventory.WithdrawItemFromStorage(safe_item_id, ammount=ammount)
+                except Exception as exc:
+                    self._debug_log(
+                        f"{phase_label} Xunlai-sale withdrawal provider failed: item_id={safe_item_id}: {exc}"
+                    )
+                    return False
+            return GLOBAL_CACHE.Inventory.WithdrawItemFromStorage(safe_item_id, ammount=ammount)
+
+        def authorize_storage_deposit(transfer: object, quantity: object) -> bool:
+            transfer_key = getattr(transfer, "key", "")
+            if (
+                isinstance(transfer, PlannedStorageTransfer)
+                and str(getattr(transfer, "direction", "")) == STORAGE_TRANSFER_DEPOSIT
+                and isinstance(transfer_key, str)
+                and transfer_key.startswith("right_click:")
+                and getattr(transfer, "item_type_id", None) is None
+                and not getattr(transfer, "protection_source_rule_id", "")
+                and not getattr(transfer, "protection_source_fingerprint", "")
+            ):
+                return True
+            return self._authorize_planned_deposit(transfer, quantity)
+
         yield from _storage_transfers.execute_transfers(
             normalized_transfers,
             phase_label=phase_label,
@@ -17131,13 +17716,14 @@ class MerchantRulesWidget:
                 get_global_quantity=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
                 get_model_count=lambda: GLOBAL_CACHE.Inventory.GetModelCount,
                 get_regular_deposit=lambda: GLOBAL_CACHE.Inventory.DepositItemToStorage,
-                get_regular_withdraw=lambda: GLOBAL_CACHE.Inventory.WithdrawItemFromStorage,
+                get_regular_withdraw=lambda: withdraw_item,
                 get_action_drain=lambda: self._wait_for_action_queue_empty,
                 get_scoped_target=lambda: self._wait_for_inventory_source_stack_quantity_target,
                 get_global_target=lambda: self._wait_for_stack_quantity_target,
                 get_model_target=lambda: self._wait_for_inventory_model_count_at_least,
                 get_delay=lambda: Routines.Yield.wait,
                 get_debug=lambda: self._debug_log,
+                get_authorize_deposit=lambda: authorize_storage_deposit,
             ),
         )
 
@@ -19302,7 +19888,7 @@ class MerchantRulesWidget:
 
             merchant_coords = plan.coords.get(MERCHANT_TYPE_MERCHANT)
             destroy_started_at = time.perf_counter()
-            destroy_outcome = yield from self._execute_destroy_phase(plan.destroy_actions or plan.destroy_item_ids)
+            destroy_outcome = yield from self._execute_destroy_phase(plan.destroy_actions)
             self.last_execution_phase_durations_ms["destroys"] = max(0.0, (time.perf_counter() - destroy_started_at) * 1000.0)
             destroy_summary = self._format_execution_phase_summary(destroy_outcome)
             if destroy_summary:
@@ -20835,12 +21421,6 @@ class MerchantRulesWidget:
                 for action in instant_plan.destroy_actions
                 if int(action.item_id) > 0
             }.values())
-            if not destroy_actions and instant_plan.destroy_item_ids:
-                destroy_actions = [
-                    int(item_id)
-                    for item_id in dict.fromkeys(instant_plan.destroy_item_ids)
-                    if int(item_id) > 0
-                ]
             if not destroy_actions:
                 if protected_skip_count > 0:
                     self.last_instant_destroy_summary = f"{subject} skipped {protected_skip_count} protected item(s)."

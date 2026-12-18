@@ -31,11 +31,19 @@ class MaterialProgress(Protocol):
     moved_quantity: int
     remaining_quantity: int
     abort_regular_fallback: bool
+    authorization_blocked: bool
 
 
 class MaterialStep(Protocol):
     def __call__(
-        self, item_id: int, requested_quantity: int, /, *, current_quantity: int | None, planned_model_id: int
+        self,
+        item_id: int,
+        requested_quantity: int,
+        /,
+        *,
+        current_quantity: int | None,
+        planned_model_id: int,
+        authorize_handoff: Callable[[int], bool],
     ) -> Steps[MaterialProgress]: ...
 
 
@@ -72,6 +80,7 @@ class TransferIO:
     get_model_target: Callable[[], TargetWait]
     get_delay: Callable[[], Delay]
     get_debug: Callable[[], Debug]
+    get_authorize_deposit: Callable[[], Callable[[PlannedStorageTransfer, int], bool] | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -137,6 +146,18 @@ def execute_transfers(
             + (f" reason={transfer_reason}" if transfer_reason else "")
         )
 
+        def authorize_deposit(handoff_quantity: int) -> bool:
+            get_authorizer = getattr(io, "get_authorize_deposit", None)
+            if not callable(get_authorizer):
+                return False
+            try:
+                authorizer = get_authorizer()
+                if not callable(authorizer):
+                    return False
+                return bool(authorizer(transfer, int(handoff_quantity)))
+            except Exception:
+                return False
+
         moved = False
         before_inventory_model_count = 0
         if transfer.direction == io.withdraw_direction():
@@ -147,12 +168,35 @@ def execute_transfers(
                     before_inventory_model_count = 0
             moved = bool(io.get_regular_withdraw()(item_id, ammount=requested_quantity))
         elif transfer.direction == io.deposit_direction():
+            if not authorize_deposit(requested_quantity):
+                io.get_debug()(
+                    f"{phase_label} deposit authorization denied: item_id={item_id} "
+                    f"requested={requested_quantity} planned={quantity}"
+                )
+                counts.timeout_failures += requested_quantity
+                counts.depleted += depleted_quantity
+                yield from io.get_delay()(60)
+                continue
             material_storage_result = yield from get_material_step()(
                 item_id,
                 requested_quantity,
                 current_quantity=current_quantity,
                 planned_model_id=transfer.model_id,
+                authorize_handoff=authorize_deposit,
             )
+            if bool(getattr(material_storage_result, "authorization_blocked", False)):
+                moved_quantity = max(0, int(material_storage_result.moved_quantity))
+                if moved_quantity > 0:
+                    counts.completed += moved_quantity
+                withheld_quantity = max(0, requested_quantity - moved_quantity)
+                counts.timeout_failures += withheld_quantity
+                counts.depleted += depleted_quantity
+                io.get_debug()(
+                    f"{phase_label} material deposit authorization denied: item_id={item_id} "
+                    f"moved={moved_quantity} withheld={withheld_quantity}"
+                )
+                yield from io.get_delay()(60)
+                continue
             if material_storage_result.attempted:
                 if material_storage_result.moved_quantity > 0:
                     counts.completed += int(material_storage_result.moved_quantity)
@@ -180,6 +224,15 @@ def execute_transfers(
                     continue
                 depleted_quantity += post_material_depleted_quantity
 
+            if not authorize_deposit(requested_quantity):
+                io.get_debug()(
+                    f"{phase_label} regular deposit authorization denied: item_id={item_id} "
+                    f"requested={requested_quantity}"
+                )
+                counts.timeout_failures += requested_quantity
+                counts.depleted += depleted_quantity
+                yield from io.get_delay()(60)
+                continue
             moved = bool(io.get_regular_deposit()(item_id, ammount=requested_quantity))
 
         if not moved:
@@ -246,6 +299,7 @@ def attempt_material_slot(
     *,
     current_quantity: int | None,
     planned_model_id: int,
+    authorize_handoff: Callable[[int], bool] | None = None,
     result: MaterialProgress,
     io: MaterialSlotIO,
 ) -> Steps[None]:
@@ -308,6 +362,19 @@ def attempt_material_slot(
         f"source={source_before} storage={current_storage_quantity} "
         f"slot={int(target_slot)} move={material_move_quantity}"
     )
+    try:
+        authorized = bool(authorize_handoff(material_move_quantity)) if callable(authorize_handoff) else False
+    except Exception:
+        authorized = False
+    if not authorized:
+        result.authorization_blocked = True
+        result.abort_regular_fallback = True
+        result.remaining_quantity = max(0, quantity)
+        io.get_debug()(
+            f"Material storage deposit authorization denied: item_id={item_id} model={model_id} "
+            f"requested={material_move_quantity}; regular storage fallback skipped."
+        )
+        return
     try:
         move_item(item_id, io.bag_id(), int(target_slot), int(material_move_quantity))
     except Exception as exc:

@@ -5,6 +5,7 @@ application, execution reservations and live execution. Selection is evidence,
 not action authority; existing protection interpretation remains with its owner.
 """
 
+import json
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
@@ -13,10 +14,12 @@ from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from typing import Protocol
 from typing import TypedDict
 from typing import TypeGuard
+from typing import cast
 
 from Sources.icefox.MerchantRules.configuration import AFTER_PURCHASE_KEEP
 from Sources.icefox.MerchantRules.configuration import AFTER_PURCHASE_REMOVE_ENTRY
@@ -46,6 +49,7 @@ from Sources.icefox.MerchantRules.configuration import MERCHANT_TYPE_SCROLL_TRAD
 from Sources.icefox.MerchantRules.configuration import MERCHANT_TYPE_STORAGE
 from Sources.icefox.MerchantRules.configuration import MERCHANT_TYPE_TRAVEL
 from Sources.icefox.MerchantRules.configuration import RARE_CRAFTING_MATERIAL_MODEL_IDS
+from Sources.icefox.MerchantRules.configuration import RARITY_OPTION_ORDER
 from Sources.icefox.MerchantRules.configuration import SALVAGE_CATEGORY_ARMOR
 from Sources.icefox.MerchantRules.configuration import SALVAGE_CATEGORY_MATERIALS
 from Sources.icefox.MerchantRules.configuration import SALVAGE_CATEGORY_OTHER
@@ -101,6 +105,7 @@ from Sources.icefox.MerchantRules.configuration import normalize_rune_trader_tar
 from Sources.icefox.MerchantRules.configuration import normalize_whitelist_targets
 from Sources.icefox.MerchantRules.configuration import normalize_whitelist_targets as _normalize_whitelist_targets
 from Sources.icefox.MerchantRules.configuration import sell_rule_can_include_material_storage
+from Sources.icefox.MerchantRules.item_values import MAX_WEAPON_REQUIREMENT
 from Sources.icefox.MerchantRules.item_values import safe_int
 from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_ALREADY_DONE
@@ -138,6 +143,281 @@ STORAGE_PLAN_STATE_NEEDS_EXACT_SCAN = "needs_exact_scan"
 STORAGE_PLAN_STATE_EXACT_READY = "exact_ready"
 STORAGE_TRANSFER_WITHDRAW = "withdraw"
 STORAGE_TRANSFER_DEPOSIT = "deposit"
+
+
+def _canonical_protection_rule_fingerprint(serialized_rule: object) -> str:
+    try:
+        if not isinstance(serialized_rule, Mapping):
+            return ""
+        rule_map = cast(Mapping[str, object], serialized_rule)
+
+        required_keys = (
+            "rule_id",
+            "enabled",
+            "kind",
+            "rarities",
+            "blacklist_model_ids",
+            "blacklist_item_type_ids",
+            "all_weapons_min_requirement",
+            "all_weapons_max_requirement",
+            "all_weapons_perfect_stats_only",
+            "protected_weapon_requirement_rules",
+            "protected_weapon_mod_identifiers",
+            "protected_weapon_mod_thresholds",
+            "protected_weapon_mod_variants",
+            "protected_weapon_mod_variant_thresholds",
+            "protected_rune_identifiers",
+            "skip_customized",
+            "skip_unidentified",
+            "include_standalone_runes",
+        )
+        if any(key not in serialized_rule for key in required_keys):
+            return ""
+
+        def is_strict_int(value: object) -> TypeGuard[int]:
+            return isinstance(value, int) and not isinstance(value, bool)
+
+        def normalize_requirement_pair(min_value: object, max_value: object) -> tuple[int, int] | None:
+            if not is_strict_int(min_value) or not is_strict_int(max_value):
+                return None
+            safe_min = int(min_value)
+            safe_max = int(max_value)
+            if safe_min < 0 or safe_max < 0 or safe_min > MAX_WEAPON_REQUIREMENT or safe_max > MAX_WEAPON_REQUIREMENT:
+                return None
+            if safe_max != 0 and safe_min > safe_max:
+                return None
+            return safe_min, safe_max
+
+        def read_sequence(value: object) -> Sequence[object] | None:
+            if isinstance(value, (list, tuple)):
+                return cast(Sequence[object], value)
+            return None
+
+        def read_string_list(value: object) -> list[str] | None:
+            values = read_sequence(value)
+            if values is None:
+                return None
+            result: list[str] = []
+            for member in values:
+                if not isinstance(member, str) or not member.strip() or member != member.strip():
+                    return None
+                result.append(member)
+            return result
+
+        rule_id = rule_map["rule_id"]
+        kind = rule_map["kind"]
+        enabled = rule_map["enabled"]
+        valid_kinds = {
+            SELL_KIND_COMMON_MATERIALS,
+            SELL_KIND_EXPLICIT_MODELS,
+            SELL_KIND_RUNE_TRADER_TARGET,
+            SELL_KIND_WEAPONS,
+            SELL_KIND_ARMOR,
+        }
+        if (
+            not isinstance(rule_id, str)
+            or not rule_id.strip()
+            or rule_id != _normalize_rule_id(rule_id)
+            or not isinstance(kind, str)
+            or kind not in valid_kinds
+        ):
+            return ""
+        if not isinstance(enabled, bool):
+            return ""
+
+        raw_rarities = rule_map["rarities"]
+        if not isinstance(raw_rarities, Mapping):
+            return ""
+        rarities = cast(Mapping[str, object], raw_rarities)
+        expected_rarity_keys = {key for key, _label in RARITY_OPTION_ORDER}
+        if set(rarities.keys()) != expected_rarity_keys:
+            return ""
+        rarity_pairs: list[list[object]] = []
+        for key, value in rarities.items():
+            if not key.strip() or not isinstance(value, bool):
+                return ""
+            rarity_pairs.append([key, value])
+        rarity_pairs.sort(key=lambda entry: str(entry[0]))
+
+        blacklist_models = read_sequence(rule_map["blacklist_model_ids"])
+        blacklist_types = read_sequence(rule_map["blacklist_item_type_ids"])
+        if blacklist_models is None or blacklist_types is None:
+            return ""
+        model_ids: set[int] = set()
+        for value in blacklist_models:
+            if not is_strict_int(value) or int(value) <= 0:
+                return ""
+            model_ids.add(int(value))
+        item_type_ids: set[int] = set()
+        for value in blacklist_types:
+            if not is_strict_int(value) or int(value) <= 0:
+                return ""
+            item_type_ids.add(int(value))
+
+        min_requirement = rule_map["all_weapons_min_requirement"]
+        max_requirement = rule_map["all_weapons_max_requirement"]
+        perfect_stats_only = rule_map["all_weapons_perfect_stats_only"]
+        requirement_range = normalize_requirement_pair(min_requirement, max_requirement)
+        if requirement_range is None or not isinstance(perfect_stats_only, bool):
+            return ""
+        safe_min_requirement, safe_max_requirement = requirement_range
+
+        raw_requirement_rules = read_sequence(rule_map["protected_weapon_requirement_rules"])
+        if raw_requirement_rules is None:
+            return ""
+        requirement_rules: list[tuple[int, int, int, bool]] = []
+        seen_requirement_models: set[int] = set()
+        for raw_entry in raw_requirement_rules:
+            if not isinstance(raw_entry, Mapping):
+                return ""
+            entry = cast(Mapping[str, object], raw_entry)
+            if set(entry.keys()) != {
+                "model_id",
+                "min_requirement",
+                "max_requirement",
+                "perfect_stats_only",
+            }:
+                return ""
+            model_id = entry["model_id"]
+            rule_min = entry["min_requirement"]
+            rule_max = entry["max_requirement"]
+            rule_perfect = entry["perfect_stats_only"]
+            requirement_range = normalize_requirement_pair(rule_min, rule_max)
+            if (
+                not is_strict_int(model_id)
+                or int(model_id) <= 0
+                or int(model_id) in seen_requirement_models
+                or requirement_range is None
+                or not isinstance(rule_perfect, bool)
+            ):
+                return ""
+            safe_rule_min, safe_rule_max = requirement_range
+            seen_requirement_models.add(int(model_id))
+            requirement_rules.append((int(model_id), safe_rule_min, safe_rule_max, rule_perfect))
+        requirement_rules.sort()
+
+        mod_identifiers = read_string_list(rule_map["protected_weapon_mod_identifiers"])
+        rune_identifiers = read_string_list(rule_map["protected_rune_identifiers"])
+        if mod_identifiers is None or rune_identifiers is None:
+            return ""
+
+        raw_thresholds = read_sequence(rule_map["protected_weapon_mod_thresholds"])
+        raw_variants = read_sequence(rule_map["protected_weapon_mod_variants"])
+        raw_variant_thresholds = read_sequence(rule_map["protected_weapon_mod_variant_thresholds"])
+        if raw_thresholds is None or raw_variants is None or raw_variant_thresholds is None:
+            return ""
+
+        thresholds: set[tuple[str, int]] = set()
+        for raw_entry in raw_thresholds:
+            if not isinstance(raw_entry, Mapping):
+                return ""
+            entry = cast(Mapping[str, object], raw_entry)
+            if set(entry.keys()) != {"identifier", "min_value"}:
+                return ""
+            identifier = entry["identifier"]
+            min_value = entry["min_value"]
+            if (
+                not isinstance(identifier, str)
+                or not identifier.strip()
+                or identifier != identifier.strip()
+                or not is_strict_int(min_value)
+            ):
+                return ""
+            thresholds.add((identifier, int(min_value)))
+
+        variants: set[tuple[str, str, str]] = set()
+        for raw_entry in raw_variants:
+            if not isinstance(raw_entry, Mapping):
+                return ""
+            entry = cast(Mapping[str, object], raw_entry)
+            if set(entry.keys()) != {
+                "identifier",
+                "target_item_type",
+                "component_kind",
+            }:
+                return ""
+            identifier = entry["identifier"]
+            target_item_type = entry["target_item_type"]
+            component_kind = entry["component_kind"]
+            if (
+                not isinstance(identifier, str)
+                or not identifier.strip()
+                or identifier != identifier.strip()
+                or not isinstance(target_item_type, str)
+                or not target_item_type.strip()
+                or target_item_type != target_item_type.strip()
+                or not isinstance(component_kind, str)
+                or not component_kind.strip()
+                or component_kind != component_kind.strip()
+            ):
+                return ""
+            variants.add((identifier, target_item_type, component_kind))
+
+        variant_thresholds: set[tuple[str, str, str, int]] = set()
+        for raw_entry in raw_variant_thresholds:
+            if not isinstance(raw_entry, Mapping):
+                return ""
+            entry = cast(Mapping[str, object], raw_entry)
+            if set(entry.keys()) != {
+                "identifier",
+                "target_item_type",
+                "component_kind",
+                "min_value",
+            }:
+                return ""
+            identifier = entry["identifier"]
+            target_item_type = entry["target_item_type"]
+            component_kind = entry["component_kind"]
+            min_value = entry["min_value"]
+            if (
+                not isinstance(identifier, str)
+                or not identifier.strip()
+                or identifier != identifier.strip()
+                or not isinstance(target_item_type, str)
+                or not target_item_type.strip()
+                or target_item_type != target_item_type.strip()
+                or not isinstance(component_kind, str)
+                or not component_kind.strip()
+                or component_kind != component_kind.strip()
+                or not is_strict_int(min_value)
+            ):
+                return ""
+            variant_thresholds.add((identifier, target_item_type, component_kind, int(min_value)))
+
+        skip_customized = rule_map["skip_customized"]
+        skip_unidentified = rule_map["skip_unidentified"]
+        include_standalone_runes = rule_map["include_standalone_runes"]
+        if (
+            not isinstance(skip_customized, bool)
+            or not isinstance(skip_unidentified, bool)
+            or not isinstance(include_standalone_runes, bool)
+        ):
+            return ""
+
+        canonical_payload: dict[str, object] = {
+            "rule_id": rule_id,
+            "enabled": enabled,
+            "kind": kind,
+            "rarities": rarity_pairs,
+            "blacklist_model_ids": sorted(model_ids),
+            "blacklist_item_type_ids": sorted(item_type_ids),
+            "all_weapons_min_requirement": safe_min_requirement,
+            "all_weapons_max_requirement": safe_max_requirement,
+            "all_weapons_perfect_stats_only": perfect_stats_only,
+            "protected_weapon_requirement_rules": [list(entry) for entry in requirement_rules],
+            "protected_weapon_mod_identifiers": sorted(set(mod_identifiers)),
+            "protected_weapon_mod_thresholds": [list(entry) for entry in sorted(thresholds)],
+            "protected_weapon_mod_variants": [list(entry) for entry in sorted(variants)],
+            "protected_weapon_mod_variant_thresholds": [list(entry) for entry in sorted(variant_thresholds)],
+            "protected_rune_identifiers": sorted(set(rune_identifiers)),
+            "skip_customized": skip_customized,
+            "skip_unidentified": skip_unidentified,
+            "include_standalone_runes": include_standalone_runes,
+        }
+        encoded = json.dumps(canonical_payload, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        return sha256(encoded).hexdigest()
+    except Exception:
+        return ""
 
 
 @dataclass
@@ -272,6 +552,9 @@ class PlannedStorageTransfer:
     model_id: int = 0
     reason: str = ""
     xunlai_first_merchant_stock: bool = False
+    item_type_id: int | None = None
+    protection_source_rule_id: str = ""
+    protection_source_fingerprint: str = ""
 
 
 @dataclass
@@ -285,6 +568,10 @@ class PlannedDestroyAction:
     source_quantity: int
     keep_quantity: int = 0
     requires_split: bool = False
+    item_type_id: int | None = None
+    include_protected: bool = False
+    single_item_confirmed: bool = False
+    clicked_protected_admitted: bool = False
 
 
 @dataclass
@@ -1772,6 +2059,7 @@ class SalePlanner:
                     quantity=move_quantity,
                     model_id=int(item.model_id),
                     reason=f"{rule_reference}: Sell from Xunlai too ({source_label}).",
+                    item_type_id=int(item.item_type_id),
                 )
             )
             remaining -= move_quantity
@@ -3725,6 +4013,7 @@ class CleanupPlanner:
         keep_out: Callable[[], list[int]],
         rules: Callable[[], list[SellRule]],
         normalize_rule: Callable[[SellRule], SellRule | None],
+        serialize_rule: Callable[[SellRule], dict[str, object]],
         collect_enabled_rules: Callable[[], list[tuple[int, SellRule]]],
         policy: Callable[[], "ProtectionPolicy"],
         storage_available: Callable[[], bool],
@@ -3738,6 +4027,7 @@ class CleanupPlanner:
         self._keep_out = keep_out
         self._rules = rules
         self._normalize_rule = normalize_rule
+        self._serialize_rule = serialize_rule
         self._collect_enabled_rules = collect_enabled_rules
         self._policy = policy
         self._storage_available = storage_available
@@ -3781,6 +4071,9 @@ class CleanupPlanner:
         model_id: int = 0,
         key: str = "",
         storage_open: bool = False,
+        item_type_id: int | None = None,
+        protection_source_rule_id: str = "",
+        protection_source_fingerprint: str = "",
     ) -> None:
         safe_item_id = int(item_id)
         safe_quantity = max(0, int(quantity))
@@ -3796,6 +4089,9 @@ class CleanupPlanner:
             quantity=safe_quantity,
             model_id=safe_model_id,
             reason=str(reason or ""),
+            item_type_id=item_type_id,
+            protection_source_rule_id=str(protection_source_rule_id or ""),
+            protection_source_fingerprint=str(protection_source_fingerprint or ""),
         )
         plan.cleanup_transfers.append(transfer)
         plan.storage_transfers.append(transfer)
@@ -3845,6 +4141,7 @@ class CleanupPlanner:
                     item_id=item.item_id,
                     quantity=transfer_quantity,
                     model_id=item.model_id,
+                    item_type_id=int(item.item_type_id),
                 )
             )
         return transfers
@@ -4030,6 +4327,7 @@ class CleanupPlanner:
                     label=transfer.label,
                     model_id=transfer.model_id,
                     key=transfer.key,
+                    item_type_id=transfer.item_type_id,
                     reason=(
                         f"Keeping {keep_on_character} on character for Check Xunlai first."
                         if xunlai_first_keep_controls
@@ -4089,8 +4387,27 @@ class CleanupPlanner:
                 )
                 continue
 
+            try:
+                protection_source_fingerprint = _canonical_protection_rule_fingerprint(self._serialize_rule(sell_rule))
+            except Exception:
+                protection_source_fingerprint = ""
+            if not protection_source_fingerprint:
+                plan.entries.append(
+                    ExecutionPlanEntry(
+                        "deposit",
+                        MERCHANT_TYPE_STORAGE,
+                        rule_reference,
+                        0,
+                        PLAN_STATE_SKIPPED,
+                        "Linked sell rule could not be canonicalized for safe deposit consent.",
+                        status_hint=PREVIEW_STATUS_BLOCKED,
+                    )
+                )
+                continue
+
             planned_transfers: list[PlannedStorageTransfer] = []
             blacklisted_matches_found = False
+            exact_protected_matches_found = False
             for item in cleanup_items:
                 protection_match = self._policy().get_hard_protection_match(item, enabled_sell_rules)
                 if protection_match is None:
@@ -4100,6 +4417,22 @@ class CleanupPlanner:
                     continue
                 explicit_deposit = self._policy().get_equippable_explicit_deposit_reason(item, sell_rule)
                 if explicit_deposit is None:
+                    continue
+                exact_protection = self._policy().get_exact_model_protection_hit(item)
+                if exact_protection is not None:
+                    exact_protected_matches_found = True
+                    plan.entries.append(
+                        ExecutionPlanEntry(
+                            "deposit",
+                            MERCHANT_TYPE_STORAGE,
+                            item.name,
+                            item.quantity,
+                            PLAN_STATE_SKIPPED,
+                            f"Skipped by Protected Items: {exact_protection[1]}",
+                            model_id=item.model_id,
+                            status_hint=PREVIEW_STATUS_PROTECTED,
+                        )
+                    )
                     continue
                 if int(item.model_id) in cleanup_blacklist_model_ids:
                     blacklisted_matches_found = True
@@ -4124,6 +4457,9 @@ class CleanupPlanner:
                         item_id=item.item_id,
                         quantity=item.quantity,
                         model_id=item.model_id,
+                        item_type_id=int(item.item_type_id),
+                        protection_source_rule_id=sell_rule_id,
+                        protection_source_fingerprint=protection_source_fingerprint,
                     )
                 )
                 self.append_cleanup_transfer_entry(
@@ -4133,12 +4469,15 @@ class CleanupPlanner:
                     label=item.name,
                     model_id=item.model_id,
                     key=_make_model_stock_key(item.model_id),
+                    item_type_id=int(item.item_type_id),
+                    protection_source_rule_id=sell_rule_id,
+                    protection_source_fingerprint=protection_source_fingerprint,
                     reason=f"Protected by {rule_reference}: {detail}",
                     storage_open=storage_open,
                 )
 
             if not planned_transfers:
-                if blacklisted_matches_found:
+                if blacklisted_matches_found or exact_protected_matches_found:
                     continue
                 plan.entries.append(
                     ExecutionPlanEntry(
@@ -4238,6 +4577,10 @@ class DestroyActionFactory(Protocol):
         source_quantity: int,
         keep_quantity: int = 0,
         requires_split: bool = False,
+        item_type_id: int | None = None,
+        include_protected: bool = False,
+        single_item_confirmed: bool = False,
+        clicked_protected_admitted: bool = False,
     ) -> PlannedDestroyAction: ...
 
 
@@ -5466,6 +5809,8 @@ class DestroyPlanner:
         self,
         items: list["InventoryItemInfo"],
         keep_count: int,
+        *,
+        include_protected: bool = False,
     ) -> tuple[list[PlannedDestroyAction], dict[int, int], str, int]:
         keep_count = max(0, int(keep_count))
         if not items:
@@ -5514,6 +5859,10 @@ class DestroyPlanner:
                     source_quantity=source_quantity,
                     keep_quantity=keep_quantity,
                     requires_split=keep_quantity > 0 and destroy_quantity < source_quantity,
+                    item_type_id=int(item.item_type_id),
+                    include_protected=bool(include_protected),
+                    single_item_confirmed=False,
+                    clicked_protected_admitted=False,
                 )
             )
         requires_external_free_slot = 0
@@ -5640,6 +5989,7 @@ class DestroyPlanner:
                         self.plan_stackable_destroy_actions(
                             destroy_items,
                             effective_keep_count,
+                            include_protected=include_protected_items,
                         )
                     )
                 else:
@@ -5656,6 +6006,10 @@ class DestroyPlanner:
                             label=str(item.name or f"Model {int(item.model_id)}"),
                             quantity_to_destroy=max(1, int(item.quantity)),
                             source_quantity=max(1, int(item.quantity)),
+                            item_type_id=int(item.item_type_id),
+                            include_protected=include_protected_items,
+                            single_item_confirmed=False,
+                            clicked_protected_admitted=False,
                         )
                         for item in destroy_items
                         if item.item_id not in keep_ids
@@ -5907,6 +6261,10 @@ class DestroyPlanner:
                 label=str(item.name or f"Model {int(item.model_id)}"),
                 quantity_to_destroy=max(1, int(item.quantity)),
                 source_quantity=max(1, int(item.quantity)),
+                item_type_id=int(item.item_type_id),
+                include_protected=include_protected_items,
+                single_item_confirmed=False,
+                clicked_protected_admitted=False,
             )
             for item, _reason in destroy_pool
         ]

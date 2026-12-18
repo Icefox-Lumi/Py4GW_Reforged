@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from typing import Protocol
+from typing import TypeGuard
 
 if TYPE_CHECKING:
     from Sources.icefox.MerchantRules.planning import PlannedDestroyAction
@@ -53,6 +54,7 @@ class DestroyIO:
     get_wait: _Get[Callable[[int], _Steps[None]]]
     get_debug: _Get[Callable[[str], None]]
     read_timeout_ms: _Get[int]
+    get_authorize: _Get[Callable[[PlannedDestroyAction, int], bool]] | None = None
 
 
 def execute_destroy_actions(
@@ -62,29 +64,84 @@ def execute_destroy_actions(
     counts: DestroyCounts,
     io: DestroyIO,
 ) -> Generator[object, None, None]:
-    pre_destroy_quantities = io.get_stack_quantities()(tracked_ids)
-    normalized_actions: list[PlannedDestroyAction] = []
-    for raw_action in raw_actions:
-        if isinstance(raw_action, io.read_action_type()):
-            normalized_actions.append(raw_action)
-            continue
-        if TYPE_CHECKING:
-            # The runtime class supplier prevents static narrowing of the legacy branch.
-            assert isinstance(raw_action, int)
-        safe_item_id = int(raw_action)
-        previous_quantity = max(0, int(pre_destroy_quantities.get(safe_item_id, 0)))
-        normalized_actions.append(
-            io.read_action_type()(
-                item_id=safe_item_id,
-                model_id=0,
-                label=f"Item {safe_item_id}",
-                quantity_to_destroy=previous_quantity,
-                source_quantity=previous_quantity,
+    def is_strict_int(value: object) -> TypeGuard[int]:
+        return isinstance(value, int) and not isinstance(value, bool)
+
+    def is_valid_action(action: PlannedDestroyAction) -> bool:
+        item_id = getattr(action, "item_id", None)
+        model_id = getattr(action, "model_id", None)
+        item_type_id = getattr(action, "item_type_id", None)
+        source_quantity = getattr(action, "source_quantity", None)
+        destroy_quantity = getattr(action, "quantity_to_destroy", None)
+        keep_quantity = getattr(action, "keep_quantity", None)
+        requires_split = getattr(action, "requires_split", None)
+        include_protected = getattr(action, "include_protected", None)
+        single_item_confirmed = getattr(action, "single_item_confirmed", None)
+        clicked_protected_admitted = getattr(action, "clicked_protected_admitted", None)
+        if (
+            not is_strict_int(item_id)
+            or int(item_id) <= 0
+            or not is_strict_int(model_id)
+            or int(model_id) <= 0
+            or not is_strict_int(item_type_id)
+            or int(item_type_id) < 0
+            or not is_strict_int(source_quantity)
+            or int(source_quantity) <= 0
+            or not is_strict_int(destroy_quantity)
+            or int(destroy_quantity) <= 0
+            or not is_strict_int(keep_quantity)
+            or int(keep_quantity) < 0
+            or not isinstance(requires_split, bool)
+            or not isinstance(include_protected, bool)
+            or not isinstance(single_item_confirmed, bool)
+            or not isinstance(clicked_protected_admitted, bool)
+        ):
+            return False
+        if single_item_confirmed:
+            return (
+                not requires_split
+                and int(keep_quantity) == 0
+                and int(source_quantity) == int(destroy_quantity)
+                and not include_protected
             )
-        )
+        if clicked_protected_admitted:
+            return False
+        if requires_split:
+            return int(keep_quantity) > 0 and int(source_quantity) == int(destroy_quantity) + int(keep_quantity)
+        return int(keep_quantity) == 0 and int(source_quantity) == int(destroy_quantity)
+
+    action_type = io.read_action_type()
+    validated_actions: list[PlannedDestroyAction] = []
+    for raw_action in raw_actions:
+        if not isinstance(raw_action, action_type):
+            counts.timeout_failures += 1
+            io.get_debug()(f"Destroy rejected non-typed action: type={type(raw_action).__name__} value={raw_action!r}")
+            continue
+        if not is_valid_action(raw_action):
+            counts.timeout_failures += 1
+            io.get_debug()(f"Destroy rejected malformed action: item_id={getattr(raw_action, 'item_id', 0)}")
+            continue
+        validated_actions.append(raw_action)
+
+    pre_destroy_quantities = io.get_stack_quantities()(tracked_ids)
+    missing_item_count = max(0, len(tracked_ids) - len(pre_destroy_quantities))
+    if missing_item_count > 0:
+        counts.depleted += missing_item_count
+
+    def is_authorized(action: PlannedDestroyAction, expected_quantity: int) -> bool:
+        get_authorizer = getattr(io, "get_authorize", None)
+        if not callable(get_authorizer):
+            return False
+        try:
+            authorizer = get_authorizer()
+            if not callable(authorizer):
+                return False
+            return authorizer(action, int(expected_quantity)) is True
+        except Exception:
+            return False
 
     destroy_queue = sorted(
-        normalized_actions,
+        validated_actions,
         key=lambda action: (
             1 if bool(action.requires_split) else 0,
             str(action.label or "").lower(),
@@ -92,22 +149,27 @@ def execute_destroy_actions(
         ),
     )
 
-    missing_item_count = max(0, len(tracked_ids) - len(pre_destroy_quantities))
-    if missing_item_count > 0:
-        counts.depleted += missing_item_count
-
     io.get_debug()(f"Destroy phase: planned_items={len(tracked_ids)} present_items={len(pre_destroy_quantities)}")
     for action in destroy_queue:
         item_id = int(action.item_id)
-        previous_quantity = max(0, int(io.get_quantity()(item_id)))
-        if previous_quantity <= 0:
-            previous_quantity = max(0, int(pre_destroy_quantities.get(item_id, 0)))
-        if previous_quantity <= 0:
+        current_quantity = max(0, int(io.get_quantity()(item_id)))
+        if current_quantity <= 0:
+            if int(pre_destroy_quantities.get(item_id, 0)) > 0:
+                counts.depleted += 1
+            io.get_debug()(f"Destroy skipped missing item: item_id={item_id}")
             continue
 
         planned_destroy_quantity = max(0, int(action.quantity_to_destroy))
+        planned_source_quantity = max(0, int(action.source_quantity))
         planned_keep_quantity = max(0, int(action.keep_quantity))
         if planned_destroy_quantity <= 0:
+            counts.timeout_failures += 1
+            continue
+        if current_quantity != planned_source_quantity:
+            counts.timeout_failures += 1
+            io.get_debug()(
+                f"Destroy source quantity mismatch: item_id={item_id} planned={planned_source_quantity} current={current_quantity}"
+            )
             continue
 
         if bool(action.requires_split):
@@ -120,7 +182,12 @@ def execute_destroy_actions(
                 )
                 continue
 
-            expected_source_quantity = max(0, previous_quantity - planned_keep_quantity)
+            if not is_authorized(action, current_quantity):
+                counts.timeout_failures += 1
+                io.get_debug()(f"Destroy split authorization denied: item_id={item_id} current={current_quantity}")
+                continue
+
+            expected_source_quantity = planned_destroy_quantity
             io.get_move()(
                 item_id,
                 int(split_destination.bag_id),
@@ -140,18 +207,28 @@ def execute_destroy_actions(
                     f"observed={updated_quantity} keep={planned_keep_quantity}"
                 )
                 continue
-            previous_quantity = updated_quantity
+            if not is_authorized(action, updated_quantity):
+                counts.timeout_failures += 1
+                io.get_debug()(
+                    f"Destroy final authorization denied after split: item_id={item_id} remainder={updated_quantity}"
+                )
+                continue
+            current_quantity = updated_quantity
 
-        if previous_quantity != planned_destroy_quantity:
+        if current_quantity != planned_destroy_quantity:
             counts.timeout_failures += 1
             io.get_debug()(
-                f"Destroy quantity mismatch: item_id={item_id} planned={planned_destroy_quantity} current={previous_quantity}"
+                f"Destroy quantity mismatch: item_id={item_id} planned={planned_destroy_quantity} current={current_quantity}"
             )
+            continue
+        if not bool(action.requires_split) and not is_authorized(action, current_quantity):
+            counts.timeout_failures += 1
+            io.get_debug()(f"Destroy authorization denied: item_id={item_id} current={current_quantity}")
             continue
 
         io.get_destroy()(int(item_id))
         confirmed_item_ids, pending_item_ids = yield from io.get_confirmation()(
-            {int(item_id): previous_quantity},
+            {int(item_id): current_quantity},
             timeout_ms=io.read_timeout_ms(),
             step_ms=50,
         )
