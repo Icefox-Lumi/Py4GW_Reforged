@@ -65,6 +65,9 @@ class BuildMgr:
         self._local_combat_handler: BuildHandler | None = None
         self._custom_skill_data_handler: CustomSkillClass | None = None
         self._cached_data: Any = None
+        self._wb_prev_cast_pending = False
+        self._wb_posted_this_cast = False
+        self._wb_posted_claim: tuple[int, str, int, int, int] | None = None
 
         self.minimum_required_match = len(self.required_skills)
         self.tick_state = None
@@ -72,6 +75,8 @@ class BuildMgr:
         self._was_in_aggro = False
         self._local_cast_timer = ThrottledTimer(0)
         self._local_cast_timer.Stop()
+        self._policy_generation: int = 0
+        self._local_action_sequence: int = 0
         self._auto_attack_timer = ThrottledTimer(0)
         self._auto_attack_timer.Stop()
         self._auto_attack_time = 0
@@ -88,6 +93,45 @@ class BuildMgr:
         builds can access HeroAI-backed helpers without reimplementing the hook.
         """
         self._cached_data = cached_data
+
+    def OnContractActivated(self, cached_data: Any = None) -> None:
+        """Notify a cached build that it is the active runtime contract again."""
+
+        BuildMgr.InvalidatePolicyWork(self)
+        if cached_data is not None:
+            self.set_cached_data(cached_data)
+
+    def Dispose(self, reason: str = "contract_disposed") -> None:
+        """Hook for build-owned pending work when its runtime contract leaves."""
+
+        BuildMgr.InvalidatePolicyWork(self)
+        del reason
+
+    def GetPolicyGeneration(self) -> int:
+        """Generation consumed only by controllers opting into guarded policy work."""
+        return int(getattr(self, "_policy_generation", 0))
+
+    def InvalidatePolicyWork(self) -> None:
+        """Invalidate unsubmitted policy tokens without touching actions or timers."""
+        self._policy_generation = BuildMgr.GetPolicyGeneration(self) + 1
+
+    def GetLocalActionSequence(self) -> int:
+        """Identify local admissions or fallback handoffs when interpreting resources."""
+        return int(getattr(self, "_local_action_sequence", 0))
+
+    def AdmitPolicySkill(self, skill_id: int, target_agent_id: int = 0) -> bool:
+        """Apply ordinary owner admission immediately before guarded submission."""
+        if not self.CanCastSkillID(skill_id) or not self._validate_target_for_skill_cast(skill_id, target_agent_id):
+            return False
+        if self._is_whiteboard_skill(skill_id):
+            if self._whiteboard_is_claimed(skill_id, target_agent_id):
+                return False
+            self._whiteboard_post_intent(skill_id, target_agent_id)
+        return True
+
+    def MarkPolicySkillSubmitted(self, aftercast_delay: int) -> None:
+        """Start the existing owner-local guard only after a native call."""
+        self._mark_local_cast_pending(aftercast_delay)
 
     def GetEffectAndBuffIds(self, agent_id: int) -> list[int]:
         from Py4GWCoreLib.HeroAI.utils import GetEffectAndBuffIds
@@ -978,6 +1022,7 @@ class BuildMgr:
         return True
 
     def _mark_local_cast_pending(self, aftercast_delay: int) -> None:
+        self._local_action_sequence = BuildMgr.GetLocalActionSequence(self) + 1
         self._local_cast_timer.SetThrottleTime(max(0, int(aftercast_delay)))
         self._local_cast_timer.Reset()
 
@@ -1489,13 +1534,14 @@ class BuildMgr:
             return (yield from result)
         return result
 
+
     def _process_phase(self, handler: BuildHandler | None, is_in_combat: bool) -> BuildCoroutine:
-        # Whiteboard owner self-clear — release my (skill, target) slots on
-        # the cast-finish transition so sibling accounts can reuse them
-        # immediately. Lives here (not in Tick) because HeroAI's BT path
-        # calls ProcessCombat/ProcessOOC directly and bypasses Tick.
+        # Release the posted whiteboard claim on the cast-finish transition.
+        # Lives here (not in Tick) because HeroAI's BT path calls
+        # ProcessCombat/ProcessOOC directly and bypasses Tick.
         self._whiteboard_owner_self_clear()
-        if not self.CanProcess():
+        can_process = self.CanProcess()
+        if not can_process:
             reasons: list[str] = []
             from Py4GWCoreLib import Agent, Player, Routines
 
@@ -1521,6 +1567,9 @@ class BuildMgr:
 
         fallback = self.ResolveFallback()
         if fallback is not None:
+            # The fallback may admit work through a different owner. Conservatively
+            # stop attributing subsequent resources to this owner's earlier action.
+            self._local_action_sequence = BuildMgr.GetLocalActionSequence(self) + 1
             if is_in_combat:
                 yield from fallback.ProcessCombat()
             else:
@@ -1745,6 +1794,7 @@ class BuildMgr:
             email = Player.GetAccountEmail() or ""
             if not email:
                 return
+            group_id = int(GLOBAL_CACHE.ShMem.GetAccountGroupByEmail(email))
             activation_ms = 0
             aftercast_ms = 0
             try:
@@ -1758,17 +1808,30 @@ class BuildMgr:
             cast_window_ms = max(500, activation_ms + aftercast_ms)
             now = PySystem.get_tick_count64()
             expires_at = int(now) + cast_window_ms + int(SHMEM_INTENT_DEFAULT_PING_BUDGET_MS)
-            GLOBAL_CACHE.ShMem.PostIntent(
-                email, int(skill_id), int(target_agent_id), int(expires_at)
+            claim_index = int(
+                GLOBAL_CACHE.ShMem.PostIntent(
+                    email,
+                    int(skill_id),
+                    int(target_agent_id),
+                    int(expires_at),
+                    isolation_group_id=group_id,
+                )
+            )
+            if claim_index < 0:
+                return
+            self._wb_posted_claim = (
+                claim_index,
+                email,
+                int(skill_id),
+                int(target_agent_id),
+                group_id,
             )
             self._wb_posted_this_cast = True
         except Exception:
             pass
 
     def _whiteboard_owner_self_clear(self) -> None:
-        """On the local-cast-pending True->False transition, zero my intent
-        slots so sibling accounts can reuse the (skill, target) immediately.
-        """
+        """On the local-cast-pending True->False transition, release my posted claim."""
         try:
             pending = self._is_local_cast_pending()
             prev = getattr(self, "_wb_prev_cast_pending", False)
@@ -1777,11 +1840,20 @@ class BuildMgr:
                 return
             if not getattr(self, "_wb_posted_this_cast", False):
                 return
-            from Py4GWCoreLib import GLOBAL_CACHE, Player
-            email = Player.GetAccountEmail() or ""
-            if email:
-                GLOBAL_CACHE.ShMem.ClearIntentsByOwner(email)
+            claim = getattr(self, "_wb_posted_claim", None)
+            if claim is not None:
+                from Py4GWCoreLib import GLOBAL_CACHE
+
+                index, owner_email, skill_id, target_agent_id, group_id = claim
+                GLOBAL_CACHE.ShMem.ClearIntentIfMatch(
+                    index,
+                    owner_email,
+                    skill_id,
+                    target_agent_id,
+                    group_id,
+                )
             self._wb_posted_this_cast = False
+            self._wb_posted_claim = None
         except Exception:
             pass
 
@@ -2089,9 +2161,7 @@ class BuildMgr:
         yield from self._process_phase(self._local_combat_handler, is_in_combat=True)
 
     def Tick(self, is_in_combat: bool):
-        # Clear whiteboard intent slots on the cast-finish transition so
-        # sibling accounts can reuse the (skill, target) as soon as my
-        # local cast window has closed.
+        # Release the posted whiteboard claim when the local cast window closes.
         self._whiteboard_owner_self_clear()
         if is_in_combat:
             yield from self.ProcessCombat()

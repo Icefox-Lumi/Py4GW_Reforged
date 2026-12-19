@@ -4,7 +4,8 @@ import PyAgent
 
 from Py4GWCoreLib.py4gwcorelib_src.FrameCache import frame_cache
 from .native_src.context.AgentContext import AgentStruct, AgentLivingStruct, AgentItemStruct, AgentGadgetStruct
-from .native_src.context.WorldContext import AttributeStruct
+from .native_src.context.WorldContext import AttributeStruct, NPC_ModelStruct
+from .native_src.internals.gw_array import GW_Array_Value_View
 from .native_src.internals.helpers import encoded_wstr_to_str
 from .native_src.internals.string_table import decode as decode_raw
 #from .CombatEventQueue_src import helpers as CombatEventHelpers
@@ -87,7 +88,7 @@ class Agent:
     
 
     @staticmethod
-    def GetLivingAgentByID(agent_id: int):
+    def GetLivingAgentByID(agent_id: int) -> AgentLivingStruct | None:
         """
         Purpose: Retrieve a living agent by its ID.
         Args:
@@ -780,7 +781,7 @@ class Agent:
         return velocity.x, velocity.y
     
     @staticmethod
-    def GetProfessions(agent_id : int) -> tuple[int, int]:
+    def GetProfessions(agent_id: int) -> tuple[int, int]:
         """
         Purpose: Retrieve the player's primary and secondary professions.
         Args: agent_id (int): The ID of the agent.
@@ -789,7 +790,6 @@ class Agent:
         living = Agent.GetLivingAgentByID(agent_id)
         if living is None:
             return 0, 0
-
         return living.primary, living.secondary
 
     @staticmethod
@@ -1468,12 +1468,41 @@ class Agent:
         return None
 
     @staticmethod
+    def GetNPCModelAtIndex(model_index: int) -> Optional[NPC_ModelStruct]:
+        """Return only the current NPC row at the living agent's model index."""
+        from .Context import GWContext
+
+        if type(model_index) is not int or model_index <= 0:
+            return None
+        try:
+            world_ctx = GWContext.World.GetContext()
+            npc_models_array = None if world_ctx is None else world_ctx.npc_models_array
+            if npc_models_array is None:
+                return None
+            row = GW_Array_Value_View(npc_models_array, NPC_ModelStruct).get(model_index)
+            return row if row is not None and row.is_valid else None
+        except Exception:
+            return None
+
+    @staticmethod
     def GetNPCFlags(agent_id: int) -> int:
         living = Agent.GetLivingAgentByID(agent_id)
         if living is None or living.is_player:
             return 0
         npc = Agent.GetNPCModelByID(int(living.player_number))
         return int(npc.npc_flags) if npc else 0
+
+    @staticmethod
+    def GetNPCFlagsOptional(agent_id: int) -> Optional[int]:
+        """Retrieve NPC flags while preserving unavailable NPC metadata as None."""
+        try:
+            living = Agent.GetLivingAgentByID(agent_id)
+            if living is None or living.is_player:
+                return None
+            npc = Agent.GetNPCModelByID(int(living.player_number))
+            return None if npc is None else int(npc.npc_flags)
+        except Exception:
+            return None
 
     @staticmethod
     def IsFleshy(agent_id: int) -> bool:

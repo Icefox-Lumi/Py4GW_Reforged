@@ -508,6 +508,51 @@ class Py4GWSharedMemoryManager:
         """Zero every intent slot whose OwnerEmail matches."""
         return self.GetAllAccounts().ClearIntentsByOwner(owner_email)
 
+
+    def UpsertLockByOwnerKindTarget(
+        self,
+        owner_email: str,
+        kind_id: int,
+        key_id: int,
+        target_id: int,
+        expires_at_tick: int,
+        isolation_group_id: int,
+        lock_mode: int = 1,
+        max_holders: int = 1,
+        reentry_policy: int = 1,
+        claim_strength: int = 1,
+    ) -> int:
+        """Atomically renew an owner-scoped generic lock or publish it once."""
+        return self.GetAllAccounts().UpsertLockByOwnerKindTarget(
+            owner_email,
+            kind_id,
+            key_id,
+            target_id,
+            expires_at_tick,
+            isolation_group_id,
+            lock_mode,
+            max_holders,
+            reentry_policy,
+            claim_strength,
+        )
+
+    def ClearIntentIfMatch(
+        self,
+        index: int,
+        owner_email: str,
+        skill_id: int,
+        target_agent_id: int,
+        group_id: int,
+    ) -> bool:
+        """Clear one matching skill-target claim."""
+        return self.GetAllAccounts().ClearIntentIfMatch(
+            index,
+            owner_email,
+            skill_id,
+            target_agent_id,
+            group_id,
+        )
+
     @frame_cache(category="SharedMemory", source_lib="IsIntentClaimed")
     def IsIntentClaimed(
         self,

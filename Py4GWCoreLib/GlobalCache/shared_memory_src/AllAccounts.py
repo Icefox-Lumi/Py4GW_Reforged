@@ -1,34 +1,41 @@
 import ctypes
-from operator import index
+import time
+from ctypes import Structure
+from ctypes import c_float
+from dataclasses import dataclass
+
 import PySystem
-from PyParty import HeroPartyMember, PetInfo
-from ctypes import Structure, c_float
+from PyParty import HeroPartyMember
+from PyParty import PetInfo
+
 from Py4GWCoreLib.enums_src.Multiboxing_enums import SharedCommandType
-from Py4GWCoreLib.enums_src.Whiteboard_enums import (
-    WhiteboardClaimStrength,
-    WhiteboardLockKind,
-    WhiteboardLockMode,
-    WhiteboardReentryPolicy,
-)
+from Py4GWCoreLib.enums_src.Whiteboard_enums import WhiteboardClaimStrength
+from Py4GWCoreLib.enums_src.Whiteboard_enums import WhiteboardLockKind
+from Py4GWCoreLib.enums_src.Whiteboard_enums import WhiteboardLockMode
+from Py4GWCoreLib.enums_src.Whiteboard_enums import WhiteboardReentryPolicy
 from Py4GWCoreLib.py4gwcorelib_src.Console import ConsoleLog
 
-from .Globals import (
-    SHMEM_MAX_PLAYERS,
-    SHMEM_MODULE_NAME,
-    SHMEM_SUBSCRIBE_TIMEOUT_MILLISECONDS,
-    SHMEM_MAX_CHAR_LEN,
-    SHMEM_MAX_NUMBER_OF_SKILLS,
-    SHMEM_MAX_INTENTS,
-)
-
-from .SharedMessageStruct import SharedMessageStruct
-from .HeroAIOptionStruct import HeroAIOptionStruct
 from .AccountStruct import AccountStruct
-from .KeyStruct import KeyStruct
+from .Globals import SHMEM_MAX_CHAR_LEN
+from .Globals import SHMEM_MAX_EMAIL_LEN
+from .Globals import SHMEM_MAX_INTENTS
+from .Globals import SHMEM_MAX_NUMBER_OF_SKILLS
+from .Globals import SHMEM_MAX_PLAYERS
+from .Globals import SHMEM_MODULE_NAME
+from .Globals import SHMEM_SHARED_MEMORY_FILE_NAME
+from .Globals import SHMEM_SUBSCRIBE_TIMEOUT_MILLISECONDS
+from .HeroAIOptionStruct import HeroAIOptionStruct
 from .IntentStruct import IntentStruct
 from .IntentSync import get_uncached_tick_count64
+from .IntentSync import intent_table_lock
+from .IntentSync import is_valid_future_lease
+from .IntentSync import normalize_tick
+from .IntentSync import tick_elapsed
+from .IntentSync import tick_is_expired
 from .IntentSync import publication_age
 from .IntentSync import publication_is_live
+from .KeyStruct import KeyStruct
+from .SharedMessageStruct import SharedMessageStruct
 
 # Master toggle for all whiteboard/lock debug logs.
 # Default is silent. Flip this single flag when you want visibility again.
@@ -37,6 +44,34 @@ from .IntentSync import publication_is_live
 #   from Py4GWCoreLib.GlobalCache.shared_memory_src import AllAccounts as _wb_mod
 #   _wb_mod.WHITEBOARD_DEBUG = True
 WHITEBOARD_DEBUG: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class HexRemovalClaimToken:
+    intent_slot_index: int
+    owner_slot_index: int
+    local_generation: int
+    owner_email: str
+    kind_id: int
+    key_id: int
+    target_agent_id: int
+    isolation_group_id: int
+    lock_mode: int
+    max_holders: int
+    reentry_policy: int
+    claim_strength: int
+    posted_at_tick64: int
+    expires_at_tick64: int
+
+
+@dataclass(frozen=True, slots=True)
+class HexRemovalClaimResult:
+    token: HexRemovalClaimToken | None
+    reason: str
+
+
+_HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT: dict[int, HexRemovalClaimToken] = {}
+_HEX_REMOVAL_CLAIM_GENERATION = 0
 
 #: How old a RUNNING message may be before SendMessage treats it as wedged (its coroutine died
 #: before cleanup) instead of mid-flight. Must exceed the longest legitimate command runtime.
@@ -70,8 +105,10 @@ class AllAccounts(Structure):
             self.AccountData[i].reset()
             self.Inbox[i].reset()
             self.HeroAIOptions[i].reset()
-        for i in range(SHMEM_MAX_INTENTS):
-            self.Intents[i].reset()
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if acquired:
+                for i in range(SHMEM_MAX_INTENTS):
+                    self.Intents[i].reset()
             
     #region Account
     def GetAccountData(self, index: int) -> AccountStruct:
@@ -293,14 +330,17 @@ class AllAccounts(Structure):
     def SetAccountGroupByEmail(self, account_email: str, group_id: int) -> bool:
         if not account_email:
             return False
-        index = self._find_account_slot_by_email(account_email)
-        if index == -1:
-            return False
-        account = self.AccountData[index]
-        if not account.IsAccount:
-            return False
-        account.IsolationGroupID = group_id
-        return True
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return False
+            index = self._find_account_slot_by_email(account_email)
+            if index == -1:
+                return False
+            account = self.AccountData[index]
+            if not account.IsAccount:
+                return False
+            account.IsolationGroupID = group_id
+            return True
 
     def GetAccountGroupByEmail(self, account_email: str) -> int:
         index = self._find_account_slot_by_email(account_email)
@@ -383,6 +423,7 @@ class AllAccounts(Structure):
             return False  # one grouped, one not
         # both ungrouped: legacy
         return not s_isolated and not r_isolated
+
 
     @staticmethod
     def _is_system_control_command(command: SharedCommandType | int) -> bool:
@@ -1214,38 +1255,414 @@ class AllAccounts(Structure):
                 out.append((i, intent))
         return out
 
+    def _reset_intent_unlocked(self, index: int) -> None:
+        """Reset one slot while its caller owns the Intent-table mutex."""
+        self.Intents[index].reset()
+
+    def _clear_intent_unlocked(self, index: int, reason: str, now_tick: int | None = None) -> None:
+        """Log and reset one slot while its caller owns the Intent-table mutex."""
+        intent = self.Intents[index]
+        if intent.Active:
+            now = int(PySystem.get_tick_count64()) if now_tick is None else int(now_tick)
+            lifetime = tick_elapsed(now, int(intent.PostedAtTick))
+            self._wb_log(
+                int(intent.KindID),
+                f"CLEAR slot={index} email='{intent.OwnerEmail}' "
+                f"{self._wb_lock_display(intent)} lifetime={lifetime}ms reason={reason}",
+            )
+        self._reset_intent_unlocked(index)
+
     def ClearIntent(self, index: int) -> None:
         """Zero a single intent slot."""
         if not (0 <= index < SHMEM_MAX_INTENTS):
             return
-        intent = self.Intents[index]
-        if intent.Active:
-            lifetime = int(PySystem.get_tick_count64()) - int(intent.PostedAtTick)
-            self._wb_log(
-                int(intent.KindID),
-                f"CLEAR slot={index} email='{intent.OwnerEmail}' "
-                f"{self._wb_lock_display(intent)} lifetime={lifetime}ms reason=explicit",
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if acquired:
+                self._clear_intent_unlocked(index, "explicit")
+
+    def ClearIntentIfMatch(
+        self,
+        index: int,
+        owner_email: str,
+        skill_id: int,
+        target_agent_id: int,
+        group_id: int,
+    ) -> bool:
+        """Clear the matching PostIntent claim while holding the table mutex."""
+        if not owner_email or not (0 <= index < SHMEM_MAX_INTENTS):
+            return False
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return False
+            return self._clear_intent_if_match_unlocked(
+                index,
+                owner_email,
+                skill_id,
+                target_agent_id,
+                group_id,
             )
-        intent.reset()
+
+    def _clear_intent_if_match_unlocked(
+        self,
+        index: int,
+        owner_email: str,
+        skill_id: int,
+        target_agent_id: int,
+        group_id: int,
+    ) -> bool:
+        """Validate and clear a PostIntent claim while the caller owns the mutex."""
+        intent = self.Intents[index]
+        if not intent.Active:
+            return False
+        if intent.OwnerEmail != owner_email:
+            return False
+        if int(intent.KindID) != int(WhiteboardLockKind.SKILL_TARGET):
+            return False
+        if int(intent.SkillID) != int(skill_id):
+            return False
+        if int(intent.TargetAgentID) != int(target_agent_id):
+            return False
+        if int(intent.IsolationGroupID) != int(group_id):
+            return False
+        if int(intent.LockMode) != int(WhiteboardLockMode.EXCLUSIVE):
+            return False
+        if int(intent.MaxHolders) != 1:
+            return False
+        if int(intent.ReentryPolicy) != int(WhiteboardReentryPolicy.OWNER_REENTRANT):
+            return False
+        if int(intent.ClaimStrength) != int(WhiteboardClaimStrength.HARD):
+            return False
+        self._clear_intent_unlocked(index, "exact_release")
+        return True
+
+
+    @staticmethod
+    def _is_valid_hex_removal_claim_token(token: object) -> bool:
+        if not isinstance(token, HexRemovalClaimToken):
+            return False
+        if not isinstance(token.owner_email, str) or not token.owner_email:
+            return False
+        integer_fields = (
+            token.intent_slot_index,
+            token.owner_slot_index,
+            token.local_generation,
+            token.kind_id,
+            token.key_id,
+            token.target_agent_id,
+            token.isolation_group_id,
+            token.lock_mode,
+            token.max_holders,
+            token.reentry_policy,
+            token.claim_strength,
+            token.posted_at_tick64,
+            token.expires_at_tick64,
+        )
+        if any(type(value) is not int for value in integer_fields):
+            return False
+        return (
+            0 <= token.intent_slot_index < SHMEM_MAX_INTENTS
+            and 0 <= token.owner_slot_index < SHMEM_MAX_PLAYERS
+            and token.local_generation > 0
+            and len(token.owner_email) < SHMEM_MAX_EMAIL_LEN
+            and token.kind_id == int(WhiteboardLockKind.HEX_REMOVAL_TARGET)
+            and token.key_id == 0
+            and 0 < token.target_agent_id <= 0xFFFFFFFF
+            and 0 < token.isolation_group_id <= 0xFFFFFFFF
+            and token.lock_mode == int(WhiteboardLockMode.EXCLUSIVE)
+            and token.max_holders == 1
+            and token.reentry_policy == int(WhiteboardReentryPolicy.NON_REENTRANT)
+            and token.claim_strength == int(WhiteboardClaimStrength.HARD)
+            and token.posted_at_tick64 >= 0
+            and token.expires_at_tick64 >= 0
+            and is_valid_future_lease(token.posted_at_tick64, token.expires_at_tick64)
+        )
+
+    @staticmethod
+    def _hex_removal_row_matches_token(intent: IntentStruct, token: HexRemovalClaimToken) -> bool:
+        return (
+            bool(intent.Active)
+            and intent.OwnerEmail == token.owner_email
+            and int(intent.KindID) == token.kind_id
+            and int(intent.SkillID) == token.key_id
+            and int(intent.TargetAgentID) == token.target_agent_id
+            and int(intent.IsolationGroupID) == token.isolation_group_id
+            and int(intent.LockMode) == token.lock_mode
+            and int(intent.MaxHolders) == token.max_holders
+            and int(intent.ReentryPolicy) == token.reentry_policy
+            and int(intent.ClaimStrength) == token.claim_strength
+            and int(intent.PostedAtTick) == normalize_tick(token.posted_at_tick64)
+            and int(intent.ExpiresAtTick) == normalize_tick(token.expires_at_tick64)
+        )
+
+    def _hex_claim_owner_is_current(
+        self,
+        token: HexRemovalClaimToken,
+        *,
+        require_group_match: bool,
+    ) -> bool:
+        try:
+            owner = self.AccountData[token.owner_slot_index]
+            if not owner.IsAccount or owner.AccountEmail != token.owner_email:
+                return False
+            if require_group_match and int(owner.IsolationGroupID) != token.isolation_group_id:
+                return False
+            return True
+        except Exception:
+            return False
+
+    def TryAcquireHexRemovalTarget(
+        self,
+        owner_email: str,
+        target_agent_id: int,
+        lease_duration_ms: int,
+        isolation_group_id: int,
+    ) -> HexRemovalClaimResult:
+        """Atomically claim the common (HEX_REMOVAL_TARGET, key 0, ally) scope."""
+        if not isinstance(owner_email, str) or not owner_email or len(owner_email) >= SHMEM_MAX_EMAIL_LEN:
+            return HexRemovalClaimResult(None, "invalid_owner")
+        integer_fields = (target_agent_id, lease_duration_ms, isolation_group_id)
+        if any(type(value) is not int for value in integer_fields):
+            return HexRemovalClaimResult(None, "invalid")
+        if (
+            not 0 < target_agent_id <= 0xFFFFFFFF
+            or not 0 < isolation_group_id <= 0xFFFFFFFF
+            or not 0 < lease_duration_ms < 0x80000000
+        ):
+            return HexRemovalClaimResult(None, "invalid")
+
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return HexRemovalClaimResult(None, "mutex_unavailable")
+
+            try:
+                owner_slot = self._find_account_slot_by_email(owner_email)
+                if owner_slot < 0:
+                    return HexRemovalClaimResult(None, "owner_unavailable")
+                owner = self.AccountData[owner_slot]
+                if not owner.IsAccount or int(owner.IsolationGroupID) != isolation_group_id:
+                    return HexRemovalClaimResult(None, "group_mismatch")
+                now_tick64 = int(get_uncached_tick_count64())
+            except Exception:
+                return HexRemovalClaimResult(None, "identity_or_clock_unavailable")
+
+            expires_at_tick64 = now_tick64 + lease_duration_ms
+            if not is_valid_future_lease(now_tick64, expires_at_tick64):
+                return HexRemovalClaimResult(None, "invalid_lease")
+
+            free_slot: int | None = None
+            expired_slot: int | None = None
+            hex_kind = int(WhiteboardLockKind.HEX_REMOVAL_TARGET)
+            for index in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[index]
+                if not intent.Active:
+                    if free_slot is None:
+                        free_slot = index
+                    continue
+                if tick_is_expired(now_tick64, int(intent.ExpiresAtTick)):
+                    if expired_slot is None:
+                        expired_slot = index
+                    continue
+                if int(intent.KindID) != hex_kind:
+                    continue
+
+                try:
+                    row_group = int(intent.IsolationGroupID)
+                    row_target = int(intent.TargetAgentID)
+                    row_key = int(intent.SkillID)
+                    row_owner = str(intent.OwnerEmail or "").strip()
+                    row_mode = int(intent.LockMode)
+                    row_max_holders = int(intent.MaxHolders)
+                    row_reentry = int(intent.ReentryPolicy)
+                    row_strength = int(intent.ClaimStrength)
+                except Exception:
+                    return HexRemovalClaimResult(None, "malformed_live_claim")
+                if (
+                    row_group <= 0
+                    or row_target <= 0
+                    or not row_owner
+                    or row_key != 0
+                    or row_mode != int(WhiteboardLockMode.EXCLUSIVE)
+                    or row_max_holders != 1
+                    or row_reentry
+                    not in (
+                        int(WhiteboardReentryPolicy.NON_REENTRANT),
+                        int(WhiteboardReentryPolicy.OWNER_REENTRANT),
+                    )
+                    or row_strength != int(WhiteboardClaimStrength.HARD)
+                ):
+                    return HexRemovalClaimResult(None, "malformed_live_claim")
+                if row_group == isolation_group_id and row_target == target_agent_id:
+                    return HexRemovalClaimResult(None, "conflict")
+
+            slot_index = free_slot if free_slot is not None else expired_slot
+            if slot_index is None:
+                return HexRemovalClaimResult(None, "table_full")
+
+            if self.Intents[slot_index].Active:
+                self._clear_intent_unlocked(slot_index, "expired", now_tick64)
+            intent = self.Intents[slot_index]
+            intent.Active = False
+            intent.OwnerEmail = owner_email
+            intent.KindID = hex_kind
+            intent.LockMode = int(WhiteboardLockMode.EXCLUSIVE)
+            intent.ReentryPolicy = int(WhiteboardReentryPolicy.NON_REENTRANT)
+            intent.ClaimStrength = int(WhiteboardClaimStrength.HARD)
+            intent.MaxHolders = 1
+            intent.SkillID = 0
+            intent.TargetAgentID = target_agent_id
+            intent.IsolationGroupID = isolation_group_id
+            intent.PostedAtTick = normalize_tick(now_tick64)
+            intent.ExpiresAtTick = normalize_tick(expires_at_tick64)
+            intent.Active = True
+            global _HEX_REMOVAL_CLAIM_GENERATION
+            _HEX_REMOVAL_CLAIM_GENERATION += 1
+            claim_token = HexRemovalClaimToken(
+                intent_slot_index=slot_index,
+                owner_slot_index=owner_slot,
+                local_generation=_HEX_REMOVAL_CLAIM_GENERATION,
+                owner_email=owner_email,
+                kind_id=hex_kind,
+                key_id=0,
+                target_agent_id=target_agent_id,
+                isolation_group_id=isolation_group_id,
+                lock_mode=int(WhiteboardLockMode.EXCLUSIVE),
+                max_holders=1,
+                reentry_policy=int(WhiteboardReentryPolicy.NON_REENTRANT),
+                claim_strength=int(WhiteboardClaimStrength.HARD),
+                posted_at_tick64=now_tick64,
+                expires_at_tick64=expires_at_tick64,
+            )
+            _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT[slot_index] = claim_token
+            self._wb_log(
+                hex_kind,
+                f"POST slot={slot_index} email='{owner_email}' "
+                f"kind=HEX_REMOVAL_TARGET key=0 target={target_agent_id} "
+                f"group={isolation_group_id} expires_in={lease_duration_ms}ms",
+            )
+            return HexRemovalClaimResult(claim_token, "claimed")
+
+    def IsHexRemovalClaimOwned(self, token: HexRemovalClaimToken) -> bool:
+        """Check the exact live token under the shared Intent mutex."""
+        if not self._is_valid_hex_removal_claim_token(token):
+            return False
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return False
+            try:
+                if _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT.get(token.intent_slot_index) is not token:
+                    return False
+                now_tick64 = int(get_uncached_tick_count64())
+                if now_tick64 < token.posted_at_tick64:
+                    return False
+                if not is_valid_future_lease(now_tick64, token.expires_at_tick64):
+                    return False
+                if not self._hex_claim_owner_is_current(token, require_group_match=True):
+                    return False
+                return self._hex_removal_row_matches_token(
+                    self.Intents[token.intent_slot_index],
+                    token,
+                )
+            except Exception:
+                return False
+
+    def RenewHexRemovalClaim(
+        self,
+        token: HexRemovalClaimToken,
+        lease_duration_ms: int,
+    ) -> HexRemovalClaimResult:
+        """Renew one exact, still-live token without changing its publication identity."""
+        if not self._is_valid_hex_removal_claim_token(token):
+            return HexRemovalClaimResult(None, "invalid_token")
+        if type(lease_duration_ms) is not int or not 0 < lease_duration_ms < 0x80000000:
+            return HexRemovalClaimResult(None, "invalid_lease")
+        renewed_token: HexRemovalClaimToken | None = None
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return HexRemovalClaimResult(None, "mutex_unavailable")
+            try:
+                if _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT.get(token.intent_slot_index) is not token:
+                    return HexRemovalClaimResult(None, "ownership_changed")
+                now_tick64 = int(get_uncached_tick_count64())
+                if now_tick64 < token.posted_at_tick64:
+                    return HexRemovalClaimResult(None, "clock_rollback")
+                if not is_valid_future_lease(now_tick64, token.expires_at_tick64):
+                    return HexRemovalClaimResult(None, "expired")
+                if not self._hex_claim_owner_is_current(token, require_group_match=True):
+                    return HexRemovalClaimResult(None, "owner_changed")
+                intent = self.Intents[token.intent_slot_index]
+                if not self._hex_removal_row_matches_token(intent, token):
+                    return HexRemovalClaimResult(None, "ownership_changed")
+                renewed_expiry = now_tick64 + lease_duration_ms
+                if not is_valid_future_lease(now_tick64, renewed_expiry):
+                    return HexRemovalClaimResult(None, "invalid_lease")
+                intent.ExpiresAtTick = normalize_tick(renewed_expiry)
+                global _HEX_REMOVAL_CLAIM_GENERATION
+                _HEX_REMOVAL_CLAIM_GENERATION += 1
+                renewed_token = HexRemovalClaimToken(
+                    intent_slot_index=token.intent_slot_index,
+                    owner_slot_index=token.owner_slot_index,
+                    local_generation=_HEX_REMOVAL_CLAIM_GENERATION,
+                    owner_email=token.owner_email,
+                    kind_id=token.kind_id,
+                    key_id=token.key_id,
+                    target_agent_id=token.target_agent_id,
+                    isolation_group_id=token.isolation_group_id,
+                    lock_mode=token.lock_mode,
+                    max_holders=token.max_holders,
+                    reentry_policy=token.reentry_policy,
+                    claim_strength=token.claim_strength,
+                    posted_at_tick64=token.posted_at_tick64,
+                    expires_at_tick64=renewed_expiry,
+                )
+                _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT[token.intent_slot_index] = renewed_token
+            except Exception:
+                return HexRemovalClaimResult(None, "clock_or_table_unavailable")
+        if renewed_token is None:
+            return HexRemovalClaimResult(None, "clock_or_table_unavailable")
+        return HexRemovalClaimResult(renewed_token, "renewed")
+
+    def ReleaseHexRemovalClaim(self, token: HexRemovalClaimToken) -> bool:
+        """Release only the exact live row represented by token."""
+        if not self._is_valid_hex_removal_claim_token(token):
+            return False
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return False
+            try:
+                if _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT.get(token.intent_slot_index) is not token:
+                    return False
+                now_tick64 = int(get_uncached_tick_count64())
+                if now_tick64 < token.posted_at_tick64:
+                    return False
+                if not is_valid_future_lease(now_tick64, token.expires_at_tick64):
+                    return False
+                if not self._hex_claim_owner_is_current(token, require_group_match=False):
+                    return False
+                intent = self.Intents[token.intent_slot_index]
+                if not self._hex_removal_row_matches_token(intent, token):
+                    return False
+                self._clear_intent_unlocked(token.intent_slot_index, "hex_exact_release", now_tick64)
+                _HEX_REMOVAL_CLAIM_TOKENS_BY_SLOT.pop(token.intent_slot_index, None)
+                return True
+            except Exception:
+                return False
+
 
     def ClearIntentsByOwner(self, owner_email: str) -> int:
         """Zero every whiteboard slot whose OwnerEmail matches. Returns count cleared."""
         if not owner_email:
             return 0
-        count = 0
-        now = int(PySystem.get_tick_count64())
-        for i in range(SHMEM_MAX_INTENTS):
-            intent = self.Intents[i]
-            if intent.Active and intent.OwnerEmail == owner_email:
-                lifetime = now - int(intent.PostedAtTick)
-                self._wb_log(
-                    int(intent.KindID),
-                    f"CLEAR slot={i} email='{owner_email}' "
-                    f"{self._wb_lock_display(intent)} lifetime={lifetime}ms reason=owner_clear",
-                )
-                intent.reset()
-                count += 1
-        return count
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return 0
+            count = 0
+            now = int(PySystem.get_tick_count64())
+            for i in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[i]
+                if intent.Active and intent.OwnerEmail == owner_email:
+                    self._clear_intent_unlocked(i, "owner_clear", now)
+                    count += 1
+            return count
 
     def ClearLockByOwnerKindTarget(
         self,
@@ -1262,29 +1679,150 @@ class AllAccounts(Structure):
         """
         if not owner_email:
             return 0
-        count = 0
-        now = int(PySystem.get_tick_count64())
-        for i in range(SHMEM_MAX_INTENTS):
-            intent = self.Intents[i]
-            if not intent.Active:
-                continue
-            if intent.OwnerEmail != owner_email:
-                continue
-            if int(intent.KindID) != int(kind_id):
-                continue
-            if int(intent.TargetAgentID) != int(target_id):
-                continue
-            if int(intent.IsolationGroupID) != int(group_id):
-                continue
-            lifetime = now - int(intent.PostedAtTick)
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return 0
+            count = 0
+            now = int(PySystem.get_tick_count64())
+            for i in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[i]
+                if not intent.Active:
+                    continue
+                if intent.OwnerEmail != owner_email:
+                    continue
+                if int(intent.KindID) != int(kind_id):
+                    continue
+                if int(intent.TargetAgentID) != int(target_id):
+                    continue
+                if int(intent.IsolationGroupID) != int(group_id):
+                    continue
+                self._clear_intent_unlocked(i, "owner_clear", now)
+                count += 1
+            return count
+
+    def UpsertLockByOwnerKindTarget(
+        self,
+        owner_email: str,
+        kind_id: int,
+        key_id: int,
+        target_id: int,
+        expires_at_tick: int,
+        isolation_group_id: int,
+        lock_mode: int = int(WhiteboardLockMode.EXCLUSIVE),
+        max_holders: int = 1,
+        reentry_policy: int = int(WhiteboardReentryPolicy.OWNER_REENTRANT),
+        claim_strength: int = int(WhiteboardClaimStrength.HARD),
+    ) -> int:
+        """Atomically renew an owner-scoped generic lock or publish it once.
+
+        Matching active rows remain active while their state and lease are renewed in place. This
+        is intentionally distinct from clear-then-post callers: a reader can observe the old or
+        new complete row, but never an internally-created absence during renewal.
+        """
+        if int(kind_id) == int(WhiteboardLockKind.INTERRUPT_TARGET):
+            return -1
+        if not isinstance(owner_email, str) or not owner_email or len(owner_email) >= SHMEM_MAX_EMAIL_LEN:
+            return -1
+        integer_fields = (
+            kind_id,
+            key_id,
+            target_id,
+            expires_at_tick,
+            isolation_group_id,
+            lock_mode,
+            max_holders,
+            reentry_policy,
+            claim_strength,
+        )
+        if any(type(value) is not int for value in integer_fields):
+            return -1
+        if kind_id <= 0 or target_id < 0 or isolation_group_id < 0 or expires_at_tick < 0:
+            return -1
+        if max_holders <= 0:
+            max_holders = 1
+
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return -1
+            now = int(PySystem.get_tick_count64())
+            if not is_valid_future_lease(now, expires_at_tick):
+                return -1
+
+            matching_slots: list[int] = []
+            free_slot: int | None = None
+            expired_slot: int | None = None
+            for i in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[i]
+                if not intent.Active:
+                    if free_slot is None:
+                        free_slot = i
+                    continue
+                if (
+                    intent.OwnerEmail == owner_email
+                    and int(intent.KindID) == kind_id
+                    and int(intent.TargetAgentID) == target_id
+                    and int(intent.IsolationGroupID) == isolation_group_id
+                ):
+                    matching_slots.append(i)
+                    continue
+                if expired_slot is None and tick_is_expired(now, int(intent.ExpiresAtTick)):
+                    expired_slot = i
+
+            normalized_expiry = normalize_tick(expires_at_tick)
+            normalized_posted = normalize_tick(now)
+            if matching_slots:
+                for index in matching_slots:
+                    intent = self.Intents[index]
+                    # Extend the old lease before changing its state. Readers therefore see a
+                    # complete old policy or a complete new policy, never a cleared heartbeat.
+                    intent.ExpiresAtTick = normalized_expiry
+                    intent.SkillID = key_id
+                    intent.LockMode = lock_mode
+                    intent.ReentryPolicy = reentry_policy
+                    intent.ClaimStrength = claim_strength
+                    intent.MaxHolders = max_holders
+                    intent.PostedAtTick = normalized_posted
+                intent = self.Intents[matching_slots[0]]
+                self._wb_log(
+                    kind_id,
+                    f"RENEW slot={matching_slots[0]} email='{owner_email}' "
+                    f"{self._wb_lock_display(intent)} holders={max_holders} "
+                    f"expires_in={expires_at_tick - now}ms",
+                )
+                return matching_slots[0]
+
+            slot_index = free_slot if free_slot is not None else expired_slot
+            if slot_index is None:
+                self._wb_log(
+                    kind_id,
+                    f"UPSERT-FAIL kind={self._wb_kind_display(kind_id)} "
+                    f"key={key_id} target={target_id} reason=full",
+                )
+                return -1
+
+            intent = self.Intents[slot_index]
+            if intent.Active:
+                self._clear_intent_unlocked(slot_index, "expired", now)
+            intent.Active = False
+            intent.OwnerEmail = owner_email
+            intent.KindID = kind_id
+            intent.LockMode = lock_mode
+            intent.ReentryPolicy = reentry_policy
+            intent.ClaimStrength = claim_strength
+            intent.MaxHolders = max_holders
+            intent.SkillID = key_id
+            intent.TargetAgentID = target_id
+            intent.IsolationGroupID = isolation_group_id
+            intent.PostedAtTick = normalized_posted
+            intent.ExpiresAtTick = normalized_expiry
+            intent.Active = True
             self._wb_log(
-                int(intent.KindID),
-                f"CLEAR slot={i} email='{owner_email}' "
-                f"{self._wb_lock_display(intent)} lifetime={lifetime}ms reason=owner_clear",
+                kind_id,
+                f"POST slot={slot_index} email='{owner_email}' "
+                f"{self._wb_lock_display(intent)} holders={max_holders} "
+                f"expires_in={expires_at_tick - now}ms",
             )
-            intent.reset()
-            count += 1
-        return count
+            return slot_index
 
     def PostLock(
         self,
@@ -1304,10 +1842,9 @@ class AllAccounts(Structure):
         Every lock is a lease. Past or missing expiry is rejected so no caller
         can create a permanent lock.
         """
-        now = int(PySystem.get_tick_count64())
-        if not owner_email or kind_id <= 0 or target_id < 0:
+        if int(kind_id) == int(WhiteboardLockKind.INTERRUPT_TARGET):
             return -1
-        if int(expires_at_tick) <= now:
+        if not owner_email or kind_id <= 0 or target_id < 0:
             return -1
         if int(max_holders) <= 0:
             max_holders = 1
@@ -1317,36 +1854,43 @@ class AllAccounts(Structure):
                 isolation_group_id = 0
             else:
                 isolation_group_id = int(self.AccountData[owner_slot].IsolationGroupID)
-        for i in range(SHMEM_MAX_INTENTS):
-            intent = self.Intents[i]
-            if intent.Active:
-                continue
-            intent.OwnerEmail = owner_email
-            intent.KindID = int(kind_id)
-            intent.LockMode = int(lock_mode)
-            intent.ReentryPolicy = int(reentry_policy)
-            intent.ClaimStrength = int(claim_strength)
-            intent.MaxHolders = int(max_holders)
-            intent.SkillID = int(key_id)
-            intent.TargetAgentID = int(target_id)
-            intent.IsolationGroupID = int(isolation_group_id)
-            intent.PostedAtTick = now
-            intent.ExpiresAtTick = int(expires_at_tick)
-            intent.Active = True
-            budget = int(expires_at_tick) - now
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return -1
+            now = int(PySystem.get_tick_count64())
+            if not is_valid_future_lease(now, int(expires_at_tick)):
+                return -1
+            for i in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[i]
+                if intent.Active:
+                    continue
+                intent.Active = False
+                intent.OwnerEmail = owner_email
+                intent.KindID = int(kind_id)
+                intent.LockMode = int(lock_mode)
+                intent.ReentryPolicy = int(reentry_policy)
+                intent.ClaimStrength = int(claim_strength)
+                intent.MaxHolders = int(max_holders)
+                intent.SkillID = int(key_id)
+                intent.TargetAgentID = int(target_id)
+                intent.IsolationGroupID = int(isolation_group_id)
+                intent.PostedAtTick = normalize_tick(now)
+                intent.ExpiresAtTick = normalize_tick(int(expires_at_tick))
+                intent.Active = True
+                budget = int(expires_at_tick) - now
+                self._wb_log(
+                    int(intent.KindID),
+                    f"POST  slot={i} email='{owner_email}' "
+                    f"{self._wb_lock_display(intent)} holders={int(max_holders)} "
+                    f"expires_in={budget}ms",
+                )
+                return i
             self._wb_log(
-                int(intent.KindID),
-                f"POST  slot={i} email='{owner_email}' "
-                f"{self._wb_lock_display(intent)} holders={int(max_holders)} "
-                f"expires_in={budget}ms",
+                int(kind_id),
+                f"POST-FAIL email='{owner_email}' kind={self._wb_kind_display(kind_id)} "
+                f"key={int(key_id)} target={int(target_id)} reason=full"
             )
-            return i
-        self._wb_log(
-            int(kind_id),
-            f"POST-FAIL email='{owner_email}' kind={self._wb_kind_display(kind_id)} "
-            f"key={int(key_id)} target={int(target_id)} reason=full"
-        )
-        return -1
+            return -1
 
     def CountLocks(
         self,
@@ -1367,7 +1911,7 @@ class AllAccounts(Structure):
             intent = self.Intents[i]
             if not intent.Active:
                 continue
-            if now_tick >= int(intent.ExpiresAtTick):
+            if tick_is_expired(now_tick, int(intent.ExpiresAtTick)):
                 continue
             if int(intent.KindID) != int(kind_id):
                 continue
@@ -1499,16 +2043,14 @@ class AllAccounts(Structure):
 
     def SweepExpiredIntents(self, now_tick: int) -> int:
         """Compact pass: zero expired slots. Returns count cleared."""
-        count = 0
-        for i in range(SHMEM_MAX_INTENTS):
-            intent = self.Intents[i]
-            if intent.Active and now_tick >= int(intent.ExpiresAtTick):
-                lifetime = int(now_tick) - int(intent.PostedAtTick)
-                self._wb_log(
-                    int(intent.KindID),
-                    f"SWEEP slot={i} email='{intent.OwnerEmail}' "
-                    f"{self._wb_lock_display(intent)} lifetime={lifetime}ms reason=expired",
-                )
-                intent.reset()
-                count += 1
-        return count
+        with intent_table_lock(SHMEM_SHARED_MEMORY_FILE_NAME) as acquired:
+            if not acquired:
+                return 0
+            count = 0
+            now = normalize_tick(now_tick)
+            for i in range(SHMEM_MAX_INTENTS):
+                intent = self.Intents[i]
+                if intent.Active and tick_is_expired(now, int(intent.ExpiresAtTick)):
+                    self._clear_intent_unlocked(i, "expired", now)
+                    count += 1
+            return count

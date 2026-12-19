@@ -45,10 +45,13 @@
       "merchant_rules_purchasing",
       "merchant_rules_salvage_execution",
       "merchant_rules_shortcut_storage",
-      "merchant_rules_multibox_batch"
+      "merchant_rules_multibox_batch",
+      "shared_facade_and_account_identity",
+      "full_alignment_messaging_dependencies",
+      "full_alignment_restock_producer_ui"
     ],
     "release_status": "NOT_INTEGRATED_OR_VALIDATED",
-    "meaning": "User approval applies only to approved_entries within their exact authority scopes; no whole-file, parent-group or unrelated authority is implied. For merchant_rules_feature, the CP10 approval covers only the selected profiles.py saved-session responsibility; the seven other listed paths and unrelated responsibilities remain UNAPPROVED. For CP28 only, entry 27 grants a narrow exception to the earlier CP10/CP13 limits for the specified pure salvage_options.py suitability decision. The other excluded paths and responsibilities retain their prior dispositions. CP29 extends entry 27 only for the classified profiles.py and weapon_mod_normalization.py slices and exact preview_text.py EDITS retirement, plus bounded coordinated scopes in entries 28, 36, 37, 38, 39, 41 and new merchant_rules_multibox_batch. All earlier limitations stand outside the exact CP29 slices. UPSTREAM-MAIN-2026-12-18-R1 separately approves only the exact pinned upstream adoption and conflict-resolution scopes in approval.upstream_main_adoption; all earlier limitations, all original PROPOSED/UNRESOLVED responsibilities, and all unrelated paths remain in force. Authority classification and operational approval remain separate.",
+    "meaning": "User approval applies only to approved_entries within their exact authority scopes; no whole-file, parent-group or unrelated authority is implied. For merchant_rules_feature, the CP10 approval covers only the selected profiles.py saved-session responsibility; the seven other listed paths and unrelated responsibilities remain UNAPPROVED. For CP28 only, entry 27 grants a narrow exception to the earlier CP10/CP13 limits for the specified pure salvage_options.py suitability decision. The other excluded paths and responsibilities retain their prior dispositions. CP29 extends entry 27 only for the classified profiles.py and weapon_mod_normalization.py slices and exact preview_text.py EDITS retirement, plus bounded coordinated scopes in entries 28, 36, 37, 38, 39, 41 and new merchant_rules_multibox_batch. All earlier limitations stand outside the exact CP29 slices. UPSTREAM-MAIN-2026-12-18-R1 separately approves only the exact pinned upstream adoption and conflict-resolution scopes in approval.upstream_main_adoption; all earlier limitations, all original PROPOSED/UNRESOLVED responsibilities, and all unrelated paths remain in force. Authority classification and operational approval remain separate. FULL-ALIGNMENT-2026-12-19-R1-DRAFT is a proposal pending independent review and explicit owner approval. It adds only the two missing messaging dependencies, the Restock producer/UI group, the narrow SharedMemory wrapper scope, the exact CORE reconciliation scopes, and deployment eligibility recorded in approval.full_alignment_20261219. All historical R1 clauses, original PROPOSED/UNRESOLVED responsibilities and unrelated paths remain in force except where a new exact scope is expressly stated.",
     "merchant_rules_inventory_evidence_cp1_cp2": {
       "record": "MR-IE-CP12-2026-11-06-R1",
       "authorization_source": "Explicit user approval in attachment a8159de9-c440-452a-809f-3ace5a851572/goal-objective.md",
@@ -730,6 +733,470 @@
         "Pin every selected upstream-only path and dependency closure by exact blob before later implementation or deployment; do not infer runtime compatibility from hashes or this manifest."
       ],
       "excluded_actions": ["manifest application", "source edits", "branch merges", "staging", "commits", "pushes", "TESTS access", "TESTS integration or deployment", "live runtime", "DLL replacement", "vendor-asset or bridge deployment", "Merchant Rules feature changes", "protocol redesign"]
+    },
+    "full_alignment_20261219": {
+      "record": "FULL-ALIGNMENT-2026-12-19-R1-DRAFT",
+      "status": "DRAFT_PENDING_INDEPENDENT_REVIEW_AND_OWNER_APPROVAL",
+      "authorization_source": "Derived from the verified MRUpstreamFullUpdate19 owner direction for planning only; this is not independent review PASS, owner approval, implementation, commit, deployment or live authorization.",
+      "base_core": {
+        "branch": "Personal/Shared-Core",
+        "commit": "faff850ff33966e5698db5ef1db62f2db4831488",
+        "tree": "52b2f41e5c1462f27f3f31654670263eb6f90843"
+      },
+      "base_edits": {
+        "branch": "Personal/Merchant-Rules",
+        "commit": "2c488d910c6f7570e67ca0688af90090fd020658",
+        "tree": "e275b79cf3cbc7a77b62a410a54f05be0ec67033"
+      },
+      "base_tests": {
+        "branch": "TEST",
+        "head": "8aac6065c4d54888845c2c884f3c3e2da26901d9",
+        "tree": "f7bfb4342661d774e82e6c4303604ea1dd0e904a",
+        "raw_index_bytes": 694343,
+        "raw_index_sha256": "80f10c49c9598ce5443abe8658f39aa20988affc95593a201fd51e5cf92acd28"
+      },
+      "pinned_upstream_commit": "af97d01c018fe6a1acea62eb418bb0930d887811",
+      "personal_builds_commit": "58b1ff8ee698ffe79142e769b4dc7cff52851fa7",
+      "common_merge_base": "8aac6065c4d54888845c2c884f3c3e2da26901d9",
+      "base_manifest": {
+        "raw_bytes": 403623,
+        "raw_sha256": "03219fd520b992253229a09326cdd763c5a89e0bcddcbc71fc4a714f2aa801fc",
+        "lf_bytes": 401595,
+        "lf_sha256": "d98bc3ef7509b86beadc1e9aacdf344e85faea1023f7a41e98e5add47a68ea3e",
+        "git_blob": "113161d97fd6e038e13ec1fbd0d0a271902901d2"
+      },
+      "full_alignment_inventory": {
+        "path": "C:\\Users\\O_o\\Desktop\\Py4GW-Recovery\\MerchantRules\\up-full-design-20261219-2d84a9c7\\full-alignment-inventory.json",
+        "raw_bytes": 494766,
+        "sha256": "bec4dfd49e0d9a6a1d4ea55a2ccd239941192b610f6c587dd744faeee86fbbce",
+        "record_count": 170,
+        "summary": {
+          "record_count": 170,
+          "operation_counts": {
+            "A": 43,
+            "M": 125,
+            "R100": 2
+          },
+          "domain_counts": {
+            "injected_runtime": 140,
+            "native_or_asset": 7,
+            "tests_or_documentation": 23
+          },
+          "functional_group_counts": {
+            "already_equal": 1,
+            "apobotting_runtime": 4,
+            "asset_add": 4,
+            "asset_rename_target": 2,
+            "automation_and_map_scripts": 42,
+            "bot_registry_and_auto_click_chests": 10,
+            "bridge_runtime": 3,
+            "build_library": 22,
+            "core_library_runtime": 17,
+            "core_reconciliation": 9,
+            "environment_core_authoritative": 1,
+            "heroai_and_lifecycle": 12,
+            "loot_filter_suppression_consumers": 3,
+            "messaging_wire_resolution": 4,
+            "modular_runtime": 7,
+            "native_dll_subphase": 1,
+            "restock_producer_ui": 5,
+            "tests_docs_alignment": 23
+          },
+          "target_action_counts": {
+            "add": 42,
+            "add_target_retain_origin": 2,
+            "no_action": 1,
+            "replace": 115,
+            "replace_after_core_candidate_commit": 9,
+            "replace_native_subphase": 1
+          },
+          "already_equal_count": 1,
+          "direct_copy_target_actions_from_committed_core": 159,
+          "conditional_reconciled_target_actions_after_future_core_commit": 9,
+          "native_dll_subphase_actions": 1,
+          "proposed_core_source_correction_count": 15,
+          "proposed_core_source_correction_paths": [
+            "Py4GWCoreLib/Agent.py",
+            "Py4GWCoreLib/BottingTree.py",
+            "Py4GWCoreLib/BuildMgr.py",
+            "Py4GWCoreLib/Builds/Any/HeroAI.py",
+            "Py4GWCoreLib/GlobalCache/SharedMemory.py",
+            "Py4GWCoreLib/GlobalCache/WhiteboardLocks.py",
+            "Py4GWCoreLib/GlobalCache/shared_memory_src/AllAccounts.py",
+            "Py4GWCoreLib/GlobalCache/shared_memory_src/IntentStruct.py",
+            "Py4GWCoreLib/HeroAI/headless_tree.py",
+            "Py4GWCoreLib/HeroAI/targeting.py",
+            "Py4GWCoreLib/botting_tree_src/heroai.py",
+            "Py4GWCoreLib/botting_tree_src/isolation.py",
+            "Py4GWCoreLib/botting_tree_src/ticks.py",
+            "Py4GWCoreLib/enums_src/Whiteboard_enums.py",
+            "Py4GWCoreLib/py4gwcorelib_src/WidgetManager.py"
+          ],
+          "incoming_paths_with_proposed_core_corrections": 9,
+          "provider_only_core_corrections": 6,
+          "true_semantic_conflicts_reconciled": 9,
+          "already_resolved_messaging_conflicts": 2,
+          "format_only_overlap_using_core_authoritative_blob": 1,
+          "missing_mandatory_ownership_paths": [
+            "Py4GWCoreLib/HeroAI/resurrection_scroll.py",
+            "Py4GWCoreLib/enums_src/Model_enums.py"
+          ],
+          "asset_rename_origin_retentions": 2,
+          "target_path_deletions_excluded": 0,
+          "asset_origin_deletions_excluded": 2,
+          "installed_personal_builds_paths": 74,
+          "absent_personal_builds_branch_only_paths": 46,
+          "merchant_rules_present_paths_preserved": 33,
+          "personal_widget_paths_preserved": 7,
+          "profile_or_account_folder_accessed": false,
+          "deployment_performed": false
+        }
+      },
+      "source_reconciliation_package": {
+        "patch_path": "C:\\Users\\O_o\\Desktop\\Py4GW-Recovery\\MerchantRules\\up-full-design-20261219-2d84a9c7\\proposed-source\\core-reconciliation.patch",
+        "patch_raw_bytes": 114017,
+        "patch_raw_sha256": "a61af8d989b713df09cae90ec89632cd85b2dd82ca310cbc92011f5d210f80c2",
+        "patch_lf_git_blob": "2e55db61aaae532997e1d4c2d470508640668ae2",
+        "candidate_count": 15,
+        "candidates": [
+          {
+            "path": "Py4GWCoreLib/Agent.py",
+            "candidate_blob": "ab894bbfd594d94e7159ca3ba7dc90e8d92a5e9f",
+            "candidate_raw_bytes": 55743,
+            "candidate_raw_sha256": "8b7ebef510150f1a1b241d273a864cf18fcb4b3254d06d2d96491179732b5685",
+            "scope": "Preserve Personal/Builds GetNPCModelAtIndex and GetNPCFlagsOptional with required imports alongside upstream Agent.IsTargettable. No other Agent ownership changes."
+          },
+          {
+            "path": "Py4GWCoreLib/BottingTree.py",
+            "candidate_blob": "95b4b70a1d105d1b90f6ea734e8806f76f9622ad",
+            "candidate_raw_bytes": 13571,
+            "candidate_raw_sha256": "435b70d53b41426512d41f5eec0df24b6b60bd8fcc0605e8c794ad911f6c8b92",
+            "scope": "Preserve Personal/Builds contract-policy invalidation in Pause alongside pinned upstream lifecycle/recovery/BotRegistry behavior."
+          },
+          {
+            "path": "Py4GWCoreLib/BuildMgr.py",
+            "candidate_blob": "d993532d588656919f226bbb2fc380bbfa0ba1b9",
+            "candidate_raw_bytes": 96327,
+            "candidate_raw_sha256": "faef289f6320d894a79a842a7b426bd7333eb44ff31298f92fb1672fce5a21fa",
+            "scope": "Preserve Personal/Builds policy generation, action sequence, guarded admission, contract hooks and exact whiteboard claim release alongside upstream combat-target routing."
+          },
+          {
+            "path": "Py4GWCoreLib/Builds/Any/HeroAI.py",
+            "candidate_blob": "26e2adecd33c1175e54970cd061a70a125bf8498",
+            "candidate_raw_bytes": 11245,
+            "candidate_raw_sha256": "b30038d4efb18c9d1e666a53600940d4eef9024b81b295301368f487edef0261",
+            "scope": "Preserve installed Personal/Builds contract disposal, replacement and InvalidateContractPolicyWork lifecycle; no new bots or UI."
+          },
+          {
+            "path": "Py4GWCoreLib/GlobalCache/SharedMemory.py",
+            "candidate_blob": "124ed8820ffa738bfef62e4eba25c7cedb0aa2fa",
+            "candidate_raw_bytes": 29711,
+            "candidate_raw_sha256": "74ee896e4e069249299aca262024d1e9e690749025f6dc565e14e24aee38da24",
+            "scope": "Add only UpsertLockByOwnerKindTarget and ClearIntentIfMatch facade wrappers required by reconciled local claim/lifecycle code."
+          },
+          {
+            "path": "Py4GWCoreLib/GlobalCache/WhiteboardLocks.py",
+            "candidate_blob": "bcee713636fd85cf0753d7aef7e24528bfc1bfb9",
+            "candidate_raw_bytes": 34809,
+            "candidate_raw_sha256": "28e3824a8ad0bd83abacad4c3c983ce4a017f41fd58d2da2b4b4c2b0d2c06971",
+            "scope": "Preserve Personal/Builds account-isolation heartbeat, tick-safe expiry and exact hex-removal claim APIs while retaining upstream failed-drop loot suppression."
+          },
+          {
+            "path": "Py4GWCoreLib/GlobalCache/shared_memory_src/AllAccounts.py",
+            "candidate_blob": "f28dcf82233b0ed666bf1a2044fc74e442d566b3",
+            "candidate_raw_bytes": 87862,
+            "candidate_raw_sha256": "7faef6cf39508b023ce3d2dcd71636efbc9faa93eac356237094dc828d1dd46a",
+            "scope": "Preserve installed atomic hex-removal claims and ClearIntentIfMatch/UpsertLockByOwnerKindTarget locking behavior; keep CORE's account/message identity behavior. Interrupt and observation APIs remain outside this CORE scope."
+          },
+          {
+            "path": "Py4GWCoreLib/GlobalCache/shared_memory_src/IntentStruct.py",
+            "candidate_blob": "8c7746c9aef11fc0170b0ebcae10f14ca2d2a068",
+            "candidate_raw_bytes": 1642,
+            "candidate_raw_sha256": "dc0c432322969c3939b2eeba3e311fb0748684b868abc91357a81f9abba72540",
+            "scope": "Set Active=False before clearing payload fields so readers never observe a reset partial-active row."
+          },
+          {
+            "path": "Py4GWCoreLib/HeroAI/headless_tree.py",
+            "candidate_blob": "b19de44198f7e1cd3214f3132f1ca513b92e0959",
+            "candidate_raw_bytes": 14431,
+            "candidate_raw_sha256": "6cd58782e8f8e1f1f3fa53a72f39f825011cb649e9052d22b244b67f74aaca71",
+            "scope": "Preserve Personal/Builds alive/distance/knockdown/casting guards and policy invalidation while retaining upstream headless loot-throttle removal."
+          },
+          {
+            "path": "Py4GWCoreLib/HeroAI/targeting.py",
+            "candidate_blob": "f3094b783f09fa12e658fa75c685ef282690c920",
+            "candidate_raw_bytes": 26391,
+            "candidate_raw_sha256": "04fccee119922f25e7a23fc431cd20751f9bf6f3fd716d349a9781e19cb0634a",
+            "scope": "Preserve GetEligibleAllyEnergyTargets alongside upstream TargetAllyWithMostAdjacentEnemies."
+          },
+          {
+            "path": "Py4GWCoreLib/botting_tree_src/heroai.py",
+            "candidate_blob": "8c2ed881306a281cf7aae791c77ff2f3bad3e229",
+            "candidate_raw_bytes": 21126,
+            "candidate_raw_sha256": "98bdc01bc0788b80f0332e2e8d83cf30078e8f41a9d55aa0695e6ce8365945fb",
+            "scope": "Preserve policy invalidation when disabling headless HeroAI alongside upstream idle follower-disable broadcast correction."
+          },
+          {
+            "path": "Py4GWCoreLib/botting_tree_src/isolation.py",
+            "candidate_blob": "9500fe1693127472d8c9709c00c91b43e8803e15",
+            "candidate_raw_bytes": 25725,
+            "candidate_raw_sha256": "8ce681f7dbdcf87bc3a4aa0d0dad9cb5cbd5160dc0a44405b759087e487aad2b",
+            "scope": "Preserve installed account-isolation policy heartbeat, refresh and ownership-aware restoration behavior required by ticks and WhiteboardLocks."
+          },
+          {
+            "path": "Py4GWCoreLib/botting_tree_src/ticks.py",
+            "candidate_blob": "7d7cff8069f8498e4b3af862923d7b519d0a5327",
+            "candidate_raw_bytes": 16675,
+            "candidate_raw_sha256": "74ca3de843b13c5943361be78b625b25885fa8d758eb809dc73a452b02dffcdb",
+            "scope": "Preserve RefreshAccountIsolationPolicy invocation alongside upstream planner pause/recovery and runtime-state release behavior."
+          },
+          {
+            "path": "Py4GWCoreLib/enums_src/Whiteboard_enums.py",
+            "candidate_blob": "05f2d7540909c986d7aebeafb9473b0695257ee1",
+            "candidate_raw_bytes": 881,
+            "candidate_raw_sha256": "61a4db456d5a4714533079e46a70c7fbcfa32f7c0ad4d6cd767ed829b154a9b8",
+            "scope": "Add only WhiteboardLockKind.ACCOUNT_ISOLATION_POLICY=15 required by the installed account-isolation policy heartbeat."
+          },
+          {
+            "path": "Py4GWCoreLib/py4gwcorelib_src/WidgetManager.py",
+            "candidate_blob": "27b9a2ec4c2c6f12bdc8409dc3cb62fc45cd35a9",
+            "candidate_raw_bytes": 49854,
+            "candidate_raw_sha256": "6c694798a4cf6fc2c5b1285c37d5b78156e6bb00430ad99bac1c5256dba652d1",
+            "scope": "Preserve optional on_pause callback and error logging alongside upstream full-ID-first _set_widget_state behavior."
+          }
+        ]
+      },
+      "messaging_wire_resolution": {
+        "paths": [
+          {
+            "path": "Py4GWCoreLib/enums_src/Model_enums.py",
+            "blob": "669119d24b5b348737bfa7e6d394ec7e1a1b9aa9"
+          },
+          {
+            "path": "Py4GWCoreLib/HeroAI/resurrection_scroll.py",
+            "blob": "1781034fba8476b8b06899a8a1eca8558191c651"
+          },
+          {
+            "path": "Py4GWCoreLib/enums_src/Multiboxing_enums.py",
+            "blob": "765f8492adb3c72ba6d894e424774e9a72153cab"
+          },
+          {
+            "path": "Widgets/System/Messaging.py",
+            "blob": "37f4674fd66c63efe4893fa1de321071d49368df"
+          }
+        ],
+        "homogeneous_client_requirement": true,
+        "resolved_enum_values": {
+          "PartyStateQuery": 74,
+          "HeroTeamPlayerSkillTemplateRequest": 75,
+          "HeroTeamPlayerSkillTemplateResult": 76,
+          "RestockItem": 77
+        },
+        "notes": "Two dependencies are unlisted in the base manifest and are approved only by this draft entry; no mixed 74/77 population is allowed."
+      },
+      "restock_producer_ui": {
+        "paths": [
+          {
+            "path": "Py4GWCoreLib/botting_src/helpers_src/Multibox.py",
+            "blob": "2b7dabb1f283fa96f58cc751fb9f7f6f686ef621",
+            "semantic_boundary": "Symbolic RestockItem=77 sender; party-scoped normalized items; allow_missing=1 payload."
+          },
+          {
+            "path": "Py4GWCoreLib/botting_src/subclases_src/MULTIBOX_src.py",
+            "blob": "0efcf5d0eeb196fc7f0eb628c39c6a6f1207867a",
+            "semantic_boundary": "Public MULTIBOX.RestockItems(items) wrapper."
+          },
+          {
+            "path": "Py4GWCoreLib/routines_src/behaviourtrees_src/items.py",
+            "blob": "ac65f385ca110259211d01295945e20234bea9e3",
+            "semantic_boundary": "Bundled pinned full-alignment copy; upstream delta is salvage-kit tier matching, not RestockItem producer."
+          },
+          {
+            "path": "Py4GWCoreLib/routines_src/behaviourtrees_src/shared.py",
+            "blob": "b2784857f8f528cfd29b17ef384e342caa2badc1",
+            "semantic_boundary": "Symbolic RestockItem=77 behavior-tree sender with allow_missing parameter; same pinned file also carries unrelated only_emails summon narrowing."
+          },
+          {
+            "path": "Sources/Sky/ConsumableRestockUI.py",
+            "blob": "e46ebac724c460bacc3e1c54ec83b4c2646a2599",
+            "semantic_boundary": "Reusable restock grid/quantity helpers only; no built-in Settings document and no caller in CORE/TESTS."
+          }
+        ],
+        "automatic_execution": false,
+        "built_in_settings_document": false,
+        "items_py_is_salvage_alignment_record_not_restock_sender": true
+      },
+      "core_reconciliation": {
+        "proposed_patch": {
+          "patch_path": "C:\\Users\\O_o\\Desktop\\Py4GW-Recovery\\MerchantRules\\up-full-design-20261219-2d84a9c7\\proposed-source\\core-reconciliation.patch",
+          "patch_raw_bytes": 114017,
+          "patch_raw_sha256": "a61af8d989b713df09cae90ec89632cd85b2dd82ca310cbc92011f5d210f80c2",
+          "patch_lf_git_blob": "2e55db61aaae532997e1d4c2d470508640668ae2",
+          "candidate_count": 15,
+          "candidates": [
+            {
+              "path": "Py4GWCoreLib/Agent.py",
+              "candidate_blob": "ab894bbfd594d94e7159ca3ba7dc90e8d92a5e9f",
+              "candidate_raw_bytes": 55743,
+              "candidate_raw_sha256": "8b7ebef510150f1a1b241d273a864cf18fcb4b3254d06d2d96491179732b5685",
+              "scope": "Preserve Personal/Builds GetNPCModelAtIndex and GetNPCFlagsOptional with required imports alongside upstream Agent.IsTargettable. No other Agent ownership changes."
+            },
+            {
+              "path": "Py4GWCoreLib/BottingTree.py",
+              "candidate_blob": "95b4b70a1d105d1b90f6ea734e8806f76f9622ad",
+              "candidate_raw_bytes": 13571,
+              "candidate_raw_sha256": "435b70d53b41426512d41f5eec0df24b6b60bd8fcc0605e8c794ad911f6c8b92",
+              "scope": "Preserve Personal/Builds contract-policy invalidation in Pause alongside pinned upstream lifecycle/recovery/BotRegistry behavior."
+            },
+            {
+              "path": "Py4GWCoreLib/BuildMgr.py",
+              "candidate_blob": "d993532d588656919f226bbb2fc380bbfa0ba1b9",
+              "candidate_raw_bytes": 96327,
+              "candidate_raw_sha256": "faef289f6320d894a79a842a7b426bd7333eb44ff31298f92fb1672fce5a21fa",
+              "scope": "Preserve Personal/Builds policy generation, action sequence, guarded admission, contract hooks and exact whiteboard claim release alongside upstream combat-target routing."
+            },
+            {
+              "path": "Py4GWCoreLib/Builds/Any/HeroAI.py",
+              "candidate_blob": "26e2adecd33c1175e54970cd061a70a125bf8498",
+              "candidate_raw_bytes": 11245,
+              "candidate_raw_sha256": "b30038d4efb18c9d1e666a53600940d4eef9024b81b295301368f487edef0261",
+              "scope": "Preserve installed Personal/Builds contract disposal, replacement and InvalidateContractPolicyWork lifecycle; no new bots or UI."
+            },
+            {
+              "path": "Py4GWCoreLib/GlobalCache/SharedMemory.py",
+              "candidate_blob": "124ed8820ffa738bfef62e4eba25c7cedb0aa2fa",
+              "candidate_raw_bytes": 29711,
+              "candidate_raw_sha256": "74ee896e4e069249299aca262024d1e9e690749025f6dc565e14e24aee38da24",
+              "scope": "Add only UpsertLockByOwnerKindTarget and ClearIntentIfMatch facade wrappers required by reconciled local claim/lifecycle code."
+            },
+            {
+              "path": "Py4GWCoreLib/GlobalCache/WhiteboardLocks.py",
+              "candidate_blob": "bcee713636fd85cf0753d7aef7e24528bfc1bfb9",
+              "candidate_raw_bytes": 34809,
+              "candidate_raw_sha256": "28e3824a8ad0bd83abacad4c3c983ce4a017f41fd58d2da2b4b4c2b0d2c06971",
+              "scope": "Preserve Personal/Builds account-isolation heartbeat, tick-safe expiry and exact hex-removal claim APIs while retaining upstream failed-drop loot suppression."
+            },
+            {
+              "path": "Py4GWCoreLib/GlobalCache/shared_memory_src/AllAccounts.py",
+              "candidate_blob": "f28dcf82233b0ed666bf1a2044fc74e442d566b3",
+              "candidate_raw_bytes": 87862,
+              "candidate_raw_sha256": "7faef6cf39508b023ce3d2dcd71636efbc9faa93eac356237094dc828d1dd46a",
+              "scope": "Preserve installed atomic hex-removal claims and ClearIntentIfMatch/UpsertLockByOwnerKindTarget locking behavior; keep CORE's account/message identity behavior. Interrupt and observation APIs remain outside this CORE scope."
+            },
+            {
+              "path": "Py4GWCoreLib/GlobalCache/shared_memory_src/IntentStruct.py",
+              "candidate_blob": "8c7746c9aef11fc0170b0ebcae10f14ca2d2a068",
+              "candidate_raw_bytes": 1642,
+              "candidate_raw_sha256": "dc0c432322969c3939b2eeba3e311fb0748684b868abc91357a81f9abba72540",
+              "scope": "Set Active=False before clearing payload fields so readers never observe a reset partial-active row."
+            },
+            {
+              "path": "Py4GWCoreLib/HeroAI/headless_tree.py",
+              "candidate_blob": "b19de44198f7e1cd3214f3132f1ca513b92e0959",
+              "candidate_raw_bytes": 14431,
+              "candidate_raw_sha256": "6cd58782e8f8e1f1f3fa53a72f39f825011cb649e9052d22b244b67f74aaca71",
+              "scope": "Preserve Personal/Builds alive/distance/knockdown/casting guards and policy invalidation while retaining upstream headless loot-throttle removal."
+            },
+            {
+              "path": "Py4GWCoreLib/HeroAI/targeting.py",
+              "candidate_blob": "f3094b783f09fa12e658fa75c685ef282690c920",
+              "candidate_raw_bytes": 26391,
+              "candidate_raw_sha256": "04fccee119922f25e7a23fc431cd20751f9bf6f3fd716d349a9781e19cb0634a",
+              "scope": "Preserve GetEligibleAllyEnergyTargets alongside upstream TargetAllyWithMostAdjacentEnemies."
+            },
+            {
+              "path": "Py4GWCoreLib/botting_tree_src/heroai.py",
+              "candidate_blob": "8c2ed881306a281cf7aae791c77ff2f3bad3e229",
+              "candidate_raw_bytes": 21126,
+              "candidate_raw_sha256": "98bdc01bc0788b80f0332e2e8d83cf30078e8f41a9d55aa0695e6ce8365945fb",
+              "scope": "Preserve policy invalidation when disabling headless HeroAI alongside upstream idle follower-disable broadcast correction."
+            },
+            {
+              "path": "Py4GWCoreLib/botting_tree_src/isolation.py",
+              "candidate_blob": "9500fe1693127472d8c9709c00c91b43e8803e15",
+              "candidate_raw_bytes": 25725,
+              "candidate_raw_sha256": "8ce681f7dbdcf87bc3a4aa0d0dad9cb5cbd5160dc0a44405b759087e487aad2b",
+              "scope": "Preserve installed account-isolation policy heartbeat, refresh and ownership-aware restoration behavior required by ticks and WhiteboardLocks."
+            },
+            {
+              "path": "Py4GWCoreLib/botting_tree_src/ticks.py",
+              "candidate_blob": "7d7cff8069f8498e4b3af862923d7b519d0a5327",
+              "candidate_raw_bytes": 16675,
+              "candidate_raw_sha256": "74ca3de843b13c5943361be78b625b25885fa8d758eb809dc73a452b02dffcdb",
+              "scope": "Preserve RefreshAccountIsolationPolicy invocation alongside upstream planner pause/recovery and runtime-state release behavior."
+            },
+            {
+              "path": "Py4GWCoreLib/enums_src/Whiteboard_enums.py",
+              "candidate_blob": "05f2d7540909c986d7aebeafb9473b0695257ee1",
+              "candidate_raw_bytes": 881,
+              "candidate_raw_sha256": "61a4db456d5a4714533079e46a70c7fbcfa32f7c0ad4d6cd767ed829b154a9b8",
+              "scope": "Add only WhiteboardLockKind.ACCOUNT_ISOLATION_POLICY=15 required by the installed account-isolation policy heartbeat."
+            },
+            {
+              "path": "Py4GWCoreLib/py4gwcorelib_src/WidgetManager.py",
+              "candidate_blob": "27b9a2ec4c2c6f12bdc8409dc3cb62fc45cd35a9",
+              "candidate_raw_bytes": 49854,
+              "candidate_raw_sha256": "6c694798a4cf6fc2c5b1285c37d5b78156e6bb00430ad99bac1c5256dba652d1",
+              "scope": "Preserve optional on_pause callback and error logging alongside upstream full-ID-first _set_widget_state behavior."
+            }
+          ]
+        },
+        "rule": "CORE source corrections must first pass independent review, receive explicit owner approval bound to this candidate manifest and the patch/candidate hashes, be implemented on CORE, be committed by the owner, and be re-read at the exact resulting blobs before TESTS deployment. No TESTS-only correction patch is authorized."
+      },
+      "ordinary_pinned_upstream_alignment": {
+        "scope_reference": "C:\\Users\\O_o\\Desktop\\Py4GW-Recovery\\MerchantRules\\up-full-design-20261219-2d84a9c7\\full-alignment-inventory.json",
+        "scope_sha256": "bec4dfd49e0d9a6a1d4ea55a2ccd239941192b610f6c587dd744faeee86fbbce",
+        "target_records": 170,
+        "direct_copy_target_actions_from_committed_core": 159,
+        "conditional_reconciled_target_actions": 9,
+        "native_dll_subphase_actions": 1,
+        "already_equal_no_action": 1,
+        "asset_rename_origin_retentions": 2,
+        "target_path_deletions_excluded": 0,
+        "asset_origin_deletions_excluded": 2,
+        "non_runtime_tests_docs_included": 23,
+        "rule": "Only the exact 170 target paths and actions in the bound full-alignment inventory are eligible for TESTS deployment after owner approval. Pinned upstream history adoption already exists in CORE/EDITS; this draft supplies the new TESTS runtime-deployment eligibility, not new ownership of unrelated ordinary upstream files."
+      },
+      "native_dll_subphase": {
+        "path": "Py4GW.dll",
+        "installed_preimage_blob": "32aa90a312ef472d14f7a16805ce8ab02fca1b06",
+        "candidate_blob": "b48b3623a3c5ddc6415db7aea3f7d908cd2de4d5",
+        "source_commit": "d931a866adcf1afd354742f9d39327908ff61cba",
+        "disposition": "separate guarded native subphase with closed clients, exact backup, PE/source limits and live native smoke",
+        "automatic_trust_or_execution": false
+      },
+      "settings_protection": {
+        "deployment_copy_touches_profiles": false,
+        "separate_narrow_owner_permission_required_before_first_launch": true,
+        "boundary_reference": "C:\\Users\\O_o\\Desktop\\Py4GW-Recovery\\MerchantRules\\up-full-design-20261219-2d84a9c7\\full-alignment-inventory.json#/settings_boundaries",
+        "automatic_write_identified": "Nicholas Farm Manager weekly selection may write existing global SelectedFarm/SelectedFarmWeek on load when FollowWeeklyFarm=True.",
+        "account_folder_access_performed": false
+      },
+      "deployment_eligibility": {
+        "authorized_now": false,
+        "requires_independent_review_pass": true,
+        "requires_explicit_owner_approval_bound_to_candidate_manifest_hashes": true,
+        "requires_core_reconciliation_commit_and_blob_readback": true,
+        "requires_all_relevant_clients_hosts_launchers_writers_closed": true,
+        "requires_one_homogeneous_enum_and_messaging_version": true,
+        "requires_exact_preflight_and_backups": true,
+        "target_scope": "Only TESTS; never commit, push, stage, or rewrite TESTS Git metadata."
+      },
+      "excluded_actions": [
+        "manifest application",
+        "source edits",
+        "CORE or EDITS commits",
+        "TESTS staging, commits or pushes",
+        "deployment",
+        "DLL execution or replacement",
+        "network fetch or pull",
+        "tests, analyzers or project imports",
+        "live client/account/profile access",
+        "wholesale CORE tree copy",
+        "CORE-to-EDITS merge",
+        "delete of the two rename origins",
+        "copy of narrow CORE AllAccounts or SharedMemory candidates over richer TESTS personal overlays"
+      ]
     }
   },
   "baseline": {
@@ -951,10 +1418,10 @@
     {
       "id": "shared_facade_and_account_identity",
       "paths": ["Py4GWCoreLib/GlobalCache/SharedMemory.py"],
-      "status": "PROPOSED",
+      "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "Remaining SharedMemory.py facade, initialization, account identity/visibility/admission and separately reviewed intent operations; all remain PROPOSED. AllAccounts.py is listed only under package1_account_identity, whose approval is limited to its selected changes.",
+      "authority_scope": "Remaining SharedMemory.py facade, initialization, account identity/visibility/admission and separately reviewed intent operations; all remain PROPOSED. AllAccounts.py is listed only under package1_account_identity, whose approval is limited to its selected changes. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact candidate blob 124ed8820ffa738bfef62e4eba25c7cedb0aa2fa over CORE blob 852b1bd16dcea400fb38024f4de2172ba8833525, adding only UpsertLockByOwnerKindTarget and ClearIntentIfMatch required by the reconciled claim and build code. No condition-observation, HR-hex, interrupt, eager-import or other facade responsibility is approved. The richer installed TESTS SharedMemory personal overlay remains preserved and is not replaced by this narrow CORE candidate; source ownership and runtime deployment remain separate gates.",
       "purpose": "Provide consistent account evidence and communication admission across consumers.",
       "dependent_widgets": ["merchant_rules", "htm", "smart_builds", "party_formations", "pycons", "heroai_actions", "ordinary_heroai"],
       "dependency_group": "account_identity",
@@ -971,7 +1438,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Remaining common claims, leases, synchronization, publication and identifiers in the three listed paths; all remain PROPOSED. IntentSync.py is listed only under package1_intent_sync_utility, with no approval for new production synchronization callers. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream GlobalCache/WhiteboardLocks.py blob d2f8d0e1ee3173a92ff9b3ba7b5667b234a703cc over base 9cbd98bc26333e3cc061e409f73ff923b9712b70 under approval.upstream_main_adoption.selected_groups.whiteboard_loot_suppression, limited to the appended failed-drop suppression functions. IntentStruct.py, Whiteboard_enums.py and all other claims remain unapproved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Remaining common claims, leases, synchronization, publication and identifiers in the three listed paths; all remain PROPOSED. IntentSync.py is listed only under package1_intent_sync_utility, with no approval for new production synchronization callers. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream GlobalCache/WhiteboardLocks.py blob d2f8d0e1ee3173a92ff9b3ba7b5667b234a703cc over base 9cbd98bc26333e3cc061e409f73ff923b9712b70 under approval.upstream_main_adoption.selected_groups.whiteboard_loot_suppression, limited to the appended failed-drop suppression functions. IntentStruct.py, Whiteboard_enums.py and all other claims remain unapproved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact reconciled candidate blobs bcee713636fd85cf0753d7aef7e24528bfc1bfb9 for WhiteboardLocks.py, 8c7746c9aef11fc0170b0ebcae10f14ca2d2a068 for IntentStruct.py, and 05f2d7540909c986d7aebeafb9473b0695257ee1 for Whiteboard_enums.py. These retain installed Personal/Builds account-isolation heartbeats, tick-safe expiry and exact hex-removal claims while preserving R1 failed-drop loot suppression. No other claim, IntentSync caller, interrupt or observation responsibility is approved.",
       "purpose": "Coordinate shared work without treating another consumer's claim as the caller's own.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "intent_protocol",
@@ -987,7 +1454,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "Only the exact imports and selected method changes of SC-P1-2026-11-02-R1 section B, as corrected by G1, over baseline blob c852a44dbd5a1f4791bd6e12b3750b1da0500afc. Approval of a listed method authorizes only its specified change, not arbitrary edits. All other AllAccounts methods and responsibilities remain PROPOSED/unapproved. This approval grants neither whole-file authority nor permission to alter excluded behavior.",
+      "authority_scope": "Only the exact imports and selected method changes of SC-P1-2026-11-02-R1 section B, as corrected by G1, over baseline blob c852a44dbd5a1f4791bd6e12b3750b1da0500afc. Approval of a listed method authorizes only its specified change, not arbitrary edits. All other AllAccounts methods and responsibilities remain PROPOSED/unapproved. This approval grants neither whole-file authority nor permission to alter excluded behavior. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact candidate blob f28dcf82233b0ed666bf1a2044fc74e442d566b3 over CORE blob bdda9dde45e4e0cf0681025a757b845b4c6f40c5, adding HexRemovalClaimToken, HexRemovalClaimResult, TryAcquireHexRemovalTarget, IsHexRemovalClaimOwned, RenewHexRemovalClaim, ReleaseHexRemovalClaim, ClearIntentIfMatch, UpsertLockByOwnerKindTarget and their locking/tick-safe helpers. Interrupt, GetAuthorizedAccountSlot and condition/HR observation responsibilities remain outside this approval. The installed TESTS AllAccounts personal superset is retained; this narrow CORE candidate is not copied over it.",
       "purpose": "Integrate bounded account freshness, lookup, visibility and observed communication-admission consistency without changing claim algorithms or activating synchronization.",
       "dependent_widgets": ["merchant_rules", "htm", "smart_builds", "party_formations", "pycons", "heroai_actions", "ordinary_heroai"],
       "dependency_group": "account_identity",
@@ -1084,7 +1551,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Guarded ACTION submission and optional pause notification at the existing owning extension points, not arbitrary widget behavior. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream WidgetManager.py blob 965c2b99eab07346de2840065c7bd97a001e0ae8 over base 0c664c419ec3318b35001f02300d3b675691893a under approval.upstream_main_adoption.selected_groups.orchestration_and_widget_state, limited to _set_widget_state resolving the full widget ID before the plain-name fallback. SkillbarCache.py and every other WidgetManager responsibility remain unapproved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Guarded ACTION submission and optional pause notification at the existing owning extension points, not arbitrary widget behavior. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream WidgetManager.py blob 965c2b99eab07346de2840065c7bd97a001e0ae8 over base 0c664c419ec3318b35001f02300d3b675691893a under approval.upstream_main_adoption.selected_groups.orchestration_and_widget_state, limited to _set_widget_state resolving the full widget ID before the plain-name fallback. SkillbarCache.py and every other WidgetManager responsibility remain unapproved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact WidgetManager.py candidate blob 27b9a2ec4c2c6f12bdc8409dc3cb62fc45cd35a9 over CORE blob 965c2b99eab07346de2840065c7bd97a001e0ae8, combining R1 full-ID-first _set_widget_state behavior with installed optional on_pause callback and error logging. SkillbarCache.py and all other widget behavior remain unapproved.",
       "purpose": "Validate immediately before submission and notify consumers before scheduler cleanup.",
       "dependent_widgets": ["merchant_rules", "htm", "smart_builds", "party_formations", "pycons", "heroai_actions", "ordinary_heroai"],
       "dependency_group": "dispatch_lifecycle",
@@ -1096,7 +1563,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Common lifecycle/dispatch contracts shared by ordinary fallback and Smart compositions. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream BuildMgr.py blob 22ee0140780e2e046632561993d2f41e2327d27e over base 965e7ef8bfab39eec1e9d8377c0a828037aaf35f under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to importing and routing AllyWithAdjacentEnemies to TargetAllyWithMostAdjacentEnemies. Builds/Any/HeroAI.py and all other build-lifecycle responsibilities remain unapproved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Common lifecycle/dispatch contracts shared by ordinary fallback and Smart compositions. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream BuildMgr.py blob 22ee0140780e2e046632561993d2f41e2327d27e over base 965e7ef8bfab39eec1e9d8377c0a828037aaf35f under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to importing and routing AllyWithAdjacentEnemies to TargetAllyWithMostAdjacentEnemies. Builds/Any/HeroAI.py and all other build-lifecycle responsibilities remain unapproved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact candidate blobs d993532d588656919f226bbb2fc380bbfa0ba1b9 for BuildMgr.py and 26e2adecd33c1175e54970cd061a70a125bf8498 for Builds/Any/HeroAI.py. The bounded scope preserves installed policy generations, local action sequence, guarded admission, contract activation/disposal/invalidation and exact whiteboard claim release while retaining R1 combat target routing. No new build, bot, UI or unrelated lifecycle responsibility is approved.",
       "purpose": "Coordinate activation, dispatch, invalidation and disposal under one runtime owner.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "dispatch_lifecycle",
@@ -1108,7 +1575,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Lifecycle integration hunks only; neighboring feature implementations gain no shared ownership. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream blobs c1b52802d879d0890a8a8b1e0b6b61b65d5c7948 for BottingTree.py, bee8ecb89bc475a08caddc011f21d99538ce61a5 for botting_tree_src/heroai.py and b2ead10a6d2fe317f15074ad8c147c1ff621c028 for HeroAI/headless_tree.py under approval.upstream_main_adoption.selected_groups.bot_lifecycle_and_auto_click_chests. Those exact bytes only; no broader local design claim is approved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Lifecycle integration hunks only; neighboring feature implementations gain no shared ownership. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream blobs c1b52802d879d0890a8a8b1e0b6b61b65d5c7948 for BottingTree.py, bee8ecb89bc475a08caddc011f21d99538ce61a5 for botting_tree_src/heroai.py and b2ead10a6d2fe317f15074ad8c147c1ff621c028 for HeroAI/headless_tree.py under approval.upstream_main_adoption.selected_groups.bot_lifecycle_and_auto_click_chests. Those exact bytes only; no broader local design claim is approved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact candidate blobs 95b4b70a1d105d1b90f6ea734e8806f76f9622ad for BottingTree.py, 8c2ed881306a281cf7aae791c77ff2f3bad3e229 for botting_tree_src/heroai.py and b19de44198f7e1cd3214f3132f1ca513b92e0959 for HeroAI/headless_tree.py, preserving the installed policy invalidation and casting/guard behavior alongside R1 lifecycle and loot-throttle changes. No broader local design or unrelated HeroAI behavior is approved.",
       "purpose": "Revoke work before pause, disable, handoff and loss of runtime context.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "dispatch_lifecycle",
@@ -1120,7 +1587,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Shared isolation policy, ownership-aware restoration and heartbeat implementation. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream botting_tree_src/ticks.py blob bbedc44d055899caded47812849f6f40f9b9568d over base 31cd5303569f7dcd93306f6aba090f9b202c23c5 under approval.upstream_main_adoption.selected_groups.bot_lifecycle_and_auto_click_chests. isolation.py and all other responsibilities remain unapproved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Shared isolation policy, ownership-aware restoration and heartbeat implementation. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream botting_tree_src/ticks.py blob bbedc44d055899caded47812849f6f40f9b9568d over base 31cd5303569f7dcd93306f6aba090f9b202c23c5 under approval.upstream_main_adoption.selected_groups.bot_lifecycle_and_auto_click_chests. isolation.py and all other responsibilities remain unapproved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact candidate blobs 9500fe1693127472d8c9709c00c91b43e8803e15 for isolation.py and 7d7cff8069f8498e4b3af862923d7b519d0a5327 for ticks.py, preserving installed isolation-policy heartbeat/refresh/restoration and R1 planner/recovery behavior. No other responsibilities are approved.",
       "purpose": "Publish and maintain effective BottingTree isolation policy across account lifetimes.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "isolation",
@@ -1144,7 +1611,7 @@
       "status": "APPROVED",
       "category": "SHARED_CORE_CANDIDATE",
       "proposed_owner": "Shared-Core",
-      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Generic observation/compatibility APIs and eligible target population; widget combat decisions remain separate. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream HeroAI/targeting.py blob 2fb23884961f9520a67f423256171a277d754201 over base d4de25d782107cee28c7229c76cc16ebc139c9d4 under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to TargetAllyWithMostAdjacentEnemies. interrupt.py and all combat policy responsibilities remain unapproved.",
+      "authority_scope": "The original proposed scope remains PROPOSED/unapproved: Generic observation/compatibility APIs and eligible target population; widget combat decisions remain separate. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream HeroAI/targeting.py blob 2fb23884961f9520a67f423256171a277d754201 over base d4de25d782107cee28c7229c76cc16ebc139c9d4 under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to TargetAllyWithMostAdjacentEnemies. interrupt.py and all combat policy responsibilities remain unapproved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact targeting.py candidate blob f3094b783f09fa12e658fa75c685ef282690c920, preserving GetEligibleAllyEnergyTargets alongside R1 TargetAllyWithMostAdjacentEnemies. interrupt.py and all combat policy remain unchanged and unapproved.",
       "purpose": "Share interrupt evidence and target eligibility while retaining ordinary behavior contracts.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "combat_interfaces",
@@ -1192,7 +1659,7 @@
       "status": "APPROVED",
       "category": "MIXED",
       "proposed_owner": "Upstream facade; designated shared additions pending approval",
-      "authority_scope": "The original indexed-NPC and optional-evidence ownership decision remains UNRESOLVED/unapproved. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream Py4GWCoreLib/Agent.py blob ff622559ec026bb82912b8bed1473dd7ab7489bc over base ca79e8f97a820c2aa954f42c067b63fa23d33c61 under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to adding Agent.IsTargettable. No other Agent API responsibility is approved.",
+      "authority_scope": "The original indexed-NPC and optional-evidence ownership decision remains UNRESOLVED/unapproved. Separately, UPSTREAM-MAIN-2026-12-18-R1 approves only adoption of exact upstream Py4GWCoreLib/Agent.py blob ff622559ec026bb82912b8bed1473dd7ab7489bc over base ca79e8f97a820c2aa954f42c067b63fa23d33c61 under approval.upstream_main_adoption.selected_groups.combat_targeting, limited to adding Agent.IsTargettable. No other Agent API responsibility is approved. Separately, FULL-ALIGNMENT-2026-12-19-R1-DRAFT approves only exact Agent.py candidate blob ab894bbfd594d94e7159ca3ba7dc90e8d92a5e9f, preserving the exact Personal/Builds methods GetNPCModelAtIndex and GetNPCFlagsOptional with required NPC-array imports alongside R1 Agent.IsTargettable. No other Agent API, NPC layout, or native responsibility is approved.",
       "purpose": "Expose reusable lookup/evidence without converting the whole generic facade to private infrastructure.",
       "dependent_widgets": ["smart_builds", "ordinary_heroai"],
       "dependency_group": "combat_interfaces",
@@ -2022,6 +2489,55 @@
       "verification_requirements": [
         "Preserve the exact six upstream blobs and mode 100644; no local edits, eager import expansion or enablement change.",
         "If a later deployment selects the feature, include its coherent upstream dependency closure and verify opt-in disabled defaults, Settings ownership, bot pause/resume only for bots it paused, and account-copy registration; otherwise exclude the entire feature from that deployment."
+      ]
+    },
+    {
+      "id": "full_alignment_messaging_dependencies",
+      "paths": [
+        "Py4GWCoreLib/enums_src/Model_enums.py",
+        "Py4GWCoreLib/HeroAI/resurrection_scroll.py"
+      ],
+      "status": "APPROVED",
+      "category": "UPSTREAM_INHERITED",
+      "proposed_owner": "Upstream",
+      "authority_scope": "FULL-ALIGNMENT-2026-12-19-R1-DRAFT only: approve exact CORE blobs 669119d24b5b348737bfa7e6d394ec7e1a1b9aa9 for Model_enums.py and 1781034fba8476b8b06899a8a1eca8558191c651 for resurrection_scroll.py as mandatory selective-TESTS dependencies of resolved Messaging. Model_enums changes no existing member/value and adds only the reviewed additive ModelID/AgentModelID members including Cracked_Ascalonian_War_Horn=38369; resurrection_scroll supplies apply_state_command and the reviewed state application/tick behavior using already-compatible installed Party, Settings, Whiteboard and account-map providers. This grants no broader ModelID or HeroAI ownership, no mixed stock/upstream enum use, and no deployment authority until separate exact owner approval.",
+      "purpose": "Supply the two missing ownership scopes required for a homogeneous RestockItem=77 Messaging deployment.",
+      "dependent_widgets": [
+        "merchant_rules",
+        "ordinary_heroai",
+        "smart_builds"
+      ],
+      "dependency_group": "messaging",
+      "verification_requirements": [
+        "Preserve all existing enum member names/values and the 12 additive ModelID/AgentModelID members.",
+        "Require homogeneous approved Messaging and enum identities with RestockItem=77 across every participating client.",
+        "Verify provider compatibility through Party, account_map_tuple, relevant Settings methods, SharedMemory and WhiteboardLocks."
+      ]
+    },
+    {
+      "id": "full_alignment_restock_producer_ui",
+      "paths": [
+        "Py4GWCoreLib/botting_src/helpers_src/Multibox.py",
+        "Py4GWCoreLib/botting_src/subclases_src/MULTIBOX_src.py",
+        "Py4GWCoreLib/routines_src/behaviourtrees_src/items.py",
+        "Py4GWCoreLib/routines_src/behaviourtrees_src/shared.py",
+        "Sources/Sky/ConsumableRestockUI.py"
+      ],
+      "status": "APPROVED",
+      "category": "UPSTREAM_INHERITED",
+      "proposed_owner": "Upstream",
+      "authority_scope": "FULL-ALIGNMENT-2026-12-19-R1-DRAFT only: adopt exact pinned upstream blobs 2b7dabb1f283fa96f58cc751fb9f7f6f686ef621 for helpers_src/Multibox.py, 0efcf5d0eeb196fc7f0eb628c39c6a6f1207867a for MULTIBOX_src.py, ac65f385ca110259211d01295945e20234bea9e3 for behaviourtrees_src/items.py, b2784857f8f528cfd29b17ef384e342caa2badc1 for behaviourtrees_src/shared.py, and e46ebac724c460bacc3e1c54ec83b4c2646a2599 for Sources/Sky/ConsumableRestockUI.py. This covers only the Restock producer/UI completion paired with resolved RestockItem=77. items.py's upstream delta is verified as salvage-kit tier matching, not a RestockItem producer; it is bundled because it is part of the pinned full-alignment record. No automatic invocation, new caller, local settings document or deployment authority is granted.",
+      "purpose": "Complete the upstream Restock producer/UI API while preserving opt-in behavior and exact command numbering.",
+      "dependent_widgets": [
+        "merchant_rules",
+        "smart_builds",
+        "ordinary_heroai"
+      ],
+      "dependency_group": "runtime_distribution",
+      "verification_requirements": [
+        "Use SharedCommandType.RestockItem=77 symbolically in senders and receiver; no literal command assumptions.",
+        "Verify party-scoped recipient selection, positive model/quantity normalization and allow_missing payload.",
+        "ConsumableRestockUI owns no Settings document and performs no writes without an explicit caller; do not introduce a caller in this scope."
       ]
     }
   ]

@@ -39,7 +39,44 @@ class HeroAIHeadlessTree:
         self._headless_combat_enabled = True
         self.tree = self._build_tree()
 
+    def _guard_alive(self) -> bool:
+        return Agent.IsAlive(Player.GetAgentID())
+
+    def _guard_distance_safe(self) -> bool:
+        destination_distance = self._distance_to_destination()
+        if destination_distance < Range.SafeCompass.value:
+            return True
+        recovery_active = is_follow_recovery_active(
+            self.cached_data,
+            self._follow_state,
+        )
+        return bool(recovery_active)
+
+    def _guard_not_knocked_down(self) -> bool:
+        return not Agent.IsKnockedDown(Player.GetAgentID())
+
+    def _casting_block(self) -> BehaviorTree.NodeState:
+        in_casting_routine = self.cached_data.combat_handler.InCastingRoutine()
+        blocked_by_routine = False
+        if in_casting_routine:
+            recovery_active = is_follow_recovery_active(
+                self.cached_data,
+                self._follow_state,
+            )
+            blocked_by_routine = not recovery_active
+        player_casting = None
+        if not blocked_by_routine:
+            player_casting = Agent.IsCasting(Player.GetAgentID())
+        blocked = blocked_by_routine or bool(player_casting)
+        return (
+            BehaviorTree.NodeState.RUNNING
+            if blocked
+            else BehaviorTree.NodeState.SUCCESS
+        )
+
     def SetCombatEnabled(self, enabled: bool) -> None:
+        if not enabled:
+            self.heroai_build.InvalidateContractPolicyWork()
         self._headless_combat_enabled = bool(enabled)
 
     def IsCombatEnabled(self) -> bool:
@@ -140,6 +177,7 @@ class HeroAIHeadlessTree:
 
         options = self.cached_data.account_options
         if not options or not options.Combat:
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
@@ -147,11 +185,16 @@ class HeroAIHeadlessTree:
             return False
 
         if is_follow_recovery_active(self.cached_data, self._follow_state):
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
         player_agent_id = Player.GetAgentID()
-        if self.cached_data.combat_handler.InCastingRoutine() or Agent.IsCasting(player_agent_id):
+        in_casting_routine = self.cached_data.combat_handler.InCastingRoutine()
+        player_casting = None
+        if not in_casting_routine:
+            player_casting = Agent.IsCasting(player_agent_id)
+        if in_casting_routine or player_casting:
             return False
 
         self.heroai_build.set_cached_data(self.cached_data)
@@ -164,10 +207,12 @@ class HeroAIHeadlessTree:
 
         options = self.cached_data.account_options
         if not options or not options.Combat:
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
         if is_follow_recovery_active(self.cached_data, self._follow_state):
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
@@ -225,6 +270,7 @@ class HeroAIHeadlessTree:
             return False
 
         if not GLOBAL_CACHE.Party.IsPartyLoaded():
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
@@ -233,11 +279,13 @@ class HeroAIHeadlessTree:
             return False
 
         if Map.IsInCinematic():
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
             return False
 
         player_agent_id = Player.GetAgentID()
         if not Agent.IsAlive(player_agent_id) or Agent.IsKnockedDown(player_agent_id):
+            self.heroai_build.InvalidateContractPolicyWork()
             self.heroai_build.ResetTickExecution()
 
         self.heroai_build.set_cached_data(self.cached_data)
@@ -270,7 +318,9 @@ class HeroAIHeadlessTree:
     def _build_tree(self):
         self._looting_node = BehaviorTree.ActionNode(
             name="LootingRoutine",
-            action_fn=lambda: self._handle_looting() if self._headless_looting_enabled else BehaviorTree.NodeState.FAILURE,
+            action_fn=lambda: self._handle_looting()
+            if self._headless_looting_enabled
+            else BehaviorTree.NodeState.FAILURE,
         )
         self._status_selector = BehaviorTree.SelectorNode(
             name="HeadlessHeroAI_UpdateStatusSelector",
@@ -286,7 +336,7 @@ class HeroAIHeadlessTree:
                 ),
                 BehaviorTree.ActionNode(
                     name="Follow",
-                    action_fn=lambda: self._follow(),
+                    action_fn=self._follow,
                 ),
                 BehaviorTree.ActionNode(
                     name="HandleCombat",
@@ -305,35 +355,22 @@ class HeroAIHeadlessTree:
             children=[
                 BehaviorTree.ConditionNode(
                     name="IsAlive",
-                    condition_fn=lambda: Agent.IsAlive(Player.GetAgentID()),
+                    condition_fn=self._guard_alive,
                 ),
                 BehaviorTree.ConditionNode(
                     name="DistanceSafe",
-                    condition_fn=lambda: (
-                        self._distance_to_destination() < Range.SafeCompass.value
-                        or is_follow_recovery_active(self.cached_data, self._follow_state)
-                    ),
+                    condition_fn=self._guard_distance_safe,
                 ),
                 BehaviorTree.ConditionNode(
                     name="NotKnockedDown",
-                    condition_fn=lambda: not Agent.IsKnockedDown(Player.GetAgentID()),
+                    condition_fn=self._guard_not_knocked_down,
                 ),
             ],
         )
 
         casting_block = BehaviorTree.ConditionNode(
             name="IsCasting",
-            condition_fn=lambda: (
-                BehaviorTree.NodeState.RUNNING
-                if (
-                    (
-                        self.cached_data.combat_handler.InCastingRoutine()
-                        and not is_follow_recovery_active(self.cached_data, self._follow_state)
-                    )
-                    or Agent.IsCasting(Player.GetAgentID())
-                )
-                else BehaviorTree.NodeState.SUCCESS
-            ),
+            condition_fn=self._casting_block,
         )
 
         return BehaviorTree.SequenceNode(
