@@ -92,6 +92,8 @@ class SharedCommandType(IntEnum):
     PartyStateQuery = 74
     HeroTeamPlayerSkillTemplateRequest = 75
     HeroTeamPlayerSkillTemplateResult = 76
+    # Generic per-item restock. Append-only: existing shared command values must never shift.
+    RestockItem = 77
     #endregion
 
 class ReloadType(IntEnum):
