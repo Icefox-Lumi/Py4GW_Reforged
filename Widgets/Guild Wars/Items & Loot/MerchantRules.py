@@ -21,6 +21,7 @@ from copy import deepcopy
 from functools import partial
 from hashlib import md5
 from dataclasses import asdict, dataclass, field, replace
+from typing import Literal
 from typing import cast
 
 import PyImGui
@@ -2465,6 +2466,7 @@ class _MerchantRulesMaterialsSalvageTransaction:
     rule: SalvageRule
     mode: str
     original_protection_rules: tuple[tuple[int, SellRule], ...]
+    authorization: _salvage_execution.SalvageActionAuthorization
     started: bool = False
     materials_authorized: bool = False
 
@@ -2722,6 +2724,7 @@ class _MerchantRulesExactUpgradeSalvageBridge:
         preferred_kit_id: int = 0,
         timeout_ms: int = 5000,
         debug_enabled: bool = False,
+        authorization: _salvage_execution.SalvageActionAuthorization,
     ):
         """Extract one exact upgrade through a serialized, named-frame UI transaction."""
 
@@ -2734,6 +2737,16 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", "unsupported exact-upgrade salvage option")
         if self._owner is None:
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", "Merchant Rules salvage owner unavailable")
+        if (
+            not isinstance(authorization, _salvage_execution.SalvageActionAuthorization)
+            or type(item_id) is not int
+            or item_id != authorization.expected_item_id
+        ):
+            return _ExactUpgradeSalvageBridgeResult(
+                False,
+                "blocked",
+                "exact-upgrade authorization does not match the target item",
+            )
 
         safe_expected_upgrade = str(expected_upgrade or "").strip()
         if not safe_expected_upgrade:
@@ -2744,6 +2757,53 @@ class _MerchantRulesExactUpgradeSalvageBridge:
         mode = self.option_to_mode(safe_option)
         if mode is None:
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", "unsupported exact-upgrade salvage option")
+
+        def verify_action_authority(*, pre_start: bool) -> tuple[bool, str, str]:
+            try:
+                owner_check = getattr(self._owner, "_get_salvage_action_check", None)
+                if not callable(owner_check):
+                    raise RuntimeError("Merchant Rules salvage action check unavailable")
+                action_check = owner_check(
+                    authorization,
+                    observe_quantity=False,
+                    allow_missing=False,
+                )
+            except Exception as exc:
+                return False, f"salvage action check failed: {exc}", "blocked" if pre_start else "failed"
+            if not isinstance(action_check, _salvage_execution.SalvageActionCheck):
+                return (
+                    False,
+                    "salvage action check returned malformed result",
+                    "blocked" if pre_start else "failed",
+                )
+            if action_check.status == "allowed":
+                live_item = action_check.item
+                if (
+                    live_item is None
+                    or type(action_check.quantity) is not int
+                    or action_check.quantity != authorization.expected_quantity
+                    or action_check.salvageable is not True
+                    or type(getattr(live_item, "item_id", None)) is not int
+                    or live_item.item_id != authorization.expected_item_id
+                    or type(getattr(live_item, "model_id", None)) is not int
+                    or live_item.model_id != authorization.expected_model_id
+                    or type(getattr(live_item, "item_type_id", None)) is not int
+                    or live_item.item_type_id != authorization.expected_item_type_id
+                    or type(getattr(live_item, "quantity", None)) is not int
+                    or live_item.quantity != action_check.quantity
+                    or getattr(live_item, "salvageable", None) is not True
+                ):
+                    return (
+                        False,
+                        "salvage action check returned an inconsistent live item",
+                        "blocked" if pre_start else "failed",
+                    )
+                return True, "", ""
+            if pre_start:
+                return False, action_check.reason or "salvage action denied before start", "blocked"
+            if action_check.status == "blocked" and action_check.failure_kind == "policy":
+                return False, action_check.reason or "salvage action policy denied", "blocked"
+            return False, action_check.reason or "salvage target is unavailable or unverified", "failed"
 
         active_popup = self._get_active_salvage_popup()
         if active_popup is not None:
@@ -2757,25 +2817,59 @@ class _MerchantRulesExactUpgradeSalvageBridge:
         matches_expected, reason = self._verify_expected_upgrade(int(item_id), safe_option, safe_expected_upgrade)
         if not matches_expected:
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", reason)
+        action_ok, action_reason, _action_status = verify_action_authority(pre_start=True)
+        if not action_ok:
+            return _ExactUpgradeSalvageBridgeResult(False, "blocked", action_reason)
 
         start_salvage = getattr(self._owner, "_queue_salvage_start", None)
         if not callable(start_salvage):
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", "Merchant Rules salvage start helper unavailable")
+        queue_salvage_start = cast(Callable[..., Generator[object, None, str]], start_salvage)
         try:
-            started = yield from start_salvage(int(item_id), int(preferred_kit_id), 1)
+            start_status = yield from queue_salvage_start(
+                int(item_id),
+                int(preferred_kit_id),
+                1,
+                authorization=authorization,
+            )
         except Exception as exc:
             return _ExactUpgradeSalvageBridgeResult(False, "failed", f"salvage start failed: {exc}")
-        if not started:
+        if start_status == "blocked":
+            return _ExactUpgradeSalvageBridgeResult(False, "blocked", "salvage start blocked")
+        if start_status != "started":
             return _ExactUpgradeSalvageBridgeResult(False, "failed", "salvage start failed")
+
+        owned_popup: _MerchantRulesActiveSalvagePopup | None = None
+
+        def cancel_owned_popup() -> None:
+            if owned_popup is not None:
+                self._cancel_active_salvage_choice_dialog(owned_popup)
 
         waited_ms = 0
         popup_timeout_ms = min(max(1, int(timeout_ms)), 3500)
         while waited_ms <= popup_timeout_ms:
+            action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+            if not action_ok:
+                active_popup = self._get_active_salvage_popup()
+                if active_popup is not None:
+                    self._cancel_active_salvage_choice_dialog(active_popup)
+                return _ExactUpgradeSalvageBridgeResult(False, action_status, action_reason)
             matches_expected, reason = self._verify_expected_upgrade(int(item_id), safe_option, safe_expected_upgrade)
             if not matches_expected:
-                self._cancel_active_salvage_choice_dialog()
+                active_popup = self._get_active_salvage_popup()
+                if active_popup is not None:
+                    self._cancel_active_salvage_choice_dialog(active_popup)
                 return _ExactUpgradeSalvageBridgeResult(False, "blocked", reason)
             if self._is_salvage_options_active():
+                owned_popup = self._get_active_salvage_popup()
+                if owned_popup is None or getattr(owned_popup.root_frame, "frame_id", None) != int(
+                    Frame(FrameId.SalvageWindow).frame_id
+                ):
+                    return _ExactUpgradeSalvageBridgeResult(
+                        False,
+                        "failed",
+                        "exact-upgrade options popup could not be captured safely",
+                    )
                 break
             active_popup = self._get_active_salvage_popup()
             if active_popup is not None:
@@ -2788,7 +2882,9 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             yield from Routines.Yield.wait(50)
             waited_ms += 50
         else:
-            self._cancel_active_salvage_choice_dialog()
+            active_popup = self._get_active_salvage_popup()
+            if active_popup is not None:
+                self._cancel_active_salvage_choice_dialog(active_popup)
             return _ExactUpgradeSalvageBridgeResult(
                 False,
                 "failed",
@@ -2797,7 +2893,7 @@ class _MerchantRulesExactUpgradeSalvageBridge:
 
         option_frame = self._get_active_exact_option_frame(mode)
         if option_frame is None:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(
                 False,
                 "blocked",
@@ -2805,16 +2901,20 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             )
         expected_frame_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(option_frame)
         if not expected_frame_token:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(
                 False,
                 "blocked",
                 "salvage option unavailable: invalid named option frame",
             )
 
+        action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+        if not action_ok:
+            cancel_owned_popup()
+            return _ExactUpgradeSalvageBridgeResult(False, action_status, action_reason)
         matches_expected, reason = self._verify_expected_upgrade(int(item_id), safe_option, safe_expected_upgrade)
         if not matches_expected:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", reason)
         option_frame = self._get_active_exact_option_frame(mode)
         if (
@@ -2822,25 +2922,29 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             or _MerchantRulesSalvageFrameGuard.get_frame_instance_token(option_frame)
             != expected_frame_token
         ):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(
                 False,
                 "failed",
                 "selected named salvage control changed before selection",
             )
         if not self._SalvageOptionsWindow.SelectOption(mode):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "failed", "named salvage selection failed")
 
         # Selection and confirmation intentionally occur in different update cycles.
         yield from Routines.Yield.wait(50)
 
+        action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+        if not action_ok:
+            cancel_owned_popup()
+            return _ExactUpgradeSalvageBridgeResult(False, action_status, action_reason)
         matches_expected, reason = self._verify_expected_upgrade(int(item_id), safe_option, safe_expected_upgrade)
         if not matches_expected:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "blocked", reason)
         if not self._is_salvage_options_active():
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "failed", "salvage options popup closed before confirmation")
         selected_frame = self._get_active_exact_option_frame(mode)
         if (
@@ -2848,7 +2952,7 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             or _MerchantRulesSalvageFrameGuard.get_frame_instance_token(selected_frame)
             != expected_frame_token
         ):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(
                 False,
                 "failed",
@@ -2856,10 +2960,10 @@ class _MerchantRulesExactUpgradeSalvageBridge:
             )
         confirm_frame = Frame(FrameId.SalvageWindow.Button)
         if confirm_frame is None or not self._is_frame_actionable(confirm_frame):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "failed", "salvage confirmation control is not visible")
         if not self._SalvageOptionsWindow.Confirm():
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return _ExactUpgradeSalvageBridgeResult(False, "failed", "salvage confirmation failed")
 
         completed, completion_reason = yield from self._wait_for_targeted_salvage_result(
@@ -3058,9 +3162,22 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
         *,
         preferred_kit_id: int = 0,
         timeout_ms: int = 5000,
+        authorization: _salvage_execution.SalvageActionAuthorization,
     ):
         """Extract one exact armor target with raw revalidation and semantic completion checks."""
 
+        expected_item_id = getattr(expected, "item_id", None)
+        if (
+            not isinstance(authorization, _salvage_execution.SalvageActionAuthorization)
+            or type(expected_item_id) is not int
+            or expected_item_id <= 0
+            or expected_item_id != authorization.expected_item_id
+        ):
+            return _ExactUpgradeSalvageBridgeResult(
+                False,
+                "blocked",
+                "exact armor-upgrade authorization does not match the captured target",
+            )
         available, reason = self._load_dependencies()
         before_target_components = self._capture_component_quantities(target)
 
@@ -3085,6 +3202,54 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             return result(False, "blocked", reason)
         if self._owner is None:
             return result(False, "blocked", "Merchant Rules salvage owner unavailable")
+
+        def verify_action_authority(*, pre_start: bool) -> tuple[bool, str, str]:
+            try:
+                owner_check = getattr(self._owner, "_get_salvage_action_check", None)
+                if not callable(owner_check):
+                    raise RuntimeError("Merchant Rules salvage action check unavailable")
+                action_check = owner_check(
+                    authorization,
+                    observe_quantity=False,
+                    allow_missing=False,
+                )
+            except Exception as exc:
+                return False, f"salvage action check failed: {exc}", "blocked" if pre_start else "failed"
+            if not isinstance(action_check, _salvage_execution.SalvageActionCheck):
+                return (
+                    False,
+                    "salvage action check returned malformed result",
+                    "blocked" if pre_start else "failed",
+                )
+            if action_check.status == "allowed":
+                live_item = action_check.item
+                if (
+                    live_item is None
+                    or type(action_check.quantity) is not int
+                    or action_check.quantity != authorization.expected_quantity
+                    or action_check.salvageable is not True
+                    or type(getattr(live_item, "item_id", None)) is not int
+                    or live_item.item_id != authorization.expected_item_id
+                    or type(getattr(live_item, "model_id", None)) is not int
+                    or live_item.model_id != authorization.expected_model_id
+                    or type(getattr(live_item, "item_type_id", None)) is not int
+                    or live_item.item_type_id != authorization.expected_item_type_id
+                    or type(getattr(live_item, "quantity", None)) is not int
+                    or live_item.quantity != action_check.quantity
+                    or getattr(live_item, "salvageable", None) is not True
+                ):
+                    return (
+                        False,
+                        "salvage action check returned an inconsistent live item",
+                        "blocked" if pre_start else "failed",
+                    )
+                return True, "", ""
+            if pre_start:
+                return False, action_check.reason or "salvage action denied before start", "blocked"
+            if action_check.status == "blocked" and action_check.failure_kind == "policy":
+                return False, action_check.reason or "salvage action policy denied", "blocked"
+            return False, action_check.reason or "salvage target is unavailable or unverified", "failed"
+
         if target.option not in (SALVAGE_OPTION_PREFIX, SALVAGE_OPTION_SUFFIX):
             return result(False, "blocked", "unsupported armor exact-upgrade salvage option")
         if int(preferred_kit_id) <= 0:
@@ -3136,29 +3301,55 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
         matches_expected, reason = self._verify_expected_snapshot(expected)
         if not matches_expected:
             return result(False, "blocked", reason)
+        action_ok, action_reason, _action_status = verify_action_authority(pre_start=True)
+        if not action_ok:
+            return result(False, "blocked", action_reason)
 
         start_salvage = getattr(self._owner, "_queue_salvage_start", None)
         if not callable(start_salvage):
             return result(False, "blocked", "Merchant Rules salvage start helper unavailable")
+        queue_salvage_start = cast(Callable[..., Generator[object, None, str]], start_salvage)
         try:
-            started = yield from start_salvage(
+            start_status = yield from queue_salvage_start(
                 int(expected.item_id),
                 int(valid_kit_id),
                 1,
+                authorization=authorization,
             )
         except Exception as exc:
             return result(False, "failed", f"salvage start failed: {exc}")
-        if not started:
+        if start_status == "blocked":
+            return result(False, "blocked", "salvage start blocked")
+        if start_status != "started":
             return result(False, "failed", "salvage start failed")
+
+        owned_popup: _MerchantRulesActiveSalvagePopup | None = None
+
+        def cancel_owned_popup() -> None:
+            if owned_popup is not None:
+                self._cancel_active_salvage_choice_dialog(owned_popup)
 
         waited_ms = 0
         popup_timeout_ms = min(max(1, int(timeout_ms)), 3500)
         while waited_ms <= popup_timeout_ms:
+            action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+            if not action_ok:
+                active_popup = self._get_active_salvage_popup()
+                if active_popup is not None:
+                    self._cancel_active_salvage_choice_dialog(active_popup)
+                return result(False, action_status, action_reason)
             matches_expected, reason = self._verify_expected_snapshot(expected)
             if not matches_expected:
-                self._cancel_active_salvage_choice_dialog()
+                active_popup = self._get_active_salvage_popup()
+                if active_popup is not None:
+                    self._cancel_active_salvage_choice_dialog(active_popup)
                 return result(False, "blocked", reason)
             if self._is_salvage_options_active():
+                owned_popup = self._get_active_salvage_popup()
+                if owned_popup is None or getattr(owned_popup.root_frame, "frame_id", None) != int(
+                    Frame(FrameId.SalvageWindow).frame_id
+                ):
+                    return result(False, "failed", "armor salvage options popup could not be captured safely")
                 break
             active_popup = self._get_active_salvage_popup()
             if active_popup is not None:
@@ -3171,7 +3362,9 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             yield from Routines.Yield.wait(50)
             waited_ms += 50
         else:
-            self._cancel_active_salvage_choice_dialog()
+            active_popup = self._get_active_salvage_popup()
+            if active_popup is not None:
+                self._cancel_active_salvage_choice_dialog(active_popup)
             return result(
                 False,
                 "failed",
@@ -3180,7 +3373,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
 
         target_frame = self._get_active_option_frame(target.option)
         if target_frame is None:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(
                 False,
                 "blocked",
@@ -3188,7 +3381,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             )
         target_frame_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(target_frame)
         if not target_frame_token:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "blocked", "salvage option unavailable: invalid named option frame")
 
         opposite_expected = any(
@@ -3196,16 +3389,20 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
         )
         opposite_actionable = self._get_active_option_frame(opposite_option) is not None
         if bool(opposite_actionable) != bool(opposite_expected):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(
                 False,
                 "blocked",
                 "opposite armor-upgrade control conflicts with the captured exact identities",
             )
 
+        action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+        if not action_ok:
+            cancel_owned_popup()
+            return result(False, action_status, action_reason)
         matches_expected, reason = self._verify_expected_snapshot(expected)
         if not matches_expected:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "blocked", reason)
         current_target_frame = self._get_active_option_frame(target.option)
         if (
@@ -3213,7 +3410,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             or _MerchantRulesSalvageFrameGuard.get_frame_instance_token(current_target_frame)
             != target_frame_token
         ):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(
                 False,
                 "failed",
@@ -3222,13 +3419,17 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
 
         mode = self._option_to_mode(target.option)
         if mode is None or not self._SalvageOptionsWindow.SelectOption(mode):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "failed", "fixed armor-upgrade salvage selection failed")
         yield from Routines.Yield.wait(50)
 
+        action_ok, action_reason, action_status = verify_action_authority(pre_start=False)
+        if not action_ok:
+            cancel_owned_popup()
+            return result(False, action_status, action_reason)
         matches_expected, reason = self._verify_expected_snapshot(expected)
         if not matches_expected:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "blocked", reason)
         selected_frame = self._get_active_option_frame(target.option)
         if (
@@ -3236,7 +3437,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             or _MerchantRulesSalvageFrameGuard.get_frame_instance_token(selected_frame)
             != target_frame_token
         ):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(
                 False,
                 "failed",
@@ -3247,7 +3448,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             option=target.option,
         )
         if int(valid_kit_id) <= 0:
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "blocked", kit_reason or "upgrade salvage kit changed")
 
         confirm_frame = Frame(FrameId.SalvageWindow.Button)
@@ -3260,14 +3461,14 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
                 selected_frame,
             ),
         ):
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(
                 False,
                 "failed",
                 "armor salvage confirmation hierarchy is not safely actionable",
             )
         if not self._SalvageOptionsWindow.Confirm():
-            self._cancel_active_salvage_choice_dialog()
+            cancel_owned_popup()
             return result(False, "failed", "armor salvage confirmation failed")
 
         waited_ms = 0
@@ -3382,7 +3583,7 @@ class _MerchantRulesArmorUpgradeSalvageBridge:
             yield from Routines.Yield.wait(50)
             waited_ms += 50
 
-        self._cancel_active_salvage_choice_dialog()
+        cancel_owned_popup()
         return result(
             False,
             "failed",
@@ -20709,23 +20910,100 @@ class MerchantRulesWidget:
         )
         return bool(weapon_supported and armor_supported)
 
-    def _queue_salvage_start(self, item_id: int, salvage_kit_id: int, attempt: int):
+    def _queue_salvage_start(
+        self,
+        item_id: int,
+        salvage_kit_id: int,
+        attempt: int,
+        *,
+        authorization: _salvage_execution.SalvageActionAuthorization,
+    ):
         lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
         if lifecycle_generation is None:
-            return False
-        from Py4GWCoreLib.Inventory import Inventory
+            return "failed"
+        if not isinstance(authorization, _salvage_execution.SalvageActionAuthorization):
+            self._debug_log(f"MR Salvage start blocked for item {item_id!r}: authorization record is malformed.")
+            return "blocked"
+        if type(item_id) is not int or item_id != authorization.expected_item_id:
+            self._debug_log(
+                f"MR Salvage start blocked for item {item_id!r}: target does not match frozen authorization."
+            )
+            return "blocked"
+        if type(salvage_kit_id) is not int or salvage_kit_id <= 0:
+            self._debug_log(
+                f"MR Salvage start blocked for item {item_id}: salvage kit {salvage_kit_id!r} is malformed."
+            )
+            return "blocked"
+        try:
+            action_check = self._get_salvage_action_check(
+                authorization,
+                observe_quantity=False,
+                allow_missing=False,
+            )
+        except Exception as exc:
+            self._debug_log(f"MR Salvage start blocked for item {item_id}: action check failed: {exc}")
+            return "blocked"
+        if not isinstance(action_check, _salvage_execution.SalvageActionCheck) or action_check.status != "allowed":
+            reason = (
+                action_check.reason
+                if isinstance(action_check, _salvage_execution.SalvageActionCheck) and action_check.reason
+                else "target could not be revalidated before start"
+            )
+            self._debug_log(f"MR Salvage start blocked for item {item_id}: {reason}")
+            return "blocked"
+        live_item = action_check.item
+        if (
+            live_item is None
+            or type(action_check.quantity) is not int
+            or action_check.quantity != authorization.expected_quantity
+            or action_check.salvageable is not True
+            or type(getattr(live_item, "item_id", None)) is not int
+            or live_item.item_id != authorization.expected_item_id
+            or type(getattr(live_item, "model_id", None)) is not int
+            or live_item.model_id != authorization.expected_model_id
+            or type(getattr(live_item, "item_type_id", None)) is not int
+            or live_item.item_type_id != authorization.expected_item_type_id
+            or type(getattr(live_item, "quantity", None)) is not int
+            or live_item.quantity != action_check.quantity
+            or getattr(live_item, "salvageable", None) is not True
+        ):
+            self._debug_log(f"MR Salvage start blocked for item {item_id}: action check returned an inconsistent item.")
+            return "blocked"
+        try:
+            from Py4GWCoreLib.Inventory import Inventory
+        except Exception as exc:
+            ConsoleLog(
+                MODULE_NAME,
+                f"MR Salvage could not import Inventory before starting item {item_id}: {exc}",
+                Console.MessageType.Error,
+            )
+            return "failed"
+        salvage_item = getattr(Inventory, "SalvageItem", None)
+        if not callable(salvage_item):
+            ConsoleLog(
+                MODULE_NAME, f"MR Salvage start helper unavailable for item {item_id}.", Console.MessageType.Error
+            )
+            return "failed"
 
         self._salvage_flow_log(
             f"MR Salvage issuing start attempt {int(attempt)} for item {int(item_id)} "
             f"with kit {int(salvage_kit_id)} ({self._get_salvage_kit_label(int(salvage_kit_id))})."
         )
-        ActionQueueManager().AddAction("SALVAGE", Inventory.SalvageItem, int(item_id), int(salvage_kit_id))
+        try:
+            ActionQueueManager().AddAction("SALVAGE", salvage_item, int(item_id), int(salvage_kit_id))
+        except Exception as exc:
+            ConsoleLog(
+                MODULE_NAME,
+                f"MR Salvage failed to queue start for item {int(item_id)}: {exc}",
+                Console.MessageType.Error,
+            )
+            return "failed"
         queue_drained = yield from self._wait_for_action_queue_empty("SALVAGE", timeout_ms=5000, step_ms=50)
         if not queue_drained:
             ConsoleLog(MODULE_NAME, f"MR Salvage timed out starting item {int(item_id)}.", Console.MessageType.Warning)
-            return False
+            return "failed"
         yield from Routines.Yield.wait(150)
-        return True
+        return "started"
 
     def _capture_armor_upgrade_snapshot(
         self,
@@ -20822,62 +21100,470 @@ class MerchantRulesWidget:
         except Exception:
             return None
 
+    def _get_salvage_action_check(
+        self,
+        authorization: _salvage_execution.SalvageActionAuthorization,
+        *,
+        observe_quantity: bool = False,
+        allow_missing: bool = False,
+    ) -> _salvage_execution.SalvageActionCheck:
+        check_cls = _salvage_execution.SalvageActionCheck
+
+        def blocked(
+            reason: str,
+            *,
+            failure_kind: Literal["policy", "uncertain"],
+            item: InventoryItemInfo | None = None,
+            quantity: int | None = None,
+            salvageable: bool | None = None,
+        ) -> _salvage_execution.SalvageActionCheck:
+            return check_cls(
+                status="blocked",
+                item=item,
+                quantity=quantity,
+                salvageable=salvageable,
+                reason=reason,
+                failure_kind=failure_kind,
+            )
+
+        def valid_protection_rules(entries: object) -> bool:
+            if not isinstance(entries, (list, tuple)):
+                return False
+            for entry in entries:
+                if not isinstance(entry, tuple) or len(entry) != 2:
+                    return False
+                if type(entry[0]) is not int or entry[1] is None:
+                    return False
+            return True
+
+        if type(observe_quantity) is not bool or type(allow_missing) is not bool:
+            return blocked("salvage action check mode flags are malformed", failure_kind="uncertain")
+        if not isinstance(authorization, _salvage_execution.SalvageActionAuthorization):
+            return blocked("salvage authorization record is malformed", failure_kind="uncertain")
+        if (
+            type(authorization.clicked) is not bool
+            or not isinstance(authorization.original_protection_rules, tuple)
+            or not valid_protection_rules(authorization.original_protection_rules)
+            or type(authorization.expected_item_id) is not int
+            or authorization.expected_item_id <= 0
+            or type(authorization.expected_model_id) is not int
+            or authorization.expected_model_id <= 0
+            or type(authorization.expected_item_type_id) is not int
+            or authorization.expected_item_type_id < 0
+            or type(authorization.expected_quantity) is not int
+            or authorization.expected_quantity <= 0
+        ):
+            return blocked("salvage authorization identity or quantity is malformed", failure_kind="uncertain")
+
+        item_id = authorization.expected_item_id
+        try:
+            raw_membership = self._get_inventory_item_ids()
+        except Exception as exc:
+            return blocked(f"inventory membership read failed: {exc}", failure_kind="uncertain")
+        if not isinstance(raw_membership, (list, tuple)):
+            return blocked("inventory membership provider returned a malformed collection", failure_kind="uncertain")
+        membership: set[int] = set()
+        for raw_item_id in raw_membership:
+            if type(raw_item_id) is not int or raw_item_id <= 0:
+                return blocked("inventory membership contains a malformed item id", failure_kind="uncertain")
+            membership.add(raw_item_id)
+
+        if item_id not in membership:
+            try:
+                item_api = getattr(GLOBAL_CACHE, "Item", None)
+                get_model_id = getattr(item_api, "GetModelID", None)
+                get_item_type = getattr(item_api, "GetItemType", None)
+                properties_api = getattr(item_api, "Properties", None)
+                get_quantity = getattr(properties_api, "GetQuantity", None)
+                if not callable(get_model_id) or not callable(get_item_type) or not callable(get_quantity):
+                    raise RuntimeError("required raw item providers are unavailable")
+                raw_model = get_model_id(item_id)
+                if type(raw_model) is not int or raw_model != 0:
+                    raise ValueError("raw model sentinel does not match")
+                raw_type = get_item_type(item_id)
+                if not isinstance(raw_type, tuple) or len(raw_type) != 2:
+                    raise ValueError("raw type sentinel is malformed")
+                raw_type_id, raw_type_name = raw_type
+                if type(raw_type_id) is not int or raw_type_id != 0:
+                    raise ValueError("raw type id sentinel does not match")
+                if type(raw_type_name) is not str or raw_type_name != "":
+                    raise ValueError("raw type name sentinel does not match")
+                raw_quantity = get_quantity(item_id)
+                if type(raw_quantity) is not int or raw_quantity != 0:
+                    raise ValueError("raw quantity sentinel does not match")
+                import PyItem as py_item_module
+
+                py_item_factory = getattr(py_item_module, "PyItem", None)
+                if not callable(py_item_factory):
+                    raise RuntimeError("direct PyItem binding is unavailable")
+                direct_item = py_item_factory(item_id)
+                if direct_item is None:
+                    raise ValueError("direct PyItem probe returned no object")
+                direct_item_id = getattr(direct_item, "item_id", None)
+                if type(direct_item_id) is not int or direct_item_id != 0:
+                    raise ValueError("direct PyItem item_id sentinel does not match")
+                is_item_valid = getattr(direct_item, "IsItemValid", None)
+                if not callable(is_item_valid):
+                    raise RuntimeError("direct PyItem.IsItemValid is unavailable")
+                direct_valid = is_item_valid(item_id)
+                if type(direct_valid) is not bool or direct_valid is not False:
+                    raise ValueError("direct PyItem validity sentinel does not match")
+                direct_inventory = getattr(direct_item, "is_inventory_item", None)
+                if type(direct_inventory) is not bool or direct_inventory is not False:
+                    raise ValueError("direct PyItem inventory state contradicts absence")
+                direct_storage = getattr(direct_item, "is_storage_item", None)
+                if type(direct_storage) is not bool or direct_storage is not False:
+                    raise ValueError("direct PyItem storage state contradicts absence")
+            except Exception as exc:
+                return blocked(
+                    f"inventory membership omits item but strict absence proof failed: {exc}",
+                    failure_kind="uncertain",
+                )
+            if allow_missing:
+                return check_cls(
+                    status="missing_item",
+                    item=None,
+                    quantity=None,
+                    salvageable=None,
+                    reason="strict raw and direct absence proof passed",
+                    failure_kind="",
+                )
+            return blocked(
+                "target item is conclusively absent at a non-terminal boundary",
+                failure_kind="uncertain",
+            )
+
+        try:
+            built_item = self._build_inventory_item_info(item_id)
+        except Exception as exc:
+            return blocked(f"live inventory item read failed: {exc}", failure_kind="uncertain")
+        if built_item is None:
+            return blocked("live inventory item could not be read", failure_kind="uncertain")
+        try:
+            identity_error = self._get_typed_live_item_identity_error(
+                built_item,
+                expected_item_id=item_id,
+                expected_model_id=authorization.expected_model_id,
+                expected_item_type_id=authorization.expected_item_type_id,
+            )
+        except Exception as exc:
+            return blocked(f"typed live identity check failed: {exc}", failure_kind="uncertain")
+        if identity_error:
+            return blocked(identity_error, failure_kind="uncertain")
+
+        try:
+            item_api = getattr(GLOBAL_CACHE, "Item", None)
+            properties_api = getattr(item_api, "Properties", None)
+            get_quantity = getattr(properties_api, "GetQuantity", None)
+            get_model_id = getattr(item_api, "GetModelID", None)
+            get_item_type = getattr(item_api, "GetItemType", None)
+            if not callable(get_quantity) or not callable(get_model_id) or not callable(get_item_type):
+                raise RuntimeError("required raw item providers are unavailable")
+            raw_quantity = get_quantity(item_id)
+            if type(raw_quantity) is not int or raw_quantity < 0:
+                raise ValueError("raw quantity is malformed")
+            raw_model = get_model_id(item_id)
+            if type(raw_model) is not int or raw_model != authorization.expected_model_id:
+                raise ValueError("raw model changed or became unreadable")
+            raw_type = get_item_type(item_id)
+            if not isinstance(raw_type, tuple) or len(raw_type) != 2:
+                raise ValueError("raw item type is malformed")
+            raw_type_id, raw_type_name = raw_type
+            if type(raw_type_id) is not int or raw_type_id != authorization.expected_item_type_id:
+                raise ValueError("raw item type changed or became unreadable")
+            if type(raw_type_name) is not str or not raw_type_name.strip():
+                raise ValueError("raw item type name is unreadable")
+
+            import PyItem as py_item_module
+
+            py_item_factory = getattr(py_item_module, "PyItem", None)
+            if not callable(py_item_factory):
+                raise RuntimeError("direct PyItem binding is unavailable")
+            direct_item = py_item_factory(item_id)
+            if direct_item is None:
+                raise ValueError("direct PyItem probe returned no object")
+            direct_item_id = getattr(direct_item, "item_id", None)
+            if type(direct_item_id) is not int or direct_item_id != item_id:
+                raise ValueError("direct PyItem item_id does not match")
+            is_item_valid = getattr(direct_item, "IsItemValid", None)
+            if not callable(is_item_valid):
+                raise RuntimeError("direct PyItem.IsItemValid is unavailable")
+            direct_valid = is_item_valid(item_id)
+            if type(direct_valid) is not bool or direct_valid is not True:
+                raise ValueError("direct PyItem validity is not true")
+            direct_inventory = getattr(direct_item, "is_inventory_item", None)
+            if type(direct_inventory) is not bool or direct_inventory is not True:
+                raise ValueError("direct PyItem inventory state is not true")
+            direct_storage = getattr(direct_item, "is_storage_item", None)
+            if type(direct_storage) is not bool or direct_storage is not False:
+                raise ValueError("direct PyItem storage state is not false")
+            direct_model = getattr(direct_item, "model_id", None)
+            if type(direct_model) is not int or direct_model != raw_model:
+                raise ValueError("direct PyItem model does not match")
+            direct_type_obj = getattr(direct_item, "item_type", None)
+            direct_type_to_int = getattr(direct_type_obj, "ToInt", None)
+            direct_type_get_name = getattr(direct_type_obj, "GetName", None)
+            if not callable(direct_type_to_int) or not callable(direct_type_get_name):
+                raise RuntimeError("direct PyItem type accessors are unavailable")
+            direct_type_id = direct_type_to_int()
+            direct_type_name = direct_type_get_name()
+            if type(direct_type_id) is not int or direct_type_id != raw_type_id:
+                raise ValueError("direct PyItem type id does not match")
+            if type(direct_type_name) is not str or direct_type_name.strip() != raw_type_name.strip():
+                raise ValueError("direct PyItem type name does not match")
+            direct_quantity = getattr(direct_item, "quantity", None)
+            if type(direct_quantity) is not int or direct_quantity != raw_quantity:
+                raise ValueError("direct PyItem quantity does not match raw quantity")
+            direct_salvageable = getattr(direct_item, "is_salvageable", None)
+            if type(direct_salvageable) is not bool:
+                raise ValueError("direct PyItem salvageability is not a strict boolean")
+        except Exception as exc:
+            return blocked(f"direct live item evidence failed: {exc}", failure_kind="uncertain")
+
+        expected_builder_quantity = raw_quantity if raw_quantity > 0 else 1
+        builder_quantity = getattr(built_item, "quantity", None)
+        if type(builder_quantity) is not int or builder_quantity != expected_builder_quantity:
+            return blocked("built item quantity contradicts raw quantity", failure_kind="uncertain")
+        builder_salvageable = getattr(built_item, "salvageable", None)
+        if type(builder_salvageable) is not bool or builder_salvageable is not direct_salvageable:
+            return blocked(
+                "builder salvageability contradicts strict direct PyItem evidence",
+                failure_kind="uncertain",
+            )
+        try:
+            verified_item = replace(
+                built_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        except Exception as exc:
+            return blocked(f"verified item snapshot could not be constructed: {exc}", failure_kind="uncertain")
+
+        if observe_quantity:
+            return check_cls(
+                status="allowed",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+                reason="",
+                failure_kind="",
+            )
+
+        if raw_quantity <= 0 or raw_quantity != authorization.expected_quantity:
+            return blocked(
+                "live raw quantity does not match the expected quantity",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+
+        try:
+            gate_message = self._character_profile_gate_block_reason()
+        except Exception as exc:
+            return blocked(
+                f"CP29 profile gate check failed: {exc}",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        if not isinstance(gate_message, str):
+            return blocked(
+                "CP29 profile gate returned a malformed result",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        try:
+            fresh_rules = (
+                self._collect_enabled_manual_salvage_protection_rules()
+                if authorization.clicked
+                else self._collect_enabled_sell_rules()
+            )
+        except Exception as exc:
+            return blocked(
+                f"current protection rules could not be read: {exc}",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        if not valid_protection_rules(fresh_rules):
+            return blocked(
+                "current protection rules are malformed",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        try:
+            original_rules = list(authorization.original_protection_rules)
+            original_hit = self._get_hard_protection_hit(verified_item, original_rules)
+            fresh_hit = self._get_hard_protection_hit(verified_item, fresh_rules)
+        except Exception as exc:
+            return blocked(
+                f"hard protection evaluation failed: {exc}",
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+
+        policy_reason = ""
+        if gate_message.strip():
+            policy_reason = f"CP29 profile gate blocked salvage: {gate_message.strip()}"
+        elif original_hit is not None:
+            policy_reason = f"protected: {original_hit[1]}"
+        elif fresh_hit is not None:
+            policy_reason = f"protected: {fresh_hit[1]}"
+        elif direct_salvageable is not True:
+            policy_reason = "unsalvageable: the verified live item reports not salvageable"
+        if policy_reason:
+            return blocked(
+                policy_reason,
+                failure_kind="policy",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        return check_cls(
+            status="allowed",
+            item=verified_item,
+            quantity=raw_quantity,
+            salvageable=True,
+            reason="",
+            failure_kind="",
+        )
+
     def _revalidate_materials_salvage_confirmation(
         self,
         transaction: _MerchantRulesMaterialsSalvageTransaction,
-    ) -> tuple[bool, str]:
-        if not bool(transaction.started):
-            return False, "Materials salvage transaction did not start"
-        if not bool(transaction.materials_authorized):
-            return False, "Materials confirmation is not authorized for this transaction"
-        if _resolve_salvage_operation(transaction.selected_option) != SALVAGE_OPTION_MATERIALS:
-            return False, "current salvage operation is not Materials"
-        if int(transaction.kit_id) <= 0 or int(transaction.kit_model_id) not in NORMAL_SALVAGE_KIT_MODEL_IDS:
-            return False, "current Materials confirmation is not from a normal salvage kit"
+        *,
+        allow_upgrade_kit: bool = False,
+    ) -> tuple[bool, str, Literal["", "policy", "uncertain"]]:
+        if type(allow_upgrade_kit) is not bool:
+            return False, "Materials confirmation kit-class flag is malformed", "uncertain"
+        if not isinstance(transaction, _MerchantRulesMaterialsSalvageTransaction):
+            return False, "Materials salvage transaction is malformed", "uncertain"
+        if type(transaction.started) is not bool or type(transaction.materials_authorized) is not bool:
+            return False, "Materials salvage transaction authorization state is malformed", "uncertain"
+        if not transaction.started:
+            return False, "Materials salvage transaction did not start", "uncertain"
 
-        live_item = self._build_inventory_item_info(int(transaction.item_id))
-        if live_item is None:
-            return False, "target item left inventory before Materials confirmation"
-        if int(live_item.model_id) != int(transaction.model_id):
-            return False, "target item model changed before Materials confirmation"
-        if int(live_item.item_type_id) != int(transaction.item_type_id):
-            return False, "target item type changed before Materials confirmation"
-        if max(0, int(live_item.quantity)) != max(0, int(transaction.starting_quantity)):
-            return False, "target item quantity changed before Materials confirmation"
+        authorization = getattr(transaction, "authorization", None)
+        if not isinstance(authorization, _salvage_execution.SalvageActionAuthorization):
+            return False, "Materials salvage transaction lacks a valid frozen authorization", "uncertain"
+        if (
+            type(transaction.item_id) is not int
+            or transaction.item_id != authorization.expected_item_id
+            or type(transaction.model_id) is not int
+            or transaction.model_id != authorization.expected_model_id
+            or type(transaction.item_type_id) is not int
+            or transaction.item_type_id != authorization.expected_item_type_id
+            or type(transaction.starting_quantity) is not int
+            or transaction.starting_quantity != authorization.expected_quantity
+            or type(transaction.rule_index) is not int
+            or not isinstance(transaction.original_protection_rules, tuple)
+        ):
+            return False, "Materials transaction evidence does not match its frozen authorization", "uncertain"
+        try:
+            if transaction.original_protection_rules != authorization.original_protection_rules:
+                return False, "Materials transaction protection snapshot is inconsistent", "uncertain"
+        except Exception as exc:
+            return False, f"Materials transaction protection snapshot could not be compared: {exc}", "uncertain"
 
-        expected_rule = _normalize_salvage_rule(transaction.rule)
-        if expected_rule is None or _resolve_salvage_operation(expected_rule.salvage_option) != SALVAGE_OPTION_MATERIALS:
-            return False, "Materials salvage rule changed before confirmation"
-        if int(transaction.rule_index) >= 0:
-            current_rule_match = self._get_matching_salvage_rule(live_item)
-            if current_rule_match is None:
-                return False, "Materials salvage rule no longer matches the target item"
-            current_rule_index, current_rule, _current_reason = current_rule_match
-            if int(current_rule_index) != int(transaction.rule_index):
-                return False, "first matching salvage rule changed before Materials confirmation"
-            if _normalize_salvage_rule(current_rule) != expected_rule:
-                return False, "Materials salvage rule changed before confirmation"
-
-        fresh_protection_rules = (
-            self._collect_enabled_manual_salvage_protection_rules()
-            if int(transaction.rule_index) < 0
-            else self._collect_enabled_sell_rules()
-        )
-        protection_rule_sets = (
-            list(transaction.original_protection_rules),
-            fresh_protection_rules,
-        )
-        for protection_rules in protection_rule_sets:
-            block_reason = self._get_salvage_candidate_block_reason(
-                live_item,
-                protection_rules,
-                salvage_rule=expected_rule,
-                require_salvage_kit=False,
-                mode=transaction.mode,
+        try:
+            action_check = self._get_salvage_action_check(
+                authorization,
+                observe_quantity=False,
+                allow_missing=False,
             )
-            if block_reason:
-                return False, block_reason
-        return True, ""
+        except Exception as exc:
+            return False, f"target salvage action check failed: {exc}", "uncertain"
+        if not isinstance(action_check, _salvage_execution.SalvageActionCheck):
+            return False, "target salvage action check returned a malformed result", "uncertain"
+        if action_check.status == "blocked":
+            failure_kind: Literal["policy", "uncertain"] = (
+                "policy" if action_check.failure_kind == "policy" else "uncertain"
+            )
+            return False, action_check.reason or "target no longer satisfies salvage authority", failure_kind
+        if action_check.status != "allowed" or action_check.failure_kind != "":
+            return False, "target salvage action check returned an unverified result", "uncertain"
+        live_item = action_check.item
+        if (
+            live_item is None
+            or type(action_check.quantity) is not int
+            or action_check.quantity != authorization.expected_quantity
+            or action_check.salvageable is not True
+            or type(getattr(live_item, "item_id", None)) is not int
+            or live_item.item_id != authorization.expected_item_id
+            or type(getattr(live_item, "model_id", None)) is not int
+            or live_item.model_id != authorization.expected_model_id
+            or type(getattr(live_item, "item_type_id", None)) is not int
+            or live_item.item_type_id != authorization.expected_item_type_id
+            or type(getattr(live_item, "quantity", None)) is not int
+            or live_item.quantity != action_check.quantity
+            or getattr(live_item, "salvageable", None) is not True
+        ):
+            return False, "target salvage action check returned an inconsistent item snapshot", "uncertain"
+
+        if not transaction.materials_authorized:
+            return False, "Materials confirmation is not authorized for this transaction", "policy"
+        if type(transaction.selected_option) is not str:
+            return False, "Materials transaction selected option is malformed", "uncertain"
+        if type(transaction.kit_id) is not int or type(transaction.kit_model_id) is not int:
+            return False, "Materials transaction kit evidence is malformed", "uncertain"
+        allowed_kit_models = UPGRADE_SALVAGE_KIT_MODEL_IDS if allow_upgrade_kit else NORMAL_SALVAGE_KIT_MODEL_IDS
+        try:
+            selected_operation = _resolve_salvage_operation(transaction.selected_option)
+        except Exception as exc:
+            return False, f"current salvage operation could not be resolved: {exc}", "uncertain"
+        if selected_operation != SALVAGE_OPTION_MATERIALS:
+            return False, "current salvage operation is not Materials", "policy"
+        if transaction.kit_id <= 0 or transaction.kit_model_id not in allowed_kit_models:
+            return (
+                False,
+                (
+                    "current Materials confirmation is not from an upgrade salvage kit"
+                    if allow_upgrade_kit
+                    else "current Materials confirmation is not from a normal salvage kit"
+                ),
+                "policy",
+            )
+
+        try:
+            expected_rule = _normalize_salvage_rule(transaction.rule)
+        except Exception as exc:
+            return False, f"Materials salvage rule could not be normalized: {exc}", "uncertain"
+        if expected_rule is None:
+            return False, "Materials salvage rule changed before confirmation", "policy"
+        try:
+            expected_rule_operation = _resolve_salvage_operation(expected_rule.salvage_option)
+        except Exception as exc:
+            return False, f"Materials salvage rule operation could not be resolved: {exc}", "uncertain"
+        if expected_rule_operation != SALVAGE_OPTION_MATERIALS:
+            return False, "Materials salvage rule changed before confirmation", "policy"
+        if transaction.rule_index >= 0:
+            try:
+                current_rule_match = self._get_matching_salvage_rule(live_item)
+            except Exception as exc:
+                return False, f"current salvage rule match could not be read: {exc}", "uncertain"
+            if current_rule_match is None:
+                return False, "Materials salvage rule no longer matches the target item", "policy"
+            current_rule_index, current_rule, _current_reason = current_rule_match
+            if type(current_rule_index) is not int:
+                return False, "current salvage rule index is malformed", "uncertain"
+            if current_rule_index != transaction.rule_index:
+                return False, "first matching salvage rule changed before Materials confirmation", "policy"
+            try:
+                normalized_current_rule = _normalize_salvage_rule(current_rule)
+            except Exception as exc:
+                return False, f"current salvage rule could not be normalized: {exc}", "uncertain"
+            if normalized_current_rule != expected_rule:
+                return False, "Materials salvage rule changed before confirmation", "policy"
+        return True, "", ""
 
     def _click_materials_confirmation_if_current(
         self,
@@ -20887,7 +21573,7 @@ class MerchantRulesWidget:
     ) -> None:
         """Perform the final transaction and popup-instance checks inside the queued action."""
 
-        validation_succeeded, validation_reason = self._revalidate_materials_salvage_confirmation(
+        validation_succeeded, validation_reason, _failure_kind = self._revalidate_materials_salvage_confirmation(
             transaction
         )
         if not validation_succeeded:
@@ -20929,8 +21615,8 @@ class MerchantRulesWidget:
         while waited_ms <= max(0, int(timeout_ms)):
             active_frames = self._get_active_current_normal_materials_warning_frames()
             if active_frames is not None:
-                validation_succeeded, validation_reason = self._revalidate_materials_salvage_confirmation(
-                    transaction
+                validation_succeeded, validation_reason, _failure_kind = (
+                    self._revalidate_materials_salvage_confirmation(transaction)
                 )
                 if not validation_succeeded:
                     self._cancel_active_salvage_choice_dialog()
@@ -20945,8 +21631,8 @@ class MerchantRulesWidget:
                     return "frame_changed"
                 yield from Routines.Yield.wait(50)
 
-                validation_succeeded, validation_reason = self._revalidate_materials_salvage_confirmation(
-                    transaction
+                validation_succeeded, validation_reason, _failure_kind = (
+                    self._revalidate_materials_salvage_confirmation(transaction)
                 )
                 if not validation_succeeded:
                     self._cancel_active_salvage_choice_dialog()
@@ -21005,33 +21691,447 @@ class MerchantRulesWidget:
             waited_ms += 50
         return "not_visible"
 
-    def _handle_material_salvage_choice_dialog(self, item_id: int, *, timeout_ms: int = 1200):
+    def _click_guarded_salvage_control_if_current(
+        self,
+        transaction: _MerchantRulesMaterialsSalvageTransaction,
+        owned_popup: _MerchantRulesActiveSalvagePopup,
+        click_kind: Literal["option", "confirm", "materials_yes"],
+        control_frame: object,
+        expected_control_token: str,
+        click_state: dict[str, object],
+        *,
+        allow_upgrade_kit: bool,
+    ) -> None:
+        if bool(click_state.get("revoked", False)) or bool(click_state.get("attempted", False)):
+            return
+        if type(allow_upgrade_kit) is not bool or click_kind not in {"option", "confirm", "materials_yes"}:
+            click_state["status"] = "failed"
+            click_state["reason"] = "unsupported salvage callback state"
+            return
+        if (
+            not isinstance(owned_popup, _MerchantRulesActiveSalvagePopup)
+            or type(expected_control_token) is not str
+            or not expected_control_token
+        ):
+            click_state["status"] = "failed"
+            click_state["reason"] = "captured salvage popup or control token is malformed"
+            return
+        try:
+            validation_succeeded, validation_reason, failure_kind = self._revalidate_materials_salvage_confirmation(
+                transaction,
+                allow_upgrade_kit=allow_upgrade_kit,
+            )
+        except Exception as exc:
+            click_state["status"] = "failed"
+            click_state["reason"] = f"salvage revalidation raised: {exc}"
+            return
+        if not validation_succeeded:
+            click_state["status"] = "blocked" if failure_kind == "policy" else "failed"
+            click_state["reason"] = validation_reason
+            return
+
+        try:
+            if not _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned_popup):
+                raise RuntimeError("captured salvage popup is no longer current")
+            if _MerchantRulesSalvageFrameGuard.get_frame_instance_token(control_frame) != expected_control_token:
+                raise RuntimeError("captured salvage control token changed")
+            if not _MerchantRulesSalvageFrameGuard.is_frame_actionable(control_frame):
+                raise RuntimeError("captured salvage control is not actionable")
+
+            if click_kind == "option":
+                from Py4GWCoreLib.Inventory import Inventory
+
+                visible_entries = Inventory._build_visible_frame_entry_map()
+                _parent_id, _direct_children, option_entries = Inventory._get_salvage_choice_dialog_options(
+                    visible_entries
+                )
+                selected_entry, _description = Inventory._choose_salvage_choice_dialog_option(option_entries, 0)
+                if not isinstance(selected_entry, dict):
+                    raise RuntimeError("strategy-zero Materials option is no longer selectable")
+                selected_frame_id = selected_entry.get("frame_id")
+                if type(selected_frame_id) is not int or selected_frame_id <= 0:
+                    raise RuntimeError("strategy-zero Materials option frame id is malformed")
+                current_frame = Frame.from_id(selected_frame_id)
+                if int(getattr(current_frame, "frame_id", -1)) != int(getattr(control_frame, "frame_id", -2)):
+                    raise RuntimeError("strategy-zero Materials option frame changed")
+                if _MerchantRulesSalvageFrameGuard.get_frame_instance_token(current_frame) != expected_control_token:
+                    raise RuntimeError("strategy-zero Materials option instance token changed")
+                if not _MerchantRulesSalvageFrameGuard.is_frame_actionable(current_frame):
+                    raise RuntimeError("strategy-zero Materials option is not actionable")
+                control_frame = current_frame
+            elif click_kind == "confirm":
+                from Py4GWCoreLib.Inventory import Inventory
+
+                if not _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned_popup):
+                    raise RuntimeError("primary SalvageWindow changed before confirmation")
+                if bool(Inventory.IsSalvageChoiceMaterialConfirmVisible()):
+                    raise RuntimeError("Materials warning replaced the primary confirmation control")
+                current_confirm = Inventory._salvage_confirm()
+                if current_confirm is None:
+                    raise RuntimeError("primary salvage confirmation frame is unavailable")
+                if int(getattr(current_confirm, "frame_id", -1)) != int(getattr(control_frame, "frame_id", -2)):
+                    raise RuntimeError("primary salvage confirmation frame changed")
+                if _MerchantRulesSalvageFrameGuard.get_frame_instance_token(current_confirm) != expected_control_token:
+                    raise RuntimeError("primary salvage confirmation token changed")
+                if not _MerchantRulesSalvageFrameGuard.is_frame_actionable(current_confirm):
+                    raise RuntimeError("primary salvage confirmation frame is not actionable")
+                control_frame = current_confirm
+            else:
+                root_frame_id = getattr(owned_popup.root_frame, "frame_id", None)
+                screen_root = Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog)
+                screen_confirm = Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog.YesButton)
+                options_root = Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow)
+                options_confirm = Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Confirm)
+                if root_frame_id == screen_root.frame_id:
+                    expected_confirm = screen_confirm
+                elif root_frame_id == options_root.frame_id:
+                    expected_confirm = options_confirm
+                else:
+                    raise RuntimeError("captured popup is not a supported Materials warning")
+                if not _MerchantRulesSalvageFrameGuard.is_hierarchy_active(
+                    owned_popup.root_frame,
+                    required_actionable_frames=(owned_popup.cancel_frame, expected_confirm),
+                ):
+                    raise RuntimeError("captured Materials warning hierarchy is no longer actionable")
+                if int(getattr(expected_confirm, "frame_id", -1)) != int(getattr(control_frame, "frame_id", -2)):
+                    raise RuntimeError("Materials warning confirmation frame changed")
+                if _MerchantRulesSalvageFrameGuard.get_frame_instance_token(expected_confirm) != expected_control_token:
+                    raise RuntimeError("Materials warning confirmation token changed")
+                if not _MerchantRulesSalvageFrameGuard.is_frame_actionable(expected_confirm):
+                    raise RuntimeError("Materials warning confirmation is not actionable")
+                control_frame = expected_confirm
+        except Exception as exc:
+            click_state["status"] = "failed"
+            click_state["reason"] = f"salvage control verification failed: {exc}"
+            return
+
+        if bool(click_state.get("revoked", False)) or bool(click_state.get("attempted", False)):
+            return
+        click_state["attempted"] = True
+        try:
+            if click_kind == "option":
+                click_action = getattr(control_frame, "mouse_click_action", None)
+                if not callable(click_action):
+                    raise RuntimeError("option mouse_click_action primitive is unavailable")
+                click_action(0, 0, 0)
+            elif click_kind == "confirm":
+                click = getattr(control_frame, "click", None)
+                if not callable(click):
+                    raise RuntimeError("confirm click primitive is unavailable")
+                click()
+            else:
+                click = getattr(control_frame, "click", None)
+                mouse_action = getattr(control_frame, "mouse_action", None)
+                if not callable(click) or not callable(mouse_action):
+                    raise RuntimeError("warning confirmation primitives are unavailable")
+                click()
+                mouse_action(8, 0, 0)
+        except Exception as exc:
+            click_state["status"] = "failed"
+            click_state["reason"] = f"salvage control primitive failed: {exc}"
+            return
+        click_state["status"] = "clicked"
+        click_state["reason"] = ""
+
+    def _handle_material_salvage_choice_dialog(
+        self,
+        transaction: _MerchantRulesMaterialsSalvageTransaction,
+        *,
+        timeout_ms: int = 1200,
+    ):
         try:
             from Py4GWCoreLib.Inventory import Inventory
-        except Exception:
-            return "not_visible"
+        except Exception as exc:
+            self._debug_log(f"MR Salvage Materials handler import failed: {exc}")
+            return "failed"
+        if type(timeout_ms) is not int:
+            return "failed"
 
-        handle_dialog = getattr(Inventory, "HandleSalvageChoiceDialog", None)
-        if not callable(handle_dialog):
-            return "not_visible"
+        def capture_warning() -> tuple[_MerchantRulesActiveSalvagePopup, object] | None:
+            candidates = (
+                (
+                    Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog),
+                    Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog.NoButton),
+                    Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog.YesButton),
+                ),
+                (
+                    Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow),
+                    Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Cancel),
+                    Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Confirm),
+                ),
+            )
+            for root_frame, cancel_frame, confirm_frame in candidates:
+                try:
+                    if not _MerchantRulesSalvageFrameGuard.is_hierarchy_active(
+                        root_frame,
+                        required_actionable_frames=(cancel_frame, confirm_frame),
+                    ):
+                        continue
+                    root_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(root_frame)
+                    cancel_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(cancel_frame)
+                    if not root_token or not cancel_token:
+                        continue
+                    return (
+                        _MerchantRulesActiveSalvagePopup(
+                            root_frame,
+                            (),
+                            cancel_frame,
+                            (root_token, cancel_token),
+                        ),
+                        confirm_frame,
+                    )
+                except Exception:
+                    continue
+            return None
+
+        def current_popup() -> _MerchantRulesActiveSalvagePopup | None:
+            try:
+                return self._get_active_salvage_popup()
+            except Exception:
+                return None
+
+        def cancel_owned(owned: _MerchantRulesActiveSalvagePopup | None) -> None:
+            if owned is not None:
+                self._cancel_active_salvage_choice_dialog(owned)
+
+        def revalidate(owned: _MerchantRulesActiveSalvagePopup | None) -> str:
+            try:
+                succeeded, reason, failure_kind = self._revalidate_materials_salvage_confirmation(
+                    transaction,
+                    allow_upgrade_kit=True,
+                )
+            except Exception as exc:
+                cancel_owned(owned)
+                self._debug_log(f"MR Salvage Materials revalidation raised: {exc}")
+                return "failed"
+            if succeeded:
+                return ""
+            cancel_owned(owned)
+            self._debug_log(f"MR Salvage Materials revalidation failed: {reason}")
+            return "blocked" if failure_kind == "policy" else "failed"
+
+        def queue_control(
+            owned: _MerchantRulesActiveSalvagePopup,
+            click_kind: Literal["option", "confirm", "materials_yes"],
+            control_frame: object,
+            expected_control_token: str,
+        ):
+            denied_status = revalidate(owned)
+            if denied_status:
+                return denied_status
+            if (
+                not _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned)
+                or _MerchantRulesSalvageFrameGuard.get_frame_instance_token(control_frame) != expected_control_token
+                or not _MerchantRulesSalvageFrameGuard.is_frame_actionable(control_frame)
+            ):
+                cancel_owned(owned)
+                self._debug_log("MR Salvage Materials control changed before queueing.")
+                return "failed"
+            click_state: dict[str, object] = {
+                "attempted": False,
+                "revoked": False,
+                "status": "",
+                "reason": "",
+            }
+            try:
+                ActionQueueManager().AddAction(
+                    "SALVAGE",
+                    self._click_guarded_salvage_control_if_current,
+                    transaction,
+                    owned,
+                    click_kind,
+                    control_frame,
+                    expected_control_token,
+                    click_state,
+                    allow_upgrade_kit=True,
+                )
+            except Exception as exc:
+                click_state["revoked"] = True
+                cancel_owned(owned)
+                self._debug_log(f"MR Salvage Materials queue failure: {exc}")
+                return "failed"
+            queue_drained = yield from self._wait_for_action_queue_empty("SALVAGE", timeout_ms=5000, step_ms=50)
+            if not queue_drained:
+                click_state["revoked"] = True
+                cancel_owned(owned)
+                self._debug_log("MR Salvage Materials queue timed out; captured popup was revoked.")
+                return "failed"
+            status = str(click_state.get("status", "") or "")
+            if status == "clicked":
+                return "clicked"
+            click_state["revoked"] = True
+            cancel_owned(owned)
+            if status == "blocked":
+                return "blocked"
+            self._debug_log(
+                f"MR Salvage Materials guarded click failed: "
+                f"{str(click_state.get('reason', '') or status or 'no result')}"
+            )
+            return "failed"
+
+        def wait_for_owned_warning_close(
+            owned_warning: _MerchantRulesActiveSalvagePopup,
+            *,
+            parent_owned: _MerchantRulesActiveSalvagePopup | None = None,
+        ):
+            waited_ms = 0
+            while waited_ms <= 1500:
+                if _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned_warning):
+                    yield from Routines.Yield.wait(50)
+                    waited_ms += 50
+                    continue
+                active_popup = current_popup()
+                if active_popup is not None:
+                    if parent_owned is not None and _MerchantRulesSalvageFrameGuard.is_active_popup_current(
+                        parent_owned
+                    ):
+                        cancel_owned(parent_owned)
+                        return "handled"
+                    return "failed"
+                return "handled"
+            cancel_owned(owned_warning)
+            return "failed"
+
+        def complete_warning(
+            owned_warning: _MerchantRulesActiveSalvagePopup,
+            confirm_frame: object,
+            *,
+            parent_owned: _MerchantRulesActiveSalvagePopup | None = None,
+        ):
+            try:
+                if not _MerchantRulesSalvageFrameGuard.is_hierarchy_active(
+                    owned_warning.root_frame,
+                    required_actionable_frames=(owned_warning.cancel_frame, confirm_frame),
+                ):
+                    cancel_owned(owned_warning)
+                    return "failed"
+                confirm_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(confirm_frame)
+            except Exception as exc:
+                cancel_owned(owned_warning)
+                self._debug_log(f"MR Salvage Materials warning capture failed: {exc}")
+                return "failed"
+            if not confirm_token:
+                cancel_owned(owned_warning)
+                return "failed"
+            clicked_status = yield from queue_control(
+                owned_warning,
+                "materials_yes",
+                confirm_frame,
+                confirm_token,
+            )
+            if clicked_status != "clicked":
+                return clicked_status
+            return (yield from wait_for_owned_warning_close(owned_warning, parent_owned=parent_owned))
+
+        def finish_after_primary_action(owned_primary: _MerchantRulesActiveSalvagePopup):
+            waited_ms = 0
+            while waited_ms <= 1500:
+                warning = capture_warning()
+                if warning is not None:
+                    return (
+                        yield from complete_warning(
+                            warning[0],
+                            warning[1],
+                            parent_owned=owned_primary,
+                        )
+                    )
+                try:
+                    primary_current = _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned_primary)
+                except Exception:
+                    return "failed"
+                if primary_current:
+                    yield from Routines.Yield.wait(50)
+                    waited_ms += 50
+                    continue
+                if current_popup() is not None:
+                    return "failed"
+                return "handled"
+            cancel_owned(owned_primary)
+            return "failed"
+
+        def process_primary(owned_primary: _MerchantRulesActiveSalvagePopup):
+            denied_status = revalidate(owned_primary)
+            if denied_status:
+                return denied_status
+            try:
+                visible_entries = Inventory._build_visible_frame_entry_map()
+                _parent_id, _direct_children, option_entries = Inventory._get_salvage_choice_dialog_options(
+                    visible_entries
+                )
+                selected_entry, _description = Inventory._choose_salvage_choice_dialog_option(option_entries, 0)
+                if not isinstance(selected_entry, dict):
+                    raise RuntimeError("no strategy-zero Materials option was selected")
+                selected_frame_id = selected_entry.get("frame_id")
+                if type(selected_frame_id) is not int or selected_frame_id <= 0:
+                    raise RuntimeError("selected Materials option frame id is malformed")
+                option_frame = Frame.from_id(selected_frame_id)
+                option_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(option_frame)
+                if not option_token or not _MerchantRulesSalvageFrameGuard.is_frame_actionable(option_frame):
+                    raise RuntimeError("selected Materials option is not actionable")
+            except Exception as exc:
+                cancel_owned(owned_primary)
+                self._debug_log(f"MR Salvage Materials option discovery failed: {exc}")
+                return "failed"
+
+            option_status = yield from queue_control(
+                owned_primary,
+                "option",
+                option_frame,
+                option_token,
+            )
+            if option_status != "clicked":
+                return option_status
+            yield from Routines.Yield.wait(200)
+
+            warning = capture_warning()
+            if warning is not None:
+                return (
+                    yield from complete_warning(
+                        warning[0],
+                        warning[1],
+                        parent_owned=owned_primary,
+                    )
+                )
+            try:
+                primary_current = _MerchantRulesSalvageFrameGuard.is_active_popup_current(owned_primary)
+            except Exception:
+                primary_current = False
+            if primary_current:
+                try:
+                    confirm_frame = Inventory._salvage_confirm()
+                    confirm_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(confirm_frame)
+                    if not confirm_token or not _MerchantRulesSalvageFrameGuard.is_frame_actionable(confirm_frame):
+                        raise RuntimeError("primary salvage confirm control is not actionable")
+                except Exception as exc:
+                    cancel_owned(owned_primary)
+                    self._debug_log(f"MR Salvage Materials confirm capture failed: {exc}")
+                    return "failed"
+                confirm_status = yield from queue_control(
+                    owned_primary,
+                    "confirm",
+                    confirm_frame,
+                    confirm_token,
+                )
+                if confirm_status != "clicked":
+                    return confirm_status
+                return (yield from finish_after_primary_action(owned_primary))
+            if current_popup() is not None:
+                return "failed"
+            return "handled"
 
         waited_ms = 0
-        while waited_ms <= max(0, int(timeout_ms)):
-            status = yield from handle_dialog(
-                auto_handle=True,
-                strategy=0,
-                auto_confirm_materials_warning=True,
-                queue_name="SALVAGE",
-                log_module=MODULE_NAME,
-                queue_wait_timeout_ms=5000,
-                poll_ms=50,
-                close_timeout_ms=1500,
-                debug_enabled=bool(self.debug_logging),
-                item_id=int(item_id),
-            )
-            if status != "not_visible":
-                return status
-            if max(0, int(timeout_ms)) <= 0:
+        max_wait_ms = max(0, timeout_ms)
+        while waited_ms <= max_wait_ms:
+            warning = capture_warning()
+            if warning is not None:
+                return (yield from complete_warning(warning[0], warning[1]))
+            active_popup = current_popup()
+            if active_popup is not None:
+                primary_root_id = Frame(FrameId.SalvageWindow).frame_id
+                if getattr(active_popup.root_frame, "frame_id", None) == primary_root_id:
+                    return (yield from process_primary(active_popup))
+                return "failed"
+            if max_wait_ms <= 0:
                 break
             yield from Routines.Yield.wait(50)
             waited_ms += 50
@@ -21045,6 +22145,8 @@ class MerchantRulesWidget:
         auto_triggered: bool = False,
         preferred_salvage_kit_id: int = 0,
         preferred_salvage_kit_model_id: int = 0,
+        authorization: _salvage_execution.SalvageActionAuthorization | None = None,
+        prechecked_item: InventoryItemInfo | None = None,
     ) -> Generator[object, None, str]:
         return (
             yield from _salvage_execution.salvage_one_item_with_rule(
@@ -21053,8 +22155,9 @@ class MerchantRulesWidget:
                 auto_triggered=auto_triggered,
                 preferred_salvage_kit_id=preferred_salvage_kit_id,
                 preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
+                authorization=authorization,
+                prechecked_item=prechecked_item,
                 io=_salvage_execution.SalvageItemIO(
-                    build_inventory_item_info=lambda: self._build_inventory_item_info,
                     cancel_active_salvage_choice_dialog=lambda: self._cancel_active_salvage_choice_dialog,
                     capture_armor_upgrade_snapshot=lambda: self._capture_armor_upgrade_snapshot,
                     debug_log=lambda: self._debug_log,
@@ -21065,7 +22168,7 @@ class MerchantRulesWidget:
                     get_armor_upgrade_salvage_bridge=lambda: self._get_armor_upgrade_salvage_bridge,
                     get_auto_salvage_upgrade_slot_resolution=lambda: self._get_auto_salvage_upgrade_slot_resolution,
                     get_exact_upgrade_salvage_bridge=lambda: self._get_exact_upgrade_salvage_bridge,
-                    get_inventory_item_ids=lambda: self._get_inventory_item_ids,
+                    get_salvage_action_check=lambda: self._get_salvage_action_check,
                     get_salvage_candidate_block_reason=lambda: self._get_salvage_candidate_block_reason,
                     get_salvage_kit_id_for_option=lambda: self._get_salvage_kit_id_for_option,
                     get_salvage_kit_label=lambda: self._get_salvage_kit_label,
@@ -21079,7 +22182,6 @@ class MerchantRulesWidget:
                     salvage_flow_log=lambda: cast(Callable[[str], None], getattr(self, "_salvage_flow_log")),
                     wait_and_confirm_materials_popup=lambda: self._wait_and_confirm_materials_popup,
                     debug_logging=lambda: self.debug_logging,
-                    quantity_reader=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
                     wait=lambda: Routines.Yield.wait,
                     warning_type=lambda: Console.MessageType.Warning,
                     console_log=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
@@ -21155,8 +22257,8 @@ class MerchantRulesWidget:
                 preferred_salvage_kit_model_id=preferred_salvage_kit_model_id,
                 io=_salvage_execution.SalvageStackIO(
                     add_salvage_status_to_outcome=lambda: self._add_salvage_status_to_outcome,
-                    build_inventory_item_info=lambda: self._build_inventory_item_info,
                     debug_log=lambda: self._debug_log,
+                    get_salvage_action_check=lambda: self._get_salvage_action_check,
                     get_salvage_stack_drain_stop_reason=lambda: self._get_salvage_stack_drain_stop_reason,
                     salvage_candidate_allows_stack_drain=lambda: self._salvage_candidate_allows_stack_drain,
                     salvage_one_item=lambda: self._salvage_one_item_with_rule,
@@ -21318,6 +22420,8 @@ class MerchantRulesWidget:
                 outcome.depleted += max(0, int(candidate_outcome.depleted))
                 outcome.unavailable += max(0, int(candidate_outcome.unavailable))
                 outcome.timeout_failures += max(0, int(candidate_outcome.timeout_failures))
+                if max(0, int(candidate_outcome.timeout_failures)) > 0:
+                    break
 
             self.last_salvage_summary = self._format_salvage_summary(
                 outcome,
