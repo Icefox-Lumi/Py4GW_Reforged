@@ -1441,7 +1441,24 @@ class SalePlanner:
                         )
                         continue
 
-                    keep_ids = self._choose_keep_subset(matching_items, target_keep_count)
+                    material_quantity_keep = (
+                        all(item.is_material for item in matching_items)
+                        and coords.get(material_destination(target_model_id)) is not None
+                    )
+                    preplanned_material_sales: list[PlannedMaterialSale] = []
+                    preplanned_material_quantities: dict[int, int] = {}
+                    if material_quantity_keep:
+                        preplanned_material_quantities = {
+                            item.item_id: max(0, int(item.quantity)) for item in matching_items
+                        }
+                        preplanned_material_sales = self.plan_material_sales(
+                            matching_items,
+                            preplanned_material_quantities,
+                            target_keep_count,
+                        )
+                        keep_ids: set[int] = set()
+                    else:
+                        keep_ids = self._choose_keep_subset(matching_items, target_keep_count)
                     for item in matching_items:
                         claimed_item_ids.add(item.item_id)
                         if item.item_id not in keep_ids:
@@ -1550,10 +1567,16 @@ class SalePlanner:
                             continue
 
                         material_coords = coords.get(destination)
-                        working_quantities = {item.item_id: max(0, int(item.quantity)) for item in destination_items}
                         material_sales: list[PlannedMaterialSale] = []
-                        if material_coords is not None:
-                            material_sales = self.plan_material_sales(destination_items, working_quantities, 0)
+                        if material_quantity_keep:
+                            working_quantities = preplanned_material_quantities
+                            material_sales = preplanned_material_sales
+                        else:
+                            working_quantities = {
+                                item.item_id: max(0, int(item.quantity)) for item in destination_items
+                            }
+                            if material_coords is not None:
+                                material_sales = self.plan_material_sales(destination_items, working_quantities, 0)
 
                         sold_quantities_by_item_id = {
                             sale.item_id: max(0, int(sale.quantity_to_sell)) for sale in material_sales
@@ -1584,7 +1607,11 @@ class SalePlanner:
 
                             batch_size = max(1, int(material_batch_size(item.model_id)))
                             sold_quantity = sold_quantities_by_item_id.get(item.item_id, 0)
-                            if destination == MERCHANT_TYPE_MATERIALS and remaining_quantity < batch_size:
+                            if (
+                                destination == MERCHANT_TYPE_MATERIALS
+                                and remaining_quantity < batch_size
+                                and (not material_quantity_keep or target_keep_count <= 0)
+                            ):
                                 merchant_coords = coords.get(MERCHANT_TYPE_MERCHANT)
                                 merchant_reason = (
                                     "Merchant fallback after selling full trader batches; leftover common-material quantity is below the trader batch size."

@@ -22131,6 +22131,268 @@ def _test_sell_explicit_targets_keep_counts_apply_per_model(module) -> None:
     )
 
 
+def _test_mr05_material_sell_keep_quantities_match_across_sell_routes(module) -> None:
+    coords = {
+        module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+        module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+        module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+        module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+    }
+
+    def _build_plan(kind: str, keep_count: int, stacks: list[tuple[int, int]]):
+        widget = _make_widget(module)
+        widget.catalog_by_model_id[921] = {"model_id": 921, "name": "Wood Planks", "material_type": "common"}
+        widget.sell_rules = [
+            module._normalize_sell_rule(
+                module.SellRule(
+                    enabled=True,
+                    kind=kind,
+                    whitelist_targets=[module.WhitelistTarget(model_id=921, keep_count=keep_count)],
+                )
+            )
+        ]
+        widget._get_supported_context = lambda *, passive=False: (True, "Ready", dict(coords))
+        items = [
+            _make_item(
+                module,
+                item_id=item_id,
+                model_id=921,
+                name="Wood Planks",
+                quantity=quantity,
+                is_material=True,
+                is_stackable=True,
+            )
+            for item_id, quantity in stacks
+        ]
+        widget._collect_inventory_items = lambda items=items: items
+        return widget._build_plan()
+
+    def _material_projection(plan):
+        return tuple(
+            (
+                sale.item_id,
+                sale.model_id,
+                sale.quantity_to_sell,
+                sale.batches_to_sell,
+                sale.batch_size,
+                sale.merchant_type,
+            )
+            for sale in plan.material_sales
+        )
+
+    expected_single_stack = {
+        0: (((1001, 921, 20, 2, 10, module.MERCHANT_TYPE_MATERIALS),), (1001,), True),
+        1: (((1001, 921, 20, 2, 10, module.MERCHANT_TYPE_MATERIALS),), (), True),
+        5: (((1001, 921, 20, 2, 10, module.MERCHANT_TYPE_MATERIALS),), (), True),
+        10: (((1001, 921, 10, 1, 10, module.MERCHANT_TYPE_MATERIALS),), (), True),
+        25: ((), (), False),
+        30: ((), (), False),
+    }
+    for keep_count, expected in expected_single_stack.items():
+        material_plan = _build_plan(module.SELL_KIND_COMMON_MATERIALS, keep_count, [(1001, 25)])
+        explicit_plan = _build_plan(module.SELL_KIND_EXPLICIT_MODELS, keep_count, [(1001, 25)])
+        material_result = (
+            _material_projection(material_plan),
+            tuple(material_plan.merchant_sell_item_ids),
+            material_plan.has_actions,
+        )
+        explicit_result = (
+            _material_projection(explicit_plan),
+            tuple(explicit_plan.merchant_sell_item_ids),
+            explicit_plan.has_actions,
+        )
+        _expect(
+            material_result == expected,
+            f"MR-05 Sell Materials keep {keep_count} on 25 Wood Planks: expected {expected!r}, got {material_result!r}.",
+        )
+        _expect(
+            explicit_result == material_result,
+            f"MR-05 Sell Items keep {keep_count} on 25 Wood Planks should match Sell Materials: "
+            f"expected {material_result!r}, got {explicit_result!r}.",
+        )
+        if keep_count in (1, 5, 10):
+            expected_remaining = 25 - int(expected[0][0][2])
+            _expect(
+                any(
+                    entry.state == module.PLAN_STATE_SKIPPED
+                    and entry.quantity == expected_remaining
+                    and "kept by" in entry.reason.casefold()
+                    for entry in explicit_plan.entries
+                ),
+                f"MR-05 Sell Items keep {keep_count} should preview {expected_remaining} kept units.",
+            )
+
+    material_multi = _build_plan(module.SELL_KIND_COMMON_MATERIALS, 12, [(2001, 25), (2002, 15)])
+    explicit_multi = _build_plan(module.SELL_KIND_EXPLICIT_MODELS, 12, [(2001, 25), (2002, 15)])
+    expected_multi = (((2001, 921, 20, 2, 10, module.MERCHANT_TYPE_MATERIALS),), (), True)
+    _expect(
+        (
+            _material_projection(material_multi),
+            tuple(material_multi.merchant_sell_item_ids),
+            material_multi.has_actions,
+        )
+        == expected_multi,
+        "MR-05 Sell Materials multiple-stack keep 12 should retain the safe reachable remainder.",
+    )
+    _expect(
+        (
+            _material_projection(explicit_multi),
+            tuple(explicit_multi.merchant_sell_item_ids),
+            explicit_multi.has_actions,
+        )
+        == expected_multi,
+        "MR-05 Sell Items multiple-stack keep 12 should match Sell Materials and never merchant-sell protected remainder units.",
+    )
+
+
+def _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module) -> None:
+    coords = {
+        module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+        module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+        module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+        module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+    }
+
+    def _make_keep_ten_widget():
+        widget = _make_widget(module)
+        widget.catalog_by_model_id[921] = {"model_id": 921, "name": "Wood Planks", "material_type": "common"}
+        widget.sell_rules = [
+            module._normalize_sell_rule(
+                module.SellRule(
+                    enabled=True,
+                    kind=module.SELL_KIND_EXPLICIT_MODELS,
+                    whitelist_targets=[module.WhitelistTarget(model_id=921, keep_count=10)],
+                )
+            )
+        ]
+        widget._get_supported_context = lambda *, passive=False: (True, "Ready", dict(coords))
+        widget._collect_inventory_items = lambda: [
+            _make_item(
+                module,
+                item_id=1001,
+                model_id=921,
+                name="Wood Planks",
+                quantity=25,
+                is_material=True,
+                is_stackable=True,
+            )
+        ]
+        return widget
+
+    for keep_count in (0, 10):
+        widget = _make_keep_ten_widget()
+        widget.sell_rules = [
+            module._normalize_sell_rule(
+                module.SellRule(
+                    enabled=True,
+                    kind=module.SELL_KIND_EXPLICIT_MODELS,
+                    whitelist_targets=[module.WhitelistTarget(model_id=921, keep_count=keep_count)],
+                )
+            )
+        ]
+        preview_plan = widget._build_plan()
+        preview_material_sales = [
+            (
+                sale.item_id,
+                sale.model_id,
+                sale.quantity_to_sell,
+                sale.batches_to_sell,
+                sale.batch_size,
+                sale.merchant_type,
+            )
+            for sale in preview_plan.material_sales
+        ]
+        preview_merchant_sell_ids = list(preview_plan.merchant_sell_item_ids)
+        captured_material_sales: list[tuple[int, int, int, int, int, str]] = []
+        captured_merchant_sell_ids: list[int] = []
+
+        def _capture_material_sales(_coords, sales, *, phase_label="Material sales"):
+            captured_material_sales.extend(
+                (
+                    sale.item_id,
+                    sale.model_id,
+                    sale.quantity_to_sell,
+                    sale.batches_to_sell,
+                    sale.batch_size,
+                    sale.merchant_type,
+                )
+                for sale in sales
+            )
+            if False:
+                yield None
+            return module.ExecutionPhaseOutcome(
+                label=phase_label,
+                measure_label="trades",
+                attempted=sum(max(0, int(sale.batches_to_sell)) for sale in sales),
+                completed=sum(max(0, int(sale.batches_to_sell)) for sale in sales),
+            )
+
+        def _capture_merchant_sell(_coords, item_ids, **_kwargs):
+            captured_merchant_sell_ids.extend(int(item_id) for item_id in item_ids)
+            if False:
+                yield None
+            return module.ExecutionPhaseOutcome(
+                label="Merchant sells",
+                measure_label="items",
+                attempted=len(item_ids),
+                completed=len(item_ids),
+            )
+
+        widget._sell_planned_materials = _capture_material_sales
+        widget._execute_merchant_sell_phase = _capture_merchant_sell
+        _drain_generator_return(widget._execute_now())
+        _expect(
+            captured_material_sales == preview_material_sales,
+            f"MR-05 Sell Items keep {keep_count} execute material sales should match preview: "
+            f"expected {preview_material_sales!r}, got {captured_material_sales!r}.",
+        )
+        _expect(
+            captured_merchant_sell_ids == preview_merchant_sell_ids,
+            f"MR-05 Sell Items keep {keep_count} execute merchant fallback should match preview: "
+            f"expected {preview_merchant_sell_ids!r}, got {captured_merchant_sell_ids!r}.",
+        )
+
+    guard_widget = _make_keep_ten_widget()
+    guard_plan = guard_widget._build_plan()
+    _expect(len(guard_plan.material_sales) == 1, "MR-05 guard fixture should plan one material sale.")
+    sale = guard_plan.material_sales[0]
+    required_quantity = int(sale.quantity_to_sell)
+    live_item = _make_item(
+        module,
+        item_id=1001,
+        model_id=921,
+        name="Wood Planks",
+        quantity=required_quantity,
+        is_material=True,
+        is_stackable=True,
+    )
+
+    def _validate(item):
+        return module._trader_sales.validate_material(
+            sale,
+            required_quantity,
+            reacquire=lambda: lambda _item_id: (item, ""),
+            destination=lambda: guard_widget._get_material_merchant_type_by_model,
+            safe_int=lambda: module._safe_int,
+        )
+
+    checked_item, reason = _validate(live_item)
+    _expect(
+        checked_item is live_item and reason == "",
+        "MR-05 execution guard should accept the planned material quantity and identity.",
+    )
+    checked_item, reason = _validate(replace(live_item, quantity=required_quantity - 1))
+    _expect(
+        checked_item is None and "quantity" in reason,
+        f"MR-05 execution guard should reject a reduced quantity, got item={checked_item!r}, reason={reason!r}.",
+    )
+    checked_item, reason = _validate(replace(live_item, model_id=925))
+    _expect(
+        checked_item is None and "model" in reason,
+        f"MR-05 execution guard should reject changed item identity, got item={checked_item!r}, reason={reason!r}.",
+    )
+
+
 def _test_destroy_material_keep_count_plans_partial_stack(module) -> None:
     widget = _make_widget(module)
     widget.catalog_by_model_id[333] = {"model_id": 333, "name": "Wood"}
@@ -95697,6 +95959,14 @@ def main() -> int:
             ("sell_material_keep_zero_routes_common_leftovers_to_merchant", lambda: _test_sell_material_keep_zero_routes_common_leftovers_to_merchant(module)),
             ("execute_now_reuses_common_material_keep_zero_leftover_plan", lambda: _test_execute_now_reuses_common_material_keep_zero_leftover_plan(module)),
             ("sell_explicit_targets_keep_counts_apply_per_model", lambda: _test_sell_explicit_targets_keep_counts_apply_per_model(module)),
+            (
+                "mr05_material_sell_keep_quantities_match_across_sell_routes",
+                lambda: _test_mr05_material_sell_keep_quantities_match_across_sell_routes(module),
+            ),
+            (
+                "mr05_material_sell_preview_execute_parity_and_quantity_guard",
+                lambda: _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module),
+            ),
             ("destroy_material_keep_count_plans_partial_stack", lambda: _test_destroy_material_keep_count_plans_partial_stack(module)),
             ("destroy_material_keep_count_blocks_without_split_slot", lambda: _test_destroy_material_keep_count_blocks_without_split_slot(module)),
             ("nonstackable_destroy_keep_count_stays_whole_item", lambda: _test_nonstackable_destroy_keep_count_stays_whole_item(module)),
