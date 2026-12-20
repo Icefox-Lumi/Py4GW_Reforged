@@ -111,6 +111,256 @@ ARMOR_UPGRADE_HOLDING_NAMES = frozenset(
 )
 
 
+@dataclass(frozen=True)
+class ItemIdentityFacts:
+    """Borrowed item facts used by the widget-owned label and identity resolver."""
+
+    item_type_id: int
+    item_type_name: str
+    model_id: int
+    is_weapon_like: bool
+    is_armor_piece: bool
+    standalone_kind: str
+    rune_identifiers: tuple[str, ...]
+    weapon_mod_identifiers: tuple[str, ...]
+    weapon_mod_matches: tuple[ParsedUpgradeMatch, ...]
+    armor_upgrade_identifiers: tuple[str, ...]
+    armor_upgrade_parse_error: str
+    raw_modifiers: tuple[tuple[int, int, int], ...]
+    mod_db_load_error: str
+
+
+@dataclass(frozen=True)
+class ItemIdentityEvidence:
+    """Separate display fallback from structured safety evidence."""
+
+    label_status: str = "unverified"
+    typed_identity_status: str = "unverified"
+    variant_scope: str = "unknown"
+    variant_status: str = "unverified"
+    variant_key: str = ""
+    modifier_status: str = "unverified"
+    modifier_reason: str = ""
+
+
+def _get_identity_evidence(item: object) -> ItemIdentityEvidence | None:
+    evidence = getattr(item, "identity_evidence", None)
+    return evidence if isinstance(evidence, ItemIdentityEvidence) else None
+
+
+def get_item_typed_identity_evidence_error(item: object) -> str:
+    """Return a fail-closed typed-identity error, or an empty string when verified."""
+
+    evidence = _get_identity_evidence(item)
+    if evidence is None:
+        return "structured identity evidence is missing or malformed"
+    raw_status = evidence.typed_identity_status
+    status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+    if status != "verified":
+        return f"typed identity evidence is {status or 'unverified'}"
+    model_id = _safe_int(getattr(item, "model_id", 0), 0)
+    if model_id <= 0:
+        return "item model ID is unavailable"
+    return ""
+
+
+def get_item_modifier_evidence_error(item: object) -> tuple[str, str]:
+    """Return ``(status, reason)`` when applicable modifier evidence is not verified."""
+
+    evidence = _get_identity_evidence(item)
+    if evidence is None:
+        return "unverified", "structured identity evidence is missing or malformed"
+    parse_error = str(getattr(item, "armor_upgrade_parse_error", "") or "").strip()
+    if parse_error:
+        return "ambiguous", parse_error
+    raw_status = evidence.modifier_status
+    status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+    if status == "verified":
+        return "", ""
+    normalized = status if status in {"unavailable", "ambiguous", "conflicting", "unverified"} else "unverified"
+    raw_reason = evidence.modifier_reason
+    reason = raw_reason.strip() if isinstance(raw_reason, str) else ""
+    return normalized, reason or f"modifier evidence is {normalized}"
+
+
+def get_item_variant_identity_evidence_error(item: object) -> tuple[str, str, str, str]:
+    """Return ``(scope, status, key, error)`` with strict carrier provenance checks."""
+
+    evidence = _get_identity_evidence(item)
+    if evidence is None:
+        return "", "", "", "structured identity evidence is missing or malformed"
+    raw_scope = evidence.variant_scope
+    raw_status = evidence.variant_status
+    raw_key = evidence.variant_key
+    scope = raw_scope.strip().lower() if isinstance(raw_scope, str) else ""
+    status = raw_status.strip().lower() if isinstance(raw_status, str) else ""
+    key = raw_key.strip() if isinstance(raw_key, str) else ""
+    typed_error = get_item_typed_identity_evidence_error(item)
+    if typed_error:
+        return scope, status, key, typed_error
+
+    item_type_id = _safe_int(getattr(item, "item_type_id", -1), -1)
+    is_carrier = bool(
+        getattr(item, "is_weapon_like", False)
+        or getattr(item, "is_armor_piece", False)
+        or item_type_id == int(ItemType.Rune_Mod)
+    )
+    if scope == "not_variant":
+        if is_carrier:
+            return scope, status, key, "variant evidence is missing for an item that can carry variants"
+        if status == "not_applicable" and not key:
+            return scope, status, key, ""
+        return scope, status, key, "non-variant evidence is malformed or unverified"
+    if scope not in {"equipment_modifiers", "rune", "weapon_mod", "upgrade_component"}:
+        return scope, status, key, "variant evidence is missing or malformed"
+    if status != "verified" or not key:
+        return scope, status, key, f"variant evidence is {status or 'unverified'}"
+    return scope, status, key, ""
+
+
+def _unverified_identity_evidence(base: ItemIdentityEvidence, reason: str) -> ItemIdentityEvidence:
+    typed_status = (
+        base.typed_identity_status if base.typed_identity_status in {"verified", "unavailable"} else "unverified"
+    )
+    return ItemIdentityEvidence(
+        label_status="model_id",
+        typed_identity_status=typed_status,
+        variant_scope="unknown",
+        variant_status="unverified",
+        variant_key="",
+        modifier_status="unverified",
+        modifier_reason=reason,
+    )
+
+
+def default_item_identity_evidence(facts: ItemIdentityFacts) -> ItemIdentityEvidence:
+    if not isinstance(facts, ItemIdentityFacts):
+        return ItemIdentityEvidence()
+    try:
+        item_type_id = int(facts.item_type_id)
+        item_type = ItemType(item_type_id)
+    except (TypeError, ValueError):
+        item_type_id = -1
+        item_type = ItemType.Unknown
+    try:
+        model_id = int(facts.model_id)
+    except (TypeError, ValueError):
+        model_id = 0
+    typed_identity_status = "verified" if item_type != ItemType.Unknown and model_id > 0 else "unavailable"
+    carrier = bool(facts.is_weapon_like or facts.is_armor_piece or item_type_id == int(ItemType.Rune_Mod))
+    if not carrier:
+        return ItemIdentityEvidence(
+            label_status="model_id",
+            typed_identity_status=typed_identity_status,
+            variant_scope="not_variant",
+            variant_status="not_applicable",
+            modifier_status="not_applicable",
+        )
+
+    raw_modifiers: list[tuple[int, int, int]] = []
+    raw_modifier_error = ""
+    try:
+        for raw_modifier in facts.raw_modifiers or ():
+            identifier, arg1, arg2 = raw_modifier
+            raw_modifiers.append((int(identifier), int(arg1), int(arg2)))
+    except (TypeError, ValueError):
+        raw_modifier_error = "raw modifier evidence is malformed"
+
+    rune_ids = list(
+        dict.fromkeys(
+            str(identifier or "").strip()
+            for identifier in (facts.rune_identifiers or ())
+            if str(identifier or "").strip()
+        )
+    )
+    weapon_mod_ids = list(
+        dict.fromkeys(
+            str(identifier or "").strip()
+            for identifier in (facts.weapon_mod_identifiers or ())
+            if str(identifier or "").strip()
+        )
+    )
+    try:
+        matches = tuple(facts.weapon_mod_matches or ())
+    except TypeError:
+        matches = ()
+        raw_modifier_error = raw_modifier_error or "weapon-mod match evidence is malformed"
+    mod_db_load_error = str(facts.mod_db_load_error or "").strip()
+    armor_upgrade_parse_error = str(facts.armor_upgrade_parse_error or "").strip()
+
+    modifier_status = "verified"
+    modifier_reason = ""
+    if raw_modifier_error:
+        modifier_status = "ambiguous"
+        modifier_reason = raw_modifier_error
+    elif typed_identity_status != "verified":
+        modifier_status = "unavailable"
+        modifier_reason = "item type is unavailable, so modifier evidence cannot be verified"
+    elif mod_db_load_error:
+        modifier_status = "unavailable"
+        modifier_reason = mod_db_load_error
+    elif armor_upgrade_parse_error:
+        modifier_status = "ambiguous"
+        modifier_reason = armor_upgrade_parse_error
+    elif raw_modifiers and item_type_id == int(ItemType.Rune_Mod) and not (rune_ids or weapon_mod_ids or matches):
+        modifier_status = "unavailable"
+        modifier_reason = "no rune or weapon-mod identity was recognized"
+
+    variant_scope = "equipment_modifiers"
+    variant_status = "ambiguous"
+    variant_key = ""
+    if item_type_id == int(ItemType.Rune_Mod):
+        if rune_ids and matches:
+            modifier_status = "ambiguous"
+            modifier_reason = "both rune and weapon-mod identities were reported"
+            variant_scope = "upgrade_component"
+            variant_status = "ambiguous"
+        elif rune_ids:
+            variant_scope = "rune"
+            if modifier_status != "verified":
+                variant_status = "ambiguous"
+            elif len(rune_ids) == 1:
+                variant_status = "verified"
+                variant_key = f"rune:id:{rune_ids[0]}"
+            else:
+                variant_status = "ambiguous"
+        elif matches:
+            variant_scope = "weapon_mod"
+            if modifier_status != "verified" or len(matches) != 1:
+                variant_status = "ambiguous"
+            else:
+                match = matches[0]
+                match_identifier = str(getattr(match, "identifier", "") or "").strip()
+                target_item_type = str(getattr(match, "target_item_type", "") or "").strip()
+                component_kind = str(getattr(match, "component_kind", "") or "").strip()
+                if match_identifier and target_item_type and component_kind:
+                    variant_status = "verified"
+                    variant_key = f"weapon_mod:{match_identifier}|{target_item_type}|{component_kind}"
+                else:
+                    variant_status = "ambiguous"
+        else:
+            variant_scope = "weapon_mod" if weapon_mod_ids else "upgrade_component"
+            if modifier_status != "verified":
+                variant_status = "ambiguous"
+            elif weapon_mod_ids:
+                variant_status = "ambiguous"
+            else:
+                variant_status = "unidentified"
+    elif modifier_status == "verified":
+        variant_status = "verified"
+        raw_key = ";".join(f"{a}:{b}:{c}" for a, b, c in sorted(raw_modifiers)) or "none"
+        variant_key = f"equipment:raw:{item_type_id}:{model_id}:{raw_key}"
+    return ItemIdentityEvidence(
+        label_status="model_id",
+        typed_identity_status=typed_identity_status,
+        variant_scope=variant_scope,
+        variant_status=variant_status,
+        variant_key=variant_key,
+        modifier_status=modifier_status,
+        modifier_reason=modifier_reason,
+    )
+
+
 @dataclass
 class InventoryItemInfo:
     """Capture the normalized live item facts used by matching, protection, and planning.
@@ -154,6 +404,7 @@ class InventoryItemInfo:
     armor_upgrade_identifiers: list[str] = field(default_factory=list)
     armor_upgrade_matches: list["ArmorUpgradeIdentity"] = field(default_factory=list)
     armor_upgrade_parse_error: str = ""
+    identity_evidence: ItemIdentityEvidence = field(default_factory=ItemIdentityEvidence)
 
 
 @dataclass(frozen=True)
@@ -784,6 +1035,7 @@ class InventoryEvidence:
         rune_standalone_kind: str,
         weapon_mod_standalone_kind: str,
         attribute_labels: Mapping[str, str],
+        resolve_item_identity: Callable[[ItemIdentityFacts], tuple[str, ItemIdentityEvidence]] | None = None,
     ) -> None:
         self._mod_db = mod_db
         self._mod_db_load_error = mod_db_load_error
@@ -797,6 +1049,7 @@ class InventoryEvidence:
         self._rune_standalone_kind = rune_standalone_kind
         self._weapon_mod_standalone_kind = weapon_mod_standalone_kind
         self._attribute_labels = attribute_labels
+        self._resolve_item_identity = resolve_item_identity
         self._modifier_cache: dict[int, InventoryModifierCacheEntry] = {}
         self._cache_hits = 0
         self._cache_misses = 0
@@ -1067,11 +1320,47 @@ class InventoryEvidence:
                 is_weapon_like=is_weapon_like,
                 is_armor_piece=is_armor_piece,
             )
-            runtime_name = (
-                str(GLOBAL_CACHE.Item.GetName(safe_item_id) or f"Model {model_id}")
-                if include_runtime_name
-                else f"Model {model_id}"
+            identity_facts = ItemIdentityFacts(
+                item_type_id=int(item_type_id),
+                item_type_name=str(item_type_name or ""),
+                model_id=int(model_id),
+                is_weapon_like=bool(is_weapon_like),
+                is_armor_piece=bool(is_armor_piece),
+                standalone_kind=str(parsed_modifiers.standalone_kind or ""),
+                rune_identifiers=tuple(parsed_modifiers.rune_identifiers),
+                weapon_mod_identifiers=tuple(parsed_modifiers.weapon_mod_identifiers),
+                weapon_mod_matches=tuple(parsed_modifiers.weapon_mod_matches),
+                armor_upgrade_identifiers=tuple(parsed_modifiers.armor_upgrade_identifiers),
+                armor_upgrade_parse_error=str(parsed_modifiers.armor_upgrade_parse_error or ""),
+                raw_modifiers=tuple(parsed_modifiers.raw_modifiers),
+                mod_db_load_error=str(self._mod_db_load_error or ""),
             )
+            identity_evidence = default_item_identity_evidence(identity_facts)
+            resolved_label = f"Model {model_id}"
+            if callable(self._resolve_item_identity):
+                try:
+                    resolved = self._resolve_item_identity(identity_facts)
+                except Exception:
+                    identity_evidence = _unverified_identity_evidence(
+                        identity_evidence,
+                        "item label/identity resolver failed",
+                    )
+                else:
+                    if (
+                        isinstance(resolved, tuple)
+                        and len(resolved) == 2
+                        and isinstance(resolved[1], ItemIdentityEvidence)
+                    ):
+                        candidate_label, candidate_evidence = resolved
+                        candidate_text = str(candidate_label or "").strip()
+                        resolved_label = candidate_text or f"Model {model_id}"
+                        identity_evidence = candidate_evidence
+                    else:
+                        identity_evidence = _unverified_identity_evidence(
+                            identity_evidence,
+                            "item identity resolver returned malformed evidence",
+                        )
+            runtime_name = resolved_label if include_runtime_name else f"Model {model_id}"
             return InventoryItemInfo(
                 item_id=safe_item_id,
                 model_id=model_id,
@@ -1132,6 +1421,7 @@ class InventoryEvidence:
                 armor_upgrade_identifiers=list(parsed_modifiers.armor_upgrade_identifiers),
                 armor_upgrade_matches=list(parsed_modifiers.armor_upgrade_matches),
                 armor_upgrade_parse_error=str(parsed_modifiers.armor_upgrade_parse_error or ""),
+                identity_evidence=identity_evidence,
             )
         except Exception:
             return None

@@ -6459,7 +6459,7 @@ def _test_inventory_shortcut_xunlai_pane_withdraw_label_and_guards(module) -> No
     empty_label, empty_enabled = widget._format_inventory_shortcut_xunlai_withdraw_label(stack_named_material)
     _expect(not empty_enabled, "Material pane-only withdraw should be disabled when Xunlai panes have none available.")
     _expect(
-        empty_label == "No Plant Fiber in Xunlai Panes",
+        empty_label == "No Plant Fibers in Xunlai Panes",
         "Empty pane withdraw should be clearly unavailable and should use the base material name.",
     )
     _expect("177" not in empty_label, "Withdraw labels should not include the current carried stack quantity.")
@@ -7393,7 +7393,7 @@ def _test_inventory_shortcut_material_storage_withdraw_label_and_draw_guards(mod
     stack_label, stack_enabled = widget._format_inventory_shortcut_material_storage_withdraw_label(stack_named_material)
     _expect(stack_enabled, "Material Storage withdraw should be enabled for a stack-named safe material.")
     _expect(
-        stack_label == "Withdraw Plant Fiber From Material Storage (0 last seen)",
+        stack_label == "Withdraw Plant Fibers From Material Storage (0 last seen)",
         "Material Storage withdraw should use the base material name without the carried stack quantity.",
     )
     _expect("177" not in stack_label, "Material Storage withdraw label should not show the carried stack quantity.")
@@ -8488,32 +8488,47 @@ def _test_exact_rune_sell_rule_reserves_names_from_broad_armor_rule(module) -> N
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=101,
-            model_id=9001,
-            name="Rune of Attunement",
-            rarity="Blue",
-            standalone_kind=module.RUNE_STANDALONE_KIND,
-            rune_identifiers=["rune_attunement"],
+            _make_item(
+                module,
+                item_id=101,
+                model_id=9001,
+                name="Rune of Attunement",
+                rarity="Blue",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.RUNE_STANDALONE_KIND,
+                rune_identifiers=["rune_attunement"],
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=102,
-            model_id=9001,
-            name="Rune of Attunement",
-            rarity="Blue",
-            standalone_kind=module.RUNE_STANDALONE_KIND,
-            rune_identifiers=["rune_attunement"],
+            _make_item(
+                module,
+                item_id=102,
+                model_id=9001,
+                name="Rune of Attunement",
+                rarity="Blue",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.RUNE_STANDALONE_KIND,
+                rune_identifiers=["rune_attunement"],
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=103,
-            model_id=9002,
-            name="Rune of Vigor",
-            rarity="Blue",
-            standalone_kind=module.RUNE_STANDALONE_KIND,
-            rune_identifiers=["rune_vigor"],
+            _make_item(
+                module,
+                item_id=103,
+                model_id=9002,
+                name="Rune of Vigor",
+                rarity="Blue",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.RUNE_STANDALONE_KIND,
+                rune_identifiers=["rune_vigor"],
+            ),
         ),
     ]
 
@@ -8566,55 +8581,74 @@ def _test_sell_weapons_routes_standalone_weapon_mods_to_merchant_and_keeps_runes
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=101,
-            model_id=9101,
-            name="Sundering Sword Hilt",
-            rarity="Gold",
-            item_type_id=int(module.ItemType.Rune_Mod),
-            item_type_name="Rune_Mod",
-            standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
-            weapon_mod_identifiers=["Sundering"],
+            _make_item(
+                module,
+                item_id=101,
+                model_id=9101,
+                name="Sundering Sword Hilt",
+                rarity="Gold",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
+                weapon_mod_identifiers=["Sundering"],
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=102,
-            model_id=9102,
-            name='Inscription: "Brawn over Brains"',
-            rarity="Gold",
-            item_type_id=int(module.ItemType.Rune_Mod),
-            item_type_name="Rune_Mod",
-            standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
-            weapon_mod_identifiers=['"Brawn over Brains"'],
+            _make_item(
+                module,
+                item_id=102,
+                model_id=9102,
+                name='Inscription: "Brawn over Brains"',
+                rarity="Gold",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
+                weapon_mod_identifiers=['"Brawn over Brains"'],
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=103,
-            model_id=111,
-            name="Iron Sword",
-            rarity="Gold",
-            is_weapon_like=True,
-            item_type_id=int(module.ItemType.Sword),
-            item_type_name="Sword",
+            _make_item(
+                module,
+                item_id=103,
+                model_id=111,
+                name="Iron Sword",
+                rarity="Gold",
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=104,
-            model_id=9201,
-            name="Rune of Attunement",
-            rarity="Gold",
-            standalone_kind=module.RUNE_STANDALONE_KIND,
-            rune_identifiers=["rune_attunement"],
+            _make_item(
+                module,
+                item_id=104,
+                model_id=9201,
+                name="Rune of Attunement",
+                rarity="Gold",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.RUNE_STANDALONE_KIND,
+                rune_identifiers=["rune_attunement"],
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=105,
-            model_id=9202,
-            name="Rune of Vigor",
-            rarity="Gold",
-            standalone_kind=module.RUNE_STANDALONE_KIND,
-            rune_identifiers=["rune_vigor"],
+            _make_item(
+                module,
+                item_id=105,
+                model_id=9202,
+                name="Rune of Vigor",
+                rarity="Gold",
+                item_type_id=int(module.ItemType.Rune_Mod),
+                item_type_name="Rune_Mod",
+                standalone_kind=module.RUNE_STANDALONE_KIND,
+                rune_identifiers=["rune_vigor"],
+            ),
         ),
     ]
 
@@ -8651,16 +8685,19 @@ def _test_xunlai_sell_weapons_withdraws_standalone_weapon_mods_for_merchant(modu
         ),
     ])
     weapon_rule = widget.sell_rules[0]
-    storage_hilt = _make_item(
+    storage_hilt = _mr_with_fixture_identity_evidence(
         module,
-        item_id=201,
-        model_id=9101,
-        name="Sundering Sword Hilt",
-        rarity="Gold",
-        item_type_id=int(module.ItemType.Rune_Mod),
-        item_type_name="Rune_Mod",
-        standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
-        weapon_mod_identifiers=["Sundering"],
+        _make_item(
+            module,
+            item_id=201,
+            model_id=9101,
+            name="Sundering Sword Hilt",
+            rarity="Gold",
+            item_type_id=int(module.ItemType.Rune_Mod),
+            item_type_name="Rune_Mod",
+            standalone_kind=module.WEAPON_MOD_STANDALONE_KIND,
+            weapon_mod_identifiers=["Sundering"],
+        ),
     )
     merchant_coords = {
         module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
@@ -8739,14 +8776,19 @@ def _test_salvage_candidate_evaluation_precedence(module) -> None:
     widget = _make_widget(module)
     widget.salvage_settings = _salvage_settings(module, model_ids=[100])
     enabled_sell_rules = []
-    selected_item = _make_item(
+    selected_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=1,
-        model_id=100,
-        name="Selected Gold",
-        rarity="Gold",
-        identified=True,
-        salvageable=True,
+        _make_item(
+            module,
+            item_id=1,
+            model_id=100,
+            name="Selected Gold",
+            rarity="Gold",
+            identified=True,
+            salvageable=True,
+            item_type_id=int(module.ItemType.Salvage),
+            item_type_name="Salvage",
+        ),
     )
 
     protected_rule = module._normalize_sell_rule(
@@ -8757,15 +8799,20 @@ def _test_salvage_candidate_evaluation_precedence(module) -> None:
             blacklist_model_ids=[100],
         )
     )
-    protected_item = _make_item(
+    protected_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=2,
-        model_id=100,
-        name="Protected Gold",
-        rarity="Gold",
-        identified=True,
-        salvageable=True,
-        is_weapon_like=True,
+        _make_item(
+            module,
+            item_id=2,
+            model_id=100,
+            name="Protected Gold",
+            rarity="Gold",
+            identified=True,
+            salvageable=True,
+            is_weapon_like=True,
+            item_type_id=int(module.ItemType.Sword),
+            item_type_name="Sword",
+        ),
     )
     protected_reason = widget._get_salvage_candidate_block_reason(
         protected_item,
@@ -8839,25 +8886,35 @@ def _test_manual_salvage_request_ignores_plain_sell_priority(module) -> None:
             blacklist_model_ids=[2001],
         ),
     ]
-    plain_sell_item = _make_item(
+    plain_sell_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=10,
-        model_id=2000,
-        name="Plain Sell-Matched Gold",
-        rarity="Gold",
-        identified=True,
-        salvageable=True,
-        is_weapon_like=True,
+        _make_item(
+            module,
+            item_id=10,
+            model_id=2000,
+            name="Plain Sell-Matched Gold",
+            rarity="Gold",
+            identified=True,
+            salvageable=True,
+            is_weapon_like=True,
+            item_type_id=int(module.ItemType.Sword),
+            item_type_name="Sword",
+        ),
     )
-    protected_item = _make_item(
+    protected_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=11,
-        model_id=2001,
-        name="Protected Gold",
-        rarity="Gold",
-        identified=True,
-        salvageable=True,
-        is_weapon_like=True,
+        _make_item(
+            module,
+            item_id=11,
+            model_id=2001,
+            name="Protected Gold",
+            rarity="Gold",
+            identified=True,
+            salvageable=True,
+            is_weapon_like=True,
+            item_type_id=int(module.ItemType.Sword),
+            item_type_name="Sword",
+        ),
     )
     widget._get_salvage_kit_id_for_option = lambda _option: 1
 
@@ -8924,14 +8981,19 @@ def _test_manual_salvage_request_ignores_plain_sell_priority(module) -> None:
         "not selected" not in explicit_counts,
         "Right-click salvage should not report safe matching items as unselected by Salvage settings.",
     )
-    unsalvageable_item = _make_item(
+    unsalvageable_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=12,
-        model_id=2002,
-        name="Gold Consumable",
-        rarity="Gold",
-        identified=True,
-        salvageable=False,
+        _make_item(
+            module,
+            item_id=12,
+            model_id=2002,
+            name="Gold Consumable",
+            rarity="Gold",
+            identified=True,
+            salvageable=False,
+            item_type_id=int(module.ItemType.Usable),
+            item_type_name="Usable",
+        ),
     )
     captured_debug_messages: list[str] = []
     widget._debug_log = lambda message: captured_debug_messages.append(str(message))
@@ -9282,7 +9344,7 @@ def _test_common_material_targeting_unknown_and_later_rule_fallthrough(module) -
 
 def _test_common_material_targeting_typed_collision_and_existing_filters(module) -> None:
     widget = _make_widget(module)
-    item = _common_material_target_fixture(module, widget)
+    item = _mr_with_fixture_identity_evidence(module, _common_material_target_fixture(module, widget))
     targeted_rule = module.SalvageRule(
         enabled=True,
         target_common_material_model_ids=[925],
@@ -11179,15 +11241,20 @@ def _test_salvage_selected_items_block_destroy(module) -> None:
         )
     ]
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=30,
-            model_id=3000,
-            name="Gold Weapon",
-            rarity="Gold",
-            identified=True,
-            salvageable=True,
-            is_weapon_like=True,
+            _make_item(
+                module,
+                item_id=30,
+                model_id=3000,
+                name="Gold Weapon",
+                rarity="Gold",
+                identified=True,
+                salvageable=True,
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         )
     ]
 
@@ -11393,7 +11460,7 @@ def _test_specific_upgrade_match_owns_blocked_preview_and_execute(module) -> Non
 
 def _test_no_target_specific_salvage_preserves_narrow_block_and_no_reservation(module) -> None:
     widget = _make_widget(module)
-    item = _common_material_target_fixture(module, widget, outputs=(925,))
+    item = _mr_with_fixture_identity_evidence(module, _common_material_target_fixture(module, widget, outputs=(925,)))
     no_target_rule = _make_salvage_priority_rule(
         module,
         item,
@@ -14363,7 +14430,7 @@ def _test_specific_upgrade_salvage_protection_blocks_before_bridge(module) -> No
             module,
             rules=[_make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)],
         )
-        item = _make_specific_suffix_item(module)
+        item = _mr_with_fixture_identity_evidence(module, _make_specific_suffix_item(module))
         protected_rule = module._normalize_sell_rule(
             module.SellRule(
                 enabled=True,
@@ -14400,7 +14467,7 @@ def _test_auto_specific_upgrade_salvage_protection_blocks_before_inference(modul
             module,
             rules=[_make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)],
         )
-        item = _make_specific_suffix_item(module)
+        item = _mr_with_fixture_identity_evidence(module, _make_specific_suffix_item(module))
         protected_rule = module._normalize_sell_rule(
             module.SellRule(
                 enabled=True,
@@ -14439,7 +14506,10 @@ def _test_auto_specific_upgrade_salvage_customized_sell_protection_blocks_before
         _install_fake_exact_salvage_bridge(widget, fake_bridge)
         rule = _make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)
         widget.salvage_settings = _salvage_settings(module, rules=[rule])
-        item = replace(_make_specific_suffix_item(module), is_customized=True)
+        item = _mr_with_fixture_identity_evidence(
+            module,
+            replace(_make_specific_suffix_item(module), is_customized=True),
+        )
         widget._inventory_evidence.build_inventory_item_info = lambda item_id, *, include_runtime_name=True: (
             item if int(item_id) == int(item.item_id) else None
         )
@@ -14696,7 +14766,9 @@ def _test_specific_upgrade_salvage_target_reservation_still_blocks_destroy(modul
                 )
             )
         ]
-        widget._collect_inventory_items = lambda: [_make_specific_suffix_item(module)]
+        widget._collect_inventory_items = lambda: [
+            _mr_with_fixture_identity_evidence(module, _make_specific_suffix_item(module))
+        ]
 
         plan = widget._build_plan()
 
@@ -14765,6 +14837,7 @@ def _test_nonmatching_specific_upgrade_keeps_normal_sell_fallthrough(module) -> 
         item = _make_specific_suffix_item(module)
         item.weapon_mod_identifiers = []
         item.weapon_mod_matches = []
+        item = _mr_with_fixture_identity_evidence(module, item)
         salvage_rule = _make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)
         widget.salvage_settings = _salvage_settings(module, rules=[salvage_rule])
         fake_bridge = _FakeExactUpgradeSalvageBridge(
@@ -14804,7 +14877,7 @@ def _test_blocked_specific_upgrade_does_not_fall_through_to_destroy(module) -> N
     original_db = _install_weapon_mod_catalog_fixture(module)
     try:
         widget = _make_widget(module)
-        item = _make_specific_suffix_item(module)
+        item = _mr_with_fixture_identity_evidence(module, _make_specific_suffix_item(module))
         salvage_rule = _make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)
         widget.salvage_settings = _salvage_settings(module, rules=[salvage_rule])
         fake_bridge = _FakeExactUpgradeSalvageBridge(
@@ -14901,8 +14974,32 @@ def _test_identify_exact_rarity_claims_before_destroy_and_cleanup(module) -> Non
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(module, item_id=1, model_id=200, name="Blue Sword", rarity="Blue", identified=False),
-        _make_item(module, item_id=2, model_id=300, name="Purple Sword", rarity="Purple", identified=False),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=1,
+                model_id=200,
+                name="Blue Sword",
+                rarity="Blue",
+                identified=False,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=2,
+                model_id=300,
+                name="Purple Sword",
+                rarity="Purple",
+                identified=False,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
     ]
 
     plan = widget._build_plan()
@@ -17285,15 +17382,20 @@ def _test_protected_salvage_destroy_overlap_blocks_both(module) -> None:
         )
     ]
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=40,
-            model_id=4000,
-            name="Protected Gold Weapon",
-            rarity="Gold",
-            identified=True,
-            salvageable=True,
-            is_weapon_like=True,
+            _make_item(
+                module,
+                item_id=40,
+                model_id=4000,
+                name="Protected Gold Weapon",
+                rarity="Gold",
+                identified=True,
+                salvageable=True,
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         )
     ]
 
@@ -17540,13 +17642,18 @@ def _test_protected_items_destroy_default_and_override(module) -> None:
         )
     ]
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=503,
-            model_id=222,
-            name="Protected Trophy Stack",
-            quantity=5,
-            rarity="White",
+            _make_item(
+                module,
+                item_id=503,
+                model_id=222,
+                name="Protected Trophy Stack",
+                quantity=5,
+                rarity="White",
+                item_type_id=int(module.ItemType.Trophy),
+                item_type_name="Trophy",
+            ),
         )
     ]
 
@@ -17594,13 +17701,18 @@ def _test_auto_destroy_entry_points_keep_protected_items_safe(module) -> None:
             )
         ]
         widget._collect_inventory_items = lambda: [
-            _make_item(
+            _mr_with_fixture_identity_evidence(
                 module,
-                item_id=503,
-                model_id=222,
-                name="Protected Trophy Stack",
-                quantity=5,
-                rarity="White",
+                _make_item(
+                    module,
+                    item_id=503,
+                    model_id=222,
+                    name="Protected Trophy Stack",
+                    quantity=5,
+                    rarity="White",
+                    item_type_id=int(module.ItemType.Trophy),
+                    item_type_name="Trophy",
+                ),
             )
         ]
         widget._get_inventory_signature = lambda items=None: ((503, 5),)
@@ -17690,15 +17802,20 @@ def _test_auto_destroy_summary_does_not_label_salvage_blocks_as_protected(module
     ]
     widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=702,
-            model_id=333,
-            name="Salvage Reserved Sword",
-            rarity="Gold",
-            identified=True,
-            salvageable=True,
-            is_weapon_like=True,
+            _make_item(
+                module,
+                item_id=702,
+                model_id=333,
+                name="Salvage Reserved Sword",
+                rarity="Gold",
+                identified=True,
+                salvageable=True,
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         )
     ]
     widget._get_inventory_signature = lambda items=None: ((702, 1),)
@@ -21842,14 +21959,17 @@ def _test_keep_count_claims_items_before_later_sell_rules(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=1,
-            model_id=111,
-            name="Iron Sword",
-            is_weapon_like=True,
-            item_type_id=int(module.ItemType.Sword),
-            item_type_name="Sword",
+            _make_item(
+                module,
+                item_id=1,
+                model_id=111,
+                name="Iron Sword",
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         ),
     ]
 
@@ -22595,16 +22715,19 @@ def _test_mr05_stackable_item_sell_quantity_planning(module) -> None:
         "Non-stackable explicit Merchant items should retain whole-item keep behavior.",
     )
 
-    weapon = _make_item(
+    weapon = _mr_with_fixture_identity_evidence(
         module,
-        item_id=3101,
-        model_id=111,
-        name="Iron Sword",
-        quantity=1,
-        rarity="Gold",
-        is_weapon_like=True,
-        item_type_id=int(module.ItemType.Axe),
-        item_type_name="Axe",
+        _make_item(
+            module,
+            item_id=3101,
+            model_id=111,
+            name="Iron Sword",
+            quantity=1,
+            rarity="Gold",
+            is_weapon_like=True,
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+        ),
     )
     weapon_widget = _make_widget(module)
     weapon_widget.catalog_by_model_id[111] = {"model_id": 111, "name": "Iron Sword"}
@@ -23571,13 +23694,18 @@ def _test_destroy_material_keep_count_plans_partial_stack(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=30,
-            model_id=333,
-            name="Wood",
-            quantity=20,
-            is_material=True,
+            _make_item(
+                module,
+                item_id=30,
+                model_id=333,
+                name="Wood",
+                quantity=20,
+                is_material=True,
+                item_type_id=int(module.ItemType.Materials_Zcoins),
+                item_type_name="Materials_Zcoins",
+            ),
         ),
     ]
     original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
@@ -23632,13 +23760,18 @@ def _test_destroy_material_keep_count_blocks_without_split_slot(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=31,
-            model_id=333,
-            name="Wood",
-            quantity=20,
-            is_material=True,
+            _make_item(
+                module,
+                item_id=31,
+                model_id=333,
+                name="Wood",
+                quantity=20,
+                is_material=True,
+                item_type_id=int(module.ItemType.Materials_Zcoins),
+                item_type_name="Materials_Zcoins",
+            ),
         ),
     ]
     original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
@@ -23688,23 +23821,29 @@ def _test_nonstackable_destroy_keep_count_stays_whole_item(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=40,
-            model_id=111,
-            name="Iron Sword",
-            is_weapon_like=True,
-            item_type_id=int(module.ItemType.Sword),
-            item_type_name="Sword",
+            _make_item(
+                module,
+                item_id=40,
+                model_id=111,
+                name="Iron Sword",
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         ),
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=41,
-            model_id=111,
-            name="Iron Sword",
-            is_weapon_like=True,
-            item_type_id=int(module.ItemType.Sword),
-            item_type_name="Sword",
+            _make_item(
+                module,
+                item_id=41,
+                model_id=111,
+                name="Iron Sword",
+                is_weapon_like=True,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
         ),
     ]
 
@@ -23747,8 +23886,32 @@ def _test_destroy_material_targets_keep_counts_apply_per_model(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(module, item_id=80, model_id=333, name="Wood", quantity=20, is_material=True),
-        _make_item(module, item_id=81, model_id=444, name="Iron", quantity=120, is_material=True),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=80,
+                model_id=333,
+                name="Wood",
+                quantity=20,
+                is_material=True,
+                item_type_id=int(module.ItemType.Materials_Zcoins),
+                item_type_name="Materials_Zcoins",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=81,
+                model_id=444,
+                name="Iron",
+                quantity=120,
+                is_material=True,
+                item_type_id=int(module.ItemType.Materials_Zcoins),
+                item_type_name="Materials_Zcoins",
+            ),
+        ),
     ]
     original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
     try:
@@ -23795,9 +23958,42 @@ def _test_destroy_explicit_targets_keep_counts_apply_per_model(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(module, item_id=90, model_id=111, name="Iron Sword", quantity=1),
-        _make_item(module, item_id=91, model_id=111, name="Iron Sword", quantity=1),
-        _make_item(module, item_id=92, model_id=555, name="Identification Kit", quantity=1),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=90,
+                model_id=111,
+                name="Iron Sword",
+                quantity=1,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=91,
+                model_id=111,
+                name="Iron Sword",
+                quantity=1,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=92,
+                model_id=555,
+                name="Identification Kit",
+                quantity=1,
+                item_type_id=int(module.ItemType.Kit),
+                item_type_name="Kit",
+            ),
+        ),
     ]
 
     plan = widget._build_plan()
@@ -23973,12 +24169,78 @@ def _test_execute_now_respects_per_target_whitelist_keep_counts(module) -> None:
         },
     )
     widget._collect_inventory_items = lambda: [
-        _make_item(module, item_id=101, model_id=111, name="Iron Sword", quantity=1),
-        _make_item(module, item_id=102, model_id=111, name="Iron Sword", quantity=1),
-        _make_item(module, item_id=103, model_id=555, name="Identification Kit", quantity=1),
-        _make_item(module, item_id=201, model_id=666, name="Destroy Me", quantity=1),
-        _make_item(module, item_id=202, model_id=666, name="Destroy Me", quantity=1),
-        _make_item(module, item_id=203, model_id=777, name="Destroy Me Too", quantity=1),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=101,
+                model_id=111,
+                name="Iron Sword",
+                quantity=1,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=102,
+                model_id=111,
+                name="Iron Sword",
+                quantity=1,
+                item_type_id=int(module.ItemType.Sword),
+                item_type_name="Sword",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=103,
+                model_id=555,
+                name="Identification Kit",
+                quantity=1,
+                item_type_id=int(module.ItemType.Kit),
+                item_type_name="Kit",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=201,
+                model_id=666,
+                name="Destroy Me",
+                quantity=1,
+                item_type_id=int(module.ItemType.Trophy),
+                item_type_name="Trophy",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=202,
+                model_id=666,
+                name="Destroy Me",
+                quantity=1,
+                item_type_id=int(module.ItemType.Trophy),
+                item_type_name="Trophy",
+            ),
+        ),
+        _mr_with_fixture_identity_evidence(
+            module,
+            _make_item(
+                module,
+                item_id=203,
+                model_id=777,
+                name="Destroy Me Too",
+                quantity=1,
+                item_type_id=int(module.ItemType.Trophy),
+                item_type_name="Trophy",
+            ),
+        ),
     ]
 
     preview_plan = widget._build_plan()
@@ -24051,16 +24313,19 @@ def _test_build_plan_deposits_protected_weapon_matches_conditionally(module) -> 
     try:
         module.GLOBAL_CACHE.Inventory = types.SimpleNamespace(IsStorageOpen=lambda: False)
         widget._collect_inventory_items = lambda: [
-            _make_item(
+            _mr_with_fixture_identity_evidence(
                 module,
-                item_id=301,
-                model_id=111,
-                name="Chaos Axe",
-                rarity="Gold",
-                is_weapon_like=True,
-                requirement=8,
-                item_type_id=int(module.ItemType.Axe),
-                item_type_name="Axe",
+                _make_item(
+                    module,
+                    item_id=301,
+                    model_id=111,
+                    name="Chaos Axe",
+                    rarity="Gold",
+                    is_weapon_like=True,
+                    requirement=8,
+                    item_type_id=int(module.ItemType.Axe),
+                    item_type_name="Axe",
+                ),
             ),
         ]
 
@@ -27564,16 +27829,19 @@ def _test_linked_protected_deposit_keep_out_unaffected_by_scoped_targets(module)
     widget.sell_rules = [protected_rule]
     widget.cleanup_blacklist_model_ids = [dust_model_id]
     items = [
-        _make_item(
+        _mr_with_fixture_identity_evidence(
             module,
-            item_id=65,
-            model_id=dust_model_id,
-            name="Koi Scepter",
-            rarity="Gold",
-            is_weapon_like=True,
-            requirement=8,
-            item_type_id=int(module.ItemType.Wand),
-            item_type_name="Wand",
+            _make_item(
+                module,
+                item_id=65,
+                model_id=dust_model_id,
+                name="Koi Scepter",
+                rarity="Gold",
+                is_weapon_like=True,
+                requirement=8,
+                item_type_id=int(module.ItemType.Wand),
+                item_type_name="Wand",
+            ),
         )
     ]
 
@@ -28693,26 +28961,32 @@ def _test_typed_exact_profile_matching_and_shortcut_contract(module) -> None:
         "Serialized ItemType 0 must remain a valid typed Salvage target.",
     )
 
-    axe_item = _make_item(
+    axe_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=92301,
-        model_id=923,
-        name="Kaineng Axe",
-        item_type_id=int(module.ItemType.Axe),
-        item_type_name="Axe",
-        is_weapon_like=True,
-        salvageable=True,
+        _make_item(
+            module,
+            item_id=92301,
+            model_id=923,
+            name="Kaineng Axe",
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+            is_weapon_like=True,
+            salvageable=True,
+        ),
     )
-    material_item = _make_item(
+    material_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=92302,
-        model_id=923,
-        name="Monstrous Claw",
-        item_type_id=int(module.ItemType.Materials_Zcoins),
-        item_type_name="Materials_Zcoins",
-        is_material=True,
-        is_stackable=True,
-        salvageable=True,
+        _make_item(
+            module,
+            item_id=92302,
+            model_id=923,
+            name="Monstrous Claw",
+            item_type_id=int(module.ItemType.Materials_Zcoins),
+            item_type_name="Materials_Zcoins",
+            is_material=True,
+            is_stackable=True,
+            salvageable=True,
+        ),
     )
     widget.protected_item_model_ids = []
     widget.protected_item_targets = [axe_target]
@@ -28788,30 +29062,36 @@ def _test_typed_exact_profile_matching_and_shortcut_contract(module) -> None:
 
 def _test_typed_exact_downstream_protection_contract(module) -> None:
     axe_target = module.ExactProtectionTarget(model_id=923, item_type_id=int(module.ItemType.Axe))
-    axe_item = _make_item(
+    axe_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=92301,
-        model_id=923,
-        name="Kaineng Axe",
-        rarity="Gold",
-        identified=True,
-        is_weapon_like=True,
-        salvageable=True,
-        item_type_id=int(module.ItemType.Axe),
-        item_type_name="Axe",
+        _make_item(
+            module,
+            item_id=92301,
+            model_id=923,
+            name="Kaineng Axe",
+            rarity="Gold",
+            identified=True,
+            is_weapon_like=True,
+            salvageable=True,
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+        ),
     )
-    material_item = _make_item(
+    material_item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=92302,
-        model_id=923,
-        name="Monstrous Claw",
-        rarity="White",
-        identified=True,
-        is_material=True,
-        is_stackable=True,
-        salvageable=True,
-        item_type_id=int(module.ItemType.Materials_Zcoins),
-        item_type_name="Materials_Zcoins",
+        _make_item(
+            module,
+            item_id=92302,
+            model_id=923,
+            name="Monstrous Claw",
+            rarity="White",
+            identified=True,
+            is_material=True,
+            is_stackable=True,
+            salvageable=True,
+            item_type_id=int(module.ItemType.Materials_Zcoins),
+            item_type_name="Materials_Zcoins",
+        ),
     )
     coords = {
         module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
@@ -29419,20 +29699,23 @@ def _test_equipment_collision_projection_and_requirement_fallback(module) -> Non
 def _test_equipment_collision_fallback_shared_downstream_paths(module) -> None:
     widget = _make_widget(module)
     _load_real_merchant_rules_catalog_for_test(module, widget)
-    item = _make_item(
+    item = _mr_with_fixture_identity_evidence(
         module,
-        item_id=127101,
-        model_id=1271,
-        name="Suntouched Scythe",
-        rarity="Gold",
-        identified=True,
-        is_weapon_like=True,
-        salvageable=True,
-        requirement=7,
-        item_type_id=int(module.ItemType.Scythe),
-        item_type_name="Scythe",
-        damage_min=9,
-        damage_max=41,
+        _make_item(
+            module,
+            item_id=127101,
+            model_id=1271,
+            name="Suntouched Scythe",
+            rarity="Gold",
+            identified=True,
+            is_weapon_like=True,
+            salvageable=True,
+            requirement=7,
+            item_type_id=int(module.ItemType.Scythe),
+            item_type_name="Scythe",
+            damage_min=9,
+            damage_max=41,
+        ),
     )
     protection_rule = module._normalize_sell_rule(
         module.SellRule(
@@ -42946,7 +43229,10 @@ def _requirement_contract_plan_widget(
 
 def _requirement_policy_integration_observations(module: types.ModuleType) -> dict[str, object]:
     observations: dict[str, object] = {}
-    item = _requirement_contract_item(module, quantity=2, salvageable=True)
+    item = _mr_with_fixture_identity_evidence(
+        module,
+        _requirement_contract_item(module, quantity=2, salvageable=True),
+    )
     free = replace(item, item_id=970002, name="Outside Range Axe", requirement=10, quantity=3)
     row = module.WeaponRequirementRule(model_id=970, min_requirement=1, max_requirement=5)
     rule = _requirement_contract_rule(module, protected_weapon_requirement_rules=[row])
@@ -44679,6 +44965,8 @@ def _salvage_options_plan_observations(module: Any) -> dict[str, Any]:
             if case.startswith("nonmatch") or case == "keep_floor":
                 item.weapon_mod_identifiers = []
                 item.weapon_mod_matches = []
+            if case in ("blocked_destroy", "nonmatch_destroy", "protected", "typed_protected"):
+                item = _mr_with_fixture_identity_evidence(module, item)
             if case == "customized":
                 item.is_customized = True
             rules = [rule, module.SalvageRule(model_ids=[item.model_id], salvage_option="materials")]
@@ -46083,7 +46371,30 @@ def _test_inventory_evidence_record_identity(module: Any) -> None:
             factory = row.default_factory
             return (row.name, row.default, factory, row.init, row.repr, row.compare, row.hash, row.kw_only)
 
-        _inventory_evidence_expect([shape(row) for row in current_fields], [shape(row) for row in old_fields], name)
+        if name == "InventoryItemInfo":
+            _inventory_evidence_expect(
+                [shape(row) for row in current_fields[: len(old_fields)]],
+                [shape(row) for row in old_fields],
+                name,
+            )
+            extra_fields = current_fields[len(old_fields) :]
+            _expect(
+                len(extra_fields) == 1 and extra_fields[0].name == "identity_evidence",
+                "CP1 InventoryItemInfo permits only the additive tail identity_evidence field",
+            )
+            extra = extra_fields[0]
+            _expect(
+                extra.default is MISSING
+                and extra.default_factory is component.ItemIdentityEvidence
+                and extra.init is True
+                and extra.repr is True
+                and extra.compare is True
+                and extra.hash is None
+                and extra.kw_only is False,
+                "CP1 identity_evidence additive field shape",
+            )
+        else:
+            _inventory_evidence_expect([shape(row) for row in current_fields], [shape(row) for row in old_fields], name)
         kwargs: dict[str, Any] = {
             row.name: required[row.name]
             for row in current_fields
@@ -46096,10 +46407,26 @@ def _test_inventory_evidence_record_identity(module: Any) -> None:
                 original.ParsedInventoryModifiers(),
             )
         current, old = current_class(**kwargs), old_class(**old_kwargs)
-        _inventory_evidence_expect(module.asdict(current), module.asdict(old), "serialized fields " + name)
-        _inventory_evidence_expect(
-            tuple(module.asdict(current)), tuple(row.name for row in old_fields), "field order " + name
-        )
+        current_dict, old_dict = module.asdict(current), module.asdict(old)
+        if name == "InventoryItemInfo":
+            _inventory_evidence_expect(
+                tuple(current_dict),
+                (*(row.name for row in old_fields), "identity_evidence"),
+                "field order " + name,
+            )
+            identity_default = current_dict.pop("identity_evidence")
+            _inventory_evidence_expect(
+                identity_default,
+                module.asdict(component.ItemIdentityEvidence()),
+                "additive identity_evidence default",
+            )
+        else:
+            _inventory_evidence_expect(
+                tuple(current_dict),
+                tuple(row.name for row in old_fields),
+                "field order " + name,
+            )
+        _inventory_evidence_expect(current_dict, old_dict, "serialized fields " + name)
         _inventory_evidence_expect(current_class.__dataclass_params__.frozen, name not in mutable, "mutability " + name)
         first = current_fields[0].name
         if name in mutable:
@@ -46109,6 +46436,11 @@ def _test_inventory_evidence_record_identity(module: Any) -> None:
                 AttributeError, lambda: setattr(current, first, getattr(current, first)), "CP1 frozen record " + name
             )
         other = current_class(**kwargs)
+        if name == "InventoryItemInfo":
+            _expect(
+                current.identity_evidence is not other.identity_evidence,
+                "CP1 independent default ItemIdentityEvidence factory",
+            )
         for row in current_fields:
             if row.default_factory is list:
                 _expect(
@@ -46122,6 +46454,38 @@ def _test_inventory_evidence_record_identity(module: Any) -> None:
     )
     _expect(
         module.ParsedUpgradeMatch is weapon_mod_normalization.ParsedUpgradeMatch, "CP1 weapon record owner retained"
+    )
+    identity_class = component.ItemIdentityEvidence
+    identity_fields = fields(identity_class)
+    _expect(
+        identity_class.__dataclass_params__.frozen is True,
+        "CP1 additive identity evidence record is frozen",
+    )
+    _inventory_evidence_expect(
+        tuple(row.name for row in identity_fields),
+        (
+            "label_status",
+            "typed_identity_status",
+            "variant_scope",
+            "variant_status",
+            "variant_key",
+            "modifier_status",
+            "modifier_reason",
+        ),
+        "identity evidence field order",
+    )
+    _inventory_evidence_expect(
+        module.asdict(identity_class()),
+        {
+            "label_status": "unverified",
+            "typed_identity_status": "unverified",
+            "variant_scope": "unknown",
+            "variant_status": "unverified",
+            "variant_key": "",
+            "modifier_status": "unverified",
+            "modifier_reason": "",
+        },
+        "identity evidence literal defaults",
     )
     for private in (
         "_extract_base_stats_from_raw_modifiers",
@@ -54382,6 +54746,7 @@ def _test_cp7_planning_retained_orchestration_and_authority(module: types.Module
                 )
             ],
         )
+        item = _mr_with_fixture_identity_evidence(module, item)
         rule = p.SalvageRule(
             enabled=True,
             salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
@@ -55504,7 +55869,7 @@ class _CP8IdentityChecks(_CP8Checks):
 
         widget = _cp8_widget(module)
         restore = _CP8Restoration()
-        item = _cp8_item(module)
+        item = _mr_verified_cp8_item(module)
         first = _cp8_rule(
             module,
             enabled=False,
@@ -56034,7 +56399,7 @@ class _CP8ConsumerChecks(_CP8Checks):
 
     @staticmethod
     def sell(module: types.ModuleType) -> dict[str, object]:
-        item = _cp8_item(module)
+        item = _mr_verified_cp8_item(module)
         widget = _CP8ConsumerChecks.plan_widget(module, [item])
         restore = _CP8Restoration()
         restore.value(widget, 'sell_rules')
@@ -56067,7 +56432,7 @@ class _CP8ConsumerChecks(_CP8Checks):
         widget = _cp8_widget(module)
         restore = _CP8Restoration()
         restore.value(widget, 'sell_rules')
-        item = _cp8_item(module, identified=False, salvageable=True)
+        item = _mr_verified_cp8_item(module, identified=False, salvageable=True)
         rule = _cp8_rule(module, all_weapons_min_requirement=0, all_weapons_max_requirement=0, skip_unidentified=True)
 
         def reference(_index: int, _rule: SellRule) -> str:
@@ -56123,7 +56488,7 @@ class _CP8ConsumerChecks(_CP8Checks):
 
         explicit = _cp8_capture_plans(module, lambda: _test_protected_items_destroy_default_and_override(module))
         _requirement_contract_expect(len(explicit), 2, 'CP8 explicit stack default and inclusion plans')
-        widget = _CP8ConsumerChecks.plan_widget(module, [_cp8_item(module)])
+        widget = _CP8ConsumerChecks.plan_widget(module, [_mr_verified_cp8_item(module)])
         restore = _CP8Restoration()
         for name in ('sell_rules', 'destroy_rules', 'destroy_include_protected_items'):
             restore.value(widget, name)
@@ -56163,7 +56528,9 @@ class _CP8ConsumerChecks(_CP8Checks):
         restore = _CP8Restoration()
         restore.value(widget, 'sell_rules')
         restore.value(widget, 'cleanup_blacklist_model_ids')
-        item = _cp8_item(module, item_id=301, model_id=111, name='Chaos Axe', requirement=8, is_customized=True)
+        item = _mr_verified_cp8_item(
+            module, item_id=301, model_id=111, name='Chaos Axe', requirement=8, is_customized=True
+        )
         first = _cp8_rule(
             module,
             rule_id='cp8-cleanup-first',
@@ -58352,8 +58719,8 @@ def _cp9_phase(module: types.ModuleType) -> dict[str, object]:
         restore = _CP8Restoration()
         trace: list[str | tuple[str, int]] = []
         claims: list[set[int]] = []
-        protected = _cp8_item(module, item_id=91, model_id=970)
-        sale = _cp8_item(module, item_id=92, model_id=971)
+        protected = _mr_verified_cp8_item(module, item_id=91, model_id=970)
+        sale = _mr_verified_cp8_item(module, item_id=92, model_id=971)
         widget.sell_rules = [_cp9_rule(module)]
         widget.destroy_rules = [
             DestroyRule(enabled=True, kind='destroy_explicit_models', model_ids=[970], keep_count=0)
@@ -62604,8 +62971,8 @@ def _test_cp11_destroy_cross_target(module: types.ModuleType, source: str) -> No
     from Sources.icefox.MerchantRules.planning import PlanResult
 
     f = _CP11LocalFixture(module)
-    first = _cp8_item(module, item_id=11, model_id=501, name="Stack", quantity=5)
-    second = _cp8_item(module, item_id=12, model_id=502, name="Whole", quantity=1)
+    first = _mr_verified_cp8_item(module, item_id=11, model_id=501, name="Stack", quantity=5)
+    second = _mr_verified_cp8_item(module, item_id=12, model_id=502, name="Whole", quantity=1)
     targets = [WhitelistTarget(501, 2)]
     items = [first]
     if source == "later-target":
@@ -62719,7 +63086,7 @@ def _test_cp11_destroy_prefix(module: types.ModuleType, boundary: str) -> None:
     from Sources.icefox.MerchantRules.planning import PlanResult
 
     f = _CP11LocalFixture(module)
-    item = _cp8_item(module, item_id=11, model_id=501, name="Whole", quantity=1)
+    item = _mr_verified_cp8_item(module, item_id=11, model_id=501, name="Whole", quantity=1)
     rule = DestroyRule(enabled=True, kind="destroy_explicit_models", whitelist_targets=[WhitelistTarget(501, 0)])
     failure = RuntimeError("CP11 destroy prefix:" + boundary)
     plan = PlanResult()
@@ -92147,7 +92514,6 @@ def _cp27_vendor_stock_trace(module: Any, family: str) -> dict[str, Any]:
             result = w._offered_items_include_rune_stock([1001], {111})
         head = ["model", "quantity", "value", "type", "rarity", "armor", "mods"]
         tail = [
-            "name",
             "identified",
             "salvageable",
             "customized",
@@ -94087,6 +94453,7 @@ def _test_cp27_vendor_stock_callers(module: types.ModuleType) -> None:
 
 def _cp29_source_inverse(key: str, data: bytes) -> bytes:
     """Recover the complete CP28 input before any inherited projection."""
+    data = _mr_successor_source_inverse(key, data)
     from base64 import b64decode
     from base64 import b85decode
     from hashlib import sha256
@@ -94771,6 +95138,7 @@ def _cp29_trace(module: types.ModuleType, family: str) -> None:
 
 
 def _cp28_owner_inverse(key: str, raw: bytes) -> bytes:
+    raw = _mr_successor_source_inverse(key, raw)
     from base64 import b64decode
     from base64 import b85decode
     from hashlib import sha256
@@ -98011,6 +98379,38 @@ def main() -> int:
                 lambda: _test_catalog_loader_preserves_failure_aggregation_and_import_boundary(module),
             ),
         ]
+        tests.extend(
+            [
+                (
+                    "merchant_rules_safe_labels_catalog_and_no_native_name",
+                    lambda: _test_mr_safe_labels_catalog_and_no_native_name(module),
+                ),
+                (
+                    "merchant_rules_safe_labels_formatters_preserve_fallbacks",
+                    lambda: _test_mr_safe_labels_formatters_preserve_fallbacks(module),
+                ),
+                (
+                    "merchant_rules_protection_assessment_mixed_uncertainty",
+                    lambda: _test_mr_protection_assessment_mixed_uncertainty(module),
+                ),
+                (
+                    "merchant_rules_protection_uncertainty_action_paths",
+                    lambda: _test_mr_protection_uncertainty_action_paths(module),
+                ),
+                (
+                    "merchant_rules_destroy_variant_guard",
+                    lambda: _test_mr_destroy_variant_guard(module),
+                ),
+                (
+                    "merchant_rules_destroy_protection_override_and_auth",
+                    lambda: _test_mr_destroy_protection_override_and_auth(module),
+                ),
+                (
+                    "merchant_rules_successor_source_inverse",
+                    lambda: _test_mr_successor_source_inverse(module),
+                ),
+            ]
+        )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
             salvage_kit_contract_names = {
                 "salvage_kit_model_contract_and_normal_boundary",
@@ -98179,6 +98579,2607 @@ def main() -> int:
         shutil.rmtree(temp_root, ignore_errors=True)
 
 
+# MR-SAFE-LABELS-SUCCESSOR-BLOCK-BEGIN
+def _mr_fixture_identity_evidence(module: types.ModuleType, item: Any) -> Any:
+    evidence_type = module.ItemIdentityEvidence
+    try:
+        model_id = int(getattr(item, "model_id", 0) or 0)
+    except (TypeError, ValueError):
+        model_id = 0
+    try:
+        item_type_id = int(getattr(item, "item_type_id", -1))
+        item_type = module.ItemType(item_type_id)
+    except (TypeError, ValueError):
+        item_type_id = -1
+        item_type = module.ItemType.Unknown
+    if model_id <= 0 or item_type == module.ItemType.Unknown:
+        return evidence_type()
+
+    carrier = bool(
+        getattr(item, "is_weapon_like", False)
+        or getattr(item, "is_armor_piece", False)
+        or item_type_id == int(module.ItemType.Rune_Mod)
+    )
+    if not carrier:
+        return evidence_type(
+            label_status="model_id",
+            typed_identity_status="verified",
+            variant_scope="not_variant",
+            variant_status="not_applicable",
+            modifier_status="not_applicable",
+        )
+
+    raw_modifiers: list[tuple[int, int, int]] = []
+    raw_modifier_error = ""
+    try:
+        for raw in getattr(item, "raw_modifiers", ()) or ():
+            identifier, arg1, arg2 = raw
+            raw_modifiers.append((int(identifier), int(arg1), int(arg2)))
+    except (TypeError, ValueError):
+        raw_modifier_error = "raw modifier evidence is malformed"
+
+    rune_ids: list[str] = []
+    weapon_mod_ids: list[str] = []
+    try:
+        for raw in getattr(item, "rune_identifiers", ()) or ():
+            text = str(raw or "").strip()
+            if text and text not in rune_ids:
+                rune_ids.append(text)
+        for raw in getattr(item, "weapon_mod_identifiers", ()) or ():
+            text = str(raw or "").strip()
+            if text and text not in weapon_mod_ids:
+                weapon_mod_ids.append(text)
+    except TypeError:
+        raw_modifier_error = raw_modifier_error or "rune or weapon-mod identifier evidence is malformed"
+
+    try:
+        matches = tuple(getattr(item, "weapon_mod_matches", ()) or ())
+    except TypeError:
+        matches = ()
+        raw_modifier_error = raw_modifier_error or "weapon-mod match evidence is malformed"
+
+    armor_upgrade_parse_error = str(getattr(item, "armor_upgrade_parse_error", "") or "").strip()
+    modifier_status = "verified"
+    modifier_reason = ""
+    if raw_modifier_error:
+        modifier_status = "ambiguous"
+        modifier_reason = raw_modifier_error
+    elif armor_upgrade_parse_error:
+        modifier_status = "ambiguous"
+        modifier_reason = armor_upgrade_parse_error
+    elif (
+        raw_modifiers and item_type_id == int(module.ItemType.Rune_Mod) and not (rune_ids or weapon_mod_ids or matches)
+    ):
+        modifier_status = "unavailable"
+        modifier_reason = "no rune or weapon-mod identity was recognized"
+
+    variant_scope = "equipment_modifiers"
+    variant_status = "ambiguous"
+    variant_key = ""
+    if item_type_id == int(module.ItemType.Rune_Mod):
+        if rune_ids and matches:
+            modifier_status = "ambiguous"
+            modifier_reason = "both rune and weapon-mod identities were reported"
+            variant_scope = "upgrade_component"
+            variant_status = "ambiguous"
+        elif rune_ids:
+            variant_scope = "rune"
+            if modifier_status != "verified":
+                variant_status = "ambiguous"
+            elif len(rune_ids) == 1:
+                variant_status = "verified"
+                variant_key = f"rune:id:{rune_ids[0]}"
+            else:
+                variant_status = "ambiguous"
+        elif matches:
+            variant_scope = "weapon_mod"
+            if modifier_status != "verified" or len(matches) != 1:
+                variant_status = "ambiguous"
+            else:
+                match = matches[0]
+                match_identifier = str(getattr(match, "identifier", "") or "").strip()
+                target_item_type = str(getattr(match, "target_item_type", "") or "").strip()
+                component_kind = str(getattr(match, "component_kind", "") or "").strip()
+                if match_identifier and target_item_type and component_kind:
+                    variant_status = "verified"
+                    variant_key = f"weapon_mod:{match_identifier}|{target_item_type}|{component_kind}"
+                else:
+                    variant_status = "ambiguous"
+        else:
+            variant_scope = "weapon_mod" if weapon_mod_ids else "upgrade_component"
+            if modifier_status != "verified":
+                variant_status = "ambiguous"
+            elif weapon_mod_ids:
+                variant_status = "ambiguous"
+            else:
+                variant_status = "unidentified"
+    elif modifier_status == "verified":
+        variant_status = "verified"
+        raw_key = ";".join(f"{a}:{b}:{c}" for a, b, c in sorted(raw_modifiers)) or "none"
+        variant_key = f"equipment:raw:{item_type_id}:{model_id}:{raw_key}"
+
+    return evidence_type(
+        label_status="model_id",
+        typed_identity_status="verified",
+        variant_scope=variant_scope,
+        variant_status=variant_status,
+        variant_key=variant_key,
+        modifier_status=modifier_status,
+        modifier_reason=modifier_reason,
+    )
+
+
+def _mr_with_fixture_identity_evidence(module: types.ModuleType, item: Any) -> Any:
+    return replace(item, identity_evidence=_mr_fixture_identity_evidence(module, item))
+
+
+def _mr_verified_cp8_item(module: types.ModuleType, **changes: object) -> Any:
+    return _mr_with_fixture_identity_evidence(module, _cp8_item(module, **changes))
+
+
+def _mr_identity_evidence(module: types.ModuleType, **changes: object) -> Any:
+    values: dict[str, object] = {
+        "label_status": "typed_catalog",
+        "typed_identity_status": "verified",
+        "variant_scope": "not_variant",
+        "variant_status": "not_applicable",
+        "variant_key": "",
+        "modifier_status": "not_applicable",
+        "modifier_reason": "",
+    }
+    values.update(changes)
+    return module.ItemIdentityEvidence(**values)
+
+
+def _mr_install_safe_label_catalog(widget: Any, module: types.ModuleType) -> None:
+    item_type = module.ItemType
+    widget.catalog_by_model_id = {
+        32: {"model_id": 32, "name": "Sycophant's Robes", "item_type": "Salvage"},
+        897: {"model_id": 897, "name": "{0} Sword Hilt", "item_type": "Rune_Mod"},
+        5550: {"model_id": 5550, "name": "Rune / Insignia", "item_type": "Rune_Mod"},
+        19131: {"model_id": 19131, "name": "Radiant Insignia", "item_type": "Rune_Mod"},
+        970: {"model_id": 970, "name": "Test Axe", "item_type": "Axe"},
+    }
+    widget.exact_catalog_by_item_key = {
+        (int(item_type.Bag), 32): {
+            "item_type_id": int(item_type.Bag),
+            "model_id": 32,
+            "name": "Backpack",
+            "item_type": "Bag",
+        },
+        (int(item_type.Salvage), 32): {
+            "item_type_id": int(item_type.Salvage),
+            "model_id": 32,
+            "name": "Sycophant's Robes",
+            "item_type": "Salvage",
+        },
+        (int(item_type.Rune_Mod), 5550): {
+            "item_type_id": int(item_type.Rune_Mod),
+            "model_id": 5550,
+            "name": "Rune",
+            "item_type": "Rune_Mod",
+            "rune_model_kinds": ["rune"],
+            "rune_model_names": [
+                "Rune of Major Vigor",
+                "Rune of Minor Vigor",
+                "Rune of Superior Vigor",
+                "Rune of Clarity",
+                "Rune of Healing",
+            ],
+        },
+        (int(item_type.Rune_Mod), 19131): {
+            "item_type_id": int(item_type.Rune_Mod),
+            "model_id": 19131,
+            "name": "Radiant Insignia",
+            "item_type": "Rune_Mod",
+            "rune_model_kinds": ["insignia"],
+            "rune_model_names": ["Radiant Insignia"],
+        },
+        (int(item_type.Rune_Mod), 897): {
+            "item_type_id": int(item_type.Rune_Mod),
+            "model_id": 897,
+            "name": "{0} Sword Hilt",
+            "item_type": "Rune_Mod",
+            "rune_model_kinds": [],
+            "rune_model_names": ["{0} Sword Hilt"],
+        },
+        (int(item_type.Axe), 970): {
+            "item_type_id": int(item_type.Axe),
+            "model_id": 970,
+            "name": "Test Axe",
+            "item_type": "Axe",
+        },
+    }
+    widget.exact_catalog_untyped_by_model_id = {}
+    widget._rebuild_equipment_typed_entry_index()
+    widget.catalog_alias_to_model_ids = {}
+    widget.catalog_alias_display_names = {}
+    widget.rune_names = {}
+    widget.rune_buy_entries_by_identifier = {}
+    widget.weapon_mod_names = {}
+    widget.weapon_mod_generic_names = {}
+    widget.weapon_mod_variant_names = {}
+
+
+def _test_mr_safe_labels_catalog_and_no_native_name(module: types.ModuleType) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    widget = _make_widget(module)
+    _mr_install_safe_label_catalog(widget, module)
+    item_type = module.ItemType
+    records = {
+        1: (32, int(item_type.Bag), "Bag", ()),
+        2: (32, int(item_type.Salvage), "Salvage", ()),
+        3: (32, int(item_type.Unknown), "Unknown", ()),
+        4: (5550, int(item_type.Rune_Mod), "Rune_Mod", ()),
+        5: (5550, int(item_type.Rune_Mod), "Rune_Mod", ((101, 1, 2),)),
+        6: (19131, int(item_type.Rune_Mod), "Rune_Mod", ()),
+        7: (897, int(item_type.Rune_Mod), "Rune_Mod", ()),
+        8: (32, int(item_type.Axe), "Axe", ()),
+        9: (
+            970,
+            int(item_type.Axe),
+            "Axe",
+            (
+                (module.MODIFIER_IDENTIFIER_ATTRIBUTE_REQUIREMENT << 4, 1, 7),
+                (module.MODIFIER_IDENTIFIER_DAMAGE << 4, 28, 6),
+            ),
+        ),
+        10: (
+            970,
+            int(item_type.Axe),
+            "Axe",
+            (
+                (module.MODIFIER_IDENTIFIER_ATTRIBUTE_REQUIREMENT << 4, 1, 7),
+                (module.MODIFIER_IDENTIFIER_DAMAGE << 4, 28, 6),
+                (0x12340, 1, 2),
+            ),
+        ),
+        11: (
+            970,
+            int(item_type.Axe),
+            "Axe",
+            (
+                (module.MODIFIER_IDENTIFIER_ATTRIBUTE_REQUIREMENT << 4, 1, 7),
+                (module.MODIFIER_IDENTIFIER_DAMAGE << 4, 28, 6),
+                (0x12340, 1, 3),
+            ),
+        ),
+    }
+    name_calls: list[int] = []
+    ns = SimpleNamespace
+
+    def raw_modifiers(item_id: int) -> list[object]:
+        return [
+            ns(
+                GetIdentifier=lambda row=row: row[0],
+                GetArg1=lambda row=row: row[1],
+                GetArg2=lambda row=row: row[2],
+            )
+            for row in records[item_id][3]
+        ]
+
+    item_api = ns(
+        GetModelID=lambda item_id: records[item_id][0],
+        GetName=lambda item_id: name_calls.append(item_id) or "Native Name Must Not Be Read",
+        GetItemType=lambda item_id: (records[item_id][1], records[item_id][2]),
+        Properties=ns(
+            GetQuantity=lambda _item_id: 1,
+            GetValue=lambda _item_id: 100,
+            IsCustomized=lambda _item_id: False,
+            IsInscribable=lambda _item_id: False,
+        ),
+        Rarity=ns(GetRarity=lambda _item_id: (3, "Gold")),
+        Type=ns(
+            IsArmor=lambda _item_id: False,
+            IsMaterial=lambda _item_id: False,
+            IsRareMaterial=lambda _item_id: False,
+            IsTome=lambda _item_id: False,
+        ),
+        Mods=ns(GetModifiers=raw_modifiers),
+        Usage=ns(
+            IsIdentified=lambda _item_id: True,
+            IsSalvageable=lambda _item_id: True,
+            IsIDKit=lambda _item_id: False,
+            IsSalvageKit=lambda _item_id: False,
+        ),
+        Customization=ns(IsStackable=lambda _item_id: False),
+    )
+    evidence_store = widget._inventory_evidence
+
+    def parse(_raw: Any, _parse_type: Any, model_id: int, _db: Any) -> Any:
+        if model_id == 5550:
+            return ns(
+                runes=[ns(rune=ns(identifier="Rune of Major Vigor"))],
+                weapon_mods=[],
+                is_rune=True,
+                requirements=0,
+                damage=(0, 0),
+                shield_armor=(0, 0),
+            )
+        return ns(
+            runes=[],
+            weapon_mods=[],
+            is_rune=False,
+            requirements=0,
+            damage=(0, 0),
+            shield_armor=(0, 0),
+        )
+
+    with (
+        patch.object(module.GLOBAL_CACHE, "Item", item_api, create=True),
+        patch.object(evidence_store, "_parse_modifiers", parse, create=True),
+        patch.object(evidence_store, "_mod_db_load_error", ""),
+    ):
+        bag = widget._build_inventory_item_info(1)
+        salvage = widget._build_inventory_item_info(2)
+        unknown = widget._build_inventory_item_info(3)
+        rune_multi_missing = widget._build_inventory_item_info(4)
+        widget.rune_names["Rune of Major Vigor"] = "Rune of Major Vigor"
+        rune_unique = widget._build_inventory_item_info(5)
+        rune_catalog_unique = widget._build_inventory_item_info(6)
+        broken_mod = widget._build_inventory_item_info(7)
+        cross_type_missing = widget._build_inventory_item_info(8)
+        explicit_model_only = widget._build_inventory_item_info(1, include_runtime_name=False)
+
+    for item in (
+        bag,
+        salvage,
+        unknown,
+        rune_multi_missing,
+        rune_unique,
+        rune_catalog_unique,
+        broken_mod,
+        cross_type_missing,
+        explicit_model_only,
+    ):
+        _expect(item is not None, "MR safe-label inventory build must succeed")
+    _expect(name_calls == [], f"MR safe labels must not request native item names: {name_calls!r}")
+    _expect(bag.name == "Backpack (32)", f"typed Bag label, got {bag.name!r}")
+    _expect(salvage.name == "Sycophant's Robes (32)", f"typed Salvage label, got {salvage.name!r}")
+    _expect(unknown.name == "Model 32", f"unavailable item type must use Model ID, got {unknown.name!r}")
+    _expect(unknown.identity_evidence.typed_identity_status == "unavailable", "unknown type evidence")
+    _expect(
+        cross_type_missing.name == "Model 32",
+        f"cross-type collision must not use the flat catalog winner, got {cross_type_missing.name!r}",
+    )
+    _expect(
+        rune_multi_missing.name == "Rune (5550)",
+        f"multi-variant rune without identifier must use a generic label, got {rune_multi_missing.name!r}",
+    )
+    _expect(
+        rune_multi_missing.identity_evidence.variant_status == "unidentified",
+        "multi-variant rune without identifier must remain unidentified",
+    )
+    _expect(
+        rune_unique.name == "Rune of Major Vigor (5550)",
+        f"unique rune identifier label, got {rune_unique.name!r}",
+    )
+    _expect(
+        rune_unique.identity_evidence.variant_key == "rune:id:Rune of Major Vigor",
+        "unique rune structured variant key",
+    )
+    _expect(
+        rune_catalog_unique.name == "Radiant Insignia (19131)",
+        f"single-variant rune catalog label, got {rune_catalog_unique.name!r}",
+    )
+    _expect(
+        rune_catalog_unique.identity_evidence.variant_status == "verified",
+        "single-variant typed rune catalog evidence",
+    )
+    _expect(
+        broken_mod.name == "Upgrade Component (897)",
+        f"template artifact must fall back to a generic label, got {broken_mod.name!r}",
+    )
+    _expect(
+        "{" not in broken_mod.name and "Unknown" not in broken_mod.name,
+        "fallback must not show unresolved template text or Unknown",
+    )
+    _expect(
+        explicit_model_only.name == "Model 32",
+        "include_runtime_name=False must preserve Model ID behavior",
+    )
+
+    with (
+        patch.object(module.GLOBAL_CACHE, "Item", item_api, create=True),
+        patch.object(evidence_store, "_parse_modifiers", parse, create=True),
+        patch.object(evidence_store, "_mod_db_load_error", ""),
+    ):
+        healthy_no_mod_weapon = widget._build_inventory_item_info(9)
+        with patch.object(
+            widget,
+            "_resolve_inventory_item_identity",
+            side_effect=RuntimeError("resolver failure sentinel"),
+        ):
+            resolver_failed_a = widget._build_inventory_item_info(10)
+            resolver_failed_b = widget._build_inventory_item_info(11)
+            resolver_failed_bag = widget._build_inventory_item_info(1)
+        with patch.object(
+            widget,
+            "_resolve_inventory_item_identity",
+            return_value=("Unverified Specific Name", None),
+        ):
+            malformed_resolver_weapon = widget._build_inventory_item_info(9)
+
+    _expect(healthy_no_mod_weapon is not None, "healthy no-mod weapon must build")
+    _expect(
+        healthy_no_mod_weapon.identity_evidence.modifier_status == "verified"
+        and healthy_no_mod_weapon.identity_evidence.variant_status == "verified",
+        f"healthy verified no-mod builder evidence must remain verified: {healthy_no_mod_weapon.identity_evidence!r}",
+    )
+    mod_rule = module._normalize_sell_rule(
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_WEAPONS,
+            rule_id="mr-healthy-no-mod",
+            rarities=_rarity_flags("gold"),
+            skip_customized=False,
+            skip_unidentified=False,
+            protected_weapon_mod_identifiers=["Cruel"],
+        )
+    )
+    healthy_assessment = widget._get_hard_protection_assessment(healthy_no_mod_weapon, [(0, mod_rule)])
+    _expect(
+        healthy_assessment.state == "unprotected",
+        f"healthy verified no-mod weapon must not be blocked by a mod rule: {healthy_assessment!r}",
+    )
+    mr05_widget = _make_widget(module)
+    mr05_widget.sell_rules = [
+        module._normalize_sell_rule(
+            module.SellRule(
+                enabled=True,
+                kind=module.SELL_KIND_WEAPONS,
+                rarities=_rarity_flags("gold"),
+                skip_customized=True,
+                skip_unidentified=True,
+            )
+        )
+    ]
+    mr05_widget._get_supported_context = lambda *, passive=False: (
+        True,
+        "Ready",
+        {
+            module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+            module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+            module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+            module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+            module.MERCHANT_TYPE_STORAGE: None,
+        },
+    )
+    mr05_widget._collect_inventory_items = lambda: [healthy_no_mod_weapon]
+    original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
+    try:
+        module.GLOBAL_CACHE.Inventory = SimpleNamespace(IsStorageOpen=lambda: False)
+        mr05_plan = mr05_widget._build_plan()
+    finally:
+        module.GLOBAL_CACHE.Inventory = original_inventory
+    _expect(
+        [
+            (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity)
+            for sale in mr05_plan.merchant_sales
+        ]
+        == [(9, 970, 1, 0)],
+        f"real builder-backed equippable MR-05 sale must still emit its whole-item record: {mr05_plan!r}",
+    )
+
+    for resolver_item in (resolver_failed_a, resolver_failed_b, resolver_failed_bag, malformed_resolver_weapon):
+        _expect(resolver_item is not None, "builder fallback must tolerate resolver failures and malformed evidence")
+    _expect(
+        resolver_failed_a.name == "Model 970" and resolver_failed_b.name == "Model 970",
+        "resolver failure must use the honest model-only display fallback",
+    )
+    _expect(
+        resolver_failed_a.identity_evidence.variant_scope != "not_variant"
+        and resolver_failed_a.identity_evidence.variant_status != "verified"
+        and resolver_failed_b.identity_evidence.variant_status != "verified",
+        f"resolver failure must not synthesize verified variant evidence: "
+        f"{resolver_failed_a.identity_evidence!r} / {resolver_failed_b.identity_evidence!r}",
+    )
+    _expect(
+        resolver_failed_bag.identity_evidence.typed_identity_status == "verified",
+        "resolver failure on a non-carrier must not erase the builder-verified type",
+    )
+    _expect(
+        widget._get_hard_protection_assessment(resolver_failed_bag, []).state == "unprotected",
+        "resolver failure on a non-carrier must not blanket-block unrelated protections",
+    )
+    resolver_split = _mr_plan_with_destroy(
+        module,
+        [resolver_failed_a, resolver_failed_b],
+        keep_count=1,
+        model_id=970,
+    )
+    _expect(
+        not resolver_split.destroy_actions
+        and any("Cannot choose which matching items" in entry.reason for entry in resolver_split.entries),
+        f"resolver-exception variant evidence must block a meaningful Destroy split: {resolver_split!r}",
+    )
+    resolver_single_source = replace(resolver_failed_a, quantity=5)
+    resolver_single = _mr_plan_with_destroy(
+        module,
+        [resolver_single_source],
+        keep_count=2,
+        model_id=970,
+    )
+    _expect(
+        len(resolver_single.destroy_actions) == 1
+        and resolver_single.destroy_actions[0].quantity_to_destroy == 3
+        and resolver_single.destroy_actions[0].keep_quantity == 2,
+        f"a single typed candidate with no variant choice may still proceed: {resolver_single!r}",
+    )
+    _expect(
+        malformed_resolver_weapon.name == "Model 970"
+        and malformed_resolver_weapon.identity_evidence.variant_status != "verified"
+        and malformed_resolver_weapon.identity_evidence.modifier_status != "verified",
+        f"malformed resolver evidence must not leak a guessed label or verified safety: "
+        f"{malformed_resolver_weapon!r}",
+    )
+
+
+def _test_mr_safe_labels_formatters_preserve_fallbacks(module: types.ModuleType) -> None:
+    widget = _make_widget(module)
+    _mr_install_safe_label_catalog(widget, module)
+    widget.exact_catalog_by_item_key[(int(module.ItemType.Bag), 33)] = {
+        "item_type_id": int(module.ItemType.Bag),
+        "model_id": 33,
+        "name": "Traveler's Backpack",
+        "item_type": "Bag",
+    }
+    widget._rebuild_equipment_typed_entry_index()
+    fallback_item = replace(
+        _cp8_item(
+            module,
+            item_id=700,
+            model_id=32,
+            name="Model 32",
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+        ),
+        identity_evidence=_mr_identity_evidence(
+            module,
+            label_status="model_id",
+            typed_identity_status="verified",
+        ),
+    )
+    _expect(
+        widget._format_inventory_shortcut_item_name(fallback_item) == "Model 32",
+        "shortcut item name must preserve honest Model ID fallback",
+    )
+    _expect(
+        widget._format_inventory_shortcut_base_item_name(fallback_item) == "Model 32",
+        "shortcut base name must not replace Model ID with flat catalog winner",
+    )
+    _expect(
+        widget._format_inventory_item_log_label(fallback_item) == "Model 32",
+        "log label must preserve honest Model ID fallback",
+    )
+    _expect(
+        widget._get_requirement_rule_item_label(fallback_item) == "Model 32",
+        "requirement formatter must not replace cross-type fallback with flat catalog name",
+    )
+    for entry_label, expected in (
+        ("Model 32", "Model 32"),
+        ("Rune (5550)", "Rune (5550)"),
+        ("Backpack (32)", "Backpack (32)"),
+    ):
+        entry = module.ExecutionPlanEntry(
+            action_type="sell",
+            merchant_type=module.MERCHANT_TYPE_MERCHANT,
+            label=entry_label,
+            quantity=1,
+            state=module.PLAN_STATE_SKIPPED,
+            reason="test",
+            model_id=32 if "32" in entry_label else 5550,
+        )
+        _expect(
+            widget._format_preview_item_label(entry) == expected,
+            f"preview formatter must preserve {entry_label!r}",
+        )
+    _expect(
+        widget._format_collision_safe_model_label(32) == "Model 32",
+        "model-only preview label must stay generic for a cross-type collision",
+    )
+    _expect(
+        widget._format_collision_safe_model_label(33) == "Traveler's Backpack (33)",
+        "model-only preview label should use an unambiguous typed catalog name",
+    )
+    broken_entry = module.ExecutionPlanEntry(
+        action_type="sell",
+        merchant_type=module.MERCHANT_TYPE_MERCHANT,
+        label="{0} Sword Hilt",
+        quantity=1,
+        state=module.PLAN_STATE_SKIPPED,
+        reason="test",
+        model_id=897,
+    )
+    broken_label = widget._format_preview_item_label(broken_entry)
+    _expect("{" not in broken_label and "Model 897" == broken_label, f"preview template fallback, got {broken_label!r}")
+
+    for raw_label in ("{0}", "{1}", "Unknown", "Unknown Item", "{0} Sword Hilt"):
+        model_less_entry = module.ExecutionPlanEntry(
+            action_type="sell",
+            merchant_type=module.MERCHANT_TYPE_MERCHANT,
+            label=raw_label,
+            quantity=1,
+            state=module.PLAN_STATE_SKIPPED,
+            reason="test",
+            model_id=0,
+        )
+        safe_label = widget._format_preview_item_label(model_less_entry)
+        _expect(
+            safe_label == "Unknown Item"
+            and "{" not in safe_label
+            and safe_label.casefold() != "unknown",
+            f"modelless preview must not leak placeholder/catalog Unknown label {raw_label!r}: got {safe_label!r}",
+        )
+
+
+def _mr_armor_item(
+    module: types.ModuleType,
+    *,
+    item_id: int,
+    model_id: int = 5550,
+    name: str = "Test Armor",
+    parse_error: bool = True,
+    quantity: int = 1,
+) -> InventoryItemInfo:
+    error = "unknown or malformed Rune/Insignia carrier signature: (9224, 1, 2)" if parse_error else ""
+    identity = _mr_identity_evidence(
+        module,
+        variant_scope="equipment_modifiers",
+        variant_status="ambiguous" if parse_error else "verified",
+        variant_key="" if parse_error else f"equipment:raw:{int(module.ItemType.Chestpiece)}:{model_id}:1:2:3",
+        modifier_status="ambiguous" if parse_error else "verified",
+        modifier_reason=error,
+    )
+    return replace(
+        _cp8_item(
+            module,
+            item_id=item_id,
+            model_id=model_id,
+            name=name,
+            quantity=quantity,
+            item_type_id=int(module.ItemType.Chestpiece),
+            item_type_name="Chestpiece",
+            is_weapon_like=False,
+            is_armor_piece=True,
+            salvageable=True,
+            raw_modifiers=((1, 2, 3),) if not parse_error else (),
+            armor_upgrade_parse_error=error,
+        ),
+        identity_evidence=identity,
+    )
+
+
+def _mr_armor_rule(module: types.ModuleType, **changes: object) -> SellRule:
+    rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_ARMOR,
+        rule_id="mr-safe-armor",
+        name="Armor safety",
+        rarities=_rarity_flags("gold"),
+        skip_customized=False,
+        skip_unidentified=False,
+    )
+    return module._normalize_sell_rule(replace(rule, **changes))
+
+
+def _mr_requirement_rule(module: types.ModuleType, **changes: object) -> SellRule:
+    rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        rule_id="mr-safe-requirement",
+        name="Weapon requirements",
+        rarities=_rarity_flags("gold"),
+        skip_customized=False,
+        skip_unidentified=False,
+        all_weapons_min_requirement=1,
+        all_weapons_max_requirement=8,
+    )
+    return module._normalize_sell_rule(replace(rule, **changes))
+
+
+def _test_mr_protection_assessment_mixed_uncertainty(module: types.ModuleType) -> None:
+    widget = _make_widget(module)
+    combined_rule = _mr_armor_rule(
+        module,
+        blacklist_model_ids=[5550],
+        protected_rune_identifiers=["Rune of Major Vigor"],
+    )
+    uncertain_rule = _mr_armor_rule(
+        module,
+        rule_id="mr-rune-only",
+        protected_rune_identifiers=["Rune of Major Vigor"],
+    )
+    uncertain_item = _mr_armor_item(module, item_id=801, parse_error=True)
+    clean_item = _mr_armor_item(module, item_id=802, parse_error=False)
+
+    mixed = widget._get_hard_protection_assessment(uncertain_item, [(0, combined_rule)])
+    _expect(mixed.state == "uncertain", f"mixed known plus uncertain must stay uncertain: {mixed!r}")
+    for expected in (
+        "Blacklisted model.",
+        "armor rune/insignia protection",
+        "unknown or malformed",
+        "cannot be overridden",
+    ):
+        _expect(expected in mixed.reason, f"mixed uncertainty reason must include {expected!r}: {mixed.reason!r}")
+    hit = widget._get_hard_protection_hit(uncertain_item, [(0, combined_rule)])
+    _expect(
+        hit is not None and hit[1].startswith("Protection uncertain:"),
+        f"hard protection hit must expose uncertainty: {hit!r}",
+    )
+
+    clean = widget._get_hard_protection_assessment(clean_item, [(0, combined_rule)])
+    _expect(clean.state == "protected" and clean.reason == "Blacklisted model.", f"known override state: {clean!r}")
+    _expect(
+        widget._get_hard_protection_hit(clean_item, [(0, combined_rule)])
+        == ("merchant", "Hard-protected by Armor safety (#1): Blacklisted model."),
+        "known protection wording must be preserved when evidence is complete",
+    )
+
+    display_only = replace(
+        _mr_armor_item(module, item_id=803, parse_error=False, name="Model 5550"),
+        identity_evidence=_mr_identity_evidence(
+            module,
+            label_status="model_id",
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw",
+            modifier_status="verified",
+        ),
+    )
+    _expect(
+        widget._get_hard_protection_assessment(display_only, [(0, uncertain_rule)]).state == "unprotected",
+        "missing display name alone must not block an item with verified protection evidence",
+    )
+
+    unknown_type = replace(
+        clean_item,
+        item_type_id=int(module.ItemType.Unknown),
+        item_type_name="Unknown",
+        identity_evidence=_mr_identity_evidence(
+            module,
+            label_status="model_id",
+            typed_identity_status="unavailable",
+            modifier_status="verified",
+        ),
+    )
+    unknown_assessment = widget._get_hard_protection_assessment(unknown_type, [(0, combined_rule)])
+    _expect(
+        unknown_assessment.state == "uncertain"
+        and "item type is unavailable" in unknown_assessment.reason,
+        f"typed identity uncertainty must block applicable equipment protection: {unknown_assessment!r}",
+    )
+    _expect(
+        widget._get_hard_protection_assessment(unknown_type, []).state == "unprotected",
+        "unknown type with no applicable protection rules must not be indiscriminately blocked",
+    )
+    inapplicable_weapon_rule = _mr_requirement_rule(
+        module,
+        rule_id="mr-inapplicable-untyped-rule",
+        all_weapons_min_requirement=0,
+        all_weapons_max_requirement=0,
+        blacklist_model_ids=[111],
+        skip_customized=True,
+        skip_unidentified=True,
+    )
+    untyped_white_item = replace(
+        _cp8_item(module, item_id=819, model_id=456, rarity="White"),
+        identity_evidence=None,
+    )
+    _expect(
+        widget._get_hard_protection_assessment(
+            untyped_white_item,
+            [(0, inapplicable_weapon_rule)],
+        ).state
+        == "unprotected",
+        "an untyped item must not be blocked by a rule whose rarity/model protections cannot apply",
+    )
+    untyped_gold_item = replace(untyped_white_item, item_id=818, rarity="Gold")
+    _expect(
+        widget._get_hard_protection_assessment(
+            untyped_gold_item,
+            [(0, inapplicable_weapon_rule)],
+        ).state
+        == "uncertain",
+        "an untyped matching-rarity item must stay uncertain for applicable equipment skip protections",
+    )
+
+    threshold_rule = module._normalize_sell_rule(
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_WEAPONS,
+            rule_id="mr-mod-threshold",
+            rarities=_rarity_flags("gold"),
+            skip_customized=False,
+            skip_unidentified=False,
+            protected_weapon_mod_thresholds=[module.WeaponModThresholdRule(identifier="Cruel", min_value=4)],
+        )
+    )
+    missing_value_item = replace(
+        _cp8_item(module, item_id=804, model_id=970),
+        weapon_mod_identifiers=["Cruel"],
+        weapon_mod_matches=[],
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="weapon_mod",
+            variant_status="ambiguous",
+            modifier_status="verified",
+        ),
+    )
+    missing_value = widget._get_hard_protection_assessment(missing_value_item, [(0, threshold_rule)])
+    _expect(
+        missing_value.state == "uncertain"
+        and "value for protected weapon mod 'Cruel' is unavailable" in missing_value.reason,
+        f"missing threshold value must be uncertain: {missing_value!r}",
+    )
+    conflicting_value_item = replace(
+        missing_value_item,
+        weapon_mod_matches=[
+            _make_weapon_mod_match(module, "Cruel", 5, target_item_type="Axe", component_kind="AxeHaft"),
+            _make_weapon_mod_match(module, "Cruel", 2, target_item_type="Axe", component_kind="AxeHaft"),
+        ],
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="weapon_mod",
+            variant_status="ambiguous",
+            modifier_status="verified",
+        ),
+    )
+    conflicting_value = widget._get_hard_protection_assessment(
+        conflicting_value_item,
+        [(0, threshold_rule)],
+    )
+    _expect(
+        conflicting_value.state == "uncertain"
+        and "conflicting values were reported for protected weapon mod 'Cruel'" in conflicting_value.reason,
+        f"conflicting threshold values must be uncertain: {conflicting_value!r}",
+    )
+    plain_weapon = replace(
+        _cp8_item(module, item_id=805, model_id=970),
+        name="Unknown Item",
+        weapon_mod_identifiers=[],
+        weapon_mod_matches=[],
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw",
+            modifier_status="verified",
+        ),
+    )
+    _expect(
+        widget._get_hard_protection_assessment(plain_weapon, [(0, threshold_rule)]).state == "unprotected",
+        "a healthy weapon with no mod matches must not be marked uncertain",
+    )
+
+    rune_rule = _mr_armor_rule(
+        module,
+        rule_id="mr-standalone-rune",
+        include_standalone_runes=True,
+        protected_rune_identifiers=["Rune of Major Vigor"],
+    )
+    ambiguous_rune = replace(
+        _cp8_item(
+            module,
+            item_id=806,
+            model_id=5550,
+            name="Rune (5550)",
+            item_type_id=int(module.ItemType.Rune_Mod),
+            item_type_name="Rune_Mod",
+            is_weapon_like=False,
+            is_armor_piece=False,
+        ),
+        standalone_kind=module.RUNE_STANDALONE_KIND,
+        rune_identifiers=["Rune of Major Vigor", "Rune of Clarity"],
+        identity_evidence=_mr_identity_evidence(
+            module,
+            label_status="generic",
+            variant_scope="rune",
+            variant_status="ambiguous",
+            modifier_status="verified",
+        ),
+    )
+    ambiguous_assessment = widget._get_hard_protection_assessment(ambiguous_rune, [(0, rune_rule)])
+    _expect(
+        ambiguous_assessment.state == "uncertain"
+        and "multiple rune/insignia identifiers" in ambiguous_assessment.reason,
+        f"ambiguous rune identity must be uncertain: {ambiguous_assessment!r}",
+    )
+
+    default_evidence = module.ItemIdentityEvidence()
+    _expect(
+        default_evidence.typed_identity_status != "verified"
+        and default_evidence.modifier_status not in {"verified", "not_applicable"}
+        and default_evidence.variant_status not in {"verified", "not_applicable"},
+        f"ItemIdentityEvidence defaults must be fail-closed: {default_evidence!r}",
+    )
+
+    requirement_rule = _mr_requirement_rule(module, rule_id="mr-requirement-evidence")
+    legacy_weapon = _cp8_item(module, item_id=820, model_id=970, requirement=7)
+    legacy_assessment = widget._get_hard_protection_assessment(legacy_weapon, [(0, requirement_rule)])
+    _expect(
+        legacy_assessment.state == "uncertain"
+        and "requirement" in legacy_assessment.reason.casefold()
+        and "evidence" in legacy_assessment.reason.casefold(),
+        f"default/legacy identity evidence must not verify a requirement protection: {legacy_assessment!r}",
+    )
+
+    explicit_weapon = replace(
+        legacy_weapon,
+        item_id=821,
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw:verified",
+            modifier_status="verified",
+        ),
+    )
+    for label, bad_evidence in (
+        ("None", None),
+        ("malformed object", "not-item-identity-evidence"),
+        (
+            "unrecognized status",
+            _mr_identity_evidence(
+                module,
+                variant_scope="equipment_modifiers",
+                variant_status="verified",
+                variant_key="equipment:raw:verified",
+                modifier_status="future-status",
+                modifier_reason="unrecognized modifier provider state",
+            ),
+        ),
+        (
+            "not-applicable carrier",
+            _mr_identity_evidence(
+                module,
+                variant_scope="equipment_modifiers",
+                variant_status="verified",
+                variant_key="equipment:raw:verified",
+                modifier_status="not_applicable",
+                modifier_reason="",
+            ),
+        ),
+    ):
+        bad_item = replace(explicit_weapon, item_id=822, identity_evidence=bad_evidence)
+        bad_assessment = widget._get_hard_protection_assessment(bad_item, [(0, requirement_rule)])
+        _expect(
+            bad_assessment.state == "uncertain"
+            and "requirement" in bad_assessment.reason.casefold(),
+            f"{label} identity evidence must not imply verified requirement safety: {bad_assessment!r}",
+        )
+
+    requirement_sources = (
+        ("unavailable", "mods.json catalog failed to load: disk read failed"),
+        ("ambiguous", "modifiers.json parser failed on requirement record"),
+        ("conflicting", "two parsed requirement records disagree"),
+        ("unverified", "modifier provider returned no attestation"),
+        ("unavailable", "no item modifier data was available: upstream provider omitted data"),
+    )
+    for status, source_reason in requirement_sources:
+        source_item = replace(
+            explicit_weapon,
+            item_id=823,
+            identity_evidence=_mr_identity_evidence(
+                module,
+                variant_scope="equipment_modifiers",
+                variant_status="verified",
+                variant_key="equipment:raw:verified",
+                modifier_status=status,
+                modifier_reason=source_reason,
+            ),
+        )
+        source_assessment = widget._get_hard_protection_assessment(source_item, [(0, requirement_rule)])
+        _expect(
+            source_assessment.state == "uncertain"
+            and source_reason in source_assessment.reason
+            and "cannot be overridden" in source_assessment.reason.casefold(),
+            f"requirement protection must fail closed for {status} evidence from {source_reason!r}: "
+            f"{source_assessment!r}",
+        )
+
+    mixed_requirement_rule = _mr_requirement_rule(
+        module,
+        rule_id="mr-mixed-requirement",
+        blacklist_model_ids=[970],
+    )
+    mixed_requirement_item = replace(
+        explicit_weapon,
+        item_id=824,
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw:verified",
+            modifier_status="unavailable",
+            modifier_reason="mods.json catalog failed to load",
+        ),
+    )
+    mixed_requirement = widget._get_hard_protection_assessment(
+        mixed_requirement_item,
+        [(0, mixed_requirement_rule)],
+    )
+    _expect(
+        mixed_requirement.state == "uncertain"
+        and "Blacklisted model." in mixed_requirement.reason
+        and "mods.json catalog failed to load" in mixed_requirement.reason
+        and "cannot be overridden" in mixed_requirement.reason.casefold(),
+        f"known requirement-independent protection must not erase unresolved requirement evidence: "
+        f"{mixed_requirement!r}",
+    )
+
+
+def _test_mr_protection_uncertainty_action_paths(module: types.ModuleType) -> None:
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    widget = _make_widget(module)
+    combined_rule = _mr_armor_rule(
+        module,
+        blacklist_model_ids=[5550],
+        protected_rune_identifiers=["Rune of Major Vigor"],
+    )
+    known_rule = _mr_armor_rule(module, rule_id="mr-known", blacklist_model_ids=[5550])
+    uncertain_item = _mr_armor_item(module, item_id=811, parse_error=True)
+
+    plan = module.PlanResult()
+    claimed: set[int] = set()
+    widget._sale_planner.allocate_inventory_sales(
+        plan,
+        [uncertain_item],
+        [(0, combined_rule)],
+        [(0, combined_rule)],
+        claimed,
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        [],
+        [],
+        policy=widget._protection_policy,
+        consumable_crafter_only=False,
+        supported_map=True,
+        storage_context_ready=False,
+        supported_reason="",
+    )
+    sell_entries = [entry for entry in plan.entries if entry.action_type == "sell" and entry.quantity > 0]
+    _expect(
+        len(sell_entries) == 1
+        and "Protection uncertain" in sell_entries[0].reason
+        and "armor rune/insignia protection" in sell_entries[0].reason,
+        f"sell planning must display the uncertainty reason: {sell_entries!r}",
+    )
+    _expect(
+        sell_entries[0].status_hint == module.PREVIEW_STATUS_BLOCKED
+        and module._classify_skipped_preview_entry(sell_entries[0]) == module.PREVIEW_STATUS_BLOCKED,
+        f"uncertain inventory sell preview must classify as blocked, not protected: {sell_entries[0]!r}",
+    )
+    _expect(not plan.merchant_sell_item_ids and 811 in claimed, "uncertain sale must remain skipped and claimed")
+
+    known_item = _mr_armor_item(module, item_id=812, parse_error=False)
+    known_plan = module.PlanResult()
+    known_claimed: set[int] = set()
+    widget._sale_planner.allocate_inventory_sales(
+        known_plan,
+        [known_item],
+        [(0, known_rule)],
+        [],
+        known_claimed,
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        [],
+        [],
+        policy=widget._protection_policy,
+        consumable_crafter_only=False,
+        supported_map=True,
+        storage_context_ready=False,
+        supported_reason="",
+    )
+    known_sell_entries = [entry for entry in known_plan.entries if entry.action_type == "sell" and entry.quantity > 0]
+    _expect(
+        len(known_sell_entries) == 1
+        and "Blacklisted model." in known_sell_entries[0].reason
+        and known_sell_entries[0].status_hint == module.PREVIEW_STATUS_PROTECTED
+        and module._classify_skipped_preview_entry(known_sell_entries[0]) == module.PREVIEW_STATUS_PROTECTED,
+        f"known-protected inventory sell preview must remain classified as protected: {known_sell_entries!r}",
+    )
+
+    requirement_rule = _mr_requirement_rule(
+        module,
+        rule_id="mr-requirement-sell-preview",
+        blacklist_model_ids=[970],
+    )
+    catalog_failed_weapon = replace(
+        _cp8_item(module, item_id=813, model_id=970, requirement=7),
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw:813",
+            modifier_status="unavailable",
+            modifier_reason="mods.json catalog failed to load",
+        ),
+    )
+    requirement_plan = module.PlanResult()
+    widget._sale_planner.allocate_inventory_sales(
+        requirement_plan,
+        [catalog_failed_weapon],
+        [(0, requirement_rule)],
+        [],
+        set(),
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        [],
+        [],
+        policy=widget._protection_policy,
+        consumable_crafter_only=False,
+        supported_map=True,
+        storage_context_ready=False,
+        supported_reason="",
+    )
+    requirement_sell_entries = [
+        entry for entry in requirement_plan.entries if entry.action_type == "sell" and entry.quantity > 0
+    ]
+    _expect(
+        len(requirement_sell_entries) == 1
+        and "Protection uncertain" in requirement_sell_entries[0].reason
+        and "Blacklisted model." in requirement_sell_entries[0].reason
+        and "mods.json catalog failed to load" in requirement_sell_entries[0].reason
+        and requirement_sell_entries[0].status_hint == module.PREVIEW_STATUS_BLOCKED
+        and module._classify_skipped_preview_entry(requirement_sell_entries[0])
+        == module.PREVIEW_STATUS_BLOCKED,
+        f"requirement uncertainty must be visible and blocked in inventory sell preview: "
+        f"{requirement_sell_entries!r}",
+    )
+
+    salvage_reason = widget._get_salvage_candidate_block_reason(uncertain_item, [(0, combined_rule)])
+    _expect(
+        salvage_reason.startswith("uncertain protection: Protection uncertain:"),
+        f"salvage planning must expose uncertainty and evidence: {salvage_reason!r}",
+    )
+    salvage_summary = widget._format_salvage_summary(
+        module.ExecutionPhaseOutcome(label="MR Salvage", measure_label="items"),
+        {salvage_reason: 1},
+    )
+    _expect(
+        "Protection uncertain" in salvage_summary and "armor rune/insignia protection" in salvage_summary,
+        f"salvage execution summary must show the uncertainty reason: {salvage_summary!r}",
+    )
+
+    xunlai_rule = module._normalize_sell_rule(
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_EXPLICIT_MODELS,
+            rule_id="mr-xunlai-safe",
+            whitelist_targets=[module.WhitelistTarget(model_id=5550, keep_count=0)],
+            sell_from_xunlai=True,
+        )
+    )
+    widget.sell_rules = [combined_rule, xunlai_rule]
+    previews: list[Any] = []
+    transfers, _adjusted = widget._plan_xunlai_sell_withdrawals(
+        [(1, xunlai_rule)],
+        [],
+        [uncertain_item],
+        [],
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        protected_preview_entries=previews,
+    )
+    _expect(not transfers, "uncertain Xunlai source must not be withdrawn")
+    _expect(
+        len(previews) == 1
+        and "Protection uncertain" in previews[0].reason
+        and "armor rune/insignia protection" in previews[0].reason,
+        f"Xunlai preview must show uncertainty: {previews!r}",
+    )
+    _expect(
+        previews[0].status_hint == module.PREVIEW_STATUS_BLOCKED
+        and module._classify_skipped_preview_entry(previews[0]) == module.PREVIEW_STATUS_BLOCKED
+        and "protects it from sale" not in previews[0].reason.casefold(),
+        f"uncertain Xunlai preview must be blocked and must not claim a definite match: {previews[0]!r}",
+    )
+
+    widget.sell_rules = [known_rule, xunlai_rule]
+    known_previews: list[Any] = []
+    known_transfers, _known_adjusted = widget._plan_xunlai_sell_withdrawals(
+        [(1, xunlai_rule)],
+        [],
+        [known_item],
+        [],
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        protected_preview_entries=known_previews,
+    )
+    _expect(
+        not known_transfers
+        and len(known_previews) == 1
+        and known_previews[0].status_hint == module.PREVIEW_STATUS_PROTECTED
+        and module._classify_skipped_preview_entry(known_previews[0]) == module.PREVIEW_STATUS_PROTECTED
+        and "protects it from sale" in known_previews[0].reason.casefold()
+        and "Blacklisted model." in known_previews[0].reason,
+        f"known-protected Xunlai preview must remain clearly protected: {known_previews!r}",
+    )
+
+    requirement_xunlai_rule = module._normalize_sell_rule(
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_EXPLICIT_MODELS,
+            rule_id="mr-xunlai-requirement-safe",
+            whitelist_targets=[module.WhitelistTarget(model_id=970, keep_count=0)],
+            sell_from_xunlai=True,
+        )
+    )
+    widget.sell_rules = [requirement_rule, requirement_xunlai_rule]
+    requirement_previews: list[Any] = []
+    requirement_transfers, _requirement_adjusted = widget._plan_xunlai_sell_withdrawals(
+        [(1, requirement_xunlai_rule)],
+        [],
+        [catalog_failed_weapon],
+        [],
+        {module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0)},
+        protected_preview_entries=requirement_previews,
+    )
+    _expect(
+        not requirement_transfers
+        and len(requirement_previews) == 1
+        and "Protection uncertain" in requirement_previews[0].reason
+        and "mods.json catalog failed to load" in requirement_previews[0].reason
+        and requirement_previews[0].status_hint == module.PREVIEW_STATUS_BLOCKED
+        and module._classify_skipped_preview_entry(requirement_previews[0]) == module.PREVIEW_STATUS_BLOCKED
+        and "protects it from sale" not in requirement_previews[0].reason.casefold(),
+        f"requirement uncertainty must stay blocked in Xunlai preview: {requirement_previews!r}",
+    )
+    withdraw_calls: list[tuple[int, int]] = []
+    withdrawal = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="xunlai_sell:mr-xunlai-safe:model:5550",
+        label=uncertain_item.name,
+        item_id=uncertain_item.item_id,
+        quantity=1,
+        model_id=uncertain_item.model_id,
+        item_type_id=int(module.ItemType.Chestpiece),
+    )
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(widget, "_wait_for_merchant_rules_lifecycle", lambda **_k: _return_generator(1)))
+        stack.enter_context(patch.object(widget, "_is_storage_open", lambda: True))
+        stack.enter_context(patch.object(widget, "_get_bag_item_ids", lambda _ids: [uncertain_item.item_id]))
+        stack.enter_context(patch.object(widget, "_build_inventory_item_info", lambda _id: uncertain_item))
+        stack.enter_context(patch.object(widget, "_get_typed_live_item_identity_error", lambda *_a, **_k: ""))
+        stack.enter_context(patch.object(widget, "_character_profile_gate_block_reason", lambda: ""))
+        stack.enter_context(patch.object(widget, "_collect_enabled_sell_rules", lambda: [(0, combined_rule)]))
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+                create=True,
+            )
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Inventory",
+                SimpleNamespace(
+                    GetModelCount=lambda _model_id: 0,
+                    WithdrawItemFromStorage=lambda item_id, ammount: withdraw_calls.append((item_id, ammount)) or False,
+                ),
+                create=True,
+            )
+        )
+        withdrawal_outcome = _drain_generator_return(widget._execute_storage_transfers([withdrawal], phase_label="Xunlai"))
+    _expect(not withdraw_calls, "uncertain Xunlai withdrawal must not call the native move")
+    _expect(withdrawal_outcome.timeout_failures == 1, f"withdrawal denial accounting: {withdrawal_outcome!r}")
+    storage_feedback = widget._consume_storage_phase_feedback()
+    _expect(
+        "Protection uncertain" in storage_feedback and "armor rune/insignia protection" in storage_feedback,
+        f"Xunlai execution feedback must show why the withdrawal was withheld: {storage_feedback!r}",
+    )
+
+    linked_rule = _mr_armor_rule(
+        module,
+        rule_id="mr-linked-deposit",
+        blacklist_model_ids=[5550],
+        protected_rune_identifiers=["Rune of Major Vigor"],
+        deposit_protected_matches=True,
+    )
+    linked_widget = _make_widget(module)
+    linked_widget.sell_rules = [linked_rule]
+    linked_widget._get_supported_context = lambda *, passive=False: (
+        True,
+        "Ready",
+        {
+            module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+            module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+            module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+            module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+            module.MERCHANT_TYPE_STORAGE: None,
+        },
+    )
+    linked_widget._collect_inventory_items = lambda: [uncertain_item]
+    original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
+    try:
+        module.GLOBAL_CACHE.Inventory = SimpleNamespace(IsStorageOpen=lambda: False)
+        linked_plan = linked_widget._build_plan()
+    finally:
+        module.GLOBAL_CACHE.Inventory = original_inventory
+    deposit_transfers = [
+        transfer for transfer in linked_plan.storage_transfers if transfer.direction == module.STORAGE_TRANSFER_DEPOSIT
+    ]
+    _expect(not deposit_transfers, "linked protected-item deposit must not plan an uncertain item")
+    _expect(
+        any(
+            entry.action_type == "deposit"
+            and entry.state == module.PLAN_STATE_SKIPPED
+            and "Protection uncertain" in entry.reason
+            for entry in linked_plan.entries
+        ),
+        f"linked deposit plan must display the uncertainty reason: {linked_plan.entries!r}",
+    )
+
+    explicit_widget = _make_widget(module)
+    explicit_widget.sell_rules = []
+    explicit_widget.cleanup_targets = [
+        module.CleanupTarget(model_id=5550, keep_on_character=0, scope="exact")
+    ]
+    explicit_widget.cleanup_protection_sources = []
+    explicit_widget._get_supported_context = linked_widget._get_supported_context
+    explicit_widget._collect_inventory_items = lambda: [uncertain_item]
+    try:
+        module.GLOBAL_CACHE.Inventory = SimpleNamespace(IsStorageOpen=lambda: False)
+        explicit_plan = explicit_widget._build_plan()
+    finally:
+        module.GLOBAL_CACHE.Inventory = original_inventory
+    _expect(
+        any(
+            transfer.direction == module.STORAGE_TRANSFER_DEPOSIT and transfer.item_id == uncertain_item.item_id
+            for transfer in explicit_plan.storage_transfers
+        ),
+        "explicit cleanup-target deposit semantics must remain unchanged",
+    )
+
+    action_check_widget = _make_widget(module)
+    direct_type = SimpleNamespace(
+        ToInt=lambda: int(module.ItemType.Chestpiece),
+        GetName=lambda: "Chestpiece",
+    )
+    direct_item = SimpleNamespace(
+        item_id=uncertain_item.item_id,
+        IsItemValid=lambda _item_id: True,
+        is_inventory_item=True,
+        is_storage_item=False,
+        model_id=uncertain_item.model_id,
+        item_type=direct_type,
+        quantity=1,
+        is_salvageable=True,
+    )
+    authorization = module._salvage_execution.SalvageActionAuthorization(
+        clicked=False,
+        original_protection_rules=((0, known_rule),),
+        expected_item_id=uncertain_item.item_id,
+        expected_model_id=uncertain_item.model_id,
+        expected_item_type_id=int(module.ItemType.Chestpiece),
+        expected_quantity=1,
+    )
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(action_check_widget, "_get_inventory_item_ids", lambda: [uncertain_item.item_id]))
+        stack.enter_context(
+            patch.object(action_check_widget, "_build_inventory_item_info", lambda _item_id: uncertain_item)
+        )
+        stack.enter_context(
+            patch.object(action_check_widget, "_get_typed_live_item_identity_error", lambda *_a, **_k: "")
+        )
+        stack.enter_context(
+            patch.object(action_check_widget, "_character_profile_gate_block_reason", lambda: "")
+        )
+        stack.enter_context(
+            patch.object(action_check_widget, "_collect_enabled_sell_rules", lambda: [(0, combined_rule)])
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(
+                    GetModelID=lambda _item_id: uncertain_item.model_id,
+                    GetItemType=lambda _item_id: (int(module.ItemType.Chestpiece), "Chestpiece"),
+                    Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1),
+                ),
+                create=True,
+            )
+        )
+        stack.enter_context(patch.dict(sys.modules, {"PyItem": SimpleNamespace(PyItem=lambda _item_id: direct_item)}))
+        check = action_check_widget._get_salvage_action_check(authorization)
+    _expect(check.status == "blocked", f"salvage action check must block: {check!r}")
+    _expect(check.failure_kind == "uncertain", f"salvage action must report uncertainty: {check!r}")
+    _expect(
+        "current protection rules" in check.reason and "Blacklisted model." in check.reason,
+        f"salvage action reason must retain known and uncertain evidence: {check.reason!r}",
+    )
+
+    auto_widget = _make_widget(module)
+    auto_widget.sell_rules = [combined_rule]
+    auto_widget.destroy_rules = [
+        module.DestroyRule(
+            enabled=True,
+            kind=module.DESTROY_KIND_EXPLICIT_MODELS,
+            whitelist_targets=[module.WhitelistTarget(model_id=5550, keep_count=0)],
+        )
+    ]
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(auto_widget, "_wait_for_merchant_rules_lifecycle", lambda: _return_generator(1)))
+        stack.enter_context(patch.object(auto_widget, "_collect_inventory_items", lambda: [uncertain_item]))
+        stack.enter_context(patch.object(auto_widget, "_collect_enabled_sell_rules", lambda: [(0, combined_rule)]))
+        stack.enter_context(patch.object(auto_widget, "_get_inventory_signature", lambda *_a: ()))
+        _drain_generator_return(
+            auto_widget._run_destroy_pass(
+                require_auto_enabled=False,
+                summary_subject="Auto Destroy",
+                dirty_reason="",
+            )
+        )
+    _expect(
+        "Protection uncertain" in auto_widget.last_instant_destroy_summary
+        and "armor rune/insignia protection" in auto_widget.last_instant_destroy_summary,
+        f"execution feedback must show the protection reason: {auto_widget.last_instant_destroy_summary!r}",
+    )
+
+    feedback_widget = _make_widget(module)
+    feedback_widget._record_protection_feedback("Protection uncertain: first distinct skip")
+    feedback_widget._record_protection_feedback("Protection uncertain: second distinct skip")
+    feedback_widget._record_protection_feedback("Protection uncertain: first distinct skip")
+    accumulated_feedback = feedback_widget._consume_protection_feedback()
+    _expect(
+        "first distinct skip" in accumulated_feedback
+        and "second distinct skip" in accumulated_feedback
+        and accumulated_feedback.count("first distinct skip") == 1
+        and feedback_widget._consume_protection_feedback() == "",
+        f"distinct protection feedback must accumulate without duplicates and clear on consume: "
+        f"{accumulated_feedback!r}",
+    )
+
+    catalog_failed_item = replace(catalog_failed_weapon, item_id=831)
+    parser_failed_item = replace(
+        _cp8_item(module, item_id=832, model_id=970, requirement=7),
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="ambiguous",
+            modifier_status="ambiguous",
+            modifier_reason="modifiers.json parser failed on item 832",
+        ),
+    )
+    execution_items = {831: catalog_failed_item, 832: parser_failed_item}
+
+    storage_widget = _make_widget(module)
+    storage_withdrawals = [
+        module.PlannedStorageTransfer(
+            direction=module.STORAGE_TRANSFER_WITHDRAW,
+            key="xunlai_sell:mr-proof:model:970",
+            label=item.name,
+            item_id=item.item_id,
+            quantity=1,
+            model_id=item.model_id,
+            item_type_id=int(module.ItemType.Axe),
+        )
+        for item in (catalog_failed_item, parser_failed_item)
+    ]
+    native_withdraw_calls: list[tuple[int, int]] = []
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch.object(storage_widget, "_wait_for_merchant_rules_lifecycle", lambda **_k: _return_generator(1))
+        )
+        stack.enter_context(patch.object(storage_widget, "_is_storage_open", lambda: True))
+        stack.enter_context(patch.object(storage_widget, "_get_bag_item_ids", lambda _ids: [831, 832]))
+        stack.enter_context(
+            patch.object(storage_widget, "_build_inventory_item_info", lambda item_id: execution_items.get(int(item_id)))
+        )
+        stack.enter_context(patch.object(storage_widget, "_get_typed_live_item_identity_error", lambda *_a, **_k: ""))
+        stack.enter_context(patch.object(storage_widget, "_character_profile_gate_block_reason", lambda: ""))
+        stack.enter_context(
+            patch.object(storage_widget, "_collect_enabled_sell_rules", lambda: [(0, requirement_rule)])
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+                create=True,
+            )
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Inventory",
+                SimpleNamespace(
+                    GetModelCount=lambda _model_id: 0,
+                    WithdrawItemFromStorage=lambda item_id, ammount: native_withdraw_calls.append(
+                        (item_id, ammount)
+                    )
+                    or False,
+                ),
+                create=True,
+            )
+        )
+        storage_first = _drain_generator_return(
+            storage_widget._execute_storage_transfers([storage_withdrawals[0]], phase_label="Xunlai")
+        )
+        storage_second = _drain_generator_return(
+            storage_widget._execute_storage_transfers([storage_withdrawals[1]], phase_label="Xunlai")
+        )
+    multi_storage_feedback = storage_widget._consume_storage_phase_feedback()
+    _expect(
+        not native_withdraw_calls
+        and storage_first.timeout_failures == 1
+        and storage_second.timeout_failures == 1
+        and "mods.json catalog failed to load" in multi_storage_feedback
+        and "modifiers.json parser failed on item 832" in multi_storage_feedback,
+        f"sequential Xunlai execution skips must retain every distinct uncertainty reason: "
+        f"{multi_storage_feedback!r}",
+    )
+
+    destroy_widget = _make_widget(module)
+    destroy_actions = [
+        module.PlannedDestroyAction(
+            item_id=item.item_id,
+            model_id=item.model_id,
+            label=item.name,
+            quantity_to_destroy=1,
+            source_quantity=1,
+            item_type_id=item.item_type_id,
+            include_protected=False,
+            single_item_confirmed=False,
+            clicked_protected_admitted=False,
+        )
+        for item in (catalog_failed_item, parser_failed_item)
+    ]
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch.object(destroy_widget, "_wait_for_merchant_rules_lifecycle", lambda **_k: _return_generator(1))
+        )
+        stack.enter_context(
+            patch.object(
+                destroy_widget,
+                "_get_inventory_stack_quantities",
+                lambda item_ids: {int(item_id): 1 for item_id in item_ids},
+            )
+        )
+        stack.enter_context(
+            patch.object(
+                destroy_widget,
+                "_get_inventory_shortcut_live_item_for_action",
+                lambda item_id, _model_id: (execution_items.get(int(item_id)), ""),
+            )
+        )
+        stack.enter_context(
+            patch.object(destroy_widget, "_get_typed_live_item_identity_error", lambda *_a, **_k: "")
+        )
+        stack.enter_context(patch.object(destroy_widget, "_character_profile_gate_block_reason", lambda: ""))
+        stack.enter_context(
+            patch.object(destroy_widget, "_collect_enabled_sell_rules", lambda: [(0, requirement_rule)])
+        )
+        stack.enter_context(
+            patch.object(destroy_widget, "_get_specific_upgrade_salvage_reservation_reason", lambda _item: "")
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+                create=True,
+            )
+        )
+        destroy_outcome = _drain_generator_return(destroy_widget._execute_destroy_phase(destroy_actions))
+    destroy_feedback = destroy_widget._consume_destroy_phase_feedback()
+    _expect(
+        destroy_outcome.timeout_failures == 2
+        and "mods.json catalog failed to load" in destroy_feedback
+        and "modifiers.json parser failed on item 832" in destroy_feedback,
+        f"Destroy execution skips must retain every distinct uncertainty reason: "
+        f"outcome={destroy_outcome!r}, feedback={destroy_feedback!r}",
+    )
+
+    sell_widget = _make_widget(module)
+    sell_records = [
+        module.PlannedMerchantSale(
+            item_id=item.item_id,
+            model_id=item.model_id,
+            label=item.name,
+            quantity_to_sell=1,
+            retained_quantity=0,
+        )
+        for item in (catalog_failed_item, parser_failed_item)
+    ]
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch.object(sell_widget, "_get_inventory_item_ids", lambda: [831, 832])
+        )
+        stack.enter_context(
+            patch.object(sell_widget, "_open_merchant", lambda _coords: _return_generator([831, 832]))
+        )
+        stack.enter_context(
+            patch.object(
+                sell_widget,
+                "_build_inventory_item_info",
+                lambda item_id: execution_items.get(int(item_id)),
+            )
+        )
+        stack.enter_context(patch.object(sell_widget, "_character_profile_gate_block_reason", lambda: ""))
+        stack.enter_context(
+            patch.object(sell_widget, "_collect_enabled_sell_rules", lambda: [(0, requirement_rule)])
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(
+                    GetItemType=lambda _item_id: (int(module.ItemType.Axe), "Axe"),
+                    GetModelID=lambda _item_id: 970,
+                    Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1),
+                ),
+                create=True,
+            )
+        )
+        sell_outcome = _drain_generator_return(
+            sell_widget._execute_merchant_sell_phase((1.0, 1.0), sell_records)
+        )
+    sell_feedback = sell_widget._consume_protection_feedback()
+    _expect(
+        sell_outcome.unavailable == 2
+        and "mods.json catalog failed to load" in sell_feedback
+        and "modifiers.json parser failed on item 832" in sell_feedback,
+        f"Merchant sell execution skips must retain every distinct uncertainty reason: "
+        f"outcome={sell_outcome!r}, feedback={sell_feedback!r}",
+    )
+
+
+def _mr_plan_with_destroy(
+    module: types.ModuleType,
+    items: list[InventoryItemInfo],
+    *,
+    keep_count: int,
+    sell_rules: list[SellRule] | None = None,
+    include_protected: bool = False,
+    model_id: int = 5550,
+) -> Any:
+    from types import SimpleNamespace
+
+    widget = _make_widget(module)
+    widget.sell_rules = list(sell_rules or [])
+    widget.destroy_include_protected_items = include_protected
+    widget.destroy_rules = [
+        module.DestroyRule(
+            enabled=True,
+            kind=module.DESTROY_KIND_EXPLICIT_MODELS,
+            whitelist_targets=[module.WhitelistTarget(model_id=model_id, keep_count=keep_count)],
+        )
+    ]
+    widget._get_supported_context = lambda *, passive=False: (
+        True,
+        "Ready",
+        {
+            module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+            module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+            module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+            module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+            module.MERCHANT_TYPE_STORAGE: None,
+        },
+    )
+    widget._collect_inventory_items = lambda: list(items)
+    widget._find_inventory_empty_slot = lambda _items=None: SimpleNamespace(bag_id=2, slot=4)
+    original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
+    try:
+        module.GLOBAL_CACHE.Inventory = SimpleNamespace(IsStorageOpen=lambda: False)
+        return widget._build_plan()
+    finally:
+        module.GLOBAL_CACHE.Inventory = original_inventory
+
+
+def _test_mr_destroy_variant_guard(module: types.ModuleType) -> None:
+    def stack(
+        item_id: int,
+        *,
+        quantity: int = 1,
+        scope: str = "equipment_modifiers",
+        status: str = "verified",
+        key: str = "variant-a",
+        item_type: Any = None,
+        name: str = "Stack",
+    ) -> InventoryItemInfo:
+        return replace(
+            _cp8_item(
+                module,
+                item_id=item_id,
+                model_id=5550,
+                name=name,
+                quantity=quantity,
+                item_type_id=int(item_type or module.ItemType.Axe),
+                item_type_name=str(getattr(item_type or module.ItemType.Axe, "name", "Axe")),
+            ),
+            identity_evidence=_mr_identity_evidence(
+                module,
+                variant_scope=scope,
+                variant_status=status,
+                variant_key=key if status == "verified" else "",
+                modifier_status="verified" if status != "ambiguous" else "ambiguous",
+                modifier_reason="variant evidence is ambiguous" if status == "ambiguous" else "",
+            ),
+        )
+
+    interchangeable = [
+        stack(901, name="First Stack", key="variant-a"),
+        stack(902, name="Second Stack", key="variant-a"),
+    ]
+    plan = _mr_plan_with_destroy(module, interchangeable, keep_count=1)
+    _expect(
+        len(plan.destroy_actions) == 1 and not any("Cannot choose" in e.reason for e in plan.entries),
+        f"interchangeable whole stacks may choose one safely: {plan!r}",
+    )
+
+    distinct = [
+        stack(903, name="Variant A", key="variant-a"),
+        stack(904, name="Variant B", key="variant-b"),
+    ]
+    distinct_plan = _mr_plan_with_destroy(module, distinct, keep_count=1)
+    _expect(not distinct_plan.destroy_actions, "distinct verified variants must block a keep/destroy split")
+    blocked = [entry for entry in distinct_plan.entries if entry.action_type == "destroy" and entry.quantity == 0]
+    _expect(
+        len(blocked) == 1
+        and "Cannot choose which matching items" in blocked[0].reason
+        and "different verified modifier/upgrade variants" in blocked[0].reason
+        and blocked[0].status_hint == module.PREVIEW_STATUS_BLOCKED,
+        f"distinct-variant block must be visible: {blocked!r}",
+    )
+
+    ambiguous = [
+        stack(905, name="Known A", key="variant-a"),
+        stack(906, name="Known B", key="variant-a"),
+        stack(907, name="Ambiguous", status="ambiguous", key=""),
+    ]
+    ambiguous_plan = _mr_plan_with_destroy(module, ambiguous, keep_count=1)
+    _expect(not ambiguous_plan.destroy_actions, "ambiguous variant must withhold all planned whole-stack actions")
+    ambiguous_block = next(
+        entry for entry in ambiguous_plan.entries if entry.action_type == "destroy" and "Cannot choose" in entry.reason
+    )
+    _expect(
+        "Ambiguous" in ambiguous_block.reason
+        and "variant evidence is ambiguous" in ambiguous_block.reason
+        and "No items from this target will be destroyed" in ambiguous_block.reason,
+        f"ambiguous variant reason must name the evidence and decision: {ambiguous_block.reason!r}",
+    )
+
+    partial_stacks = [
+        stack(908, quantity=5, name="Stack Five", key="variant-a"),
+        stack(909, quantity=3, name="Stack Three", key="variant-a"),
+    ]
+    partial_plan = _mr_plan_with_destroy(module, partial_stacks, keep_count=4)
+    action_ids = {action.item_id for action in partial_plan.destroy_actions}
+    retained_quantity = sum(action.keep_quantity for action in partial_plan.destroy_actions) + sum(
+        item.quantity for item in partial_stacks if item.item_id not in action_ids
+    )
+    _expect(
+        sum(action.quantity_to_destroy for action in partial_plan.destroy_actions) == 4
+        and retained_quantity == 4
+        and not any("Cannot choose" in entry.reason for entry in partial_plan.entries),
+        f"interchangeable partial stacks must preserve keep counts: {partial_plan.destroy_actions!r}",
+    )
+
+    single = [stack(910, quantity=10, name="Single", status="ambiguous", key="")]
+    single_plan = _mr_plan_with_destroy(module, single, keep_count=4)
+    _expect(
+        len(single_plan.destroy_actions) == 1
+        and single_plan.destroy_actions[0].quantity_to_destroy == 6
+        and single_plan.destroy_actions[0].keep_quantity == 4
+        and single_plan.destroy_actions[0].requires_split,
+        f"a single candidate with verified typing may proceed even when variant metadata is abstract: {single_plan!r}",
+    )
+
+    cross_type = [
+        replace(
+            stack(911, item_type=module.ItemType.Bag, scope="not_variant", status="not_applicable", key="", name="Bag"),
+            is_weapon_like=False,
+        ),
+        replace(
+            stack(
+                912,
+                item_type=module.ItemType.Salvage,
+                scope="not_variant",
+                status="not_applicable",
+                key="",
+                name="Salvage",
+            ),
+            is_weapon_like=False,
+        ),
+    ]
+    cross_type_plan = _mr_plan_with_destroy(module, cross_type, keep_count=1)
+    _expect(not cross_type_plan.destroy_actions, "cross-type same-model split must be blocked")
+    _expect(
+        any("different item types or model IDs" in entry.reason for entry in cross_type_plan.entries),
+        "cross-type block must explain the typed difference",
+    )
+
+    keep_none_plan = _mr_plan_with_destroy(module, distinct, keep_count=0)
+    _expect(
+        len(keep_none_plan.destroy_actions) == 2,
+        "keep zero destroys all matching candidates without making a variant choice",
+    )
+
+    legacy_defaults = [
+        _cp8_item(
+            module,
+            item_id=913,
+            model_id=5550,
+            name="Legacy Default A",
+            quantity=2,
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+        ),
+        _cp8_item(
+            module,
+            item_id=914,
+            model_id=5550,
+            name="Legacy Default B",
+            quantity=1,
+            item_type_id=int(module.ItemType.Axe),
+            item_type_name="Axe",
+        ),
+    ]
+    legacy_default_plan = _mr_plan_with_destroy(module, legacy_defaults, keep_count=2)
+    _expect(
+        not legacy_default_plan.destroy_actions
+        and any(
+            (
+                "Cannot choose which matching items" in entry.reason
+                or "Cannot destroy matching items" in entry.reason
+                or "Protection and Destroy safety blocked" in entry.reason
+            )
+            and ("identity" in entry.reason.casefold() or "variant evidence" in entry.reason.casefold())
+            for entry in legacy_default_plan.entries
+        ),
+        f"default/legacy identity evidence must not prove a Destroy keep/destroy choice: "
+        f"{legacy_default_plan!r}",
+    )
+
+    missing_evidence = [
+        replace(interchangeable[0], item_id=915, identity_evidence=None),
+        replace(interchangeable[1], item_id=916, identity_evidence=None),
+    ]
+    missing_plan = _mr_plan_with_destroy(module, missing_evidence, keep_count=1)
+    _expect(
+        not missing_plan.destroy_actions
+        and any(
+            "Cannot choose which matching items" in entry.reason
+            or "Cannot destroy matching items" in entry.reason
+            or "Protection and Destroy safety blocked" in entry.reason
+            for entry in missing_plan.entries
+        ),
+        f"missing None identity evidence must not prove a Destroy choice: {missing_plan!r}",
+    )
+
+    malformed_evidence = [
+        replace(interchangeable[0], item_id=917, identity_evidence="malformed"),
+        replace(interchangeable[1], item_id=918, identity_evidence="malformed"),
+    ]
+    malformed_plan = _mr_plan_with_destroy(module, malformed_evidence, keep_count=1)
+    _expect(
+        not malformed_plan.destroy_actions
+        and any(
+            "Cannot choose which matching items" in entry.reason
+            or "Cannot destroy matching items" in entry.reason
+            or "Protection and Destroy safety blocked" in entry.reason
+            for entry in malformed_plan.entries
+        ),
+        f"malformed identity evidence must not prove a Destroy choice: {malformed_plan!r}",
+    )
+
+    carrier_not_variant = [
+        stack(
+            919,
+            name="Carrier Not-Variant A",
+            scope="not_variant",
+            status="not_applicable",
+            key="",
+        ),
+        stack(
+            920,
+            name="Carrier Not-Variant B",
+            scope="not_variant",
+            status="not_applicable",
+            key="",
+        ),
+    ]
+    carrier_not_variant_plan = _mr_plan_with_destroy(module, carrier_not_variant, keep_count=1)
+    _expect(
+        not carrier_not_variant_plan.destroy_actions
+        and any("Cannot choose which matching items" in entry.reason for entry in carrier_not_variant_plan.entries),
+        f"a carrier cannot use not-variant evidence for a meaningful Destroy split: "
+        f"{carrier_not_variant_plan!r}",
+    )
+
+
+def _test_mr_destroy_protection_override_and_auth(module: types.ModuleType) -> None:
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    combined_rule = _mr_armor_rule(
+        module,
+        blacklist_model_ids=[5550],
+        protected_rune_identifiers=["Rune of Major Vigor"],
+        deposit_protected_matches=True,
+    )
+    uncertain_item = _mr_armor_item(module, item_id=921, parse_error=True)
+    clean_item = _mr_armor_item(module, item_id=922, parse_error=False)
+
+    uncertain_plan = _mr_plan_with_destroy(
+        module,
+        [uncertain_item],
+        keep_count=0,
+        sell_rules=[combined_rule],
+        include_protected=True,
+    )
+    _expect(
+        not uncertain_plan.destroy_actions
+        and any("Protection uncertain" in entry.reason for entry in uncertain_plan.entries),
+        "Destroy override must not override independently unresolved protection",
+    )
+    clean_plan = _mr_plan_with_destroy(
+        module,
+        [clean_item],
+        keep_count=0,
+        sell_rules=[combined_rule],
+        include_protected=True,
+    )
+    _expect(
+        len(clean_plan.destroy_actions) == 1
+        and any(
+            "Included protected item:" in entry.reason and "Blacklisted model." in entry.reason
+            for entry in clean_plan.entries
+        ),
+        f"known-protection Destroy override must remain available when evidence is complete: {clean_plan!r}",
+    )
+
+    auth_widget = _make_widget(module)
+    auth_widget.destroy_include_protected_items = True
+    action = module.PlannedDestroyAction(
+        item_id=uncertain_item.item_id,
+        model_id=uncertain_item.model_id,
+        label=uncertain_item.name,
+        quantity_to_destroy=1,
+        source_quantity=1,
+        item_type_id=int(module.ItemType.Chestpiece),
+        include_protected=True,
+        single_item_confirmed=False,
+        clicked_protected_admitted=False,
+    )
+    confirmed_action = module.PlannedDestroyAction(
+        item_id=uncertain_item.item_id,
+        model_id=uncertain_item.model_id,
+        label=uncertain_item.name,
+        quantity_to_destroy=1,
+        source_quantity=1,
+        item_type_id=int(module.ItemType.Chestpiece),
+        include_protected=False,
+        single_item_confirmed=True,
+        clicked_protected_admitted=True,
+    )
+
+    def configure_auth(widget: Any, live_item: InventoryItemInfo) -> None:
+        widget._get_inventory_shortcut_live_item_for_action = lambda _item_id, _model_id: (live_item, "")
+        widget._get_typed_live_item_identity_error = lambda *_a, **_k: ""
+        widget._character_profile_gate_block_reason = lambda: ""
+        widget._get_specific_upgrade_salvage_reservation_reason = lambda _item: ""
+        widget._collect_enabled_sell_rules = lambda: [(0, combined_rule)]
+
+    configure_auth(auth_widget, uncertain_item)
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Item",
+        SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+        create=True,
+    ):
+        _expect(
+            auth_widget._authorize_planned_destroy(action, 1) is False,
+            "uncertain protection must deny Destroy even with include_protected",
+        )
+        feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "Protection uncertain" in feedback and "Blacklisted model." in feedback,
+            f"Destroy authorization feedback must show the reason: {feedback!r}",
+        )
+        _expect(
+            auth_widget._authorize_planned_destroy(confirmed_action, 1) is False,
+            "uncertain protection must deny confirmed right-click Destroy override",
+        )
+        auth_widget._consume_protection_feedback()
+        configure_auth(auth_widget, clean_item)
+        _expect(
+            auth_widget._authorize_planned_destroy(action, 1) is True,
+            "known-protection include override must remain available with complete evidence",
+        )
+        _expect(
+            auth_widget._authorize_planned_destroy(confirmed_action, 1) is True,
+            "known-protection right-click confirmation override must remain available",
+        )
+
+        auth_widget._collect_enabled_sell_rules = lambda: [(0, combined_rule)]
+        configure_auth(auth_widget, uncertain_item)
+        protection_state, protection_error = auth_widget._get_inventory_shortcut_destroy_protection_state(
+            uncertain_item
+        )
+        _expect(
+            protection_state is None and "Protection uncertain" in protection_error,
+            f"right-click Destroy state must block uncertainty: {(protection_state, protection_error)!r}",
+        )
+        auth_widget.status_message = ""
+        _expect(
+            auth_widget._handle_inventory_shortcut_live_destroy_click(uncertain_item) is False,
+            "right-click Destroy must not queue an uncertain item",
+        )
+        _expect(
+            "Protection uncertain" in auth_widget.status_message
+            and "armor rune/insignia protection" in auth_widget.status_message,
+            f"right-click Destroy feedback must show the reason: {auth_widget.status_message!r}",
+        )
+
+        auth_widget.sell_rules = [combined_rule]
+        auth_widget._get_inventory_item_ids = lambda: [uncertain_item.item_id]
+        auth_widget._get_typed_live_item_identity_error = lambda *_a, **_k: ""
+        auth_widget._character_profile_gate_block_reason = lambda: ""
+        auth_widget._collect_enabled_sell_rules = lambda: [(0, combined_rule)]
+        auth_widget.cleanup_targets = [
+            module.CleanupTarget(model_id=5550, keep_on_character=0, scope="exact")
+        ]
+        auth_widget.cleanup_protection_sources = []
+        fingerprint = module._planning._canonical_protection_rule_fingerprint(
+            module._rule_normalizer.serialize_sell_rule(combined_rule)
+        )
+        linked_transfer = module.PlannedStorageTransfer(
+            direction=module.STORAGE_TRANSFER_DEPOSIT,
+            key="linked-protection",
+            label=uncertain_item.name,
+            item_id=uncertain_item.item_id,
+            quantity=1,
+            model_id=uncertain_item.model_id,
+            item_type_id=int(module.ItemType.Chestpiece),
+            protection_source_rule_id=combined_rule.rule_id,
+            protection_source_fingerprint=fingerprint,
+        )
+        explicit_transfer = replace(
+            linked_transfer,
+            key="explicit-cleanup-target",
+            protection_source_rule_id="",
+            protection_source_fingerprint="",
+        )
+        auth_widget._build_inventory_item_info = lambda _item_id: uncertain_item
+        _expect(
+            auth_widget._authorize_planned_deposit(linked_transfer, 1) is False,
+            "linked-protection deposit authorization must reject uncertain protection",
+        )
+        deposit_feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "Protection uncertain" in deposit_feedback and "Blacklisted model." in deposit_feedback,
+            f"deposit authorization feedback must show the uncertainty reason: {deposit_feedback!r}",
+        )
+        _expect(
+            auth_widget._authorize_planned_deposit(explicit_transfer, 1) is True,
+            "explicit cleanup-target deposit authorization must retain its distinct semantics",
+        )
+        auth_widget._build_inventory_item_info = lambda _item_id: clean_item
+        _expect(
+            auth_widget._authorize_planned_deposit(linked_transfer, 1) is True,
+            "linked-protection deposit authorization must still allow a verified known protection",
+        )
+
+    requirement_rule = _mr_requirement_rule(
+        module,
+        rule_id="mr-requirement-mixed-override",
+        blacklist_model_ids=[970],
+        deposit_protected_matches=True,
+    )
+    requirement_item = replace(
+        _cp8_item(module, item_id=923, model_id=970, requirement=7),
+        identity_evidence=_mr_identity_evidence(
+            module,
+            variant_scope="equipment_modifiers",
+            variant_status="verified",
+            variant_key="equipment:raw:923",
+            modifier_status="unavailable",
+            modifier_reason="mods.json catalog failed to load",
+        ),
+    )
+    requirement_plan = _mr_plan_with_destroy(
+        module,
+        [requirement_item],
+        keep_count=0,
+        sell_rules=[requirement_rule],
+        include_protected=True,
+        model_id=970,
+    )
+    _expect(
+        not requirement_plan.destroy_actions
+        and any(
+            "Protection uncertain" in entry.reason
+            and "Blacklisted model." in entry.reason
+            and "mods.json catalog failed to load" in entry.reason
+            and "cannot be overridden" in entry.reason.casefold()
+            and entry.status_hint == module.PREVIEW_STATUS_BLOCKED
+            for entry in requirement_plan.entries
+        ),
+        f"requirement uncertainty must block Destroy even when a known protection also matches: "
+        f"{requirement_plan!r}",
+    )
+
+    requirement_action = module.PlannedDestroyAction(
+        item_id=requirement_item.item_id,
+        model_id=requirement_item.model_id,
+        label=requirement_item.name,
+        quantity_to_destroy=1,
+        source_quantity=1,
+        item_type_id=int(module.ItemType.Axe),
+        include_protected=True,
+        single_item_confirmed=False,
+        clicked_protected_admitted=False,
+    )
+    requirement_confirmed_action = module.PlannedDestroyAction(
+        item_id=requirement_item.item_id,
+        model_id=requirement_item.model_id,
+        label=requirement_item.name,
+        quantity_to_destroy=1,
+        source_quantity=1,
+        item_type_id=int(module.ItemType.Axe),
+        include_protected=False,
+        single_item_confirmed=True,
+        clicked_protected_admitted=True,
+    )
+    configure_auth(auth_widget, requirement_item)
+    auth_widget._collect_enabled_sell_rules = lambda: [(0, requirement_rule)]
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Item",
+        SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+        create=True,
+    ):
+        _expect(
+            auth_widget._authorize_planned_destroy(requirement_action, 1) is False,
+            "requirement uncertainty must deny include_protected Destroy",
+        )
+        requirement_feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "Protection uncertain" in requirement_feedback
+            and "Blacklisted model." in requirement_feedback
+            and "mods.json catalog failed to load" in requirement_feedback
+            and "cannot be overridden" in requirement_feedback.casefold(),
+            f"requirement Destroy authorization must expose known and unresolved evidence: "
+            f"{requirement_feedback!r}",
+        )
+        _expect(
+            auth_widget._authorize_planned_destroy(requirement_confirmed_action, 1) is False,
+            "requirement uncertainty must deny confirmed right-click Destroy override",
+        )
+        confirmed_feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "mods.json catalog failed to load" in confirmed_feedback,
+            f"confirmed Destroy denial must expose the unavailable evidence: {confirmed_feedback!r}",
+        )
+        protection_state, protection_error = auth_widget._get_inventory_shortcut_destroy_protection_state(
+            requirement_item
+        )
+        _expect(
+            protection_state is None
+            and "Protection uncertain" in protection_error
+            and "mods.json catalog failed to load" in protection_error,
+            f"right-click Destroy state must expose requirement uncertainty: "
+            f"{(protection_state, protection_error)!r}",
+        )
+        auth_widget.status_message = ""
+        _expect(
+            auth_widget._handle_inventory_shortcut_live_destroy_click(requirement_item) is False,
+            "right-click Destroy must not queue an item with unavailable requirement evidence",
+        )
+        _expect(
+            "Protection uncertain" in auth_widget.status_message
+            and "mods.json catalog failed to load" in auth_widget.status_message
+            and "Confirm Destroy" not in auth_widget.status_message,
+            f"right-click Destroy feedback must show the unavailable requirement evidence: "
+            f"{auth_widget.status_message!r}",
+        )
+
+    requirement_salvage_item = replace(requirement_item, item_id=924, salvageable=True)
+    salvage_widget = _make_widget(module)
+    direct_type = SimpleNamespace(
+        ToInt=lambda: int(module.ItemType.Axe),
+        GetName=lambda: "Axe",
+    )
+    direct_item = SimpleNamespace(
+        item_id=requirement_salvage_item.item_id,
+        IsItemValid=lambda _item_id: True,
+        is_inventory_item=True,
+        is_storage_item=False,
+        model_id=requirement_salvage_item.model_id,
+        item_type=direct_type,
+        quantity=1,
+        is_salvageable=True,
+    )
+    salvage_authorization = module._salvage_execution.SalvageActionAuthorization(
+        clicked=False,
+        original_protection_rules=((0, requirement_rule),),
+        expected_item_id=requirement_salvage_item.item_id,
+        expected_model_id=requirement_salvage_item.model_id,
+        expected_item_type_id=int(module.ItemType.Axe),
+        expected_quantity=1,
+    )
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch.object(salvage_widget, "_get_inventory_item_ids", lambda: [requirement_salvage_item.item_id])
+        )
+        stack.enter_context(
+            patch.object(salvage_widget, "_build_inventory_item_info", lambda _item_id: requirement_salvage_item)
+        )
+        stack.enter_context(
+            patch.object(salvage_widget, "_get_typed_live_item_identity_error", lambda *_a, **_k: "")
+        )
+        stack.enter_context(patch.object(salvage_widget, "_character_profile_gate_block_reason", lambda: ""))
+        stack.enter_context(
+            patch.object(salvage_widget, "_collect_enabled_sell_rules", lambda: [(0, requirement_rule)])
+        )
+        stack.enter_context(
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Item",
+                SimpleNamespace(
+                    GetModelID=lambda _item_id: requirement_salvage_item.model_id,
+                    GetItemType=lambda _item_id: (int(module.ItemType.Axe), "Axe"),
+                    Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1),
+                ),
+                create=True,
+            )
+        )
+        stack.enter_context(patch.dict(sys.modules, {"PyItem": SimpleNamespace(PyItem=lambda _item_id: direct_item)}))
+        salvage_check = salvage_widget._get_salvage_action_check(salvage_authorization)
+    _expect(
+        salvage_check.status == "blocked"
+        and salvage_check.failure_kind == "uncertain"
+        and "Blacklisted model." in salvage_check.reason
+        and "mods.json catalog failed to load" in salvage_check.reason
+        and "current protection rules" in salvage_check.reason,
+        f"right-click Salvage feedback must expose requirement uncertainty and known evidence: "
+        f"{salvage_check!r}",
+    )
+
+    auth_widget.sell_rules = [requirement_rule]
+    auth_widget._get_inventory_item_ids = lambda: [requirement_item.item_id]
+    auth_widget._collect_enabled_sell_rules = lambda: [(0, requirement_rule)]
+    auth_widget.cleanup_targets = [
+        module.CleanupTarget(model_id=970, keep_on_character=0, scope="exact")
+    ]
+    auth_widget.cleanup_protection_sources = []
+    requirement_fingerprint = module._planning._canonical_protection_rule_fingerprint(
+        module._rule_normalizer.serialize_sell_rule(requirement_rule)
+    )
+    requirement_linked_transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_DEPOSIT,
+        key="linked-protection-requirement",
+        label=requirement_item.name,
+        item_id=requirement_item.item_id,
+        quantity=1,
+        model_id=requirement_item.model_id,
+        item_type_id=int(module.ItemType.Axe),
+        protection_source_rule_id=requirement_rule.rule_id,
+        protection_source_fingerprint=requirement_fingerprint,
+    )
+    requirement_explicit_transfer = replace(
+        requirement_linked_transfer,
+        key="explicit-cleanup-target-requirement",
+        protection_source_rule_id="",
+        protection_source_fingerprint="",
+    )
+    auth_widget._build_inventory_item_info = lambda _item_id: requirement_item
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Item",
+        SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+        create=True,
+    ):
+        _expect(
+            auth_widget._authorize_planned_deposit(requirement_linked_transfer, 1) is False,
+            "linked-protection deposit authorization must reject unavailable requirement evidence",
+        )
+        requirement_deposit_feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "Protection uncertain" in requirement_deposit_feedback
+            and "Blacklisted model." in requirement_deposit_feedback
+            and "mods.json catalog failed to load" in requirement_deposit_feedback,
+            f"linked deposit feedback must expose requirement uncertainty: {requirement_deposit_feedback!r}",
+        )
+        _expect(
+            auth_widget._authorize_planned_deposit(requirement_explicit_transfer, 1) is True,
+            "explicit cleanup-target deposit semantics must remain unchanged",
+        )
+
+    missing_evidence_item = replace(requirement_item, item_id=925, identity_evidence=None)
+    missing_evidence_action = module.PlannedDestroyAction(
+        item_id=missing_evidence_item.item_id,
+        model_id=missing_evidence_item.model_id,
+        label=missing_evidence_item.name,
+        quantity_to_destroy=1,
+        source_quantity=1,
+        item_type_id=int(module.ItemType.Axe),
+        include_protected=False,
+        single_item_confirmed=False,
+        clicked_protected_admitted=False,
+    )
+    configure_auth(auth_widget, missing_evidence_item)
+    auth_widget._collect_enabled_sell_rules = lambda: []
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Item",
+        SimpleNamespace(Properties=SimpleNamespace(GetQuantity=lambda _item_id: 1)),
+        create=True,
+    ):
+        _expect(
+            auth_widget._authorize_planned_destroy(missing_evidence_action, 1) is False,
+            "Destroy authorization must reject missing identity evidence even with no sell rules",
+        )
+        missing_feedback = auth_widget._consume_protection_feedback()
+        _expect(
+            "typed identity evidence" in missing_feedback
+            and "missing or malformed" in missing_feedback,
+            f"Destroy authorization must visibly explain missing identity evidence: {missing_feedback!r}",
+        )
+        missing_state, missing_error = auth_widget._get_inventory_shortcut_destroy_protection_state(
+            missing_evidence_item
+        )
+        _expect(
+            missing_state is None
+            and "typed identity evidence" in missing_error
+            and "missing or malformed" in missing_error,
+            f"right-click Destroy state must reject missing identity evidence: "
+            f"{(missing_state, missing_error)!r}",
+        )
+        auth_widget.status_message = ""
+        _expect(
+            auth_widget._handle_inventory_shortcut_live_destroy_click(missing_evidence_item) is False,
+            "right-click Destroy must not queue an item with missing identity evidence",
+        )
+        _expect(
+            "typed identity evidence" in auth_widget.status_message
+            and "missing or malformed" in auth_widget.status_message
+            and "Confirm Destroy" not in auth_widget.status_message,
+            f"right-click Destroy must visibly explain missing identity evidence: "
+            f"{auth_widget.status_message!r}",
+        )
+
+
+_MR_SUCCESSOR_SOURCE_PAYLOAD = (
+    "c-rlKX;U3ZlI?%t>%;8DzKmIa5RyP3i7J7_Hr6&4D<Ccs)>;r6oB#ffN9Nu0azRp6PrvF?NeTDn66xW~aSwNo|K7O#@U?vS{P7=m|5d(T=JFwxjsN)Xjrxy|*Bk%wpN>hZH#eepq9kdh"
+    "P{QUIg(*B%WpXW28tI))hKcNpt<`wxysIK`r;~Bk7Fjm_zPa)FBkpIcaBg$M<;<eb%JN{dH=1*A0_VZi;7britBgwv3o(TnO2paB%M?Unc(`l#`*agNe8MgNQ#rvlxmKKSZde|j_B_X6"
+    "jbqUnZIaWnSSNVoURjlWkbxdkyw=Ky>hT;dbSbh5wXwN@|5*@h;g7JwYEz6B%v59Wub_Kdg`XTgNk$ou@2wCRWS-u^=JuPXf5(6E2*q##xA<!$F6I`*rLU&H38rvEYw(zY^C|}5mB&xo"
+    "WctP!Q)QTalxY7ciR&3C^q(A4!8h@X5Str3r4mfknN_PIrj=Dz9Is6Cm`%jfjb}k=sgu%%C7E)H(j}L16RCJd84S*2aH@Ns@q_U|VKNO-SF0^E7Qb`6pvLd*TPx{jqw$lV^CYgN`+!_b"
+    "=5FXcWyVArqL6ULv>ODXip*NIY0=$q=4dw^(%gWQC(0<{gx|zlD28`3(QqBL_l#MVD;`p9!B^RM6;krL3eSTG!q||i#&=bP2r^@2tgxPE@-o-Z@aY}F85pK*^q?X3yd#MUD${gfh>d%6"
+    "?5UE*^wGKFCp=<uV~@XC7F=AwdSJ>0J{Yr}q{o0+3mywv7=<HPz9aeUC*9SJGI%YsiGQu#+^CGJU`vXin{*09Vj^fBLS?R&P;E?A)ffxiUh9;Fj)kitoaUgR?<likKx=5z4|2^}i<DXU"
+    "=D2~uUrj7(WaBAEbQ7$72U6=uQvlXZ%aTWw(b^losUcI~nV@XVkR=zqGcNMvScxGhWrGS#a0Y6*ETk$jC7x>K(MKCFaYZ{w7skB%^vU_`-}K?=OWqlMK0ESXPLKI$_Zd5X`Gmb(Jg@zI"
+    "vCq=w#f!Jk{nIz^zSTEu``O|1cV7-q4o2}%zc@QN_>J!I^2Pqe+4WHk^!bs$IeU6_9_8-&+2!7T6!`4vmW{{$>g@Pi4aWz5_ws80>E*!lo^IWoU2fgP>-|sp_+WG*_jvqpa1)P@YP{b5"
+    "eD-F=ICqXdCGl?c^Um4JHhrX38c$612uXy-G-;Xd`*vR2F8%Q<IAq}jnqNq}-qa4v0nQgvV;-Z(D#c)6r(n#ig~_vEOCCcB+-PV>SAy12Di8DJ@p<4S+xEou4_$o%UKGp@hKHejh#e4a"
+    "m<aS<;B{{|K|GE3%Dk{Bv(Kdz3mNs=LP&}V(iSI!gf@zh`W%=}(#e{l5Fz6JJi;bN(^~=E6vu*KL1xS2Edkk6`nTCGzpU#9Nw=hEwROY{P^2)(YUVc#4H|M;KW_Z}@Bg#8aeJB1%jX%q"
+    "!wmyj%;ttq;JT`c)rzb}sT|`3DoND=+f=}zP&o`p1>Pvp3ji1(9SxwAEv$*2ARewQR}2`+3EZvfjL{XSk8Dcf+6m!Qs?qY|oP@40A>|yQBLX0j)r<lA;Mq0lIm~07wwvvrjUppU3PW)f"
+    "nudcDE1+3&9&e6;0kDOlcu_|A=%q?Qd6+sLakaqUHHdxoVee}^+<F`3(cP&y`u^&A^#1Jl>}z?d_s>rD-iMv-FL@gxzeC^cU*w(bPf?`vaLjL`++({t7d#$se+efyqZ7fuo<ZzS#OUfo"
+    "K&2h?PDLDUU8K9M8eSZIK0Veq1!`$V71Xn10FhqxJ$v)<Z^UMt%s{8F8xBaAON-wvNk?NMN1D9-ym$^VWg;nQ8o$X7NlvdW#sb*E2?I-`rKwHeh;fLMJ^e(&1?*TL7u|RCK-@|b>`48Y"
+    "bB`unW}pI^pehnT;1NJmj8bY6K<Q%uV{+hH9=w!75=#Z3PatKWFDGJ*z!ecVtt68~=Amff$^<nu5x}YJH$#bcT+$MaLPQ7B6{RW5vR;>r0qRNs)!mLn3ncZAeEj6DL>Ui3k(-|5<sfm|"
+    "`pgCB;z0-~TrjEud8z=KFU-TJCkI_zS=5GRFhvd2FR}&Zz(n+vAzMBfRMVr-d>ASLhTIL0R8dntG%z{V5x@!qpK8{?eY@)~<eB>h)+pnJWt-kh59pqfER1=a52TfJ0`g!EYKJ=rISUTl"
+    "0ig%x@?6CTU?Lr7w#t}8D!ERLQNxUe29I}|*NJTykhk{EjRw|{E+snlkkrkdGq1K6l=i&&YH#m>s&lgrk*Lz7q^y2yqoHUZb><qPj4<#n*(MMn)9@ro>qQ}xf(qrOh9Kc8LZvc}mjoOG"
+    "J4v0nFA0V{c%9*pYM|!gLJC~U0U&lJj@VR-eY-flKKk_g@wbb3ymxi__TzaHN1x6vbv?WGchGuE=e~N<gPP$#%}XJD1v}iJY{ra0eKePdxGs~RSk{=wG|g6RCssrR_W&c=QMCv6WS>nF"
+    "g=($tn3)ijT7JA{S||<U4kV;;ZlgB<0&o!ylAI+VTca3oP$XSffebY8j{q+vpAx`xC<SLoS)zdoPz*q$ItBLujy9l0$BTo`P*z!C%9K_~R}2Behs%LqF(|K~hG2?u4GbAq34a8RQbl}{"
+    "@RMlQ$<?&+>s%y|oQ6|6lJ`1XcAVF%ll~0+X>O#H9N%r?KpK7n0%>f5iwMQXJf<-^Wvz0mVnT&sReGpM4q4?o%TO_5kik+EL>iOz94~I&<ej6>Cqjeo-ktw`xK)!pxC<v+V=#XePWEr("
+    "&b9{sU8L*JJUzYm0N{U-UmV=M+!?X6WA<tH>0akdT;87VUhdw!oCE3&)PITc&3S*%?p#>=v!`3%Pmj;$toiOUb^iL<$7KhhJ!@>`pLjSYqquYW<wWFB-u9mx@Zaw4J$6W@mjBI7Z|x-`"
+    "&r1`@IdN=nQsAn0_I~UN;`iQS(fLC3Fcj0+u27;m&yu|4@o^R0CfUHhg_M5tLE3FKxzr>Vy<6SSw3Lo!S~d62L7sSp=#*ISWa1hdgHxqM8>@#=N-$Uf)<YEswM*8E6%XNMTo1Z`b29+f"
+    "Z+ApgJbDi<xaug(E_+J-;A;%H$@6-8>B4a+X7V8V-ZX39^mEhBYHIs?O5sDIlx6N$%ftXrvUBKQ_43)1PrKW`|9<o(56i-s7vTu+e%gKZ<mT1WC$}#T=bhegd<q@EeGNx^=KLrB2j?5i"
+    "z@lUP{uIxNJO0BXW%WDw|N7O)(>N#c(8<un(t9qBv6s8+-JLNS&)v0eKdy4%@9-R+uGRUe*k-54-@cyl3EEyf_qqiMW)S(Sr(2`=f%MS~?RQ3BKy%VlcY~<^7)by6=q}xz-~4vIDnLN*"
+    "(B^CD{x1)oT!5BKv{-qsem<hmEMV;S1SPuh?QCD39pAS3dWcu@a%a|?xi?VKze|S)){J*DFa5JVogVLv;*)tj{YTjXg0r~`zpRTU4l4~IbZ0_4%na->RV0&;?$Rv?`SL{{qG=N++~W;F"
+    "(>rjbwAsYL7==f|htTjMyeO#@m;jZ0iO!@FNka*NCl;<;FcSKhDRMNS<AaBKGM!gE9rz^P+TNQ$05H!ON8{5prQK}cc12XS`JpRy@-(E;w6JKTRgD@%=0r$t;z#uGd?wf_o4e9a2YFyU"
+    "ZGf*p8^t_mqg25NVgUt<wD287wM8+h1#@sML>4*}6@lkGe3ulH4Kl@ui;GUm=Aq!_^%2V_dtVl8|Hsply{i+sbr<Eq=u{ruKsIXtKTdcOG6jDBbOu=?Tn$}&myf@V(%ls-;_LHx?b+^g"
+    "{WV^{1OM)hE#Qxl;sFG8tFgkG5L1g)%kg>ZMW_q50}RMbI>4pbz<^-~L3ANv_BAUJ4Cc)OQDfAM*2pkp#YLGI7>LV6akrR6q@@WJC$WLlq;TS<&QXPiM-&+&aPle|zf!=yL0s1yG7V%O"
+    "yXZ>q3Foz8%N~f-cJqdz$(5O)>C~jRsR$A#$yQORrwwL}XyXNV*2_|D&hYgtV{rLXR4xIFL1q&#HhLZl&;%eEOP1USK=TaLQE-v>+z%lx*!d`r*s1W)=lbgGWa|@j=4i&&|E-HClzzFd"
+    "13kK*<S`Zd=)u?zUKzO@(4Xsqol9N{O;yu>x<$lun>^B!mWI`|D7eSQ87v2nrO^}c%YvSo3u!htQgF^y7NG2<P$g+=d4gvg4Kx~*m-K-<7hIv`uf%9|H77WIU|4`T&L+!&9anV$`hgIT"
+    "rSL}!g>}?gioJB9<gvw=V*8bHxWKSe7jpXkYVI6pc4b^=;w-JNX`COr$J^Y|2IyW9Z9pWTdtRN*0aOY2CxVp<$zLog7!zCy)-YKW@s<GrB}`HEk|*wJj9M=GalixMt$miRy@oCv#cSxn"
+    ">on%CfoS&PD|VW!P8?CK@F{#>@_d1#bp>HLyyOBuxqvsSrtb{A?=|xJ5L&j_424q(??dw~(zcISX?W;{Z)!zK6r3S5Ew|%(T5I6s`QVO_NDR*l<2~pE+#gkrPF65lsv#C9b2Tm`W9Ml&"
+    "@rov~m$?{C!$lvLG5a#EUx|@l?2Yn^qq}&yb-nxHb9-JreDbl#MSu0czdYRCe|rA6rW;6=B_h>oWj2hO2rtYarLl-lQIvR?&qgyeaezDio}i`$$JmYmS(_~iJa3ZlG0YZ=4wgqKlNq=T"
+    "QZBvsl~bHD3l8^H!r_g+z#v6dY6%3#42Kk}8k4uf%U!=<sPpUUGydmz31IfZ#+e`>*sIy)+Jcs2-I>Nq-qXj(e$iVyLVue$Sg3&wc%B4#@cKq2hsUUlZ@hC{S4uCiHZjJEtqf;q3Xdl!"
+    "Two@!vSo5?hbd5`+RUza%UPejQK-4oEnwUw11!@;P7_IH2)@cMx7`$U>vMLhX6Gb*o<fs_k|}K@hf<`2rv=0S3}~`cfZIGI4T0q`=O~MW>I3mHc%wKd7$egFF45u*rE-*+BiaJuJ=l>&"
+    "xi>o79`=EtN5?)hFe3SQoP7N*_SAg2Zxy!uOMbC;akevhpI_|va(nv`{?b=G=V}t8eY!QPCx-m`?|H}H5iXtjiBB&31?!nPbj>6;T+l4pl(54ql^sM{;)HoE()0b8{+@VKaqDUELBaqT"
+    "PFl5cA4O1Eij-ANRWe!tAj6e8Y?P2XQ?^D?g-a2oQxNBQy*d=T_?}<ve!Nf5&c^O`K_kNDFAp`Y+q+3m&u`{vxzo}6L}vJ~7hm%v)^XcCYo5k)db#Op`tEoe810<SzXMLYhJWy>|LkMB"
+    "-2M3K^3(r)dGzi3$<y<XCp&Nc@$%^QhJ4(`IUkCBlAZ^@eFh!g2Yi<9x_Ic@YyX8-EaUZ?Rq>^TYxM`%clh1scP|fb&tE^ix`Dm&yF2&CEyjGC!N+08^GUq)X^W#$lE<p&e0zDg^)+3B"
+    "CoiwQbn$>E9~a({VgfgD)XUR0g!<&*BVpe0oRUpFk%Ub~w_{m??0ip{w{k?!-1|qyeOHfj<+F*tYo9+v6Y$)Zvy;7>Q{G=kwAeYleB1L)nTZ9}!`&~ZV*5L-R>z$;3uEa1&cwTB?za#("
+    "JJgVc{n6RA|8%y<!;g3$S{;Y%Tu1Tk>Ln%HkpD_?vKOB}oE_^C==^?02hGS|_gQ^F{Ep@(9P7GrPM|mEWsqWQ`fFa6_aVKvG*04?)d@onqT6cz>(&|`OwZl7Y?(ivt)$tIep~shfw7Mw"
+    "(QeT$J?-?ul1=&bV_nvd=fmqai!t5bIy?2KG^1sJwhER_Z4+=RFu&8<*v$>?IHl_*%PG=kl2?K=%K#Leq0B+$y-Ok!CQ@GLplh&>`;>}`NftG4o5*K+PkM=Hup0XxjFQ-=SSaRb_v6C4"
+    "(t-@kojb()QyJ@@b$YUO3wgMjK5v_mojd(-#Ncau&&Oxi;pF@y<ijq`LGvHxbk)`QvHU#uUiFAwE?|*4{#cHyZQrIH@YHl&t;Kl5@gC1RM>WZ#>$B^TdI^15#Db1HVdpPje4ak*1#5P4"
+    "U@h(sVVHGT-rAN6z`9(3NqXukq&ky_GR{CFp0vVg>o%=q!Wlf0ad_vtmZW2FtR}{@p#U>Q&BzC`z)gusM=1(5WZ=~lGK=t^EhcY)Cs{e!B0VsQ9}e!y@>=Jp>}<csaYmMp2#@NaL{8#k"
+    "oJTgk#rI!5eRA2y^V@UU8p~zF5}yY3^h4IS=ASz+6E6-lc<E{p`{fs-+p})%gQX8wUuc{!7uODE@LrRx$-TPw#b@7poAX-~dNfW1#kEU5`S^Jc@Xg2cAFo@@ox3Q1O=kd`yu5Ecx})8f"
+    "$6?wBuDeagy{OygX|S;J+r~T|SC=`r4(GMx+}SmvQ|PSub$R_M$~;P!n6IbL8=i_2Jk{`Q$Ai~1>u)E}P1oPPW^r`)a@a?j=*!u6nCG#XxXM*;^Iv?vi67p43|+GF49||n3BmWesJ#>0"
+    "lIPcF#!lC6TF^?a(M5yn+H*N=vp#f}YB)I1ri&!gaN2ONR%~u4>!fy++vlvWfmyBuymPI1;yE~#c*H|tA!W5XJHcJ@HaJOfJty3P?>5Gw6TW!}j!)OyvgeTnp3b9qeFQtQzpxhlWS&<B"
+    ";$e#zu+s-ic^>D#Up~2=(*s=$Z8pPfO{Pbmme6H*^a;cB>BFTDO?tqN=~~Vhue6C!G#{SBmoAQ3ofvZ}YaWwzHbfn3;n^z86}RxO8LQQ{<RvMz<RTfLLo_8s9+%_1^K;T++quuyV8l7y"
+    "G~^p~F--UrW1TjWh~LZL7~i&aaLo4==9H!Jy`Nspk7ppK;^jkpkSQNEOu8Ctb^(w3f?%_2LH#Uw&Dtz^y}6NuN--Nti&_Sdg2Q_A$^|eZtp-)hqT<yB%BOabSDT%p1h#6x0m<rth|`3_"
+    "rx^g_$kH{CK6%=8{+w?R%ZslGT5DaDd1@i%vjTf=7+*K`L@y|+^!D0y8nhb+t(1;n!3Q+%0xDd1#-c@RnJm+px*ze*&FJ6$_VZJ@GEr%&LH+u*z?Hz$ciGi69AUsMUTV3y!5z!3MhU(K"
+    "%!9OANLArs6s<)q(B!TLS4*iHf?OyWUNNURmsE3@T^GB>&|FJAU6Cu?zV|I9VMaqeXocC|Z-3h2>+)jtJlgFS)`%i~)gdiiPi#*!c|;rNH!kcZsX0egobb1_48^A6N{k8Kf`Q+a6_=D="
+    "37Q7RUA09sPWH*=YN`Atv_h<G2PCPp@$>8ZGx55)9H+3eeFyAzo1nkWpp(L}|3djHd1wFQ%bjmGd0eP;cuTo3;OK9J_2?d-nx5M^`u_6GJ$Xbc#zA=mEuKeutzWk(&C-ZAw=KEke)d~a"
+    "pJOQbpU6KDoBx?x^>b)otQ=V`%psT=NI_81Z1q(qS7WXfziZ0>mdP_fpj2BL4TO`k1Q>yv+Q41LEmqB8pLapAO=uKFK52_L5~gpoe@F4pwvHJvH+g6DHNqDl|2vaCY4OTI`rnr)wfKx_"
+    "&PTIv(7GSshfnA2mk{-r&W*KgZk%znZse3SqC$|3k)6{ib@qU7Mab+KFDi(bql+Fos7jT2gm}YR!BQ2sYHm6_HRNZGt;vE+0n0zV_!Lgg`t=cZv*?fgc7AV;`agl5_g&X$&Ebu!O&l~;"
+    "J!PP64YgH4d&@FWlj?GV%fJMgiYzr?voaA-j!B*wWQA&Nb%BzXda`0^7Rp)Xi<BRm&+!P_P(2N;$t~u>wUX32%~0r8;-To1sx9R`wWWVbeRoQW($S{nzTwbvWr}AJe8_{OYMSa`0|Se&"
+    "ez3AIXA-|k2`a(PsFF4GhLO5RXG_4BX-Llx>F(v2+{Hz@KB(!%-q+kRm!Ts@9)8}Nk8x)tfSUR^2jxI)U&bc)Gje|NdR6>*AdgH9>h*DTife`Hee&QqqvQ{r&*96*1?u-bcmk`MCGX}_"
+    "bLlXju*u-{1QrP)V>;n@WTr&X5;G?))nquIW6d@MS-|<a80ZqKnI#hdQK@2F|I>L@M2WUI4!zR~Kr~Tn%#2G3Av5`3gk4q?+deG6{$UTfZ<0FN810ERu;9?Sobow?aVcq~qGAOCl{u_n"
+    "j4DQvVzj1KMXRftbOuCUkhxF7Lu0spt)BV`%$0ZOzIbLf)n!eg@gr$7my}1-L40DzQH50ny**tAa-14%6kH+bNW~20-b-jdBLk1HIR&}`_9v=RpkXp|CDjrv71UYfsmPz@m;xwhU8!E?"
+    "%J^7Ewug|4l7#!G#anG+Td<@_Tj){m!r4E~HxGTxYR>6sqbbSKDMRTD8>t4<O6p8XD&gLd0T{z{M`}irQV!fka1Hzhc$W|_C{O3TZ?cxWT#1Dz@vaA8-z7V}HXpX>y8#S*c5?Cl>|~4W"
+    "K0i{Y;^?;N-uF|z_~+-#J{B?$<)$^gXqy6e-5h$^_}d$*w=zyy#tBC`DwmVVP@Jqp4yJ}q!K6CQG}T7u#AQ$##txtXT9J8{lAM$MaTZ5QrR-(DD*z)u@8@KHZF7zvkbfJesk)6e06Ic$"
+    "Qo54kl+jg%^uAEFWOOMcO>1pQG3}D|#b-;9!AQuuh3b^iDOY`Vikf@CPwZtswR*+A{*Y?)7Lt3rg_tVyTp^unt#U}0`aX?6^=bUI)i3&c{G<g>f9`Sj)FYAYY}KQ>4c7REt8`bx=&0fd"
+    "I33nU3gC1GI8N1D06S3xr%T1lQ>a(l%waCbxvxOv)X$(o1#n8jQA~hH6a-w%cDv8Awxa1)ZaL0%9n<6I_2OcEaVNsW#HwYYcNMhbvj+y!Xychuu%{lBXPX<X-9^eJSp#21s}wvK67VqM"
+    "S_ASYs{W+ZabBgs6O{*Mv>e_jjH<S48ehyqp8FyzeND=E`17?XkMKDjqL-#c&C?9(R)sB~XxJtls3}OIk=0rRwFm+=t<5=5rMF~&<AEBI-~$%2_62T6rDWMe)bjxVp3SwxnaWGwvq&xE"
+    "=J(W?3OT8XCKh}OmM8`{(dDsgHMI_F$i|wy>!PxlA2_hy(N_?URsGnW`sPS%;?Vpt#Y15fn}C%hwQLf2P&sF)l0Ql=JgjJHh=U1Zg04|OGnqmSG+<+Tj5@pcvW6Nhkvn$<;;p=V5mwG?"
+    "st49CES5veJ>(${L{A%M9nr><zOhLOk}6qwu{z4+yaf=8K&&z{59?BShP#$MT-+QYhlVJaPaqbY<<yW&O`L}5#P*@Xaq)K>{-P!xwBQexsfF8hvSUm~X17H0jxBxb)YD2*I@$npNzg{L"
+    "`h5w9KB<_hHzGsPCP!;zv?ya3Pl0F65?BRafnnhTSvW(U^W=hx%%(i4d3i9OJn|(T#y9J3x}J|Z+7SDJHp(kQw8;!$R0IvbJ=a+9k`&=1yRD_>23of;`203#6=77Mf`qoQNK)NNk7@Hr"
+    "Ia)F+Q@;5znY!nO50kHsHikeS4vz9V;MTTU3t3XY{W%PiE72+_U?6t^fr1|A)J1>;He>~dNSXql7}^H2)%(OhqGwjg)UV*1N77|V8%PuE6b^8WH<+=GrIH<GvOw3S2t3Id6M}MVLWLUQ"
+    "#30Ef$&JZArcz9>OnE3LReHWDq7`PgiW3Q4RW*g5EcIY$JsCKBBdLHS`U(_}bDV1506O2JD0N;J8(RS5i@x5lrcp~1*=XY^P_~JKC4Hj^2>Gm|qW(<)wAxoCYV@#PAR5zx^O8z}e+WF|"
+    "3Tz`@EJkUmi`1BJ9>Fb-eU%6D&Dz_p<DhYu8RIu`aBv-dk)0Zj0IUyyje!ZS1N*FY@E=q!w?LhVNgQx{Tj|>T6&-C9ED>m<Ar_Q(Z&=J8J`(pSW-2Nq@hG`u9^pk*U}eUtm#Q+619UU|"
+    "C@Kim4D^ZN7vP%(`uvzKUL^95;TsRV1sm>di#PuoT)fx{bTx>bLCp8Q&Qfd9rCXBgrrV8IWcv`1wUcnk*a=xx*4>(}GD<o0n{<>){+n~=IEOREIn$eTl++ck2rZyVpuDN*DO#QlH3i|W"
+    "C{GQBLBa|>RAIiQ0+DGU!#mF<2v(~PL)jg2@8(R5zMN9t(awlHW}PCp9H_G!iocE5qG#`S&pO3*x<2|Iw%dIkxc1%Re}Zy<&aOwa);(Sy8Q*Ih`<t$RP8#sK#=5Gju5DpaKCMOWK7%Ur"
+    "Eryp?WibroCHxt6?=<@WXT$~Y1)*JGcpb;&leKZS0*&}&t0*~zAnB&YQCU3X0n?uXEIFfYtQ75s$f`bTql>H%PBbl*xQkuNOfGCQ0n$$5FN<eAu#M=T<j=H-8{3-Mc)}`$*2|S`6W68F"
+    "^we=)G!25I{blj0AJMP#wEAD7Ux72Z+@z!7j%sjIEIhG5jVu&TQOc4lSVwpd_nZ1z^ICk2iSRA-igq;^8IsekR2GN4>-i#aif+!ncTb1u67A2mpnXhr|9z9xQ^#8k>cIRcs%6zGQ?+rF"
+    "@DyDu1#|#!9{5(|T%bm3f;Z$vrpyIMwac;kOul60@Vh6HWjoC?NjMVI7JlR0&1sL#GA9K7r>L`LNwSOBO_ZXI_pJdDRgCMX(^`LvWWX}iP%e{;<2eJDlJSMxli*+)$-IE=aY8`2xCz`*"
+    "j679Gz=p|tGd3ox)h&xD2+GXe|4NmslTK=#R=3?^h#tpd9)y<1VciETramS^V+drC+&0eaqs#*_vYxs^F;3JK@IW^=T&gKj$Nu1Xb|M5(f(ENO6R8CuaU5LG$bGingkb6S2)+y%$_t=i"
+    "+HAN*HwXGg;1X(e!DhQ8+PoB5p6^QJTI9V9^sRhYOmMNk$+&4__j$`9=dJmyZqZdaZZ>=o{_&xF`ZVq~{9m`1pD#Xs`TSpT^f6s+{KtPbSDI?9F;ZV3vLSg6Upi3s3eyE@5iTlVHmBNr"
+    "@4%<vRmor?bx_m_5p3&l>7@5C1_^~gQGK4Ivep8bLOaCD6L4r0y6{>V6%MOfa1%|5wlMJ~3L65fu~0!d-W2b&_pqR4IK4>+>Lw&pQt%p$;36{arBfEONUe|!kgk+0>%@WKGSFIr8urYC"
+    "u@aPOgczBHEb37_*<$5rTB$kCkA1iE?IM17bAE6=x;#7CJrBp~{P@Mu7s_Vd-KL7Xqwl+yx04mm7E<X<5Sf$)Q3x}c*1u)kt%<cy+H_5jz)~ld4sp{GW7GC-71s#WF9F$^2TxZpjp{NW"
+    "nv}W5u3e*^uBFT*E)UM3>$}cPa1M;xq%}+OLbDGQ5|om}aBOhV=3sIGOOzynEx-Yslf81(HxsiB?ap!**(6nMT&N)Uo_Dt22R={hqgG9NaCdr=mS}#^^@-j;1u{<8ql@@->n&BWogU}W"
+    "?$h&Is`gIu4WaE(yu7;XJE68^DBio})OkN*Kz%O%Y=?wN2L#>FD|F(|%*EoZn4a_T*Uw9bTv}7sw)!j`W7J^`g2$-arv}0xRR->c%{37oFs(+W;EEAmQ=@H)%*LW2rp^}=bdXf&U#JiA"
+    "!dy_c<Uht4QZHva$kH&$sit7^;5z+1MJh7}a=y`PT&MY3YIo-x^et683UDEa0$Nd=5gI)vzzOF)@B{S>s(285Gv#%b5~`n6LxhRVf<vu?U<UW19W7ua<mxV%H)qe-x7W{}57oU*Gw+`<"
+    "{rcIHZ?6Vw>$;jOcKPnZ5!La3J-gi6$}bK$w8UqsYipWfxn2u?;fNJn_vZQ=KRew0G~5?r`^#CY{nDco@%biRzwuNpK)%|m(caP9tE2jkA8ft7!r$lqw}T`9>hPU@J~U3+^nqsmY^QDh"
+    "a2<}1?$UQ2cR%dWSS!^B0x^u@F}{Dgm)G?cUY@q0PPlV3stuzVHO(9UlX!YyFh9VH;O9+hb*-sKHng{l88!=65rcI_de}JzW}_v@5@Ns@Z2+IL498K6*0PlqYE*2pTg!{P|K`O%oEJGG"
+    "TjzMo(E69+MJPRzBCcuOF3_G1gnJW{ftEr{^$f7Hz;`F(ECi<tl%Q&$@-s=vp3yt!@Os(mu$C8JKZF<W9>|Nw;W&RymxKHT6tH)bUtIa!tG!S8_}%3o-^c@?uU6km{PT}+tgn7Q=3mcV"
+    "9DO=F)Q3m!^!5qgfA<D__vYQV--#y=+32@}r-OXocr6?sP>pqqi=_{*{qfx%_52x~$g`U>;qP`w?9-ZB^+)mF{L<81WBfiTwD-RkjWGq#2t2ATmeFy8gqa05NX^V&6emb6EK$Hy-b^lV"
+    "tTUyeCrAh_<-o;&8%3cQcnDqv2j2#`mD9pxu^I3Il7lNE$dG;sPI$XUH_Iccd$|Mee%RgKmr?Fr?LNP_i7(y^^ZfPp9mb%4KiqpkwVZ=Gysy7*_3dq}ywyEV^z&8w{vFk{LsvJxrye&i"
+    "57*wS)o$Y1hfO9JWbNsX*oVCR=4k8pw<Ev*mK{9UPGoU(k#<_`)>n#IFWHOHKHjBy2w%?b{s=oEy_MiDI5_TK%uXmKJ&jyZWov~$QG$@V1`kI#boC%kdt+)6@R0$nxpPUF$~nArNz1Mb"
+    "c7;1~ROGL~EN}0%6CVzb_4iY`cavVUnhUf0bnhuuipI;Wue4UO`+N`H-{?!a+x_rwIeDC%?A@)V<;mggx|+8ikQ=2LX=TdT_*at~-ATMBFU3=dYf`RiSP)wwCon5;<EzsU5f*t)K1-uw"
+    "Cht>I+fl9(mlQ*ZKIWgtSKnU09ke-Pe%nje{>#LUtiksOg8C*5^5sq9UY;Fq-?n<nozXwe-tu?A>7yZjTkIY4`*G{*LF1;{%5HPOBkI%g?#nv~%y<3fX8nCyMYxAfpT5hl=S$BUUt(ha"
+    ")%emo;!CZ_WAQ*sA!`w>$Xe#4s;AA~N|BgGMy~<4fOFw$v<3egcn4lN!2g=bVOYzTZ`SMc_kWBJdJm8Of98W~C3u@rWB$c>Q7cDMgptV2jbucj>SSKI_c3W<G!S;cQKZa7mCAd|H7mZP"
+    "P-Dhrw5g%x+%nn~VJ$Dddk8Q7Vjnb9kH>%epbzpvEq5B+V1<GQ7IgI{B*jXKNopf7^NeG7v?Z61s(?9)iKaLQ_D@+-L)pk^3!h4jh{xQ}bwa#26GxO;^C?r+KXoQO{yeT=`?x@n@vZ@r"
+    "SD9<_HqJj8da<EwbsgpE?9o+nVTE=?2}3dKRPoNtu(oQbLbid)2mz-~3Y3W}yiYk$ngxJF0a%b#Fdy2s;YGDI$>n`nU~Av*-o9SIqcgpa{BLicFMt1N-*cTT^y87O7h8KS?#W*6OyppX"
+    "zCR*t44If>;)VWlkHyg73hFmTz1N!DP!EY`e1bcU*wNNI=zU!K`@yz<d-Qz!w}a=~uirArB>TMg_G-bdy~v}}lP${0qI(R<;aiO5it?u7b-KI<E8j1F^Lv=Dsix{mYzFgqW*<^izZ(rB"
+    "cEiCEVwJ>j6#t-2=_OEV;Z>5e7ahR>Em;gfb0!spL(+m><O)BlB6X@&OyzH~Cs;3UZ8xAnyRzInTxQ4*hk06(%7<?@qvK=cj|$5KD8U)UMyY#As6g(N(Nr}gx<Kw|FB)2aQ^|5=TBWwq"
+    "#pMtvyNOZv5)jSGmYY5-e+zhgrtk9aBzsR+$R6bd9`A#aZ_WoX&N>XVGrBr!y~rtN@Qpu$?KoSI^CY%E<?HPa!10%mhv_*#%(L^hVIVDHPOZ-KXWQLvp`N;{lEf5AMms2RNjoSRfP|1>"
+    "5OS*2Zagan6>4OS+H)aviqKTrQ+%Rm@D^mp7k~{LGqKmyX3XWmv>9vN>IA<CV%+iPe3lxG58FENII(A_6aE}G-&04qzN&Hs-*V|VQNz-HDY8nTD1F)BU7fKivziL+_U)>mJyl?wJ^o|P"
+    "0{1B%9PEtKK^2<}TkPF8Yd3z3Zzs8{N3a!xwqUKTn8DarzaJd{+q_%U>lg9G8Cm<*i)rwjozeFbInmdj0+7JWc|WO>hk1K3zj6r=jr+;YBrkR|O8dOfE?AnfDjl^P7TjvUp@iuSxLuH5"
+    "(-yl`rpOq}w9Aqq#RWfr(v}#93xIF&v!C+!CyLsPJDGI+yb>2Zg0}_nw&bh1dk8i@g1;&HPSo%k77B*T0$fQ=DRG=i!XpD_ittYj&tPWQ2Um@$IlJItqD&AG&W;6uRIb|9dii#N?`D03"
+    "yVuX2EPg-68*f^l!pp6<)c@<%yRJ{zKSfW^^=jR()41NZn;?FLKJVv)!XIEjMs?W#Jnj2Kx>7S~Y3#D?FIOaYqyP!r1POV<w_5waB7?WAI4w*;wjwmB0q_ac84)M}NOI$2UCm41*6`A|"
+    "RlGFLyZ`@_e`cJkwVJSHnz#MII%PBNdE4?D*=*&U^o}}i;UH)olbU<88o_rgK{2Ha7(tB!9FN`wPHC3{mM_!3PtgV$W2WSEo`KqmGgFQ{`Z7<cqqRD-txtAk1}(>PdB@3?jjrcjvrA^3"
+    "YmrFVWa+0cffIr(h|`*~ha-rY;3)Hgv1MR*(FzKw)J#$@vMP+BjmT-$zvd)iPF#s4XptE}!)iXiTf^sfEBL%yV|l*+HGbIVvE#!(9v8ej!|(f}6|uO-_+XMk1AX_8NeiY)XOy{ocuH=b"
+    "W`659-gL9W1Z`J0j)`)ciYw+}?<oo1#!y>Z7qD>x&jOsm3DNMhz&DvWO2wd(SZc;>W3g2WTcghrCyZxnXX<y+&Vg~##gaVu?N9K&p-EbozUy#uL48_BQxE+1JY$AiNA-U9RXy!cJ-q+w"
+    "oKW{0kvH%jTSdm~w{DKsi@e=x3q;>ydA*-7uQSGHy5Y+8)|kg`(!q<rWX=O#T>xF;V7R8<L^@L~8yplTU;|5VE+l|VV5>ycBgFxCCA_*+)MwR6L!D@?q^2#}t;qrU{(2~GIp;gPzJ;E+"
+    "Z;h(c727>_|B2Y^Y<%YI+3NMFhuFs-^eG-0Z~c|g)^2xAfHs`EiG!q$ec2n}Fxz%F)YkD}b6`nx7=p-o%z#7&zfnuJYE32&mM7RYWf&Bi|JAzY)zdB7dFvK`zyE%Cu3x`@_o?kDKJE_o"
+    "r|BSyJy2=)R1+;~p}89`mY;R)db@(huE9xvEzN-uj>_0^@GURI<;at#n6_us<SJ4BtH47{34_!*D^(SIJ6@z^TuVj85bz1PaaB4uV4Y`?bCO%5Q$bd8f3oY!7`Kd9zs5R#Mya+2o@U%f"
+    "K~>E(^?$7jtfjctt<M5Xl4iJwdMr>w1%H2pW3ck>S44%TVZcUTC};=zN(}Aa^!+2~3-M#1FKuT)RTEVG>7}Dw=FCe3xKXf@Ifa@kED4qI@Z@M~P6hfZl`&cwNw|azY6X4M^%3m=@c!)Z"
+    "Vr*Bxr=6qs<k_6^@s36pJtm)I58S-!vJu|rlYJHizbV%fba*qfQ*y)Ey&x}Fk1n<>pV!w^AUuvXQv_uE+dVr^FKOo?gWq+yYHfb0c3G5J9X@|Wn+Je*(jyAy*f;MZ!Le~fa}ONDxr)>w"
+    "FADH=t$>Y8m{f&j3Z^8I&95v2&v2?UWed9jOIXVfXD4sIP%U8GX}$hyIM#x^%P9ABzkA1bnk&rH=hN$hi{CD{;-lo^h)ul7^q{`x52(>x*~Mi=P4uH|D7DI4j%`ozC9Z}c-K0uxL9shy"
+    "JvG<!g`x-)T)@-@=asXS`|7z&$_LuzBS2<qh}L7ugo~=cNwsp)8A&XzYb=)l_Em#r#r9OwJzF2LMzSOl_t?I!$f@7mO7=y^rtQS+#=_On#wqwYIB2Nn|3!LvTDZNcLBub^6@Msw;rx(Z"
+    ")|5cDx#7VNrRbt65WJ_o>qL^ALr3W1BsI{XP+U;e1SY72)6-@#!kFTtWQ^bE+st6M*=&nf%MpN2yE}bmR+pK7-e+{tZgR_6`-@(E@3AjtP|imMC%XUBctx02lwZ&980TMqe{%b3Cej8B"
+    "dP|-B2gfto;_1WIC#q&yjHn%4Z_~~|H?RJ5|L*5KfMM;`b|=xaLHZ^g^k362rdPL;DBx)i5+^BqElX?*-q28jN1ckS&gBdrnWDfDVCA)?4atFV4BY4Jl8^v7w%+d-v-N)Qn{|HiK&*J{"
+    "q|3onKT`{^Hh%ozHMa-khW>B#k*#6O@=Y8#|7+I8(5p*J6u?)T8(jJbkW#ItsF~C**x-4xF>^=V{yDe4!UL!<=q}+T>SlsZP0jFh2lsNBkp=#MJm$OC?{^<83*gzWY3D-kZd1O`{y&Cu"
+    "Mz{GX@j1!E+jsZJlt#Jj0r=~3itp#yu3I#9q#*?}qq|q|a5rOu66okaeG~+%juKiNwNjK)<X9tk2hZ^la7u(?GUX&-yzmjEwWPKJ74d_=RT!!=y>}(<pTfKAcvwiTi6X`m+JyHicu_XE"
+    "1iz3rR?xJIh;Wrk9CIMR<qU(058lC*vf6uRMdq1vXVdBqDig%9|MtoEA-%h-+js9?5Ao#B@^p9ow|u-!2#VGS`O5LktRo&#f3JT1<;Tc<&qepRWNUroKJG@$)6Hn>tV##{SJlhLSklY3"
+    "bxVP_LYtwPP?9MrYidSgV~eZ=pDQ(l%z~PQa*?UH*HxF{JK^jgd{k>{$>js;vcA9m{`x+>{Py(tn`m7(w)aL!9Np#XqpM$0Z?bmnuh01(Kfmo&ac@n^qu0BCTIWB6@0a?J$<{8f>liDI"
+    "R(6vPf6=upygIHY3V7OQL%1NMuby^96_pi=H6{?iyBerNU*Q2C2<@%R%1D?8?sST!MDJo8-cM@QyB(?#nDsE1@;>Hs;SNvszEYl07XI$9T1WLOYX?XWgxaKoZ5`yi%8pWV;G?-rg{aP0"
+    "0qag%LHL|%<s2v#s8o7dIO5q;FAgn&abTHA-p6>Qadn<Y*LFvAdjR*{<t(-2X*9@_SRA7e4mF|dnkV&ro!Y|CsvM6;<$1KunH&_Ljz60l60kgT>Zw$?OhHgHE9<i>iAl?9rGl<vxQfX|"
+    "ki$j;HNY8H88776>YU}*%eCwC`Jdlb)ePLr^K%&d`D62(?pu5Pv6|hhZFP3|pc;d%vKlWvE)Qz9$mA!2jD1I6!#(w^1-DVxz`vkHXzy-#qk*CNvJf)mVeyi^R*6<YEbX8RH%Kt&Q-SB>"
+    "Gwp!GW3U=@l3oaBsr8QaKI)&(Z}|TDZs?q`p3PsQSWzo>a&$rY3gm;ne*a{Zz4$!oa`x<3##M&&_2d>yZF`rexS!U3qx61myl{@@#!D&xs{9Git{M&SSkR!r{gyW4`BA$H$l_&CPGy-H"
+    ")!rtlDuEVnc!gyvnHiaB-G(}p<s{be=i$Hk^Wpr-skCUb9WDQh@+YTul#K?SdVChk9o{n0PC+4RORJVaIPZe2$|RdW8xtY{X#xDD3ze8u4%h*`nxgpWIQTNQnB&i@(H-rvI$6betZ(;I"
+    "Jw7^&{D}S@vpDFN_9no53C5_~G>+<DtJ_Q)v+-^0lJ-hfp(@S-#tyb)K6%AM07NeyIx^7KZZ$v-Dtrc4c;Qh&WB~cK4sJFpZ57WQ{+s9iH~Deofxs`K`PYnF_%Sh+Pz%_=l;mx8QD!ME"
+    "*g*TDT9XQxMCoGzjHsSPm2?rw6%AA;nRxulwSpd6SS^12eP*@zBnnTy@RH4Ie#lIw<2ci3Ay@rjV>p~2!~U~3?A2ngmc=o=-MxLa!p^>2j9vYStJFVki7D}_wP~NPR<=E-SSA~%w33gF"
+    "ta+khT){lN`KYy~eWJLlE;+3w_(vt@;TKb}vWc)qHd@1lhKj41v&VCaUg8vr`mFA#Ge294-sM7kVIuK!-uKmFUPbHbvr-$)uK;}ek=%*j-csJftVVpt_lY~lUi~za`aQU=?Q(vIcUbYh"
+    "fBV<XlbBtT>o`zo?JYP^SSR%6Mk{Mm+S!s-jMmZ5wEYE(xCOkOplVWHmCTdml{RVyL(<+<A^ReY`hhGPip31rtCcaAg*eNP=%&`A?azPa>tD%*kCeLBCu3e8zdsc-lK%YcWS>FW_3m>%"
+    "`eo0&{3kr~ZsD2VlU(`C?SrrJZg_tG`BFZ=OYDzHeJACTc}0j6N7||I-|Oi_6DU3MFeF#-k~f%&28c_z;GJUHd#{ZKLE$J?;PjM$&bUZ`=c!bdG@v{v0_P)vgrz=YMg8^n;VxkhM(p#e"
+    "k<Y@;_SbZ`HHqG?TNz)y0{H_dzt1W;JK5&pWUuQC2GqCu{eCiXy>5l4U9;9J_`y~G;dJh0nZ4gace}MXON-ugqy{a2f@izB-@!O<y6td1c+LX+U69EijmprwE7}hTUNBYdN%+7;!r(EH"
+    "WJ)O*B{EbNx0Mu|k`)4}Xzyw(xGPdyp=zv&wo~<@uBqA+`|CX9;{(8%gF0h1?#lvr6~)#0JF!1XFW{m4Oa<R#<n6`Y2-fi?^_>HMe|tU{p?pLqsuSuS^$5?qo&RTLjm=BYynS2R6LIW$"
+    "3)%$-e1)SXG^?VB(q-jz4vYtBa!xEbqq1X#^K9Xa>naiis`5gKR8dQtCG9sAYngQV-GOd7THD2eBxAgO+V)*BUC~inT~*e%#CJ7NFF#Y3_e<7M+xsig=-{Y}4y&|18(z{S8@<ik!+ybg"
+    "^o6ISDz~t54lZ7$B_w8J0*PFxHBkC+DyzGUT-`0(w8d_O3mG*NKkxHJppKH)>HN*f#b_~m<}uj-bp6Z2`>tQI5szPaU7aEP6WvGJ45^M|J!6|2JkW;QjOS=03!#>5qt+3=6)p9{R)nPB"
+    "{(Dm$ZID->{Y*)~bJj7OG+FcBnW<J?*Rkw}dNQ;Tb4w%lg7%Ws08Ngz0IXFOP4zD(I_hLogtZJ9)>&Vv%by4#;uTYpu`-@mfj26-zn{nMevHRBbz~s4&w-Pk#hq>WGko^;c$-o8yVK)u"
+    "-%t3>`zWYu^n+H|r+YWO*ssUe`(MHP-<QX-Pczg%<91~y6Y9EoDn75yRR86?I-J`zRE;@?2=~Da()Jw>(N0pt{W$7BUteQTGE3U5Qc@M<bm(Jk-3?sk=AWpgAl~@={%nF{v_tTCC&5R^"
+    "5^bSK`dUdrJ3A`@_)}Pn&S#yN*SSh5W0E$y!l_ui_2iaXCmwy~PMA`lxT^xPk~#eo^!2)GjP>0L9-1xokSxeY;UMy#ZtlB&9HE)K_fK`4YO^ePH`~trOX++iY4>P4TB;@SvN#Ax)g~x_"
+    "9*uK#szEup%7H^N6TYcgaamKgtW-~X?opDL30&p+Pty4_ym~@ARS#f-wN*oZg0B8S-+9Ufkf(4eJkEXnApRb<Z@a(1Zv1FZSK2Z`N#zt*MZ>yi)$yTm+PF<R8sfv07_ET>BZ~JLj-;<S"
+    "C>CHZ5_i#8PPIKknc`WjF<E%l75Y+D=Ztr3pzp_!AHC41cBVgaZ7q~k!~3;0P3oI_*?tq#ftveSQ~Fprq-{vZZW_-V#SpA0tWxcsqh=yG;1wP9d(#yJNd_=qY0vR9FR^M^792`RH93*t"
+    "8QjwmYybQ6dpj(@e!DC0>#&@6JU<l|qqC=5Z%-xdarp;y#`<{-e~+J?eq0tu`|r!i!N&(?VXmUj6~1r1zay|IbmPLk4xsn8Kj1!}PfyPMewW$$Yde7Yp|;@<>$K7M)pKnO_!URT;pJ3U"
+    "fwqL9+y}0KX`J`8l%yi0*K%*Gur3MssnobBCqrA0YF31H0s?IZ<Q4PvEgz5WKv%*U)VJqLezAAa`aCSI4bDaTDf&Oi7nA-P6dB9&mGp)J60&tNFir9&J3qI@HE(8`qcv<<r~8(Vo2A)k"
+    "7yA_$(>kz?8?#gVpY@GPHT7NS6S3#O>IBBx*0_|(?t%SAuegs;wVMU6n1aWKqoBM5Cav|{=WKn<zN*S>p-u!`I!!fVcr_I`lc^|1U3iTRQh5PgT3T9Z*UjM}eJ*}+H;09NqGjt#+h|4?"
+    "3MlC=oY{7YZk%X<sE1o2j4Q_RK!w@aBot$4jl`2}z;sfwVhO@lYCe#i@bE`+=B03DZH!#eF77UJt3gQ0Sk8*NJuK+dg<c~^qT%7|efXS5iu%C7=Zr~QT)@x#2<#$X9&TMnxqD7OgU`S0"
+    "?(FmQVXyHvVd%JX@crcQ_WW4xe}vu}y`;{>cUR|U*Zyv|{k%n8T%k|r&u_YUrUzBEw%a$JM84|<(|y)$v`ueB-_CvG8o}M%XOWhuS`RDQM)}^D6;AB}UaQ4Lk%{$FLAj5~`q`tEA(}k^"
+    "Q_8uKl=O@{Ik0pDV2wd**yrHD4~6Q-TwpdZAO_lJzWAznR!nmvVr3yce)c92gVU4!t8lyzZ(}@TZ*KaGhlTHHHRkHm?$f>RJ?d)ReRg*Ub$+`_cTX;NpMILo*j(1b=u5tC*7dF&`BA=Z"
+    "i1j_Jz^J^~8lB2F9|xktET2#pi2KL-k~)~Zpl(GSC%(FF$ogK+qHA`qyK(PgOti1U?$h1#mv>#%e10qw?t}Ie-Kt+7)aBG@QaBMrm}L`MfN45(8vdO<bNu<-6)U*!VZDkLx4Ui{WpJ=P"
+    "_gN!-<34CG+L1`r0)BHQab1D3imiAdWnyua)6U>ji;gj<Qs5dXa_3>>QZ&Kos(Q_Of6-|(&!jI!Z;n?EafqI)WV6B6iCD8fn7w%GwkAzPCkcLlY&vBaQO9dqX;q#&nT4v8S0%~9sH7A6"
+    "2RI#8$jSl*nkAe@__laS_`m{yLU6%lqBa(N7a`lW6vvdQiS-~Zfw_~KNj_hW(iv0IY2<`7>e;qGy_m0j>P*G`zRZ|Ltt(z{{`HtvL!CNlP(4SrJ<t0^?^fw96wC-So9#$h+P|j9($9CF"
+    "dVFuT`AucmV|tm+aNuN1jE*`UoCe;ZBh?qM0>o%+wK#fiO;%Z^2=JvLKZQyQD#Zw$VHGd{9!|-O?#8O+O!?JamiBLd+g{Aynd+&*K1j<1Fg@&O7PDWtYTW4b>~|BqI8MtNmPAi&vSw<h"
+    "q@^28QTY9ITmbuxnzRj-u$%2@<v)v>(}9usAIDm$PqdmD^dzb}>5;h}SIh8_esyybqhtr%t?qWBQ4NIBMgcUS@haqEy;@IA3++VIv`&)bYG4i-E!Ua{INzY8plU>)Ln<-ll0$H!^2|k5"
+    "fd!p_NemQ!U@k27o?S=H+r^0L4n=L~^WlE46Y4*RcT2Z+X~`9FbFWSs)(-AdV;`s)hB$dKIMRH`)TlmD;VsOP$K4Zzmdr{ZK24o|745YpTR0~KPo5R$co$DwQ&vu$*)X;!VTQO6)tRDv"
+    "aV!aZ%&8(#l{nllu=$p6_!IR8{$!FzpMlh#1?t-<Uw=tE-!9_FkI$XWNQ=X>Hp+dEHc8FhJBUFm#F9KDYNOWd5SVYVZAv3aX_m`3h?2;~>9xpYv3$)e{HS^wMhX2a2-rcI1woAhH=so<"
+    "xIAJ&Q2&W}hrhrz39!efz$H%{!U2Wks|03BP)HmyZlT``U(8@$F9Wl+VfW{ees}}#D$3Vw^<wYt_Iy5K@W%i4^tMH8Pvy~f;Ofue<Yux`G3^?@Mlu#t6CSqj$UU?6hu8rll~8Vzj?!b+"
+    "qO&qp5g-PF1qvtF0?3*boGFokM1;=PX$sX)MldZh>5xQ$vP+oy1z-1ew$n@Np)8-MN9Kg<{qIk1mST51?;d);yXE^mpTu(r#OAScxv~Rg!_SzXyxj7>HMEG`s^IdS*7i%icbl(ne*H@A"
+    "=*O$4!bu9OY|_!uIudX;b!(#?D2-F1T8}ex3+dq2U@+w*7>!4jVQ?(9y;7LZif1Jt?8#~j{Ll1ZpFL3SzAfby)1L1$JyY_|_WQ7uWBYD0yGb0qk3wHP_<5I0&%2wgZ3*O8A1>$gPP-kD"
+    "LGKh^)2&MltIV8ogw9eF)o)-{wKkRGtr8y5`G01HskK5E5F4}9Yyyy@ZRse}R8S<(4<+FBv#+UL1RX8)-L}k8Dr<zsO;9+|L2wPcg{q^>h5EQA0oBYr?I<Lpq_qN<9c}m~1x(~n@AI{C"
+    "_Iy!pd8dUZ)wUm__%@W;J;8#1;%v;J5Y;ctG*8!0eUteu`6Mmwi>B;TYkxt;S5ZvWOs;Rc5J2!aeBAMIqtJFON(t|3g2{u&R%4}F2^dzuLWQX)iep-6Yiy|~$y0lXCbX=GP7l@T?{;yR"
+    "NuP%1>o#-Uw`CWi`>cJEo0B^Jq@xS?X+^85&ihRd%<2?k94l!^p^FBnrNp(RtLD4Jc2&wsN{PwXY)A6&DgYWZprc*gimE}v<&V*nS{cs;?g@vTl9V12@vX>K1e-XSTqr%(`kvtb#w((s"
+    "EYi}<HsIg7mY6XBYF66!h^j?Wda+dF1(304(ZeCi%@a$}fflo`tv!n9BGHoUD{H2sRg86yrcWEyWM}^8nSA*kjXHQE2_K^!y@#caCU6@SXO7lOVBU)?rEs`X3O-V-l3|o7dE7F|SZuP{"
+    "R?k9CVAZydBmQrj4)yVmX+X@j6%B|$#LvF@W)nZF@tJLQP*~rsYR-6Olh2ksus@VKMrx(xX18(xAAm!B2FX~l8BQw3ErIPr^i)b~X%`^^I08H<XxAWUKiY{|mcVonA;vzk)CFfSG*Sgk"
+    "HG@kQbjuo6zc*og2<3Gv8I^p_CRYvhbxb$53qlO6hYR@0P~jTB(QFg`jlci>fBxtH0j8#r`2"
+)
+
+
+def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
+    """Reverse only the approved MR safe-label/protection successor edits to the base revision."""
+    if key not in {"inventory_evidence", "widget", "harness"}:
+        return raw
+    from base64 import b64decode
+    from base64 import b85decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    recipes = loads(decompress(b85decode(_MR_SUCCESSOR_SOURCE_PAYLOAD.encode("ascii"))))
+    recipe = recipes[key]
+    if key == "harness":
+        start_tag = b"# MR-SAFE-LABELS-SUCCESSOR-BLOCK-BEGIN\r\n"
+        end_tag = b"# MR-SAFE-LABELS-SUCCESSOR-BLOCK-END\r\n"
+        start = raw.find(start_tag)
+        end = raw.find(end_tag, start if start >= 0 else 0)
+        if start < 0 or end < 0:
+            return raw
+        data = raw[:start] + raw[end + len(end_tag) :]
+        if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
+            return raw
+    else:
+        data = raw
+        if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+            return raw
+
+    for start, end, digest, old_base64, left_hex, right_hex in reversed(recipe["spans"]):
+        left = bytes.fromhex(left_hex)
+        right = bytes.fromhex(right_hex)
+        _expect(
+            data[start - len(left) : start] == left and data[end : end + len(right)] == right,
+            "MR successor source anchors: " + key,
+        )
+        _expect(sha256(data[start:end]).hexdigest() == digest, "MR successor source span: " + key)
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        "MR successor source predecessor identity: " + key,
+    )
+    return data
+
+
+def _test_mr_successor_source_inverse(module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    expected = {
+        "inventory_evidence": (67288, "8dd0b9d471a7d9651196a11a8fa9ea2e54dc68e0abcafaebd0b093ca2c0bb28e"),
+        "widget": (1571405, "824e7f5d457ea47d6ec1582284cfb71e8833cc6acddb586add07500bd0f10fc5"),
+        "harness": (4631090, "41c34777012753bf1cdddb25e1ff0cf304fe35a5cbd64576b27aa1b424a48172"),
+    }
+    paths = {
+        "inventory_evidence": REPO_ROOT / "Sources" / "icefox" / "MerchantRules" / "inventory_evidence.py",
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr_successor_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == expected[key],
+            f"MR successor inverse must recover the exact approved base bytes for {key}",
+        )
+        _expect(
+            _mr_successor_source_inverse(key, recovered) == recovered,
+            f"MR successor inverse must leave the recovered base unchanged for {key}",
+        )
+    cp28_evidence = _cp28_owner_inverse("inventory_evidence", paths["inventory_evidence"].read_bytes())
+    _expect(
+        (len(cp28_evidence), sha256(cp28_evidence).hexdigest())
+        == (50614, "a36963a73d3cc7d99f75a40a20ea79c59976691399387106776bf25714ac44a4"),
+        "MR successor layer must compose with the preserved CP28 inventory-evidence inverse",
+    )
+
+
+# MR-SAFE-LABELS-SUCCESSOR-BLOCK-END
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if len(sys.argv) != 4 or sys.argv[1] not in {

@@ -124,7 +124,6 @@ from Sources.icefox.MerchantRules.catalog import get_catalog_entry_priority as _
 from Sources.icefox.MerchantRules.catalog import (
     get_exact_catalog_filter_entry as _catalog_get_exact_catalog_filter_entry,
 )
-from Sources.icefox.MerchantRules.catalog import humanize_model_id_enum_name as _humanize_model_id_enum_name
 from Sources.icefox.MerchantRules.catalog import get_rune_profession_label as _get_rune_profession_label
 from Sources.icefox.MerchantRules.catalog import get_weapon_mod_type_name as _get_weapon_mod_type_name
 from Sources.icefox.MerchantRules.catalog import humanize_exact_item_type as _catalog_humanize_exact_item_type
@@ -688,6 +687,8 @@ SUPERIOR_RITUALIST_RUNE_CARRIER_ID = _inventory_evidence.SUPERIOR_RITUALIST_RUNE
 ARMOR_UPGRADE_HOLDING_NAMES = _inventory_evidence.ARMOR_UPGRADE_HOLDING_NAMES
 
 InventoryItemInfo = _inventory_evidence.InventoryItemInfo
+ItemIdentityFacts = _inventory_evidence.ItemIdentityFacts
+ItemIdentityEvidence = _inventory_evidence.ItemIdentityEvidence
 ArmorUpgradeIdentity = _inventory_evidence.ArmorUpgradeIdentity
 ArmorUpgradeLinkage = _inventory_evidence.ArmorUpgradeLinkage
 ArmorUpgradeParseState = _inventory_evidence.ArmorUpgradeParseState
@@ -1903,6 +1904,8 @@ from Sources.icefox.MerchantRules.requirement_protection import (
 )
 
 ProtectionPolicy = _requirement_protection.ProtectionPolicy
+ProtectionAssessment = _requirement_protection.ProtectionAssessment
+_hard_protection_hit_is_uncertain = _requirement_protection.hard_protection_hit_is_uncertain
 from Sources.icefox.MerchantRules.requirement_protection import (
     get_perfect_only_unidentified_hold_reason as _requirement_get_perfect_only_unidentified_hold_reason,
 )
@@ -2180,6 +2183,8 @@ PROTECTED_DESTROY_SKIP_REASON_MARKERS = (
 
 def _is_protected_destroy_skip_reason(reason: object) -> bool:
     reason_text = str(reason or "")
+    if "Protection uncertain" in reason_text or "uncertainty cannot be overridden" in reason_text:
+        return False
     return any(marker in reason_text for marker in PROTECTED_DESTROY_SKIP_REASON_MARKERS)
 
 
@@ -6346,7 +6351,7 @@ class MerchantRulesWidget:
             collect_inventory=lambda: self._collect_inventory_items(),
             get_model_counts=lambda: self._get_inventory_model_counts,
             clock=lambda: time.perf_counter(),
-            get_model_label=lambda: self._format_model_label,
+            get_model_label=lambda: self._format_collision_safe_model_label,
             read_diff_row_limit=lambda: PREVIEW_DIFF_ROW_LIMIT,
             read_merchant_labels=lambda: MERCHANT_TYPE_LABELS,
             read_action_labels=lambda: ACTION_TYPE_LABELS,
@@ -6475,6 +6480,7 @@ class MerchantRulesWidget:
             rune_standalone_kind=RUNE_STANDALONE_KIND,
             weapon_mod_standalone_kind=WEAPON_MOD_STANDALONE_KIND,
             attribute_labels=MODEL_ID_ATTRIBUTE_FALLBACK_LABELS,
+            resolve_item_identity=lambda facts: self._resolve_inventory_item_identity(facts),
         )
         self._plan_composer = _planning.PlanComposer(
             normalizers=_planning.CompositionNormalizers(
@@ -7499,28 +7505,15 @@ class MerchantRulesWidget:
         if item is None:
             return "Selected item"
         safe_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        item_name = _strip_item_display_markup(getattr(item, "name", ""))
-        if not item_name and safe_model_id > 0:
-            item_name = self._get_model_name(safe_model_id)
+        item_name = _strip_item_display_markup(self._get_safe_inventory_item_label(item))
         if not item_name:
-            item_name = "Selected item"
+            item_name = f"Model {safe_model_id}" if safe_model_id > 0 else "Selected item"
         return item_name
 
     def _format_inventory_shortcut_base_item_name(self, item: InventoryItemInfo | None) -> str:
         if item is None:
             return "Selected item"
-        safe_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
-        if safe_model_id > 0:
-            catalog_name = _strip_item_display_markup(self._get_model_name(safe_model_id))
-            if catalog_name:
-                return catalog_name
-            for enum_name, enum_model_id in _iter_model_id_enum_members():
-                if int(enum_model_id) != safe_model_id:
-                    continue
-                enum_label = _humanize_model_id_enum_name(enum_name)
-                if enum_label:
-                    return enum_label
-        item_name = _strip_item_display_markup(getattr(item, "name", ""))
+        item_name = _strip_item_display_markup(self._get_safe_inventory_item_label(item))
         quantity = max(0, _safe_int(getattr(item, "quantity", 0), 0))
         if item_name and quantity > 1:
             item_name = re.sub(rf"^\s*{re.escape(str(quantity))}\s+", "", item_name).strip()
@@ -8749,8 +8742,19 @@ class MerchantRulesWidget:
         item: InventoryItemInfo,
     ) -> tuple[bool | None, str]:
         try:
+            identity_error = _inventory_evidence.get_item_typed_identity_evidence_error(item)
+            if identity_error:
+                return (
+                    None,
+                    f"Destroy safety cannot verify this item's typed identity evidence: {identity_error}.",
+                )
             enabled_sell_rules = self._collect_enabled_sell_rules()
-            return self._get_hard_protection_hit(item, enabled_sell_rules) is not None, ""
+            assessment = self._get_hard_protection_assessment(item, enabled_sell_rules)
+            if assessment.state == "uncertain":
+                return None, assessment.reason or (
+                    "Protection uncertain: current destroy protection could not be verified."
+                )
+            return assessment.state == "protected", ""
         except Exception as exc:
             return None, f"could not read current destroy protection state: {exc}"
 
@@ -9487,10 +9491,13 @@ class MerchantRulesWidget:
                 clicked_protected_admitted=bool(admission.protected_confirmed),
             )
             outcome = yield from self._execute_destroy_phase([action])
+            authorization_feedback = self._consume_destroy_phase_feedback()
             if outcome.completed > 0:
                 self._mark_preview_dirty(f"Destroyed {item_label}. Preview again before execution.")
                 return
-            if outcome.depleted > 0:
+            if authorization_feedback:
+                self.status_message = f"Could not destroy {item_label}: {authorization_feedback}"
+            elif outcome.depleted > 0:
                 self.status_message = f"{item_label} was already gone before it could be destroyed."
             else:
                 self.status_message = f"Could not confirm destroying {item_label}. The item may have changed or moved."
@@ -9873,9 +9880,16 @@ class MerchantRulesWidget:
             item,
         )
         protected = self._is_inventory_shortcut_protected_item(item)
+        protection_uncertain = False
+        if protected:
+            protection_state, protection_reason = self._get_inventory_shortcut_destroy_protection_state(item)
+            protection_uncertain = bool(protection_state is None and protection_reason)
         destroy_label = f"Destroy This {subject}"
         destroy_color = UI_COLOR_WARNING_SOFT
-        if destroy_pending:
+        if protection_uncertain:
+            destroy_label = f"Protection Uncertain - {subject}"
+            destroy_color = UI_COLOR_DANGER
+        elif destroy_pending:
             destroy_label = f"Confirm Destroy Protected {subject}" if protected else "Confirm Destroy"
             destroy_color = UI_COLOR_DANGER if protected else UI_COLOR_WARNING
         elif protected:
@@ -11900,10 +11914,538 @@ class MerchantRulesWidget:
         safe_model_id = max(0, _safe_int(model_id, 0))
         if safe_model_id <= 0:
             return "No item selected"
-        name = self._get_model_name(safe_model_id)
-        if name:
-            return f"{name} ({safe_model_id})"
+        typed_entries = self._get_typed_catalog_entries_for_model(safe_model_id)
+        names: list[str] = []
+        for entry in typed_entries:
+            clean_name = self._get_clean_catalog_name(entry.get("name"), safe_model_id)
+            if clean_name and clean_name.casefold() not in {existing.casefold() for existing in names}:
+                names.append(clean_name)
+        if len(names) == 1:
+            return f"{names[0]} ({safe_model_id})"
+        if len(names) > 1:
+            return f"Model {safe_model_id}"
+        clean_name = self._get_clean_catalog_name(self._get_model_name(safe_model_id), safe_model_id)
+        if clean_name:
+            return f"{clean_name} ({safe_model_id})"
         return f"Model {safe_model_id}"
+
+    @staticmethod
+    def _get_clean_catalog_name(raw_value: object, model_id: int | None = None) -> str:
+        plain = _strip_item_display_markup(str(raw_value or "")).strip()
+        if not plain:
+            return ""
+        folded = re.sub(r"\s+", " ", plain).casefold()
+        if folded in {
+            "unknown",
+            "unknown item",
+            "unknown rune",
+            "unknown rune/insignia",
+            "unknown weapon mod",
+            "none",
+            "null",
+        }:
+            return ""
+        if re.search(r"\{[^{}\r\n]*\}", plain):
+            return ""
+        if re.fullmatch(r"model\s+\d+", folded):
+            return ""
+        if model_id is not None and model_id > 0 and folded == f"model {model_id}":
+            return ""
+        return plain
+
+    @staticmethod
+    def _get_clean_display_label(raw_value: object) -> str:
+        plain = _strip_item_display_markup(str(raw_value or "")).strip()
+        if not plain:
+            return ""
+        folded = re.sub(r"\s+", " ", plain).casefold()
+        if folded in {
+            "unknown",
+            "unknown item",
+            "unknown rune",
+            "unknown rune/insignia",
+            "unknown weapon mod",
+            "none",
+            "null",
+        }:
+            return ""
+        if re.search(r"\{[^{}\r\n]*\}", plain):
+            return ""
+        return plain
+
+    def _get_clean_upgrade_name(self, raw_value: object, model_id: int | None = None) -> str:
+        clean = self._get_clean_catalog_name(raw_value, model_id)
+        if not clean:
+            return ""
+        folded = re.sub(r"\s+", " ", clean).casefold()
+        if folded in {
+            "rune",
+            "insignia",
+            "rune / insignia",
+            "rune/insignia",
+            "rune or insignia",
+            "weapon mod",
+            "upgrade",
+            "upgrade component",
+            "armor upgrade",
+        }:
+            return ""
+        return clean
+
+    def _get_typed_catalog_entries_for_model(self, model_id: int) -> list[dict[str, object]]:
+        safe_model_id = max(0, _safe_int(model_id, 0))
+        if safe_model_id <= 0:
+            return []
+        return [
+            entry
+            for entry in self._get_exact_catalog_entries_for_model(safe_model_id)
+            if isinstance(entry, dict) and entry.get("item_type_id") is not None
+        ]
+
+    def _get_upgrade_catalog_metadata(
+        self,
+        entry: dict[str, object] | None,
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        if not isinstance(entry, dict):
+            return (), ()
+        model_id = max(0, _safe_int(entry.get("model_id", 0), 0))
+        names: list[str] = []
+        raw_names = entry.get("rune_model_names")
+        raw_name_values = list(raw_names) if isinstance(raw_names, (list, tuple)) else []
+        if len(raw_name_values) == 1:
+            clean_name = self._get_clean_upgrade_name(raw_name_values[0], model_id)
+            if clean_name:
+                names.append(clean_name)
+        elif len(raw_name_values) > 1:
+            for raw_name in raw_name_values:
+                clean = self._get_clean_upgrade_name(raw_name, model_id)
+                if clean and clean.casefold() not in {existing.casefold() for existing in names}:
+                    names.append(clean)
+        if raw_name_values and len(names) != len(raw_name_values):
+            names = []
+        if not names and not raw_name_values:
+            clean_entry_name = self._get_clean_upgrade_name(entry.get("name"), model_id)
+            if clean_entry_name:
+                names.append(clean_entry_name)
+        kinds: list[str] = []
+        raw_kinds = entry.get("rune_model_kinds")
+        if isinstance(raw_kinds, (list, tuple)):
+            for raw_kind in raw_kinds:
+                kind = str(raw_kind or "").strip().lower()
+                if kind in {"rune", "insignia"} and kind not in kinds:
+                    kinds.append(kind)
+        if not kinds:
+            inferred_text = " ".join([*names, str(entry.get("name", "") or "")]).casefold()
+            if "insignia" in inferred_text or "inscription" in inferred_text:
+                kinds.append("insignia")
+            if "rune" in inferred_text:
+                kinds.append("rune")
+        return tuple(names), tuple(sorted(kinds))
+
+    @staticmethod
+    def _get_upgrade_family_label(
+        catalog_kinds: tuple[str, ...],
+        standalone_kind: str,
+        *,
+        has_weapon_mod_evidence: bool,
+    ) -> str:
+        kinds = set(catalog_kinds)
+        if kinds == {"rune"}:
+            return "Rune"
+        if kinds == {"insignia"}:
+            return "Insignia"
+        if kinds:
+            return "Rune / Insignia"
+        if standalone_kind == WEAPON_MOD_STANDALONE_KIND or has_weapon_mod_evidence:
+            return "Weapon Mod"
+        return "Upgrade Component"
+
+    def _get_safe_rune_display_name(self, identifier: object) -> str:
+        safe_identifier = str(identifier or "").strip()
+        if not safe_identifier:
+            return ""
+        if safe_identifier in self.rune_names:
+            clean_candidate = self._get_clean_catalog_name(self._get_rune_label(safe_identifier))
+            if clean_candidate:
+                return clean_candidate
+        entry = self.rune_buy_entries_by_identifier.get(safe_identifier)
+        if isinstance(entry, dict):
+            clean_entry_name = self._get_clean_catalog_name(entry.get("name"))
+            if clean_entry_name:
+                return clean_entry_name
+        return ""
+
+    def _resolve_rune_component_identity(
+        self,
+        *,
+        model_id: int,
+        rune_identifiers: tuple[str, ...],
+        catalog_names: tuple[str, ...],
+        family_label: str,
+        evidence: ItemIdentityEvidence,
+    ) -> tuple[str, ItemIdentityEvidence]:
+        base_evidence = replace(evidence, variant_scope="rune")
+        if len(rune_identifiers) > 1:
+            return (
+                f"{family_label} ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="generic",
+                    variant_status="ambiguous",
+                    variant_key="",
+                    modifier_status="ambiguous",
+                    modifier_reason=(
+                        "multiple rune/insignia identifiers were reported: "
+                        + ", ".join(rune_identifiers)
+                    ),
+                ),
+            )
+        if len(rune_identifiers) == 1:
+            identifier = rune_identifiers[0]
+            display_name = self._get_safe_rune_display_name(identifier)
+            if display_name:
+                catalog_name_keys = {
+                    _normalize_catalog_search_text(name)
+                    for name in catalog_names
+                    if _normalize_catalog_search_text(name)
+                }
+                display_key = _normalize_catalog_search_text(display_name)
+                if catalog_name_keys and display_key not in catalog_name_keys:
+                    return (
+                        f"{family_label} ({model_id})",
+                        replace(
+                            base_evidence,
+                            label_status="generic",
+                            variant_status="conflicting",
+                            variant_key="",
+                            modifier_status="ambiguous",
+                            modifier_reason=(
+                                f"reported rune identifier '{identifier}' ({display_name}) does not agree "
+                                f"with catalog names for Model {model_id}"
+                            ),
+                        ),
+                    )
+                return (
+                    f"{display_name} ({model_id})",
+                    replace(
+                        base_evidence,
+                        label_status="rune_identifier",
+                        variant_status="verified",
+                        variant_key=f"rune:id:{identifier}",
+                    ),
+                )
+            return (
+                f"{family_label} ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="generic",
+                    variant_status="verified",
+                    variant_key=f"rune:id:{identifier}",
+                ),
+            )
+        if len(catalog_names) == 1:
+            return (
+                f"{catalog_names[0]} ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="rune_catalog",
+                    variant_status="verified",
+                    variant_key=f"rune:model:{model_id}",
+                ),
+            )
+        return (
+            f"{family_label} ({model_id})",
+            replace(
+                base_evidence,
+                label_status="generic",
+                variant_status="unidentified",
+                variant_key="",
+            ),
+        )
+
+    def _resolve_weapon_mod_component_identity(
+        self,
+        *,
+        model_id: int,
+        matches: tuple[object, ...],
+        typed_entry: dict[str, object] | None,
+        catalog_names: tuple[str, ...],
+        evidence: ItemIdentityEvidence,
+    ) -> tuple[str, ItemIdentityEvidence]:
+        base_evidence = replace(evidence, variant_scope="weapon_mod")
+        if len(matches) == 1:
+            match = matches[0]
+            identifier = str(getattr(match, "identifier", "") or "").strip()
+            target_item_type = str(getattr(match, "target_item_type", "") or "").strip()
+            component_kind = str(getattr(match, "component_kind", "") or "").strip()
+            if identifier and target_item_type and component_kind:
+                variant_key = _make_weapon_mod_variant_choice_key(
+                    identifier,
+                    target_item_type,
+                    component_kind,
+                ) or f"weapon_mod:{identifier}|{target_item_type}|{component_kind}"
+                variant_label = self._get_weapon_mod_variant_label(
+                    identifier,
+                    target_item_type,
+                    component_kind,
+                )
+                clean_label = self._get_clean_upgrade_name(variant_label, model_id)
+                if clean_label:
+                    return (
+                        f"{clean_label} ({model_id})",
+                        replace(
+                            base_evidence,
+                            label_status="weapon_mod_identity",
+                            variant_status="verified",
+                            variant_key=variant_key,
+                        ),
+                    )
+                return (
+                    f"Weapon Mod ({model_id})",
+                    replace(
+                        base_evidence,
+                        label_status="generic",
+                        variant_status="verified",
+                        variant_key=variant_key,
+                    ),
+                )
+            return (
+                f"Weapon Mod ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="generic",
+                    variant_status="ambiguous",
+                    variant_key="",
+                    modifier_reason="weapon mod target item type or component kind is unavailable",
+                ),
+            )
+        if len(matches) > 1:
+            return (
+                f"Weapon Mod ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="generic",
+                    variant_status="ambiguous",
+                    variant_key="",
+                ),
+            )
+        if isinstance(typed_entry, dict) and len(catalog_names) == 1:
+            return (
+                f"{catalog_names[0]} ({model_id})",
+                replace(
+                    base_evidence,
+                    label_status="typed_catalog",
+                    variant_status="verified",
+                    variant_key=f"weapon_mod:model:{model_id}",
+                ),
+            )
+        return (
+            f"Weapon Mod ({model_id})",
+            replace(
+                base_evidence,
+                label_status="generic",
+                variant_status="unidentified",
+                variant_key="",
+            ),
+        )
+
+    def _resolve_upgrade_component_identity(
+        self,
+        facts: ItemIdentityFacts,
+        *,
+        typed_entry: dict[str, object] | None,
+        evidence: ItemIdentityEvidence,
+        model_id: int,
+    ) -> tuple[str, ItemIdentityEvidence]:
+        standalone_kind = str(facts.standalone_kind or "").strip()
+        rune_identifiers = tuple(
+            dict.fromkeys(
+                identifier
+                for identifier in (
+                    str(raw_identifier or "").strip()
+                    for raw_identifier in facts.rune_identifiers
+                )
+                if identifier
+            )
+        )
+        matches = tuple(facts.weapon_mod_matches or ())
+        catalog_names, catalog_kinds = self._get_upgrade_catalog_metadata(typed_entry)
+        has_weapon_mod_evidence = bool(
+            matches
+            or facts.weapon_mod_identifiers
+            or standalone_kind == WEAPON_MOD_STANDALONE_KIND
+        )
+        family_label = self._get_upgrade_family_label(
+            catalog_kinds,
+            standalone_kind,
+            has_weapon_mod_evidence=has_weapon_mod_evidence,
+        )
+        if rune_identifiers and matches:
+            return (
+                f"{family_label} ({model_id})",
+                replace(
+                    evidence,
+                    label_status="generic",
+                    variant_scope="upgrade_component",
+                    variant_status="ambiguous",
+                    variant_key="",
+                    modifier_status="ambiguous",
+                    modifier_reason="both rune and weapon-mod identities were reported",
+                ),
+            )
+        if standalone_kind == WEAPON_MOD_STANDALONE_KIND or (
+            matches and not rune_identifiers and standalone_kind != RUNE_STANDALONE_KIND
+        ):
+            return self._resolve_weapon_mod_component_identity(
+                model_id=model_id,
+                matches=matches,
+                typed_entry=typed_entry,
+                catalog_names=catalog_names,
+                evidence=evidence,
+            )
+        if standalone_kind == RUNE_STANDALONE_KIND or rune_identifiers or (
+            not has_weapon_mod_evidence
+            and catalog_names
+            and (
+                not catalog_kinds
+                or any(kind in {"rune", "insignia"} for kind in catalog_kinds)
+            )
+        ):
+            return self._resolve_rune_component_identity(
+                model_id=model_id,
+                rune_identifiers=rune_identifiers,
+                catalog_names=catalog_names,
+                family_label=family_label,
+                evidence=evidence,
+            )
+        if isinstance(typed_entry, dict) and len(catalog_names) == 1:
+            return (
+                f"{catalog_names[0]} ({model_id})",
+                replace(
+                    evidence,
+                    label_status="typed_catalog",
+                    variant_scope="upgrade_component",
+                    variant_status="verified",
+                    variant_key=f"upgrade:model:{model_id}",
+                ),
+            )
+        if catalog_names:
+            return (
+                f"{family_label} ({model_id})",
+                replace(
+                    evidence,
+                    label_status="generic",
+                    variant_scope="upgrade_component",
+                    variant_status="ambiguous",
+                    variant_key="",
+                ),
+            )
+        return (
+            f"{family_label} ({model_id})",
+            replace(
+                evidence,
+                label_status="generic",
+                variant_scope="upgrade_component",
+            ),
+        )
+
+    def _resolve_inventory_item_identity(
+        self,
+        facts: ItemIdentityFacts,
+    ) -> tuple[str, ItemIdentityEvidence]:
+        model_id = max(0, _safe_int(getattr(facts, "model_id", 0), 0))
+        evidence = _inventory_evidence.default_item_identity_evidence(facts)
+        try:
+            item_type = ItemType(int(facts.item_type_id))
+        except Exception:
+            item_type = ItemType.Unknown
+        try:
+            typed_identity_verified = bool(
+                model_id > 0
+                and _rule_normalizer.is_valid_exact_item_type_id(facts.item_type_id)
+            )
+        except Exception:
+            typed_identity_verified = False
+        evidence = replace(
+            evidence,
+            typed_identity_status="verified" if typed_identity_verified else "unavailable",
+        )
+        if model_id <= 0:
+            return "Model 0", replace(evidence, label_status="model_id", typed_identity_status="unavailable")
+        fallback_label = f"Model {model_id}"
+        if not typed_identity_verified:
+            return fallback_label, replace(evidence, label_status="model_id")
+        typed_entry = self._get_exact_catalog_entry(facts.item_type_id, model_id)
+        typed_entries_for_model = self._get_typed_catalog_entries_for_model(model_id)
+        if item_type == ItemType.Rune_Mod:
+            return self._resolve_upgrade_component_identity(
+                facts,
+                typed_entry=typed_entry,
+                evidence=evidence,
+                model_id=model_id,
+            )
+        if isinstance(typed_entry, dict):
+            clean_name = self._get_clean_catalog_name(typed_entry.get("name"), model_id)
+            if clean_name:
+                return (
+                    f"{clean_name} ({model_id})",
+                    replace(evidence, label_status="typed_catalog"),
+                )
+        if not typed_entries_for_model:
+            flat_entry = self.catalog_by_model_id.get(model_id)
+            if isinstance(flat_entry, dict):
+                clean_name = self._get_clean_catalog_name(flat_entry.get("name"), model_id)
+                if clean_name:
+                    return (
+                        f"{clean_name} ({model_id})",
+                        replace(evidence, label_status="model_catalog"),
+                    )
+        return fallback_label, replace(evidence, label_status="model_id")
+
+    def _build_item_identity_facts(self, item: InventoryItemInfo) -> ItemIdentityFacts:
+        return ItemIdentityFacts(
+            item_type_id=_safe_int(getattr(item, "item_type_id", 0), 0),
+            item_type_name=str(getattr(item, "item_type_name", "") or ""),
+            model_id=max(0, _safe_int(getattr(item, "model_id", 0), 0)),
+            is_weapon_like=bool(getattr(item, "is_weapon_like", False)),
+            is_armor_piece=bool(getattr(item, "is_armor_piece", False)),
+            standalone_kind=str(getattr(item, "standalone_kind", "") or ""),
+            rune_identifiers=tuple(getattr(item, "rune_identifiers", ()) or ()),
+            weapon_mod_identifiers=tuple(getattr(item, "weapon_mod_identifiers", ()) or ()),
+            weapon_mod_matches=tuple(getattr(item, "weapon_mod_matches", ()) or ()),
+            armor_upgrade_identifiers=tuple(getattr(item, "armor_upgrade_identifiers", ()) or ()),
+            armor_upgrade_parse_error=str(getattr(item, "armor_upgrade_parse_error", "") or ""),
+            raw_modifiers=tuple(getattr(item, "raw_modifiers", ()) or ()),
+            mod_db_load_error="",
+        )
+
+    def _get_safe_inventory_item_label(
+        self,
+        item: InventoryItemInfo | None,
+        *,
+        allow_stored_label: bool = True,
+    ) -> str:
+        if item is None:
+            return "Selected item"
+        if allow_stored_label:
+            clean_stored = self._get_clean_display_label(getattr(item, "name", ""))
+            if clean_stored:
+                return clean_stored
+        model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
+        try:
+            resolved_label, _evidence = self._resolve_inventory_item_identity(
+                self._build_item_identity_facts(item)
+            )
+        except Exception:
+            resolved_label = ""
+        clean_resolved = self._get_clean_display_label(resolved_label)
+        if clean_resolved:
+            return clean_resolved
+        return f"Model {model_id}" if model_id > 0 else "Selected item"
+
+    def _format_collision_safe_model_label(self, model_id: int) -> str:
+        safe_model_id = max(0, _safe_int(model_id, 0))
+        return self._format_model_label(safe_model_id)
 
     def _get_model_descriptor(self, model_id: int) -> str:
         return self._catalog_session.get_model_descriptor(model_id)
@@ -12298,41 +12840,79 @@ class MerchantRulesWidget:
         matching_model_ids = self._get_runtime_label_model_ids(plain_label)
         return bool(matching_model_ids and safe_model_id not in matching_model_ids)
 
+    @staticmethod
+    def _is_generic_item_display_label(label: object, model_id: int) -> bool:
+        safe_label = str(label or "").strip()
+        safe_model_id = max(0, _safe_int(model_id, 0))
+        if safe_model_id <= 0 or not safe_label:
+            return False
+        if re.fullmatch(rf"Model\s+{safe_model_id}", safe_label, flags=re.IGNORECASE):
+            return True
+        return bool(
+            re.fullmatch(
+                rf"(?:Rune|Insignia|Rune\s*/\s*Insignia|Weapon Mod|Upgrade Component|Armor Upgrade)"
+                rf"\s+\({safe_model_id}\)",
+                safe_label,
+                flags=re.IGNORECASE,
+            )
+        )
+
     def _format_preview_item_label(self, entry: ExecutionPlanEntry) -> str:
         stored_label = str(getattr(entry, "label", "") or "").strip()
         explicit_model_id = max(0, _safe_int(getattr(entry, "model_id", 0), 0))
         model_id = explicit_model_id if explicit_model_id > 0 else self._extract_preview_label_model_id(stored_label)
         if model_id <= 0:
-            return stored_label
-        if self._runtime_item_label_contradicts_model(stored_label, model_id):
-            stored_label = ""
+            return self._get_clean_display_label(stored_label) or "Unknown Item"
 
-        catalog_name = str(self._get_model_name(model_id) or "").strip()
-        label_without_model = stored_label
-        named_match = re.fullmatch(r"(.+?)\s\((\d+)\)", stored_label)
-        if named_match is not None and max(0, _safe_int(named_match.group(2), 0)) == model_id:
-            label_without_model = str(named_match.group(1) or "").strip()
-        plain_label_without_model = _strip_item_display_markup(label_without_model).strip()
-        if plain_label_without_model:
-            generic_label = f"Model {model_id}".casefold()
-            catalog_label = catalog_name.casefold()
-            if plain_label_without_model.casefold() not in {generic_label, catalog_label}:
-                return plain_label_without_model
-
-        if not catalog_name:
-            generic_label = f"Model {model_id}".casefold()
-            if label_without_model and label_without_model.casefold() != generic_label:
-                catalog_name = label_without_model
-            elif stored_label and stored_label.casefold() != generic_label:
-                catalog_name = stored_label
-
-        if not catalog_name:
+        clean_stored = self._get_clean_display_label(stored_label)
+        contradicted = bool(
+            clean_stored and self._runtime_item_label_contradicts_model(clean_stored, model_id)
+        )
+        typed_entries = self._get_typed_catalog_entries_for_model(model_id)
+        if not clean_stored or contradicted:
+            if not typed_entries:
+                flat_entry = self._get_model_entry(model_id)
+                catalog_name = (
+                    self._get_clean_catalog_name(flat_entry.get("name"), model_id)
+                    if isinstance(flat_entry, dict)
+                    else ""
+                )
+                if catalog_name:
+                    descriptor = self._get_model_descriptor(model_id)
+                    label = f"{catalog_name} ({model_id})"
+                    if descriptor:
+                        label = f"{label} [{descriptor}]"
+                    return self._append_model_attribute_suffix(label, model_id)
             return f"Model {model_id}"
 
-        descriptor = self._get_model_descriptor(model_id)
-        if descriptor:
-            return self._append_model_attribute_suffix(f"{catalog_name} ({model_id}) [{descriptor}]", model_id)
-        return self._append_model_attribute_suffix(f"{catalog_name} ({model_id})", model_id)
+        if self._is_generic_item_display_label(clean_stored, model_id):
+            return clean_stored
+        named_match = re.fullmatch(r"(.+?)\s\((\d+)\)(?:\s+\[[^\[\]\r\n]+\])?", clean_stored)
+        if named_match is not None and max(0, _safe_int(named_match.group(2), 0)) == model_id:
+            return clean_stored
+
+        if not typed_entries:
+            flat_entry = self._get_model_entry(model_id)
+            flat_name = (
+                self._get_clean_catalog_name(flat_entry.get("name"), model_id)
+                if isinstance(flat_entry, dict)
+                else ""
+            )
+            if flat_name and clean_stored.casefold() == flat_name.casefold():
+                descriptor = self._get_model_descriptor(model_id)
+                label = f"{flat_name} ({model_id})"
+                if descriptor:
+                    label = f"{label} [{descriptor}]"
+                return self._append_model_attribute_suffix(label, model_id)
+
+        typed_names = {
+            self._get_clean_catalog_name(entry.get("name"), model_id).casefold()
+            for entry in typed_entries
+            if self._get_clean_catalog_name(entry.get("name"), model_id)
+        }
+        if clean_stored.casefold() in typed_names:
+            return f"{clean_stored} ({model_id})"
+        return clean_stored
 
     def _get_weapon_mod_label(self, identifier: str) -> str:
         safe_identifier = str(identifier or "").strip()
@@ -15391,40 +15971,51 @@ class MerchantRulesWidget:
         return self._protection_policy.should_fall_back_to_global_weapon_requirement(model_id)
 
     def _get_requirement_rule_item_label(self, item: InventoryItemInfo) -> str:
-        typed_entry = self._get_exact_catalog_entry(
-            getattr(item, "item_type_id", 0),
-            getattr(item, "model_id", 0),
-        )
-        typed_name = str(typed_entry.get("name", "")).strip() if typed_entry is not None else ""
-        if typed_name:
-            return typed_name
-
-        catalog_name = str(self._get_model_name(item.model_id) or "").strip()
-        if catalog_name:
-            return catalog_name
-        item_name = str(item.name or "").strip()
-        if item_name and item_name.lower() != f"model {int(item.model_id)}".lower():
-            return item_name
-        return f"Model {int(item.model_id)}"
+        safe_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
+        item_type_id = _safe_int(getattr(item, "item_type_id", 0), 0)
+        typed_entry = self._get_exact_catalog_entry(item_type_id, safe_model_id)
+        label = ""
+        if isinstance(typed_entry, dict):
+            if item_type_id == int(ItemType.Rune_Mod):
+                catalog_names, _catalog_kinds = self._get_upgrade_catalog_metadata(typed_entry)
+                if len(catalog_names) == 1:
+                    label = catalog_names[0]
+            else:
+                label = self._get_clean_catalog_name(typed_entry.get("name"), safe_model_id)
+        if not label and not self._get_typed_catalog_entries_for_model(safe_model_id):
+            label = self._get_clean_catalog_name(self._get_model_name(safe_model_id), safe_model_id)
+        if not label:
+            label = self._get_safe_inventory_item_label(item)
+        evidence = getattr(item, "identity_evidence", None)
+        label_status = str(getattr(evidence, "label_status", "") or "").strip().lower()
+        specific_statuses = {
+            "typed_catalog",
+            "model_catalog",
+            "rune_identifier",
+            "rune_catalog",
+            "weapon_mod_identity",
+        }
+        if label_status in specific_statuses and safe_model_id > 0:
+            named_match = re.fullmatch(r"(.+?)\s\((\d+)\)", label)
+            if named_match is not None and max(0, _safe_int(named_match.group(2), 0)) == safe_model_id:
+                label = str(named_match.group(1) or "").strip()
+        if label:
+            return label
+        return f"Model {safe_model_id}" if safe_model_id > 0 else "Unknown Item"
 
     def _format_inventory_item_log_label(self, item: InventoryItemInfo) -> str:
         safe_model_id = max(0, _safe_int(getattr(item, "model_id", 0), 0))
         item_id = max(0, _safe_int(getattr(item, "item_id", 0), 0))
         raw_name = str(getattr(item, "name", "") or "").strip()
-        plain_name = _strip_item_display_markup(raw_name)
-        generic_model_name = f"model {safe_model_id}".casefold() if safe_model_id > 0 else ""
-
-        if plain_name and plain_name.casefold() != generic_model_name:
-            if not self._runtime_item_label_contradicts_model(plain_name, safe_model_id):
-                return raw_name
-
-        if safe_model_id > 0:
-            model_label = self._format_model_label_short(safe_model_id)
-            if model_label and model_label != "No item selected":
-                return model_label
-
-        if raw_name:
+        clean_name = self._get_clean_display_label(raw_name)
+        if clean_name and not self._runtime_item_label_contradicts_model(clean_name, safe_model_id):
             return raw_name
+
+        safe_label = self._get_safe_inventory_item_label(item, allow_stored_label=False)
+        if safe_label:
+            return safe_label
+        if safe_model_id > 0:
+            return f"Model {safe_model_id}"
         if item_id > 0:
             return f"Item {item_id}"
         return "Unknown Item"
@@ -15528,6 +16119,85 @@ class MerchantRulesWidget:
         enabled_sell_rules: list[tuple[int, SellRule]],
     ) -> tuple[str, str] | None:
         return self._protection_policy.get_hard_protection_hit(item, enabled_sell_rules)
+
+    def _get_hard_protection_assessment(
+        self,
+        item: InventoryItemInfo,
+        enabled_sell_rules: list[tuple[int, SellRule]],
+    ) -> ProtectionAssessment:
+        return self._protection_policy.assess_hard_protection(item, enabled_sell_rules)
+
+    def _format_hard_protection_assessment_hit(
+        self,
+        assessment: ProtectionAssessment,
+    ) -> tuple[str, str] | None:
+        return self._protection_policy.format_hard_protection_assessment_hit(assessment)
+
+    @staticmethod
+    def _normalize_feedback_values(raw_feedback: object) -> tuple[str, ...]:
+        if isinstance(raw_feedback, str):
+            candidates: list[object] = [raw_feedback]
+        elif isinstance(raw_feedback, (list, tuple)):
+            candidates = list(raw_feedback)
+        else:
+            candidates = []
+        values: list[str] = []
+        for candidate in candidates:
+            safe_value = str(candidate or "").strip()
+            if safe_value and safe_value not in values:
+                values.append(safe_value)
+        return tuple(values)
+
+    def _append_feedback(self, attribute: str, reason: object) -> None:
+        safe_reason = str(reason or "").strip()
+        if not safe_reason:
+            return
+        existing = list(self._normalize_feedback_values(getattr(self, attribute, ())))
+        if safe_reason not in existing:
+            existing.append(safe_reason)
+        setattr(self, attribute, tuple(existing))
+
+    def _consume_feedback(self, attribute: str) -> str:
+        values = self._normalize_feedback_values(getattr(self, attribute, ()))
+        if hasattr(self, attribute):
+            delattr(self, attribute)
+        return " | ".join(values)
+
+    def _clear_feedback(self, attribute: str) -> None:
+        if hasattr(self, attribute):
+            delattr(self, attribute)
+
+    def _record_protection_feedback(self, reason: object) -> None:
+        self._append_feedback("_last_protection_feedback", reason)
+
+    def _consume_protection_feedback(self) -> str:
+        return self._consume_feedback("_last_protection_feedback")
+
+    def _clear_protection_feedback(self) -> None:
+        self._clear_feedback("_last_protection_feedback")
+
+    def _append_destroy_phase_feedback(self, reason: object) -> None:
+        self._append_feedback("_last_destroy_phase_feedback", reason)
+
+    def _consume_destroy_phase_feedback(self) -> str:
+        return self._consume_feedback("_last_destroy_phase_feedback")
+
+    def _clear_destroy_phase_feedback(self) -> None:
+        self._clear_feedback("_last_destroy_phase_feedback")
+
+    def _append_storage_phase_feedback(self, reason: object) -> None:
+        self._append_feedback("_last_storage_phase_feedback", reason)
+
+    def _consume_storage_phase_feedback(self) -> str:
+        return self._consume_feedback("_last_storage_phase_feedback")
+
+    def _clear_storage_phase_feedback(self) -> None:
+        self._clear_feedback("_last_storage_phase_feedback")
+
+    def _clear_merchant_execution_feedback(self) -> None:
+        self._clear_protection_feedback()
+        self._clear_destroy_phase_feedback()
+        self._clear_storage_phase_feedback()
 
     def _has_enabled_identify_settings(self) -> bool:
         return self._identify_planner.has_enabled_identify_settings()
@@ -17085,13 +17755,18 @@ class MerchantRulesWidget:
                 if not current_fingerprint or current_fingerprint != source_fingerprint:
                     return False
 
-                protection_match = self._get_hard_protection_match(live_item, enabled_sell_rules)
-                if protection_match is None:
+                try:
+                    assessment = self._get_hard_protection_assessment(live_item, enabled_sell_rules)
+                except Exception as exc:
+                    self._record_protection_feedback(
+                        "Protection uncertain: linked protected-item deposit could not verify "
+                        f"applicable protections because {exc}. Skipping because uncertainty cannot be overridden."
+                    )
                     return False
-                _rule_index, matched_rule, _destination, _detail = protection_match
-                if matched_rule is not sell_rule:
+                if assessment.state == "uncertain":
+                    self._record_protection_feedback(assessment.reason)
                     return False
-                if self._get_exact_model_protection_hit(live_item) is not None:
+                if assessment.state != "protected" or assessment.rule is not sell_rule:
                     return False
                 if self._get_equippable_explicit_deposit_reason(live_item, sell_rule) is None:
                     return False
@@ -17180,6 +17855,13 @@ class MerchantRulesWidget:
             )
             if identity_error:
                 return False
+            identity_evidence_error = _inventory_evidence.get_item_typed_identity_evidence_error(live_item)
+            if identity_evidence_error:
+                self._record_protection_feedback(
+                    "Destroy safety blocked this item because typed identity evidence could not be verified: "
+                    f"{identity_evidence_error}."
+                )
+                return False
             raw_quantity: object = GLOBAL_CACHE.Item.Properties.GetQuantity(int(item_id))
             if type(raw_quantity) is not int:
                 return False
@@ -17197,8 +17879,17 @@ class MerchantRulesWidget:
             enabled_sell_rules = self._collect_enabled_sell_rules()
             if self._get_specific_upgrade_salvage_reservation_reason(live_item):
                 return False
-            hard_protection = self._get_hard_protection_hit(live_item, enabled_sell_rules)
-            if hard_protection is None:
+            try:
+                assessment = self._get_hard_protection_assessment(live_item, enabled_sell_rules)
+            except Exception as exc:
+                self._record_protection_feedback(
+                    f"Protection uncertain: destroy authorization could not verify applicable protections: {exc}"
+                )
+                return False
+            if assessment.state == "uncertain":
+                self._record_protection_feedback(assessment.reason)
+                return False
+            if assessment.state == "unprotected":
                 return True
             if single_item_confirmed:
                 return clicked_protected_admitted
@@ -17228,6 +17919,8 @@ class MerchantRulesWidget:
             measure_label="items",
             attempted=len(raw_destroy_actions),
         )
+        self._clear_protection_feedback()
+        self._clear_destroy_phase_feedback()
         if not raw_destroy_actions:
             return outcome
 
@@ -17255,6 +17948,9 @@ class MerchantRulesWidget:
                 get_authorize=lambda: self._authorize_planned_destroy,
             ),
         )
+        protection_feedback = self._consume_protection_feedback()
+        if protection_feedback:
+            self._append_destroy_phase_feedback(protection_feedback)
         self._debug_log(
             f"Destroy phase completed: completed={outcome.completed}/{outcome.attempted} "
             f"timeouts={outcome.timeout_failures} depleted={outcome.depleted}"
@@ -17772,6 +18468,9 @@ class MerchantRulesWidget:
             measure_label="items",
             attempted=sum(max(0, int(transfer.quantity)) for transfer in normalized_transfers),
         )
+        pending_protection_feedback = self._consume_protection_feedback()
+        if pending_protection_feedback:
+            self._append_storage_phase_feedback(pending_protection_feedback)
         if not normalized_transfers:
             return outcome
 
@@ -17873,8 +18572,15 @@ class MerchantRulesWidget:
                     return False
 
                 enabled_sell_rules = self._collect_enabled_sell_rules()
-                return self._get_hard_protection_hit(live_item, enabled_sell_rules) is None
-            except Exception:
+                assessment = self._get_hard_protection_assessment(live_item, enabled_sell_rules)
+                if assessment.state == "uncertain":
+                    self._record_protection_feedback(assessment.reason)
+                    return False
+                return assessment.state == "unprotected"
+            except Exception as exc:
+                self._record_protection_feedback(
+                    f"Protection uncertain: Xunlai sell withdrawal could not verify protections: {exc}"
+                )
                 return False
 
         def withdraw_item(item_id: int, /, *, ammount: int) -> object:
@@ -17931,6 +18637,11 @@ class MerchantRulesWidget:
                 get_authorize_deposit=lambda: authorize_storage_deposit,
             ),
         )
+        protection_feedback = self._consume_protection_feedback()
+        if protection_feedback and (
+            outcome.completed < outcome.attempted or outcome.timeout_failures > 0 or outcome.unavailable > 0
+        ):
+            self._append_storage_phase_feedback(protection_feedback)
 
         self._debug_log(
             f"{phase_label}: completed={outcome.completed}/{outcome.attempted} "
@@ -18421,6 +19132,9 @@ class MerchantRulesWidget:
 
         yield from _xunlai_sales.recover(plan, enabled_xunlai_rules, counts=outcome, io=self._xunlai_sale_io())
 
+        xunlai_feedback = self._consume_protection_feedback()
+        if xunlai_feedback:
+            self._append_storage_phase_feedback(xunlai_feedback)
         return outcome
 
     def _index_unique_planned_merchant_sales(
@@ -18488,6 +19202,7 @@ class MerchantRulesWidget:
             measure_label="items",
             attempted=len(admitted_sales),
         )
+        self._clear_protection_feedback()
         if not merchant_coords or not admitted_sales:
             return outcome
 
@@ -18725,6 +19440,10 @@ class MerchantRulesWidget:
                                     protection_hit = None
                                     reason = f"accepted Keep protections could not be evaluated: {exc}"
                                 if protection_hit is not None:
+                                    if _hard_protection_hit_is_uncertain(protection_hit):
+                                        self._record_protection_feedback(
+                                            protection_hit[1]
+                                        )
                                     reason = f"{protection_hit[0]}: {protection_hit[1]}"
                                 elif not reason:
                                     expected_quantity = max(0, int(planned_sale.quantity_to_sell)) + max(
@@ -19524,6 +20243,7 @@ class MerchantRulesWidget:
         self.last_execution_summary = ""
         self.last_cleanup_summary = ""
         self.last_execution_phase_durations_ms = {}
+        self._clear_merchant_execution_feedback()
         self._clear_preview_inventory_diff()
         self._clear_preview_projection_state()
         paused_inventory_plus = None
@@ -20241,12 +20961,16 @@ class MerchantRulesWidget:
             destroy_outcome = yield from self._execute_destroy_phase(plan.destroy_actions)
             self.last_execution_phase_durations_ms["destroys"] = max(0.0, (time.perf_counter() - destroy_started_at) * 1000.0)
             destroy_summary = self._format_execution_phase_summary(destroy_outcome)
+            destroy_feedback = self._consume_destroy_phase_feedback()
+            if destroy_feedback:
+                destroy_summary = f"{destroy_summary} Destroy blocked: {destroy_feedback}".strip()
             if destroy_summary:
                 phase_summaries.append(destroy_summary)
 
             xunlai_prefetch_outcome = ExecutionPhaseOutcome(label="Xunlai sell pre-pull", measure_label="items")
             xunlai_prefetch_started_at = time.perf_counter()
             if self._has_ready_xunlai_sell_rules():
+                self._clear_storage_phase_feedback()
                 xunlai_prefetch_outcome = yield from self._execute_xunlai_sell_withdraw_phase(
                     plan,
                     local_only=local_only,
@@ -20261,6 +20985,11 @@ class MerchantRulesWidget:
                 (time.perf_counter() - xunlai_prefetch_started_at) * 1000.0,
             )
             xunlai_prefetch_summary = self._format_execution_phase_summary(xunlai_prefetch_outcome)
+            xunlai_prefetch_feedback = self._consume_storage_phase_feedback()
+            if xunlai_prefetch_feedback:
+                xunlai_prefetch_summary = (
+                    f"{xunlai_prefetch_summary} Xunlai protection block: {xunlai_prefetch_feedback}"
+                ).strip()
             if xunlai_prefetch_summary:
                 phase_summaries.append(xunlai_prefetch_summary)
 
@@ -20298,6 +21027,11 @@ class MerchantRulesWidget:
             merchant_sell_outcome = yield from self._execute_merchant_sell_phase(merchant_coords, plan.merchant_sales)
             self.last_execution_phase_durations_ms["merchant_sells"] = max(0.0, (time.perf_counter() - merchant_sell_started_at) * 1000.0)
             merchant_sell_summary = self._format_execution_phase_summary(merchant_sell_outcome)
+            merchant_sell_feedback = self._consume_protection_feedback()
+            if merchant_sell_feedback:
+                merchant_sell_summary = (
+                    f"{merchant_sell_summary} Merchant sell protection block: {merchant_sell_feedback}"
+                ).strip()
             if merchant_sell_summary:
                 phase_summaries.append(merchant_sell_summary)
 
@@ -20325,6 +21059,11 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["xunlai_sells"] = max(0.0, (time.perf_counter() - xunlai_sell_started_at) * 1000.0)
             xunlai_sell_summary = self._format_execution_phase_summary(xunlai_sell_outcome)
+            xunlai_sell_feedback = self._consume_storage_phase_feedback()
+            if xunlai_sell_feedback:
+                xunlai_sell_summary = (
+                    f"{xunlai_sell_summary} Xunlai protection block: {xunlai_sell_feedback}"
+                ).strip()
             if xunlai_sell_summary:
                 phase_summaries.append(xunlai_sell_summary)
 
@@ -20333,6 +21072,8 @@ class MerchantRulesWidget:
                 for transfer in plan.storage_transfers
                 if str(transfer.direction) == STORAGE_TRANSFER_WITHDRAW
             ]
+            if storage_withdraw_transfers:
+                self._clear_storage_phase_feedback()
             storage_transfer_outcome = ExecutionPhaseOutcome(label="Storage withdraws", measure_label="items")
             storage_transfers_started_at = time.perf_counter()
             storage_transfer_ready = not bool(storage_withdraw_transfers)
@@ -20436,6 +21177,11 @@ class MerchantRulesWidget:
                     )
             self.last_execution_phase_durations_ms["storage_transfers"] = max(0.0, (time.perf_counter() - storage_transfers_started_at) * 1000.0)
             storage_transfer_summary = self._format_execution_phase_summary(storage_transfer_outcome)
+            storage_feedback = self._consume_storage_phase_feedback()
+            if storage_feedback:
+                storage_transfer_summary = (
+                    f"{storage_transfer_summary} Storage protection block: {storage_feedback}".strip()
+                )
             if storage_transfer_summary:
                 phase_summaries.append(storage_transfer_summary)
 
@@ -20590,6 +21336,7 @@ class MerchantRulesWidget:
             cleanup_started_at = time.perf_counter()
             cleanup_transfers = list(plan.cleanup_transfers)
             if cleanup_transfers:
+                self._clear_storage_phase_feedback()
                 storage_ready = self._is_storage_open()
                 if not storage_ready and local_only and not storage_available_here:
                     cleanup_outcome.load_failures += 1
@@ -20620,6 +21367,9 @@ class MerchantRulesWidget:
                     phase_summaries.append("Planned Xunlai deposits were skipped because Xunlai could not be opened.")
             self.last_execution_phase_durations_ms["cleanup_deposits"] = max(0.0, (time.perf_counter() - cleanup_started_at) * 1000.0)
             cleanup_summary = self._format_execution_phase_summary(cleanup_outcome)
+            cleanup_feedback = self._consume_storage_phase_feedback()
+            if cleanup_feedback:
+                cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
             if cleanup_summary:
                 self.last_cleanup_summary = cleanup_summary
                 phase_summaries.append(cleanup_summary)
@@ -20677,6 +21427,7 @@ class MerchantRulesWidget:
         self.auto_cleanup_running = True
         self.last_error = ""
         self.last_cleanup_summary = ""
+        self._clear_merchant_execution_feedback()
         paused_inventory_plus = None
         try:
             self._invalidate_supported_context_cache()
@@ -20722,6 +21473,9 @@ class MerchantRulesWidget:
                 )
 
             cleanup_summary = self._format_execution_phase_summary(cleanup_outcome)
+            cleanup_feedback = self._consume_storage_phase_feedback()
+            if cleanup_feedback:
+                cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
             if cleanup_summary:
                 self.last_cleanup_summary = cleanup_summary
             elif cleanup_outcome.completed > 0:
@@ -21549,8 +22303,8 @@ class MerchantRulesWidget:
             )
         try:
             original_rules = list(authorization.original_protection_rules)
-            original_hit = self._get_hard_protection_hit(verified_item, original_rules)
-            fresh_hit = self._get_hard_protection_hit(verified_item, fresh_rules)
+            original_assessment = self._get_hard_protection_assessment(verified_item, original_rules)
+            fresh_assessment = self._get_hard_protection_assessment(verified_item, fresh_rules)
         except Exception as exc:
             return blocked(
                 f"hard protection evaluation failed: {exc}",
@@ -21559,6 +22313,27 @@ class MerchantRulesWidget:
                 quantity=raw_quantity,
                 salvageable=direct_salvageable,
             )
+
+        uncertain_reasons: list[str] = []
+        if original_assessment.state == "uncertain":
+            uncertain_reasons.append(f"original protection rules: {original_assessment.reason}")
+        if fresh_assessment.state == "uncertain":
+            uncertain_reasons.append(f"current protection rules: {fresh_assessment.reason}")
+        if uncertain_reasons:
+            uncertain_reason = (
+                "Protection uncertain; salvage skipped because uncertainty cannot be overridden: "
+                + " | ".join(uncertain_reasons)
+            )
+            self._record_protection_feedback(uncertain_reason)
+            return blocked(
+                uncertain_reason,
+                failure_kind="uncertain",
+                item=verified_item,
+                quantity=raw_quantity,
+                salvageable=direct_salvageable,
+            )
+        original_hit = self._format_hard_protection_assessment_hit(original_assessment)
+        fresh_hit = self._format_hard_protection_assessment_hit(fresh_assessment)
 
         policy_reason = ""
         if gate_message.strip():
@@ -22450,6 +23225,7 @@ class MerchantRulesWidget:
             self.salvage_rescan_requested = False
         self.last_error = ""
         self.last_salvage_summary = ""
+        self._clear_protection_feedback()
         paused_inventory_plus = None
         try:
             mode = "auto" if auto_triggered else "manual"
@@ -22578,6 +23354,9 @@ class MerchantRulesWidget:
                 auto_triggered=auto_triggered,
                 subject=summary_subject,
             )
+            salvage_feedback = self._consume_protection_feedback()
+            if salvage_feedback:
+                self.last_salvage_summary = f"{self.last_salvage_summary} {salvage_feedback}".strip()
             self.status_message = self.last_salvage_summary
             ConsoleLog(MODULE_NAME, self.last_salvage_summary, Console.MessageType.Info)
             if outcome.completed > 0:
@@ -22669,13 +23448,29 @@ class MerchantRulesWidget:
                 for entry in blocked_destroy_entries
                 if "Keep count requires splitting" in str(entry.reason)
             )
+            visible_block_reasons: list[str] = []
+            for entry in blocked_destroy_entries:
+                blocked_reason = str(entry.reason or "").strip()
+                folded_reason = blocked_reason.casefold()
+                if (
+                    "protection uncertain" in folded_reason
+                    or "cannot choose which matching items" in folded_reason
+                    or "identity uncertainty" in folded_reason
+                    or "variant evidence" in folded_reason
+                ):
+                    visible_block_reasons.append(blocked_reason)
+            visible_block_reason = " ".join(dict.fromkeys(visible_block_reasons))
             destroy_actions = list({
                 int(action.item_id): action
                 for action in instant_plan.destroy_actions
                 if int(action.item_id) > 0
             }.values())
             if not destroy_actions:
-                if protected_skip_count > 0:
+                if visible_block_reason:
+                    self.last_instant_destroy_summary = (
+                        f"{subject} skipped matching items: {visible_block_reason}"
+                    )
+                elif protected_skip_count > 0:
                     self.last_instant_destroy_summary = f"{subject} skipped {protected_skip_count} protected item(s)."
                 elif split_block_count > 0:
                     self.last_instant_destroy_summary = (
@@ -22701,6 +23496,11 @@ class MerchantRulesWidget:
                 summary_parts.append(f"{subject} found matching items, but none were confirmed destroyed.")
             if protected_skip_count > 0:
                 summary_parts.append(f"Skipped {protected_skip_count} protected item(s).")
+            if visible_block_reason:
+                summary_parts.append(visible_block_reason)
+            authorization_feedback = self._consume_destroy_phase_feedback()
+            if authorization_feedback:
+                summary_parts.append(authorization_feedback)
             if destroy_outcome.timeout_failures > 0:
                 summary_parts.append(f"{destroy_outcome.timeout_failures} destroy confirmation timeout(s).")
             if destroy_outcome.depleted > 0:

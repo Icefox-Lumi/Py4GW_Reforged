@@ -105,6 +105,8 @@ from Sources.icefox.MerchantRules.configuration import normalize_rune_trader_tar
 from Sources.icefox.MerchantRules.configuration import normalize_whitelist_targets
 from Sources.icefox.MerchantRules.configuration import normalize_whitelist_targets as _normalize_whitelist_targets
 from Sources.icefox.MerchantRules.configuration import sell_rule_can_include_material_storage
+from Sources.icefox.MerchantRules.inventory_evidence import get_item_typed_identity_evidence_error
+from Sources.icefox.MerchantRules.inventory_evidence import get_item_variant_identity_evidence_error
 from Sources.icefox.MerchantRules.item_values import MAX_WEAPON_REQUIREMENT
 from Sources.icefox.MerchantRules.item_values import safe_int
 from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
@@ -115,6 +117,7 @@ from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_PROTECTED
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_SKIPPED
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_UNSAFE
 from Sources.icefox.MerchantRules.preview_status import PREVIEW_STATUS_WARNING
+from Sources.icefox.MerchantRules.requirement_protection import hard_protection_hit_is_uncertain
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_DEFAULT
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_INSCRIPTION
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_MATERIALS
@@ -1205,16 +1208,18 @@ class SalePlanner:
                 if hard_protection is None:
                     continue
                 destination, detail = hard_protection
+                is_uncertain = hard_protection_hit_is_uncertain(hard_protection)
                 claimed_item_ids.add(item.item_id)
                 plan.entries.append(
                     ExecutionPlanEntry(
                         "sell",
-                        destination,
+                        destination or MERCHANT_TYPE_MERCHANT,
                         item.name,
                         item.quantity,
                         PLAN_STATE_SKIPPED,
                         detail,
                         model_id=item.model_id,
+                        status_hint=(PREVIEW_STATUS_BLOCKED if is_uncertain else PREVIEW_STATUS_PROTECTED),
                     )
                 )
 
@@ -2211,13 +2216,25 @@ class SalePlanner:
     def _append_protected_withdraw_entries(
         self,
         entries: list[ExecutionPlanEntry] | None,
-        source_items: list[tuple["InventoryItemInfo", str, str]],
+        source_items: list[tuple["InventoryItemInfo", str, str, str]],
         *,
         rule_reference: str,
     ) -> None:
         if entries is None:
             return
-        for item, source_label, protection_reason in source_items:
+        for item, source_label, protection_state, protection_reason in source_items:
+            is_uncertain = protection_state == "uncertain"
+            reason = (
+                (
+                    f"Not withdrawn from {source_label}; protection could not be verified for "
+                    f"{rule_reference}: {protection_reason}"
+                )
+                if is_uncertain
+                else (
+                    f"Will remain in {source_label} because {rule_reference} protects it from sale: "
+                    f"{protection_reason}"
+                )
+            )
             entries.append(
                 ExecutionPlanEntry(
                     "withdraw",
@@ -2225,12 +2242,9 @@ class SalePlanner:
                     self._withdrawal_label(item),
                     max(1, int(item.quantity)),
                     PLAN_STATE_SKIPPED,
-                    (
-                        f"Will remain in {source_label} because {rule_reference} protects it from sale: "
-                        f"{protection_reason}"
-                    ),
+                    reason,
                     model_id=int(item.model_id),
-                    status_hint=PREVIEW_STATUS_PROTECTED,
+                    status_hint=PREVIEW_STATUS_BLOCKED if is_uncertain else PREVIEW_STATUS_PROTECTED,
                 )
             )
 
@@ -2333,12 +2347,19 @@ class SalePlanner:
                         if int(item.model_id) == target_model_id
                     ]
                     matching_sources: list[tuple["InventoryItemInfo", str]] = []
-                    protected_sources: list[tuple["InventoryItemInfo", str, str]] = []
+                    protected_sources: list[tuple["InventoryItemInfo", str, str, str]] = []
                     for item, source_label in candidate_sources:
                         hard_protection = policy.get_hard_protection_hit(item, all_enabled_sell_rules)
                         if hard_protection is not None:
                             _destination, protection_reason = hard_protection
-                            protected_sources.append((item, source_label, protection_reason))
+                            protected_sources.append(
+                                (
+                                    item,
+                                    source_label,
+                                    "uncertain" if hard_protection_hit_is_uncertain(hard_protection) else "protected",
+                                    protection_reason,
+                                )
+                            )
                             claimed_storage_item_ids.add(int(item.item_id))
                             continue
                         matching_sources.append((item, source_label))
@@ -2404,12 +2425,19 @@ class SalePlanner:
                         if item.standalone_kind == RUNE_STANDALONE_KIND and target_identifier in item.rune_identifiers
                     ]
                     matching_sources: list[tuple["InventoryItemInfo", str]] = []
-                    protected_sources: list[tuple["InventoryItemInfo", str, str]] = []
+                    protected_sources: list[tuple["InventoryItemInfo", str, str, str]] = []
                     for item, source_label in candidate_sources:
                         hard_protection = policy.get_hard_protection_hit(item, all_enabled_sell_rules)
                         if hard_protection is not None:
                             _destination, protection_reason = hard_protection
-                            protected_sources.append((item, source_label, protection_reason))
+                            protected_sources.append(
+                                (
+                                    item,
+                                    source_label,
+                                    "uncertain" if hard_protection_hit_is_uncertain(hard_protection) else "protected",
+                                    protection_reason,
+                                )
+                            )
                             claimed_storage_item_ids.add(int(item.item_id))
                             continue
                         matching_sources.append((item, source_label))
@@ -2465,7 +2493,14 @@ class SalePlanner:
                         _destination, protection_reason = hard_protection
                         self._append_protected_withdraw_entries(
                             protected_preview_entries,
-                            [(item, source_label, protection_reason)],
+                            [
+                                (
+                                    item,
+                                    source_label,
+                                    "uncertain" if hard_protection_hit_is_uncertain(hard_protection) else "protected",
+                                    protection_reason,
+                                )
+                            ],
                             rule_reference=rule_reference,
                         )
                         claimed_storage_item_ids.add(int(item.item_id))
@@ -4617,7 +4652,46 @@ class CleanupPlanner:
             blacklisted_matches_found = False
             exact_protected_matches_found = False
             for item in cleanup_items:
-                protection_match = self._policy().get_hard_protection_match(item, enabled_sell_rules)
+                policy = self._policy()
+                protection_match = policy.get_hard_protection_match(item, enabled_sell_rules)
+                try:
+                    hard_protection_hit = policy.get_hard_protection_hit(item, enabled_sell_rules)
+                except Exception as exc:
+                    plan.entries.append(
+                        ExecutionPlanEntry(
+                            "deposit",
+                            MERCHANT_TYPE_STORAGE,
+                            item.name,
+                            item.quantity,
+                            PLAN_STATE_SKIPPED,
+                            (
+                                "Protection uncertain: linked protected-item deposit could not verify "
+                                f"applicable protections because {exc}. Skipping because uncertainty cannot be overridden."
+                            ),
+                            model_id=item.model_id,
+                            status_hint=PREVIEW_STATUS_BLOCKED,
+                        )
+                    )
+                    continue
+                if hard_protection_hit_is_uncertain(hard_protection_hit):
+                    uncertain_reason = str(hard_protection_hit[1] if hard_protection_hit else "").strip()
+                    plan.entries.append(
+                        ExecutionPlanEntry(
+                            "deposit",
+                            MERCHANT_TYPE_STORAGE,
+                            item.name,
+                            item.quantity,
+                            PLAN_STATE_SKIPPED,
+                            uncertain_reason
+                            or (
+                                "Protection uncertain: linked protected-item deposit could not verify "
+                                "applicable protections. Skipping because uncertainty cannot be overridden."
+                            ),
+                            model_id=item.model_id,
+                            status_hint=PREVIEW_STATUS_BLOCKED,
+                        )
+                    )
+                    continue
                 if protection_match is None:
                     continue
                 _, matched_rule, _, detail = protection_match
@@ -4842,6 +4916,7 @@ class _DestroyTargetStage(TypedDict):
     target_keep_count: int
     matching_items: list["InventoryItemInfo"]
     protected_items: list[tuple["InventoryItemInfo", str]]
+    uncertain_items: list[tuple["InventoryItemInfo", str]]
     salvage_items: list[tuple["InventoryItemInfo", str]]
     destroy_pool: list[tuple["InventoryItemInfo", str]]
     keep_quantities: dict[int, int]
@@ -5620,6 +5695,8 @@ class SalvagePlanner[C: SalvageCandidateView, M: SalvageUpgradeMatchView, S: Sal
 
         hard_protection = self._get_hard_protection()(item, enabled_sell_rules)
         if hard_protection is not None:
+            if hard_protection_hit_is_uncertain(hard_protection):
+                return f"uncertain protection: {hard_protection[1]}"
             return f"protected: {hard_protection[1]}"
         if not bool(item.salvageable):
             return "unsalvageable: the game says this item is not salvageable"
@@ -6013,6 +6090,94 @@ class DestroyPlanner:
             enabled_destroy_rules.append((rule_index, destroy_rule))
         return enabled_destroy_rules
 
+    @staticmethod
+    def _get_item_typed_identity_block_reason(item: "InventoryItemInfo") -> str:
+        error = get_item_typed_identity_evidence_error(item)
+        if not error:
+            return ""
+        model_id = max(0, int(getattr(item, "model_id", 0) or 0))
+        label = str(getattr(item, "name", "") or f"Model {model_id}").strip()
+        return f"'{label}' has missing or unverified typed identity evidence ({error})"
+
+    @staticmethod
+    def _get_item_variant_identity_block_reason(item: "InventoryItemInfo") -> str:
+        _scope, _status, _key, error = get_item_variant_identity_evidence_error(item)
+        if not error:
+            return ""
+        evidence = getattr(item, "identity_evidence", None)
+        model_id = max(0, int(getattr(item, "model_id", 0) or 0))
+        label = str(getattr(item, "name", "") or f"Model {model_id}").strip()
+        raw_reason = getattr(evidence, "modifier_reason", "") if evidence is not None else ""
+        modifier_reason = raw_reason.strip() if isinstance(raw_reason, str) else ""
+        details = [error]
+        if modifier_reason and modifier_reason.casefold() not in error.casefold():
+            details.append(modifier_reason)
+        return f"'{label}' has unresolved variant evidence: {'; '.join(details)}"
+
+    def _get_destroy_choice_block_reason(
+        self,
+        items: Sequence["InventoryItemInfo"],
+        keep_count: int,
+    ) -> str:
+        safe_keep_count = max(0, int(keep_count))
+        total_quantity = sum(max(1, int(item.quantity)) for item in items)
+        if not items or safe_keep_count >= total_quantity:
+            return ""
+        typed_errors = [reason for item in items if (reason := self._get_item_typed_identity_block_reason(item))]
+        if typed_errors:
+            return (
+                f"Cannot destroy matching items because {'; '.join(dict.fromkeys(typed_errors))}. "
+                "No items from this target will be destroyed."
+            )
+        if len(items) <= 1:
+            return ""
+        if safe_keep_count <= 0:
+            return ""
+
+        errors: list[str] = []
+        identities: dict[tuple[int, int, str, str], list[str]] = {}
+        for item in items:
+            variant_error = self._get_item_variant_identity_block_reason(item)
+            if variant_error:
+                errors.append(variant_error)
+                continue
+            scope, _status, variant_key, _variant_identity_error = get_item_variant_identity_evidence_error(item)
+            model_id = max(0, int(getattr(item, "model_id", 0) or 0))
+            label = str(getattr(item, "name", "") or f"Model {model_id}").strip()
+            identity = (
+                _safe_int(getattr(item, "item_type_id", -1), -1),
+                model_id,
+                scope,
+                variant_key,
+            )
+            identities.setdefault(identity, []).append(label)
+        if errors:
+            return (
+                f"Cannot choose which matching items to keep for Destroy keep count {safe_keep_count}: "
+                f"{'; '.join(dict.fromkeys(errors))}. No items from this target will be destroyed."
+            )
+        if len(identities) <= 1:
+            return ""
+
+        type_model_identities = {(item_type_id, model_id) for item_type_id, model_id, _scope, _key in identities}
+        variant_identities = {(scope, key) for _type_id, _model_id, scope, key in identities}
+        differences: list[str] = []
+        if len(type_model_identities) > 1:
+            differences.append("different item types or model IDs")
+        if len(variant_identities) > 1:
+            differences.append(f"{len(variant_identities)} different verified modifier/upgrade variants")
+        difference_text = " and ".join(differences) or "non-interchangeable structured identities"
+        labels = ", ".join(
+            dict.fromkeys(
+                str(getattr(item, "name", "") or f"Model {int(getattr(item, 'model_id', 0) or 0)}").strip()
+                for item in items
+            )
+        )
+        return (
+            f"Cannot choose which matching items to keep for Destroy keep count {safe_keep_count}: "
+            f"the matching items have {difference_text} ({labels}). No items from this target will be destroyed."
+        )
+
     def plan_stackable_destroy_actions(
         self,
         items: list["InventoryItemInfo"],
@@ -6027,6 +6192,22 @@ class DestroyPlanner:
         total_quantity = sum(max(1, int(item.quantity)) for item in items)
         if keep_count >= total_quantity:
             return [], {item.item_id: max(1, int(item.quantity)) for item in items}, "", 0
+
+        typed_errors = [reason for item in items if (reason := self._get_item_typed_identity_block_reason(item))]
+        if typed_errors:
+            return (
+                [],
+                {},
+                (
+                    f"Cannot destroy matching items because {'; '.join(dict.fromkeys(typed_errors))}. "
+                    "No items from this target will be destroyed."
+                ),
+                0,
+            )
+
+        choice_block_reason = self._get_destroy_choice_block_reason(items, keep_count)
+        if choice_block_reason:
+            return [], {}, choice_block_reason, 0
 
         whole_keep_ids, kept_total = self._get_choose_keep_at_most()(items, keep_count)
         keep_quantities: dict[int, int] = {
@@ -6163,15 +6344,34 @@ class DestroyPlanner:
                     continue
 
                 protected_items: list[tuple["InventoryItemInfo", str]] = []
+                uncertain_items: list[tuple["InventoryItemInfo", str]] = []
                 salvage_items: list[tuple["InventoryItemInfo", str]] = []
                 destroy_pool: list[tuple["InventoryItemInfo", str]] = []
                 for item in matching_items:
                     hard_protection = self._get_hard_protection()(item, enabled_sell_rules)
+                    if hard_protection_hit_is_uncertain(hard_protection):
+                        uncertain_items.append(
+                            (item, str(hard_protection[1] if hard_protection else "protection could not be verified"))
+                        )
+                        continue
                     protection_reason = hard_protection[1] if hard_protection is not None else ""
                     salvage_reason = self._read_salvage().get_salvage_destroy_claim_reason(item, enabled_sell_rules)
                     if protection_reason and (not include_protected_items or salvage_reason):
                         protected_items.append((item, protection_reason))
-                    elif salvage_reason:
+                        continue
+                    typed_identity_error = self._get_item_typed_identity_block_reason(item)
+                    if typed_identity_error:
+                        uncertain_items.append(
+                            (
+                                item,
+                                (
+                                    f"Protection and Destroy safety blocked this item because {typed_identity_error}. "
+                                    "Skipping because identity uncertainty cannot be overridden."
+                                ),
+                            )
+                        )
+                        continue
+                    if salvage_reason:
                         salvage_items.append((item, salvage_reason))
                     else:
                         destroy_pool.append((item, protection_reason))
@@ -6190,6 +6390,10 @@ class DestroyPlanner:
                     0,
                     effective_keep_count - sum(max(1, int(item.quantity)) for item, _reason in salvage_items),
                 )
+                effective_keep_count = max(
+                    0,
+                    effective_keep_count - sum(max(1, int(item.quantity)) for item, _reason in uncertain_items),
+                )
 
                 destroy_items = [item for item, _reason in destroy_pool]
                 if any(int(item.quantity) > 1 for item in destroy_items):
@@ -6201,27 +6405,34 @@ class DestroyPlanner:
                         )
                     )
                 else:
-                    keep_ids = self._get_choose_keep()(destroy_items, effective_keep_count)
-                    keep_quantities = {
-                        int(item.item_id): max(1, int(item.quantity))
-                        for item in destroy_items
-                        if item.item_id in keep_ids
-                    }
-                    planned_actions = [
-                        self._get_action_factory()(
-                            item_id=int(item.item_id),
-                            model_id=int(item.model_id),
-                            label=str(item.name or f"Model {int(item.model_id)}"),
-                            quantity_to_destroy=max(1, int(item.quantity)),
-                            source_quantity=max(1, int(item.quantity)),
-                            item_type_id=int(item.item_type_id),
-                            include_protected=include_protected_items,
-                            single_item_confirmed=False,
-                            clicked_protected_admitted=False,
-                        )
-                        for item in destroy_items
-                        if item.item_id not in keep_ids
-                    ]
+                    choice_block_reason = self._get_destroy_choice_block_reason(
+                        destroy_items,
+                        effective_keep_count,
+                    )
+                    if choice_block_reason:
+                        destroy_block_reason = choice_block_reason
+                    else:
+                        keep_ids = self._get_choose_keep()(destroy_items, effective_keep_count)
+                        keep_quantities = {
+                            int(item.item_id): max(1, int(item.quantity))
+                            for item in destroy_items
+                            if item.item_id in keep_ids
+                        }
+                        planned_actions = [
+                            self._get_action_factory()(
+                                item_id=int(item.item_id),
+                                model_id=int(item.model_id),
+                                label=str(item.name or f"Model {int(item.model_id)}"),
+                                quantity_to_destroy=max(1, int(item.quantity)),
+                                source_quantity=max(1, int(item.quantity)),
+                                item_type_id=int(item.item_type_id),
+                                include_protected=include_protected_items,
+                                single_item_confirmed=False,
+                                clicked_protected_admitted=False,
+                            )
+                            for item in destroy_items
+                            if item.item_id not in keep_ids
+                        ]
 
                 target_plans.append(
                     {
@@ -6229,6 +6440,7 @@ class DestroyPlanner:
                         "target_keep_count": target_keep_count,
                         "matching_items": matching_items,
                         "protected_items": protected_items,
+                        "uncertain_items": uncertain_items,
                         "salvage_items": salvage_items,
                         "destroy_pool": destroy_pool,
                         "keep_quantities": keep_quantities,
@@ -6255,6 +6467,7 @@ class DestroyPlanner:
             for target_plan in target_plans:
                 matching_items = list(target_plan["matching_items"])
                 protected_items = list(target_plan["protected_items"])
+                uncertain_items = list(target_plan["uncertain_items"])
                 salvage_items = list(target_plan["salvage_items"])
                 destroy_pool = list(target_plan["destroy_pool"])
                 keep_quantities = dict(target_plan["keep_quantities"])
@@ -6297,6 +6510,20 @@ class DestroyPlanner:
                             f"Blocked by {rule_reference}: {protection_reason}",
                             model_id=item.model_id,
                             status_hint=PREVIEW_STATUS_PROTECTED,
+                        )
+                    )
+
+                for item, uncertainty_reason in uncertain_items:
+                    plan.entries.append(
+                        self._get_entry_factory()(
+                            "destroy",
+                            MERCHANT_TYPE_INVENTORY,
+                            item.name,
+                            item.quantity,
+                            PLAN_STATE_SKIPPED,
+                            f"Blocked by {rule_reference}: {uncertainty_reason}",
+                            model_id=item.model_id,
+                            status_hint=PREVIEW_STATUS_BLOCKED,
                         )
                     )
 
@@ -6449,15 +6676,34 @@ class DestroyPlanner:
             claimed_item_ids.add(item.item_id)
 
         protected_items: list[tuple["InventoryItemInfo", str]] = []
+        uncertain_items: list[tuple["InventoryItemInfo", str]] = []
         salvage_items: list[tuple["InventoryItemInfo", str]] = []
         destroy_pool: list[tuple["InventoryItemInfo", str]] = []
         for item in matching_items:
             hard_protection = self._get_hard_protection()(item, enabled_sell_rules)
+            if hard_protection_hit_is_uncertain(hard_protection):
+                uncertain_items.append(
+                    (item, str(hard_protection[1] if hard_protection else "protection could not be verified"))
+                )
+                continue
             protection_reason = hard_protection[1] if hard_protection is not None else ""
             salvage_reason = self._read_salvage().get_salvage_destroy_claim_reason(item, enabled_sell_rules)
             if protection_reason and (not include_protected_items or salvage_reason):
                 protected_items.append((item, protection_reason))
-            elif salvage_reason:
+                continue
+            typed_identity_error = self._get_item_typed_identity_block_reason(item)
+            if typed_identity_error:
+                uncertain_items.append(
+                    (
+                        item,
+                        (
+                            f"Protection and Destroy safety blocked this item because {typed_identity_error}. "
+                            "Skipping because identity uncertainty cannot be overridden."
+                        ),
+                    )
+                )
+                continue
+            if salvage_reason:
                 salvage_items.append((item, salvage_reason))
             else:
                 destroy_pool.append((item, protection_reason))
@@ -6491,6 +6737,20 @@ class DestroyPlanner:
                     f"Blocked by {rule_reference}: {protection_reason}",
                     model_id=item.model_id,
                     status_hint=PREVIEW_STATUS_PROTECTED,
+                )
+            )
+
+        for item, uncertainty_reason in uncertain_items:
+            plan.entries.append(
+                self._get_entry_factory()(
+                    "destroy",
+                    MERCHANT_TYPE_INVENTORY,
+                    item.name,
+                    item.quantity,
+                    PLAN_STATE_SKIPPED,
+                    f"Blocked by {rule_reference}: {uncertainty_reason}",
+                    model_id=item.model_id,
+                    status_hint=PREVIEW_STATUS_BLOCKED,
                 )
             )
 
