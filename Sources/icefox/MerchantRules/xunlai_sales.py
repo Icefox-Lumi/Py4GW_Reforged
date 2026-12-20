@@ -39,6 +39,8 @@ class _Outcome(Protocol):
     timeout_failures: int
     load_failures: int
     depleted: int
+    dispatched: int
+    storage_handoff_unsettled: bool
 
     @property
     def completed(self) -> int: ...
@@ -152,6 +154,19 @@ def recover[O: _Outcome](
         counts.timeout_failures += max(0, int(transfer_outcome.timeout_failures))
         counts.load_failures += max(0, int(transfer_outcome.load_failures))
         counts.depleted += max(0, int(transfer_outcome.depleted))
+        transfer_dispatched = max(0, int(getattr(transfer_outcome, "dispatched", 0)))
+        transfer_completed = max(0, int(transfer_outcome.completed))
+        if (
+            bool(getattr(transfer_outcome, "storage_handoff_unsettled", False))
+            or transfer_dispatched > transfer_completed
+        ):
+            counts.storage_handoff_unsettled = True
+            io.get_debug()(
+                f"Xunlai sell pass {pass_index + 1}: stopping because dispatched transfer movement "
+                f"remains unconfirmed (dispatched={int(getattr(transfer_outcome, 'dispatched', 0))} "
+                f"completed={int(transfer_outcome.completed)})."
+            )
+            break
         if transfer_outcome.completed <= 0:
             break
 

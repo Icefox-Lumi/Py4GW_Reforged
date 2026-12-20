@@ -3783,6 +3783,7 @@ class MaterialStorageDepositResult:
     """Report verified material-storage progress and whether regular-storage fallback is safe."""
 
     attempted: bool = False
+    dispatched_quantity: int = 0
     moved_quantity: int = 0
     remaining_quantity: int = 0
     abort_regular_fallback: bool = False
@@ -3834,6 +3835,7 @@ class EarlyKitPrerequisiteOutcome:
     purchase_unverified: bool = False
     verified_merchant_purchase_count: int = 0
     source_label: str = ""
+    storage_handoff_unsettled: bool = False
 
 
 @dataclass
@@ -3864,6 +3866,18 @@ class ExecutionPhaseOutcome:
     gold_blocked: int = 0
     depleted: int = 0
     dispatched: int = 0
+    storage_handoff_unsettled: bool = False
+
+
+def _storage_handoff_unsettled(outcome: object) -> bool:
+    """Return True only when an issued storage move lacks confirmed completion."""
+
+    if bool(getattr(outcome, "storage_handoff_unsettled", False)):
+        return True
+    try:
+        return max(0, int(getattr(outcome, "dispatched", 0))) > max(0, int(getattr(outcome, "completed", 0)))
+    except (TypeError, ValueError):
+        return False
 
 
 GoldTopUpResult = _gold_transactions.GoldTopUpResult
@@ -9095,13 +9109,75 @@ class MerchantRulesWidget:
         )
 
     def _cp28_shortcut_action_io(self, pause_inventory_plus: Callable[[], None]) -> _shortcut_storage.ShortcutActionIO:
+        shortcut_transfer_feedback = ""
+
+        def decorate_shortcut_message(message: object) -> str:
+            safe_message = str(message or "")
+            if not shortcut_transfer_feedback:
+                return safe_message
+            if not safe_message:
+                return shortcut_transfer_feedback
+            return f"{safe_message} {shortcut_transfer_feedback}".strip()
+
         def publish_status(message: str) -> None:
-            self.status_message = message
+            self.status_message = decorate_shortcut_message(message)
+
+        def mark_preview_dirty() -> Callable[[str], None]:
+            return lambda message="": self._mark_preview_dirty(decorate_shortcut_message(message))
+
+        def execute_storage_transfers(
+            transfers: list[PlannedStorageTransfer],
+            /,
+            *,
+            phase_label: str,
+        ) -> Generator[object, None, ExecutionPhaseOutcome]:
+            nonlocal shortcut_transfer_feedback
+            self._clear_storage_phase_feedback()
+            shortcut_transfer_feedback = ""
+            outcome = yield from self._execute_storage_transfers(
+                transfers,
+                phase_label=phase_label,
+            )
+            feedback = self._consume_storage_phase_feedback()
+            confirmed = max(0, int(getattr(outcome, "completed", 0)))
+            attempted = max(0, int(getattr(outcome, "attempted", confirmed)))
+            dispatched = max(0, int(getattr(outcome, "dispatched", confirmed)))
+            depleted = max(0, int(getattr(outcome, "depleted", 0)))
+            unconfirmed = max(0, dispatched - confirmed)
+            not_queued = max(0, attempted - dispatched - depleted)
+            load_failures = max(0, int(getattr(outcome, "load_failures", 0)))
+            timeout_failures = max(0, int(getattr(outcome, "timeout_failures", 0)))
+            partial_with_depleted = confirmed > 0 and depleted > 0
+            transfer_incomplete = bool(
+                unconfirmed > 0 or not_queued > 0 or load_failures > 0 or timeout_failures > 0 or partial_with_depleted
+            )
+            if transfer_incomplete:
+                if feedback:
+                    feedback_has_quantities = "Transfer unconfirmed:" in feedback or "Transfer incomplete:" in feedback
+                    shortcut_transfer_feedback = (
+                        feedback
+                        if feedback_has_quantities
+                        else (
+                            f"Confirmed={confirmed}, unconfirmed={unconfirmed}, " f"not_queued={not_queued}. {feedback}"
+                        )
+                    )
+                else:
+                    if partial_with_depleted and not unconfirmed and not not_queued:
+                        reason = "the remaining quantity was no longer available"
+                    elif unconfirmed:
+                        reason = "the destination receipt could not be confirmed within the bounded wait"
+                    else:
+                        reason = "the transfer stopped before issuing the remaining quantity"
+                    shortcut_transfer_feedback = (
+                        f"Confirmed={confirmed}, unconfirmed={unconfirmed}, "
+                        f"not_queued={not_queued}; reason={reason}."
+                    )
+            return outcome
 
         return _shortcut_storage.ShortcutActionIO(
-            execute_storage_transfers=lambda: self._execute_storage_transfers,
+            execute_storage_transfers=lambda: execute_storage_transfers,
             get_live_item_for_action=lambda: self._get_inventory_shortcut_live_item_for_action,
-            mark_preview_dirty=lambda: self._mark_preview_dirty,
+            mark_preview_dirty=mark_preview_dirty,
             transfer_factory=lambda: PlannedStorageTransfer,
             storage_transfer_deposit=lambda: STORAGE_TRANSFER_DEPOSIT,
             safe_int=lambda: _safe_int,
@@ -16698,29 +16774,47 @@ class MerchantRulesWidget:
         state: EarlyKitExecutionState,
         blocked_models: set[int],
     ) -> Generator[object, None, EarlyKitPrerequisiteOutcome]:
-        return (
-            yield from _early_kit_authorization.execute_early_kit_prerequisite(
-                plan,
-                category,
-                state,
-                blocked_models,
-                io=_early_kit_authorization.EarlyKitAcquisitionIO(
-                    usable=lambda: self._early_kit_is_usable,
-                    outcome=lambda: EarlyKitPrerequisiteOutcome,
-                    storage_source=lambda: self._get_early_kit_storage_source,
-                    replace_transfer=lambda: replace,
-                    execute_transfers=lambda: self._execute_storage_transfers,
-                    label=lambda: self._format_model_label,
-                    merchant_source=lambda: self._get_early_kit_merchant_source,
-                    merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
-                    open_merchant=lambda: self._open_merchant,
-                    buy_one=lambda: self._buy_merchant_model,
-                    quarantine=lambda: self._quarantine_early_kit_purchase_target,
-                    consume=lambda: self._consume_early_kit_purchase_budget,
-                    defer=lambda: self._record_early_kit_deferred_cleanup,
-                ),
+        transfer_unsettled = False
+
+        def execute_planned_transfers(
+            transfers: list[PlannedStorageTransfer],
+            /,
+            *,
+            phase_label: str,
+        ) -> Generator[object, None, ExecutionPhaseOutcome]:
+            nonlocal transfer_unsettled
+            outcome = yield from self._execute_storage_transfers(
+                transfers,
+                phase_label=phase_label,
             )
+            if _storage_handoff_unsettled(outcome):
+                transfer_unsettled = True
+            return outcome
+
+        result: EarlyKitPrerequisiteOutcome = yield from _early_kit_authorization.execute_early_kit_prerequisite(
+            plan,
+            category,
+            state,
+            blocked_models,
+            io=_early_kit_authorization.EarlyKitAcquisitionIO(
+                usable=lambda: self._early_kit_is_usable,
+                outcome=lambda: EarlyKitPrerequisiteOutcome,
+                storage_source=lambda: self._get_early_kit_storage_source,
+                replace_transfer=lambda: replace,
+                execute_transfers=lambda: execute_planned_transfers,
+                label=lambda: self._format_model_label,
+                merchant_source=lambda: self._get_early_kit_merchant_source,
+                merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
+                open_merchant=lambda: self._open_merchant,
+                buy_one=lambda: self._buy_merchant_model,
+                quarantine=lambda: self._quarantine_early_kit_purchase_target,
+                consume=lambda: self._consume_early_kit_purchase_budget,
+                defer=lambda: self._record_early_kit_deferred_cleanup,
+            ),
         )
+        if transfer_unsettled:
+            result.storage_handoff_unsettled = True
+        return result
 
     def _apply_after_purchase_cleanup(self, cleanup: PurchaseTargetCleanup, *, label: str = "") -> bool:
         if not self._merchant_rules_is_generation_current():
@@ -17493,6 +17587,811 @@ class MerchantRulesWidget:
             yield from Routines.Yield.wait(step_ms)
         return self._get_inventory_source_stack_quantity(int(item_id))
 
+    def _probe_direct_item_location(self, item_id: int) -> tuple[str, int, str]:
+        safe_item_id = int(item_id)
+        if safe_item_id <= 0:
+            return "unavailable", 0, "item ID is invalid"
+        try:
+            item_api = getattr(GLOBAL_CACHE, "Item", None)
+            get_model_id = getattr(item_api, "GetModelID", None)
+            get_item_type = getattr(item_api, "GetItemType", None)
+            properties_api = getattr(item_api, "Properties", None)
+            get_quantity = getattr(properties_api, "GetQuantity", None)
+            if not callable(get_model_id) or not callable(get_item_type) or not callable(get_quantity):
+                return "unavailable", 0, "raw item providers are unavailable"
+
+            import PyItem as py_item_module
+
+            py_item_factory = getattr(py_item_module, "PyItem", None)
+            if not callable(py_item_factory):
+                return "unavailable", 0, "direct PyItem binding is unavailable"
+            direct_item = py_item_factory(safe_item_id)
+            if direct_item is None:
+                return "unavailable", 0, "direct PyItem probe returned no object"
+
+            direct_item_id = getattr(direct_item, "item_id", None)
+            is_item_valid = getattr(direct_item, "IsItemValid", None)
+            direct_inventory = getattr(direct_item, "is_inventory_item", None)
+            direct_storage = getattr(direct_item, "is_storage_item", None)
+            direct_quantity = getattr(direct_item, "quantity", None)
+            if not callable(is_item_valid):
+                return "unavailable", 0, "direct PyItem.IsItemValid is unavailable"
+            direct_valid = is_item_valid(safe_item_id)
+            if (
+                type(direct_item_id) is not int
+                or type(direct_valid) is not bool
+                or type(direct_inventory) is not bool
+                or type(direct_storage) is not bool
+                or type(direct_quantity) is not int
+                or direct_quantity < 0
+            ):
+                return "unavailable", 0, "direct PyItem evidence is malformed"
+
+            if direct_item_id == safe_item_id and direct_valid is True:
+                if direct_inventory and not direct_storage:
+                    if direct_quantity > 0:
+                        return "inventory", direct_quantity, "direct live inventory item"
+                    return "unavailable", 0, "direct inventory item quantity is not positive"
+                if direct_storage and not direct_inventory:
+                    return "storage", direct_quantity, "direct live storage item"
+                return "other", direct_quantity, "direct item is outside inventory and storage"
+
+            if (
+                direct_item_id == 0
+                and direct_valid is False
+                and direct_inventory is False
+                and direct_storage is False
+            ):
+                raw_model = get_model_id(safe_item_id)
+                raw_type = get_item_type(safe_item_id)
+                raw_quantity = get_quantity(safe_item_id)
+                if (
+                    type(raw_model) is int
+                    and raw_model == 0
+                    and isinstance(raw_type, tuple)
+                    and len(raw_type) == 2
+                    and type(raw_type[0]) is int
+                    and raw_type[0] == 0
+                    and type(raw_type[1]) is str
+                    and raw_type[1] == ""
+                    and type(raw_quantity) is int
+                    and raw_quantity == 0
+                ):
+                    return "absent", 0, "strict raw and direct absence proof passed"
+                return "unavailable", 0, "raw and direct absence evidence does not agree"
+            return "unavailable", 0, "direct item identity and validity do not agree"
+        except Exception as exc:
+            return "unavailable", 0, f"direct item probe failed: {exc}"
+
+    def _observe_inventory_source_stack_quantity(
+        self,
+        item_id: int,
+    ) -> _storage_transfers.QuantityObservation:
+        safe_item_id = int(item_id)
+        if safe_item_id <= 0:
+            return _storage_transfers.QuantityObservation.unavailable("item ID is invalid")
+        try:
+            quantities = self._get_inventory_stack_quantities([safe_item_id])
+            quantity = quantities.get(safe_item_id)
+        except Exception:
+            quantity = None
+        if type(quantity) is int and quantity > 0:
+            return _storage_transfers.QuantityObservation.from_quantity(
+                quantity,
+                reason="inventory membership and quantity",
+            )
+
+        location, direct_quantity, direct_reason = self._probe_direct_item_location(safe_item_id)
+        if location == "inventory" and direct_quantity > 0:
+            return _storage_transfers.QuantityObservation.from_quantity(
+                direct_quantity,
+                reason=direct_reason,
+            )
+        if location in {"storage", "absent"}:
+            return _storage_transfers.QuantityObservation.from_quantity(
+                0,
+                reason=direct_reason,
+            )
+        return _storage_transfers.QuantityObservation.unavailable(direct_reason)
+
+    def _observe_item_quantity(self, item_id: int) -> _storage_transfers.QuantityObservation:
+        safe_item_id = int(item_id)
+        if safe_item_id <= 0:
+            return _storage_transfers.QuantityObservation.unavailable("item ID is invalid")
+        try:
+            raw_quantity = GLOBAL_CACHE.Item.Properties.GetQuantity(safe_item_id)
+        except Exception as exc:
+            return _storage_transfers.QuantityObservation.unavailable(
+                f"global item quantity read failed: {exc}"
+            )
+        if type(raw_quantity) is int and raw_quantity > 0:
+            return _storage_transfers.QuantityObservation.from_quantity(
+                raw_quantity,
+                reason="global item quantity",
+            )
+        if type(raw_quantity) is not int or raw_quantity != 0:
+            return _storage_transfers.QuantityObservation.unavailable(
+                "global item quantity read returned malformed data"
+            )
+
+        location, direct_quantity, direct_reason = self._probe_direct_item_location(safe_item_id)
+        if location in {"inventory", "storage"} and direct_quantity > 0:
+            return _storage_transfers.QuantityObservation.from_quantity(
+                direct_quantity,
+                reason=direct_reason,
+            )
+        if location == "absent":
+            return _storage_transfers.QuantityObservation.from_quantity(
+                0,
+                reason=direct_reason,
+            )
+        return _storage_transfers.QuantityObservation.unavailable(
+            f"global quantity was zero but live item evidence is {location}: {direct_reason}"
+        )
+
+    def _snapshot_storage_action_queue(self) -> _storage_transfers.ActionQueueSnapshot | None:
+        try:
+            queue_node = ActionQueueManager().GetQueue("ACTION")
+            action_queue = getattr(queue_node, "action_queue", None)
+            is_empty = getattr(action_queue, "is_empty", None)
+            get_last_step_id = getattr(action_queue, "get_last_step_id", None)
+            get_next_step_id = getattr(action_queue, "get_next_step_id", None)
+            if not callable(is_empty) or not callable(get_last_step_id) or not callable(get_next_step_id):
+                return None
+            empty = is_empty()
+            last_step_id = get_last_step_id()
+            if type(empty) is not bool:
+                return None
+            if last_step_id is not None and (type(last_step_id) is not int or last_step_id < 0):
+                return None
+            if empty:
+                if get_next_step_id() is not None:
+                    return None
+                return _storage_transfers.ActionQueueSnapshot(
+                    observed=True,
+                    empty=True,
+                    last_step_id=last_step_id,
+                )
+            next_step_id = get_next_step_id()
+            if type(next_step_id) is not int or next_step_id < 0:
+                return None
+            names: tuple[str, ...] = ()
+            names_reason = ""
+            try:
+                raw_names = queue_node.GetAllActionNames()
+                if isinstance(raw_names, (list, tuple)) and all(isinstance(name, str) for name in raw_names):
+                    names = tuple(raw_names)
+                else:
+                    names_reason = "ACTION queue returned malformed action names"
+            except Exception as exc:
+                names_reason = f"ACTION queue action names could not be read: {exc}"
+            return _storage_transfers.ActionQueueSnapshot(
+                observed=True,
+                empty=False,
+                names=names,
+                next_step_id=next_step_id,
+                last_step_id=last_step_id,
+                reason=names_reason,
+            )
+        except Exception:
+            return None
+
+    def _normalize_bag_item_entries(
+        self,
+        raw_items: object,
+        *,
+        bag_id: int,
+        bag_size: int,
+    ) -> tuple[bool, dict[int, tuple[int, int, int]], str]:
+        if not isinstance(raw_items, (list, tuple)):
+            return False, {}, f"destination bag {bag_id} returned malformed slot data"
+        items_by_slot: dict[int, tuple[int, int, int]] = {}
+        for entry in raw_items:
+            if entry is None:
+                return False, {}, f"destination bag {bag_id} returned a missing slot entry"
+            slot = entry.get("slot") if isinstance(entry, dict) else getattr(entry, "slot", None)
+            item_id = entry.get("item_id") if isinstance(entry, dict) else getattr(entry, "item_id", None)
+            model_id = entry.get("model_id") if isinstance(entry, dict) else getattr(entry, "model_id", None)
+            quantity = entry.get("quantity") if isinstance(entry, dict) else getattr(entry, "quantity", None)
+            if (
+                type(slot) is not int
+                or slot < 0
+                or slot >= bag_size
+                or type(item_id) is not int
+                or item_id <= 0
+                or type(model_id) is not int
+                or model_id <= 0
+                or type(quantity) is not int
+                or quantity <= 0
+            ):
+                return False, {}, f"destination bag {bag_id} returned malformed item evidence"
+            if slot in items_by_slot:
+                return False, {}, f"destination bag {bag_id} returned slot {slot} more than once"
+            items_by_slot[slot] = (item_id, model_id, quantity)
+        return True, items_by_slot, ""
+
+    def _read_exact_bag_slot(self, bag_id: int, slot: int) -> tuple[bool, int, int, int, str]:
+        if type(bag_id) is not int or type(slot) is not int or bag_id <= 0 or slot < 0:
+            return False, 0, 0, 0, "destination bag and slot must be positive integers"
+        try:
+            import PyInventory
+
+            bag = PyInventory.Bag(bag_id, f"Bag_{bag_id}")
+            get_context = getattr(bag, "GetContext", None)
+            if not callable(get_context):
+                return False, 0, 0, 0, f"destination bag {bag_id} context accessor is unavailable"
+            get_context()
+            observed_bag_id = getattr(bag, "id", None)
+            bag_container_item = getattr(bag, "container_item", None)
+            bag_size = bag.GetSize()
+            get_item_count = getattr(bag, "GetItemCount", None)
+            if not callable(get_item_count):
+                return False, 0, 0, 0, f"destination bag {bag_id} item-count accessor is unavailable"
+            item_count = get_item_count()
+            attribute_item_count = getattr(bag, "items_count", None)
+            raw_items = bag.GetItems()
+        except Exception as exc:
+            return False, 0, 0, 0, f"destination bag {bag_id} could not be read: {exc}"
+        if (
+            type(observed_bag_id) is not int
+            or observed_bag_id != bag_id
+            or type(bag_container_item) is not int
+            or bag_container_item < 0
+        ):
+            return False, 0, 0, 0, f"destination bag {bag_id} identity is unavailable or malformed"
+        if type(bag_size) is not int or bag_size <= slot:
+            return False, 0, 0, 0, f"destination slot {bag_id}:{slot} is unavailable"
+        if (
+            type(item_count) is not int
+            or type(attribute_item_count) is not int
+            or item_count < 0
+            or attribute_item_count < 0
+        ):
+            return False, 0, 0, 0, f"destination bag {bag_id} item counts are malformed"
+        if item_count != attribute_item_count:
+            return (
+                False,
+                0,
+                0,
+                0,
+                (
+                    f"destination bag {bag_id} GetItemCount()={item_count} disagrees with "
+                    f"items_count={attribute_item_count}"
+                ),
+            )
+        if item_count > bag_size:
+            return False, 0, 0, 0, (f"destination bag {bag_id} item count {item_count} exceeds bag size {bag_size}")
+        normalized, items_by_slot, normalize_reason = self._normalize_bag_item_entries(
+            raw_items,
+            bag_id=bag_id,
+            bag_size=bag_size,
+        )
+        if not normalized:
+            return False, 0, 0, 0, normalize_reason
+        entry_count = len(items_by_slot)
+        if item_count > entry_count:
+            return (
+                False,
+                0,
+                0,
+                0,
+                (
+                    f"destination bag {bag_id} item list is incomplete: item count {item_count} "
+                    f"exceeds {entry_count} returned entries"
+                ),
+            )
+
+        independent_checked = False
+        get_bag = getattr(PyInventory, "get_bag", None)
+        if callable(get_bag):
+            try:
+                bag_snapshot = get_bag(bag_id)
+            except Exception as exc:
+                return False, 0, 0, 0, f"independent bag snapshot for {bag_id} failed: {exc}"
+            if not isinstance(bag_snapshot, dict):
+                return False, 0, 0, 0, f"independent bag snapshot for {bag_id} was malformed"
+            snapshot_id = bag_snapshot.get("id")
+            snapshot_size = bag_snapshot.get("size")
+            snapshot_container = bag_snapshot.get("container_item")
+            snapshot_count = bag_snapshot.get("items_count")
+            snapshot_items = bag_snapshot.get("items")
+            if (
+                type(snapshot_id) is not int
+                or snapshot_id != bag_id
+                or type(snapshot_size) is not int
+                or snapshot_size != bag_size
+                or type(snapshot_container) is not int
+                or snapshot_container != bag_container_item
+                or type(snapshot_count) is not int
+                or snapshot_count != item_count
+            ):
+                return False, 0, 0, 0, (f"independent bag snapshot for {bag_id} disagrees with Bag context")
+            independent_ok, independent_items, independent_reason = self._normalize_bag_item_entries(
+                snapshot_items,
+                bag_id=bag_id,
+                bag_size=bag_size,
+            )
+            if not independent_ok:
+                return False, 0, 0, 0, independent_reason
+            if independent_items != items_by_slot:
+                return False, 0, 0, 0, (f"destination bag {bag_id} Bag.GetItems() and get_bag() entries disagree")
+            independent_checked = True
+        if item_count != entry_count and not independent_checked:
+            return (
+                False,
+                0,
+                0,
+                0,
+                (
+                    f"destination bag {bag_id} item count {item_count} disagrees with {entry_count} "
+                    "returned entries and no independent bag snapshot is available"
+                ),
+            )
+
+        evidence_suffix = ""
+        if item_count < entry_count:
+            evidence_suffix = f"; count metadata was {item_count} for {entry_count} corroborated entries"
+        entry = items_by_slot.get(slot)
+        if entry is None:
+            return (
+                True,
+                0,
+                0,
+                bag_container_item,
+                (f"destination slot {bag_id}:{slot} is empty in a complete bag observation{evidence_suffix}"),
+            )
+        _item_id, model_id, quantity = entry
+        return (
+            True,
+            model_id,
+            quantity,
+            bag_container_item,
+            (f"direct destination slot {bag_id}:{slot}{evidence_suffix}"),
+        )
+
+    def _capture_pending_storage_destination(
+        self,
+        queue_snapshot: _storage_transfers.ActionQueueSnapshot,
+        item_id: int,
+        planned_model_id: int,
+        requested_quantity: int,
+        direction: str,
+    ) -> _storage_transfers.DestinationAssignment:
+        if (
+            not isinstance(queue_snapshot, _storage_transfers.ActionQueueSnapshot)
+            or not queue_snapshot.observed
+            or not queue_snapshot.empty
+            or type(item_id) is not int
+            or item_id <= 0
+            or type(requested_quantity) is not int
+            or requested_quantity <= 0
+        ):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "pending destination capture received malformed transfer or queue evidence"
+            )
+        if direction == STORAGE_TRANSFER_WITHDRAW:
+            allowed_bags = INVENTORY_BAG_IDS
+        elif direction == STORAGE_TRANSFER_DEPOSIT:
+            allowed_bags = tuple(range(8, 22))
+        else:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "pending destination capture received an unsupported transfer direction"
+            )
+
+        current_queue = self._snapshot_storage_action_queue()
+        if current_queue is None or not current_queue.observed:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "ACTION queue could not be re-read after dispatch"
+            )
+        if current_queue.empty:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "provider returned success but appended no ACTION MoveItem receipt"
+            )
+        if current_queue.last_step_id != queue_snapshot.last_step_id:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "another ACTION executed between the empty-queue snapshot and destination capture"
+            )
+        if current_queue.next_step_id is None or current_queue.next_step_id < 0:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "captured ACTION queue did not expose a valid first step ID"
+            )
+        if (
+            queue_snapshot.last_step_id is not None
+            and current_queue.next_step_id <= queue_snapshot.last_step_id
+        ):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "captured ACTION step IDs did not advance beyond the prior settled queue"
+            )
+        tail = current_queue.names
+        if not tail:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "captured ACTION queue names were unavailable or unreadable"
+            )
+
+        model_id = planned_model_id
+        if type(model_id) is not int or model_id <= 0:
+            try:
+                model_id = int(GLOBAL_CACHE.Item.GetModelID(item_id))
+            except Exception:
+                model_id = 0
+        if type(model_id) is not int or model_id <= 0:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "destination model identity could not be established without a name request"
+            )
+
+        receipts: list[_storage_transfers.DestinationReceipt] = []
+        before_quantities: list[int] = []
+        queued_quantity = 0
+        for index, entry in enumerate(tail):
+            parts = entry.split(",")
+            if (
+                len(parts) != 5
+                or parts[0] != "MoveItem"
+                or any(re.fullmatch(r"-?\d+", part) is None for part in parts[1:])
+            ):
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"new ACTION entry is not an exact MoveItem receipt: {entry}"
+                )
+            queued_item_id, bag_id, slot, quantity = (int(part) for part in parts[1:])
+            if queued_item_id != item_id:
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"queued MoveItem source {queued_item_id} does not match transfer item {item_id}"
+                )
+            if bag_id not in allowed_bags:
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"queued MoveItem destination bag {bag_id} is not valid for {direction}"
+                )
+            if slot < 0 or quantity <= 0:
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"queued MoveItem destination {bag_id}:{slot} quantity={quantity} is malformed"
+                )
+            observed, before_model_id, before_quantity, bag_container_item, reason = self._read_exact_bag_slot(
+                bag_id,
+                slot,
+            )
+            if not observed:
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"destination BEFORE state unavailable for {bag_id}:{slot}: {reason}"
+                )
+            if before_quantity > 0 and before_model_id != model_id:
+                return _storage_transfers.DestinationAssignment.unavailable(
+                    f"destination {bag_id}:{slot} contains model {before_model_id}, expected {model_id}"
+                )
+            receipts.append(
+                _storage_transfers.DestinationReceipt(
+                    item_id=item_id,
+                    model_id=model_id,
+                    bag_id=bag_id,
+                    slot=slot,
+                    bag_container_item=bag_container_item,
+                    quantity=quantity,
+                    step_id=current_queue.next_step_id + index,
+                )
+            )
+            before_quantities.append(before_quantity)
+            queued_quantity += quantity
+        if queued_quantity <= 0 or queued_quantity > requested_quantity:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                f"queued MoveItem quantity {queued_quantity} does not fit requested quantity {requested_quantity}"
+            )
+        evidence_key = "|".join(
+            f"{receipt.bag_id}:{receipt.bag_container_item}:{receipt.slot}:{before_quantities[index]}"
+            for index, receipt in enumerate(receipts)
+        )
+        return _storage_transfers.DestinationAssignment(
+            observed=True,
+            queued_quantity=queued_quantity,
+            receipts=tuple(receipts),
+            before_quantities=tuple(before_quantities),
+            reason="captured exact pending ACTION MoveItem destinations before processing",
+            evidence_key=evidence_key,
+        )
+
+    def _prepare_material_storage_destination(
+        self,
+        item_id: int,
+        bag_id: int,
+        slot: int,
+        planned_model_id: int,
+        quantity: int,
+    ) -> _storage_transfers.DestinationAssignment:
+        if (
+            type(item_id) is not int
+            or item_id <= 0
+            or bag_id != MATERIAL_STORAGE_BAG_ID
+            or type(slot) is not int
+            or slot < 0
+            or type(quantity) is not int
+            or quantity <= 0
+        ):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material destination arguments are malformed"
+            )
+        model_id = planned_model_id
+        if type(model_id) is not int or model_id <= 0:
+            try:
+                model_id = int(GLOBAL_CACHE.Item.GetModelID(item_id))
+            except Exception:
+                model_id = 0
+        if type(model_id) is not int or model_id <= 0:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material destination model identity is unavailable"
+            )
+        observed, before_model_id, before_quantity, bag_container_item, reason = self._read_exact_bag_slot(
+            bag_id,
+            slot,
+        )
+        if not observed:
+            return _storage_transfers.DestinationAssignment.unavailable(reason)
+        if before_quantity > 0 and before_model_id != model_id:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                f"material destination {bag_id}:{slot} contains model {before_model_id}, expected {model_id}"
+            )
+        receipt = _storage_transfers.DestinationReceipt(
+            item_id=item_id,
+            model_id=model_id,
+            bag_id=bag_id,
+            slot=slot,
+            bag_container_item=bag_container_item,
+            quantity=quantity,
+        )
+        return _storage_transfers.DestinationAssignment(
+            observed=True,
+            queued_quantity=quantity,
+            receipts=(receipt,),
+            before_quantities=(before_quantity,),
+            reason="captured material destination BEFORE state before dispatch",
+            evidence_key=f"{bag_id}:{bag_container_item}:{slot}:{before_quantity}",
+        )
+
+    def _capture_material_storage_dispatch(
+        self,
+        queue_snapshot: _storage_transfers.ActionQueueSnapshot,
+        prepared_assignment: _storage_transfers.DestinationAssignment,
+        item_id: int,
+    ) -> _storage_transfers.DestinationAssignment:
+        if (
+            not isinstance(queue_snapshot, _storage_transfers.ActionQueueSnapshot)
+            or not queue_snapshot.observed
+            or not queue_snapshot.empty
+            or not isinstance(prepared_assignment, _storage_transfers.DestinationAssignment)
+            or not prepared_assignment.observed
+            or len(prepared_assignment.receipts) != 1
+            or len(prepared_assignment.before_quantities) != 1
+            or type(item_id) is not int
+            or item_id <= 0
+        ):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material ACTION receipt capture received malformed queue or destination evidence"
+            )
+        receipt = prepared_assignment.receipts[0]
+        if receipt.item_id != item_id:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "prepared material receipt did not match the transfer item"
+            )
+        current_queue = self._snapshot_storage_action_queue()
+        if current_queue is None or not current_queue.observed:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "ACTION queue could not be read after the material MoveItem call"
+            )
+        if current_queue.empty:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material MoveItem call appended no ACTION receipt"
+            )
+        if current_queue.last_step_id != queue_snapshot.last_step_id:
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "another ACTION executed during the material dispatch window"
+            )
+        if (
+            current_queue.next_step_id is None
+            or current_queue.next_step_id < 0
+            or (
+                queue_snapshot.last_step_id is not None
+                and current_queue.next_step_id <= queue_snapshot.last_step_id
+            )
+        ):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material ACTION step ID could not be established"
+            )
+        expected_action = (
+            f"MoveItem,{item_id},{receipt.bag_id},{receipt.slot},{receipt.quantity}"
+        )
+        if current_queue.names != (expected_action,):
+            return _storage_transfers.DestinationAssignment.unavailable(
+                "material ACTION queue tail was not exactly the expected single MoveItem receipt"
+            )
+        queued_receipt = _storage_transfers.DestinationReceipt(
+            item_id=receipt.item_id,
+            model_id=receipt.model_id,
+            bag_id=receipt.bag_id,
+            slot=receipt.slot,
+            bag_container_item=receipt.bag_container_item,
+            quantity=receipt.quantity,
+            step_id=current_queue.next_step_id,
+        )
+        return _storage_transfers.DestinationAssignment(
+            observed=True,
+            queued_quantity=prepared_assignment.queued_quantity,
+            receipts=(queued_receipt,),
+            before_quantities=prepared_assignment.before_quantities,
+            reason=prepared_assignment.reason,
+            evidence_key=prepared_assignment.evidence_key,
+        )
+
+    def _verify_storage_action_window(
+        self,
+        assignment: _storage_transfers.DestinationAssignment,
+    ) -> tuple[bool, bool, str]:
+        if (
+            not isinstance(assignment, _storage_transfers.DestinationAssignment)
+            or not assignment.observed
+            or not assignment.receipts
+            or len(assignment.receipts) != len(assignment.before_quantities)
+        ):
+            return False, False, "destination receipt assignment is unavailable"
+        first_step_id = assignment.receipts[0].step_id
+        if type(first_step_id) is not int or first_step_id < 0:
+            return False, False, "captured ACTION step ID is malformed"
+        for index, receipt in enumerate(assignment.receipts):
+            if receipt.step_id != first_step_id + index:
+                return False, False, "captured ACTION step IDs are not consecutive"
+        final_step_id = assignment.receipts[-1].step_id
+        expected_names = tuple(
+            f"MoveItem,{receipt.item_id},{receipt.bag_id},{receipt.slot},{receipt.quantity}"
+            for receipt in assignment.receipts
+        )
+        current_queue = self._snapshot_storage_action_queue()
+        if current_queue is None or not current_queue.observed:
+            return False, False, "ACTION queue could not be inspected for receipt attribution"
+        last_step_id = current_queue.last_step_id
+        if last_step_id is None or last_step_id < first_step_id:
+            executed_count = 0
+        elif first_step_id <= last_step_id <= final_step_id:
+            executed_count = last_step_id - first_step_id + 1
+        else:
+            return False, False, (
+                f"unexpected ACTION step {last_step_id} executed during the transfer window "
+                f"{first_step_id}..{final_step_id}"
+            )
+        expected_remaining = expected_names[executed_count:]
+        if current_queue.empty:
+            if expected_remaining:
+                return False, False, "captured ACTION entries disappeared before execution"
+            if last_step_id != final_step_id:
+                return False, False, "captured ACTION steps were cleared before reaching the final receipt"
+            return True, True, "captured ACTION steps completed without unrelated queue entries"
+        if not current_queue.names:
+            return (
+                False,
+                False,
+                current_queue.reason
+                or "unrelated or unreadable ACTION entries appeared during the transfer window",
+            )
+        if current_queue.names != expected_remaining:
+            return False, False, "ACTION queue contents changed during the transfer window"
+        expected_next_step_id = first_step_id + executed_count
+        if current_queue.next_step_id != expected_next_step_id:
+            return False, False, (
+                f"ACTION queue next step {current_queue.next_step_id} did not match captured step "
+                f"{expected_next_step_id}"
+            )
+        return (
+            True,
+            False,
+            f"captured ACTION steps {executed_count}/{len(expected_names)} completed in isolation",
+        )
+
+    def _wait_for_storage_action_steps(
+        self,
+        assignment: _storage_transfers.DestinationAssignment,
+        *,
+        timeout_ms: int = 2000,
+        step_ms: int = 50,
+    ):
+        deadline_ms = max(0, int(timeout_ms))
+        waited_ms = 0
+        while True:
+            window_ok, complete, reason = self._verify_storage_action_window(assignment)
+            if not window_ok:
+                return _storage_transfers.ActionReceiptObservation(False, reason)
+            if complete:
+                return _storage_transfers.ActionReceiptObservation(True, reason)
+            if waited_ms >= deadline_ms:
+                return _storage_transfers.ActionReceiptObservation(
+                    False,
+                    f"{reason}; timed out after {deadline_ms} ms",
+                )
+            step = max(1, int(step_ms))
+            waited_ms += step
+            yield from Routines.Yield.wait(step)
+
+    def _wait_for_storage_destination_observation(
+        self,
+        assignment: _storage_transfers.DestinationAssignment,
+        expected_quantity: int,
+        *,
+        timeout_ms: int = 2000,
+        step_ms: int = 50,
+    ):
+        if (
+            not isinstance(assignment, _storage_transfers.DestinationAssignment)
+            or not assignment.observed
+            or len(assignment.receipts) != len(assignment.before_quantities)
+            or not assignment.receipts
+        ):
+            observation = _storage_transfers.QuantityObservation.unavailable(
+                "destination slot assignment is unavailable"
+            )
+            return _storage_transfers.TargetObservation(False, observation)
+        window_ok, window_complete, window_reason = self._verify_storage_action_window(assignment)
+        if not window_ok or not window_complete:
+            return _storage_transfers.TargetObservation(
+                False,
+                _storage_transfers.QuantityObservation.unavailable(
+                    f"ACTION receipt attribution unavailable: {window_reason}"
+                ),
+            )
+        safe_expected_quantity = max(0, int(expected_quantity))
+        deadline_ms = max(0, int(timeout_ms))
+        waited_ms = 0
+        last = _storage_transfers.QuantityObservation.unavailable("destination slot receipt was not observed")
+        while True:
+            total_gain = 0
+            unavailable_reason = ""
+            for index, receipt in enumerate(assignment.receipts):
+                observed, after_model_id, after_quantity, after_container_item, reason = self._read_exact_bag_slot(
+                    receipt.bag_id,
+                    receipt.slot,
+                )
+                if not observed:
+                    unavailable_reason = reason
+                    break
+                before_quantity = assignment.before_quantities[index]
+                if (
+                    after_container_item != receipt.bag_container_item
+                    or after_quantity <= 0
+                    or after_model_id != receipt.model_id
+                ):
+                    gain = 0
+                elif before_quantity > 0:
+                    gain = min(receipt.quantity, max(0, after_quantity - before_quantity))
+                else:
+                    gain = min(receipt.quantity, after_quantity)
+                total_gain += gain
+            if unavailable_reason:
+                last = _storage_transfers.QuantityObservation.unavailable(
+                    f"destination receipt read unavailable: {unavailable_reason}"
+                )
+            else:
+                window_ok, window_complete, window_reason = self._verify_storage_action_window(assignment)
+                if not window_ok or not window_complete:
+                    return _storage_transfers.TargetObservation(
+                        False,
+                        _storage_transfers.QuantityObservation.unavailable(
+                            f"ACTION receipt attribution unavailable after destination read: {window_reason}"
+                        ),
+                    )
+                last = _storage_transfers.QuantityObservation.from_quantity(
+                    total_gain,
+                    reason="exact destination slot receipt",
+                    evidence_key=assignment.evidence_key,
+                )
+                queued_quantity = min(
+                    max(0, int(assignment.queued_quantity)),
+                    sum(max(0, int(receipt.quantity)) for receipt in assignment.receipts),
+                )
+                if total_gain >= queued_quantity:
+                    return _storage_transfers.TargetObservation(
+                        total_gain >= safe_expected_quantity,
+                        last,
+                    )
+            if waited_ms >= deadline_ms:
+                break
+            step = max(1, int(step_ms))
+            waited_ms += step
+            yield from Routines.Yield.wait(step)
+        return _storage_transfers.TargetObservation(False, last)
+
     def _is_live_material_item(self, item_id: int, *, model_id: int = 0) -> bool:
         safe_item_id = int(item_id)
         if safe_item_id <= 0:
@@ -17598,13 +18497,13 @@ class MerchantRulesWidget:
         item_id: int,
         requested_quantity: int,
         *,
-        current_quantity: int | None = None,
         planned_model_id: int = 0,
         authorize_handoff: Callable[[int], bool] | None = None,
+        debug_log: Callable[[str], None] | None = None,
     ) -> Generator[object, None, MaterialStorageDepositResult]:
         """Deposit a bounded quantity into material storage before considering regular storage.
 
-        Reported success is based on live quantity change. Ambiguous moves set
+        Reported success is based on the exact destination receipt. Ambiguous moves set
         ``abort_regular_fallback`` so the same items cannot be deposited twice.
         """
 
@@ -17614,10 +18513,10 @@ class MerchantRulesWidget:
         if safe_item_id <= 0 or safe_requested_quantity <= 0:
             return result
 
+        emit_debug = debug_log if callable(debug_log) else self._debug_log
         yield from _storage_transfers.attempt_material_slot(
             safe_item_id,
             safe_requested_quantity,
-            current_quantity=current_quantity,
             planned_model_id=planned_model_id,
             authorize_handoff=authorize_handoff,
             result=result,
@@ -17634,10 +18533,13 @@ class MerchantRulesWidget:
                     else None
                 ),
                 bag_id=lambda: MATERIAL_STORAGE_BAG_ID,
-                get_scoped_quantity=lambda: self._get_inventory_source_stack_quantity,
+                get_prepare_destination=lambda: self._prepare_material_storage_destination,
+                get_capture_material_dispatch=lambda: self._capture_material_storage_dispatch,
+                snapshot_action_queue=self._snapshot_storage_action_queue,
                 get_action_drain=lambda: self._wait_for_action_queue_empty,
-                get_scoped_target=lambda: self._wait_for_inventory_source_stack_quantity_target,
-                get_debug=lambda: self._debug_log,
+                get_action_step_wait=lambda: self._wait_for_storage_action_steps,
+                get_destination_target=lambda: self._wait_for_storage_destination_observation,
+                get_debug=lambda: emit_debug,
             ),
         )
         return result
@@ -18452,10 +19354,11 @@ class MerchantRulesWidget:
         *,
         phase_label: str = "Storage transfers",
     ) -> Generator[object, None, ExecutionPhaseOutcome]:
-        """Execute bounded deposits or withdrawals after reacquiring each live source.
+        """Execute bounded transfers only when exact destination receipts can be confirmed.
 
-        Material deposits prefer material storage and use regular storage only after a verified
-        remainder. Unverifiable moves abort fallback to avoid duplicating a transfer.
+        Material deposits use regular storage only after the dispatched material move is
+        confirmed received. An unconfirmed move stops the current path without retry or
+        fallback.
         """
 
         normalized_transfers = [
@@ -18468,6 +19371,13 @@ class MerchantRulesWidget:
             measure_label="items",
             attempted=sum(max(0, int(transfer.quantity)) for transfer in normalized_transfers),
         )
+        storage_debug_messages: list[str] = []
+
+        def record_storage_debug(message: object) -> None:
+            safe_message = str(message or "")
+            storage_debug_messages.append(safe_message)
+            self._debug_log(safe_message)
+
         pending_protection_feedback = self._consume_protection_feedback()
         if pending_protection_feedback:
             self._append_storage_phase_feedback(pending_protection_feedback)
@@ -18592,13 +19502,7 @@ class MerchantRulesWidget:
                         f"{phase_label} Xunlai-sale withdrawal denied: item_id={safe_item_id} requested={ammount}"
                     )
                     return False
-                try:
-                    return GLOBAL_CACHE.Inventory.WithdrawItemFromStorage(safe_item_id, ammount=ammount)
-                except Exception as exc:
-                    self._debug_log(
-                        f"{phase_label} Xunlai-sale withdrawal provider failed: item_id={safe_item_id}: {exc}"
-                    )
-                    return False
+                return GLOBAL_CACHE.Inventory.WithdrawItemFromStorage(safe_item_id, ammount=ammount)
             return GLOBAL_CACHE.Inventory.WithdrawItemFromStorage(safe_item_id, ammount=ammount)
 
         def authorize_storage_deposit(transfer: object, quantity: object) -> bool:
@@ -18615,37 +19519,158 @@ class MerchantRulesWidget:
                 return True
             return self._authorize_planned_deposit(transfer, quantity)
 
+        def authorize_storage_withdrawal(transfer: object, quantity: object) -> bool:
+            try:
+                item_id = int(getattr(transfer, "item_id", 0))
+            except Exception:
+                return False
+            if item_id not in xunlai_sell_withdrawals:
+                return True
+            mapped_transfer = xunlai_sell_withdrawals[item_id]
+            if mapped_transfer is None:
+                return False
+            return authorize_xunlai_sell_withdrawal(mapped_transfer, quantity)
+
         yield from _storage_transfers.execute_transfers(
             normalized_transfers,
             phase_label=phase_label,
             counts=outcome,
-            get_material_step=lambda: self._deposit_material_to_storage_first,
+            get_material_step=lambda: partial(
+                self._deposit_material_to_storage_first,
+                debug_log=record_storage_debug,
+            ),
             io=_storage_transfers.TransferIO(
                 deposit_direction=lambda: STORAGE_TRANSFER_DEPOSIT,
                 withdraw_direction=lambda: STORAGE_TRANSFER_WITHDRAW,
-                get_scoped_quantity=lambda: self._get_inventory_source_stack_quantity,
-                get_global_quantity=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
-                get_model_count=lambda: GLOBAL_CACHE.Inventory.GetModelCount,
+                get_scoped_quantity=lambda: self._observe_inventory_source_stack_quantity,
+                get_global_quantity=lambda: self._observe_item_quantity,
                 get_regular_deposit=lambda: GLOBAL_CACHE.Inventory.DepositItemToStorage,
                 get_regular_withdraw=lambda: withdraw_item,
                 get_action_drain=lambda: self._wait_for_action_queue_empty,
-                get_scoped_target=lambda: self._wait_for_inventory_source_stack_quantity_target,
-                get_global_target=lambda: self._wait_for_stack_quantity_target,
-                get_model_target=lambda: self._wait_for_inventory_model_count_at_least,
+                get_action_step_wait=lambda: self._wait_for_storage_action_steps,
+                snapshot_action_queue=self._snapshot_storage_action_queue,
+                capture_pending_destination=self._capture_pending_storage_destination,
+                get_destination_target=lambda: self._wait_for_storage_destination_observation,
                 get_delay=lambda: Routines.Yield.wait,
-                get_debug=lambda: self._debug_log,
+                get_debug=lambda: record_storage_debug,
                 get_authorize_deposit=lambda: authorize_storage_deposit,
+                get_authorize_withdraw=lambda: authorize_storage_withdrawal,
             ),
         )
+        unconfirmed_quantity = max(0, outcome.dispatched - outcome.completed)
+        outcome.storage_handoff_unsettled = unconfirmed_quantity > 0
+        not_queued_quantity = max(0, outcome.attempted - outcome.dispatched - outcome.depleted)
+        transfer_failed = bool(
+            unconfirmed_quantity > 0
+            or not_queued_quantity > 0
+            or outcome.load_failures > 0
+            or outcome.timeout_failures > 0
+        )
         protection_feedback = self._consume_protection_feedback()
-        if protection_feedback and (
-            outcome.completed < outcome.attempted or outcome.timeout_failures > 0 or outcome.unavailable > 0
-        ):
+        if protection_feedback and transfer_failed:
             self._append_storage_phase_feedback(protection_feedback)
+        if transfer_failed:
+            failure_debug = " | ".join(
+                message
+                for message in storage_debug_messages
+                if any(
+                    marker in message
+                    for marker in (
+                        "transfer unconfirmed:",
+                        "transfer incomplete:",
+                        "material deposit unconfirmed:",
+                        "Material storage deposit unconfirmed:",
+                        "transfer stopped before dispatch:",
+                        "transfer queued-noop:",
+                    )
+                )
+            )
+            reasons: list[str] = []
+            if "action_queue=unavailable" in failure_debug:
+                reasons.append("the ACTION queue could not be settled and verified before dispatch")
+            if "source_read=unavailable" in failure_debug:
+                reasons.append("the live source quantity could not be read")
+            if "transfer queued-noop" in failure_debug:
+                reasons.append("the storage helper did not queue a move")
+            if any(
+                marker in failure_debug
+                for marker in (
+                    "pending destination capture",
+                    "new ACTION entry is not",
+                    "appended no ACTION MoveItem",
+                    "ACTION queue names were unavailable",
+                    "material ACTION queue tail was not exactly",
+                )
+            ):
+                reasons.append("the exact destination slots could not be captured from the ACTION queue")
+            if (
+                "destination_reason=" in failure_debug
+                and "destination_queued=" not in failure_debug
+            ):
+                if any(
+                    marker in failure_debug
+                    for marker in (
+                        "item list is incomplete",
+                        "item count",
+                        "item counts",
+                        "entries disagree",
+                    )
+                ):
+                    reasons.append("the destination bag listing was incomplete or inconsistent")
+                else:
+                    reasons.append("the exact destination slots could not be captured from the ACTION queue")
+            if (
+                "action_attribution=False" in failure_debug
+                or "ACTION receipt attribution unavailable" in failure_debug
+                or "action_attribution_reason=" in failure_debug
+            ):
+                reasons.append(
+                    "unexpected ACTION steps or queue changes prevented exclusive attribution to this transfer"
+                )
+            if (
+                "destination_receipts_after_wait=unavailable" in failure_debug
+                and "destination_queued=" in failure_debug
+            ):
+                if any(
+                    marker in failure_debug
+                    for marker in (
+                        "item list is incomplete",
+                        "item count",
+                        "item counts",
+                        "entries disagree",
+                    )
+                ):
+                    reasons.append("the destination bag listing was incomplete or inconsistent")
+                else:
+                    reasons.append("the destination slots could not be read during the bounded recheck")
+            if "dispatch_error=" in failure_debug:
+                reasons.append("the move call failed or was interrupted after it may have been queued")
+            if not reasons:
+                if unconfirmed_quantity > 0:
+                    reasons.append("the destination did not show the full expected receipt within the bounded wait")
+                elif outcome.load_failures > 0:
+                    reasons.append("the source or destination evidence required for the move was unavailable")
+                else:
+                    reasons.append("storage stopped before issuing the remaining quantity")
+            reason_text = "; ".join(dict.fromkeys(reasons))
+            if unconfirmed_quantity > 0:
+                message = (
+                    f"Transfer unconfirmed: {phase_label} confirmed={outcome.completed} "
+                    f"unconfirmed={unconfirmed_quantity} not_queued={not_queued_quantity}; "
+                    f"reason={reason_text}; stopped before retry, fallback, or dependent purchase."
+                )
+            else:
+                message = (
+                    f"Transfer incomplete: {phase_label} confirmed={outcome.completed} "
+                    f"unconfirmed=0 not_queued={not_queued_quantity}; reason={reason_text}; "
+                    "stopped before retry or fallback."
+                )
+            self._append_storage_phase_feedback(message)
 
         self._debug_log(
             f"{phase_label}: completed={outcome.completed}/{outcome.attempted} "
-            f"timeouts={outcome.timeout_failures} depleted={outcome.depleted}"
+            f"dispatched={outcome.dispatched} timeouts={outcome.timeout_failures} "
+            f"load_failures={outcome.load_failures} depleted={outcome.depleted}"
         )
         return outcome
 
@@ -18915,6 +19940,9 @@ class MerchantRulesWidget:
         total.gold_blocked += max(0, int(part.gold_blocked))
         total.depleted += max(0, int(part.depleted))
         total.dispatched += max(0, int(part.dispatched))
+        total.storage_handoff_unsettled = bool(
+            getattr(total, "storage_handoff_unsettled", False) or getattr(part, "storage_handoff_unsettled", False)
+        )
 
     def _merge_merchant_buy_result(
         self,
@@ -20506,6 +21534,146 @@ class MerchantRulesWidget:
                 phase_summaries.append(message)
                 self.status_message = message
 
+        def append_storage_feedback(
+            summary: str,
+            feedback: str,
+            *,
+            protection_prefix: str,
+        ) -> str:
+            if not feedback:
+                return summary
+            if "Transfer unconfirmed:" in feedback or "Transfer incomplete:" in feedback:
+                return f"{summary} {feedback}".strip()
+            return f"{summary} {protection_prefix}: {feedback}".strip()
+
+        def planned_inventory_phase_labels(
+            current_plan: PlanResult,
+            *,
+            after_stage: str,
+        ) -> tuple[str, ...]:
+            stage_rank = {
+                "after_early_identification_kit": 0,
+                "after_early_salvage_kit": 1,
+                "after_xunlai_pre_pull": 5,
+                "after_xunlai_sells": 6,
+                "after_storage_transfers": 7,
+                "after_storage_deposits": 9,
+            }.get(after_stage, 0)
+            labels: list[str] = []
+
+            def add(rank: int, label: str, present: object) -> None:
+                if rank >= stage_rank and bool(present):
+                    labels.append(label)
+
+            add(0, "Identify before Execute", self._should_identify_before_execute())
+            add(1, "Salvage Kit acquisition", self._has_enabled_salvage_settings())
+            add(2, "Salvage", getattr(current_plan, "salvage_item_ids", ()))
+            add(
+                3,
+                "Destroy",
+                bool(getattr(current_plan, "destroy_actions", ()) or getattr(current_plan, "destroy_item_ids", ())),
+            )
+            has_xunlai_sell_rules = bool(self._has_ready_xunlai_sell_rules())
+            add(4, "Xunlai sell pre-pull", has_xunlai_sell_rules)
+            material_sales = tuple(getattr(current_plan, "material_sales", ()))
+            add(
+                5,
+                "Material sales",
+                any(getattr(sale, "merchant_type", "") == MERCHANT_TYPE_MATERIALS for sale in material_sales),
+            )
+            add(
+                5,
+                "Rare material sales",
+                any(getattr(sale, "merchant_type", "") == MERCHANT_TYPE_RARE_MATERIALS for sale in material_sales),
+            )
+            add(
+                5,
+                "Merchant sells",
+                getattr(current_plan, "merchant_sales", ()) or getattr(current_plan, "merchant_sell_item_ids", ()),
+            )
+            add(5, "Rune trader sales", getattr(current_plan, "rune_trader_sales", ()))
+            add(5, "Xunlai sells", has_xunlai_sell_rules)
+            withdraw_transfers = tuple(
+                transfer
+                for transfer in getattr(current_plan, "storage_transfers", ())
+                if str(getattr(transfer, "direction", "")) == STORAGE_TRANSFER_WITHDRAW
+            )
+            add(
+                6,
+                "Storage withdraws",
+                any(
+                    not bool(getattr(transfer, "xunlai_first_merchant_stock", False)) for transfer in withdraw_transfers
+                ),
+            )
+            add(
+                6,
+                "Xunlai-first withdraws",
+                any(bool(getattr(transfer, "xunlai_first_merchant_stock", False)) for transfer in withdraw_transfers),
+            )
+            add(7, "Rune trader buys", getattr(current_plan, "rune_trader_buys", ()))
+            add(7, "Scroll trader buys", getattr(current_plan, "scroll_trader_buys", ()))
+            add(7, "Consumable crafters", getattr(current_plan, "consumable_crafter_buys", ()))
+            add(7, "Merchant stock buys", getattr(current_plan, "merchant_stock_buys", ()))
+            material_buys = tuple(getattr(current_plan, "material_buys", ()))
+            add(
+                7,
+                "Material buys",
+                any(getattr(buy, "merchant_type", "") == MERCHANT_TYPE_MATERIALS for buy in material_buys),
+            )
+            add(
+                7,
+                "Rare material buys",
+                any(getattr(buy, "merchant_type", "") == MERCHANT_TYPE_RARE_MATERIALS for buy in material_buys),
+            )
+            add(8, "Storage deposits", getattr(current_plan, "cleanup_transfers", ()))
+            if stage_rank >= 6:
+                add(
+                    9,
+                    "post-trade gold balance",
+                    self.gold_balance_enabled and self.gold_balance_after_mr_trading,
+                )
+            return tuple(labels)
+
+        def stop_for_unsettled_storage_handoff(
+            source_phase: str,
+            current_plan: PlanResult,
+            *,
+            after_stage: str,
+            extra_withheld_labels: Sequence[str] = (),
+        ) -> None:
+            storage_feedback = self._consume_storage_phase_feedback()
+            if storage_feedback:
+                phase_summaries.append(storage_feedback)
+            withheld_candidates = list(planned_inventory_phase_labels(current_plan, after_stage=after_stage))
+            withheld_candidates.extend(str(label) for label in extra_withheld_labels if str(label))
+            withheld_labels = tuple(dict.fromkeys(label for label in withheld_candidates if label))
+            withheld_text = (
+                ", ".join(withheld_labels) if withheld_labels else "remaining inventory-changing Merchant Rules phases"
+            )
+            transfer_phase_labels = {
+                "Xunlai sell pre-pull",
+                "Storage withdraws",
+                "Xunlai-first withdraws",
+                "Storage deposits",
+            }
+            fallback_note = (
+                " Material Storage to regular-storage fallback inside withheld transfer phases was not started."
+                if any(label in transfer_phase_labels for label in withheld_labels)
+                else ""
+            )
+            stop_message = (
+                f"Stopped for the rest of this Execute after {source_phase}: a storage move was dispatched "
+                "but its destination receipt was not confirmed. "
+                f"Withheld: {withheld_text}.{fallback_note} "
+                "No retry, fallback, later resale, recovery, or dependent purchase was started after the "
+                "unconfirmed handoff; preview again before another Execute."
+            )
+            phase_summaries.append(stop_message)
+            self.last_execution_summary = " ".join(summary for summary in phase_summaries if summary).strip()
+            self.status_message = stop_message
+            self.preview_ready = False
+            self._debug_log(self.last_execution_summary)
+
         def refresh_execution_plan(label: str) -> None:
             nonlocal plan, local_availability, actionable_here_count, skipped_here_count, storage_available_here
             self._invalidate_supported_context_cache()
@@ -20649,7 +21817,10 @@ class MerchantRulesWidget:
                             plan,
                             blocked_xunlai_first_models,
                         )
-                    if early_identification_result.completed > 0:
+                    if (
+                        early_identification_result.completed > 0
+                        and not _storage_handoff_unsettled(early_identification_result)
+                    ):
                         refresh_execution_plan("Execution post-early-identification-kit plan")
                     if early_identification_result.acquired:
                         phase_summaries.append(
@@ -20659,6 +21830,13 @@ class MerchantRulesWidget:
                         phase_summaries.append(
                             "Identify prerequisite kit was not acquired; Identify remains blocked."
                         )
+                if _storage_handoff_unsettled(early_identification_result):
+                    stop_for_unsettled_storage_handoff(
+                        "the early Identification Kit withdrawal",
+                        plan,
+                        after_stage="after_early_identification_kit",
+                    )
+                    return
             if self._should_identify_before_execute():
                 self.status_message = "Identifying selected rarities before merchant handling."
                 identify_started_at = time.perf_counter()
@@ -20855,7 +22033,11 @@ class MerchantRulesWidget:
                     category_is_usable = self._early_kit_is_usable(category)
                     if early_salvage_result.attempted and not early_salvage_result.acquired and not category_is_usable:
                         early_kit_completion_blocked = True
-                    if category_was_missing and (early_salvage_result.completed > 0 or category_is_usable):
+                    if (
+                        category_was_missing
+                        and not _storage_handoff_unsettled(early_salvage_result)
+                        and (early_salvage_result.completed > 0 or category_is_usable)
+                    ):
                         refresh_execution_plan("Execution post-early-salvage-kit plan")
                     if not early_salvage_result.attempted:
                         continue
@@ -20878,6 +22060,13 @@ class MerchantRulesWidget:
                         phase_summaries.append(
                             f"{category.replace('_', ' ').title()} prerequisite kit was not acquired; Salvage remains blocked."
                         )
+                    if _storage_handoff_unsettled(early_salvage_result):
+                        stop_for_unsettled_storage_handoff(
+                            f"the early {category.replace('_', ' ')} kit withdrawal",
+                            plan,
+                            after_stage="after_early_salvage_kit",
+                        )
+                        return
             if not plan.has_actions:
                 finish_early_kit_dependency_window()
                 if blocked_xunlai_first_models and phase_summaries:
@@ -20976,7 +22165,11 @@ class MerchantRulesWidget:
                     local_only=local_only,
                     storage_available_here=storage_available_here,
                 )
-                if xunlai_prefetch_outcome.completed > 0:
+                if (
+                    xunlai_prefetch_outcome.completed > 0
+                    and not _storage_handoff_unsettled(xunlai_prefetch_outcome)
+                    and xunlai_prefetch_outcome.dispatched <= xunlai_prefetch_outcome.completed
+                ):
                     yield from Routines.Yield.wait(150)
                     refresh_execution_plan("Execution post-Xunlai pre-pull plan")
                     merchant_coords = plan.coords.get(MERCHANT_TYPE_MERCHANT)
@@ -20987,11 +22180,20 @@ class MerchantRulesWidget:
             xunlai_prefetch_summary = self._format_execution_phase_summary(xunlai_prefetch_outcome)
             xunlai_prefetch_feedback = self._consume_storage_phase_feedback()
             if xunlai_prefetch_feedback:
-                xunlai_prefetch_summary = (
-                    f"{xunlai_prefetch_summary} Xunlai protection block: {xunlai_prefetch_feedback}"
-                ).strip()
+                xunlai_prefetch_summary = append_storage_feedback(
+                    xunlai_prefetch_summary,
+                    xunlai_prefetch_feedback,
+                    protection_prefix="Xunlai protection block",
+                )
             if xunlai_prefetch_summary:
                 phase_summaries.append(xunlai_prefetch_summary)
+            if _storage_handoff_unsettled(xunlai_prefetch_outcome):
+                stop_for_unsettled_storage_handoff(
+                    "the Xunlai sell pre-pull",
+                    plan,
+                    after_stage="after_xunlai_pre_pull",
+                )
+                return
 
             material_coords = plan.coords.get(MERCHANT_TYPE_MATERIALS)
             common_material_sales = [sale for sale in plan.material_sales if sale.merchant_type == MERCHANT_TYPE_MATERIALS]
@@ -21051,7 +22253,10 @@ class MerchantRulesWidget:
 
             xunlai_sell_started_at = time.perf_counter()
             xunlai_sell_outcome = ExecutionPhaseOutcome(label="Xunlai sells", measure_label="sell action(s)")
-            if xunlai_prefetch_outcome.timeout_failures > 0:
+            if (
+                xunlai_prefetch_outcome.timeout_failures > 0
+                and xunlai_prefetch_outcome.dispatched <= xunlai_prefetch_outcome.completed
+            ):
                 xunlai_sell_outcome = yield from self._execute_xunlai_sell_phase(
                     plan,
                     local_only=local_only,
@@ -21061,11 +22266,20 @@ class MerchantRulesWidget:
             xunlai_sell_summary = self._format_execution_phase_summary(xunlai_sell_outcome)
             xunlai_sell_feedback = self._consume_storage_phase_feedback()
             if xunlai_sell_feedback:
-                xunlai_sell_summary = (
-                    f"{xunlai_sell_summary} Xunlai protection block: {xunlai_sell_feedback}"
-                ).strip()
+                xunlai_sell_summary = append_storage_feedback(
+                    xunlai_sell_summary,
+                    xunlai_sell_feedback,
+                    protection_prefix="Xunlai protection block",
+                )
             if xunlai_sell_summary:
                 phase_summaries.append(xunlai_sell_summary)
+            if _storage_handoff_unsettled(xunlai_sell_outcome):
+                stop_for_unsettled_storage_handoff(
+                    "the Xunlai sell recovery",
+                    plan,
+                    after_stage="after_xunlai_sells",
+                )
+                return
 
             storage_withdraw_transfers = [
                 transfer
@@ -21077,6 +22291,12 @@ class MerchantRulesWidget:
             storage_transfer_outcome = ExecutionPhaseOutcome(label="Storage withdraws", measure_label="items")
             storage_transfers_started_at = time.perf_counter()
             storage_transfer_ready = not bool(storage_withdraw_transfers)
+            storage_withdrawals_unsettled = False
+            rune_trader_buys_withheld = False
+
+            def storage_outcome_unsettled(value: ExecutionPhaseOutcome) -> bool:
+                return _storage_handoff_unsettled(value)
+
             if storage_withdraw_transfers:
                 storage_ready = self._is_storage_open()
                 if not storage_ready and local_only and not storage_available_here:
@@ -21099,36 +22319,58 @@ class MerchantRulesWidget:
                             other_storage_withdraw_transfers.append(transfer)
 
                     if other_storage_withdraw_transfers:
-                        other_transfer_outcome = yield from self._execute_storage_transfers(  # pyright: ignore[reportGeneralTypeIssues]
-                            other_storage_withdraw_transfers,
-                            phase_label="Storage withdraws",
+                        other_transfer_outcome = (
+                            yield from self._execute_storage_transfers(  # pyright: ignore[reportGeneralTypeIssues]
+                                other_storage_withdraw_transfers,
+                                phase_label="Storage withdraws",
+                            )
                         )
                         self._merge_phase_outcome(storage_transfer_outcome, other_transfer_outcome)
-
-                    for model_id, model_transfers in xunlai_first_transfers_by_model.items():
-                        model_transfer_outcome = yield from self._execute_storage_transfers(  # pyright: ignore[reportGeneralTypeIssues]
-                            model_transfers,
-                            phase_label="Xunlai-first withdraws",
-                        )
-                        self._merge_phase_outcome(storage_transfer_outcome, model_transfer_outcome)
-                        if (
-                            model_transfer_outcome.completed < model_transfer_outcome.attempted
-                            or model_transfer_outcome.timeout_failures > 0
-                            or model_transfer_outcome.load_failures > 0
-                        ):
-                            block_xunlai_first_targets(
-                                {
-                                    model_id: str(
-                                        plan.xunlai_first_merchant_stock_targets.get(
-                                            model_id,
-                                            self._format_model_label(model_id),
-                                        )
-                                    )
-                                },
-                                failure_kind="withdrawal",
+                        if storage_outcome_unsettled(other_transfer_outcome):
+                            storage_withdrawals_unsettled = True
+                            self._debug_log(
+                                "Xunlai-first withdraws were skipped because the ordinary storage "
+                                "phase remains unsettled."
                             )
+
+                    if not storage_withdrawals_unsettled:
+                        for model_id, model_transfers in xunlai_first_transfers_by_model.items():
+                            model_transfer_outcome = (
+                                yield from self._execute_storage_transfers(  # pyright: ignore[reportGeneralTypeIssues]
+                                    model_transfers,
+                                    phase_label="Xunlai-first withdraws",
+                                )
+                            )
+                            self._merge_phase_outcome(storage_transfer_outcome, model_transfer_outcome)
+                            model_unsettled = storage_outcome_unsettled(model_transfer_outcome)
+                            if model_transfer_outcome.completed < model_transfer_outcome.attempted or model_unsettled:
+                                block_xunlai_first_targets(
+                                    {
+                                        model_id: str(
+                                            plan.xunlai_first_merchant_stock_targets.get(
+                                                model_id,
+                                                self._format_model_label(model_id),
+                                            )
+                                        )
+                                    },
+                                    failure_kind="withdrawal",
+                                )
+                            if model_unsettled:
+                                storage_withdrawals_unsettled = True
+                                self._debug_log(
+                                    "Later Xunlai-first model groups were skipped because a dispatched "
+                                    "withdraw remains unsettled."
+                                )
+                                break
                     yield from Routines.Yield.wait(100)
                     refresh_execution_plan("Execution post-storage plan")
+                    if storage_withdrawals_unsettled:
+                        rune_trader_buys_withheld = bool(plan.rune_trader_buys)
+                        plan.rune_trader_buys = []
+                        self._debug_log(
+                            "Post-storage Rune Trader purchases were suppressed because dispatched "
+                            "storage movement remains unconfirmed."
+                        )
                     rune_trader_coords = plan.coords.get(MERCHANT_TYPE_RUNE_TRADER)
                     merchant_coords = plan.coords.get(MERCHANT_TYPE_MERCHANT)
                     if (
@@ -21179,15 +22421,32 @@ class MerchantRulesWidget:
             storage_transfer_summary = self._format_execution_phase_summary(storage_transfer_outcome)
             storage_feedback = self._consume_storage_phase_feedback()
             if storage_feedback:
-                storage_transfer_summary = (
-                    f"{storage_transfer_summary} Storage protection block: {storage_feedback}".strip()
+                storage_transfer_summary = append_storage_feedback(
+                    storage_transfer_summary,
+                    storage_feedback,
+                    protection_prefix="Storage protection block",
                 )
             if storage_transfer_summary:
                 phase_summaries.append(storage_transfer_summary)
+            if storage_withdrawals_unsettled or _storage_handoff_unsettled(storage_transfer_outcome):
+                stop_for_unsettled_storage_handoff(
+                    "the storage withdrawal phase",
+                    plan,
+                    after_stage="after_storage_transfers",
+                    extra_withheld_labels=(
+                        ("Rune trader buys",) if rune_trader_buys_withheld else ()
+                    ),
+                )
+                return
 
             rune_buy_outcome = ExecutionPhaseOutcome(label="Rune trader buys", measure_label="items")
             rune_buys_started_at = time.perf_counter()
-            if storage_transfer_ready and rune_trader_coords and plan.rune_trader_buys:
+            if (
+                storage_transfer_ready
+                and not storage_withdrawals_unsettled
+                and rune_trader_coords
+                and plan.rune_trader_buys
+            ):
                 rune_buy_outcome = yield from self._buy_planned_rune_trader_items(
                     rune_trader_coords,
                     plan.rune_trader_buys,
@@ -21369,10 +22628,20 @@ class MerchantRulesWidget:
             cleanup_summary = self._format_execution_phase_summary(cleanup_outcome)
             cleanup_feedback = self._consume_storage_phase_feedback()
             if cleanup_feedback:
-                cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
+                if "Transfer unconfirmed:" in cleanup_feedback or "Transfer incomplete:" in cleanup_feedback:
+                    cleanup_summary = f"{cleanup_summary} {cleanup_feedback}".strip()
+                else:
+                    cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
             if cleanup_summary:
                 self.last_cleanup_summary = cleanup_summary
                 phase_summaries.append(cleanup_summary)
+            if _storage_handoff_unsettled(cleanup_outcome):
+                stop_for_unsettled_storage_handoff(
+                    "the Xunlai deposit phase",
+                    plan,
+                    after_stage="after_storage_deposits",
+                )
+                return
 
             self._record_execution_currency_change(
                 material_sale_outcome,
@@ -21475,7 +22744,10 @@ class MerchantRulesWidget:
             cleanup_summary = self._format_execution_phase_summary(cleanup_outcome)
             cleanup_feedback = self._consume_storage_phase_feedback()
             if cleanup_feedback:
-                cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
+                if "Transfer unconfirmed:" in cleanup_feedback or "Transfer incomplete:" in cleanup_feedback:
+                    cleanup_summary = f"{cleanup_summary} {cleanup_feedback}".strip()
+                else:
+                    cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
             if cleanup_summary:
                 self.last_cleanup_summary = cleanup_summary
             elif cleanup_outcome.completed > 0:

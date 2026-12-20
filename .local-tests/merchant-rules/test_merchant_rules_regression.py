@@ -98409,6 +98409,28 @@ def main() -> int:
                     "merchant_rules_successor_source_inverse",
                     lambda: _test_mr_successor_source_inverse(module),
                 ),
+                # MR-STORAGE-TRANSFER-CONFIRMATION-TESTS-BEGIN
+                (
+                    "merchant_rules_storage_transfer_confirmation_accounting",
+                    lambda: _test_mr_storage_transfer_confirmation_accounting(module),
+                ),
+                (
+                    "merchant_rules_storage_transfer_confirmation_model_material",
+                    lambda: _test_mr_storage_transfer_confirmation_model_material(module),
+                ),
+                (
+                    "merchant_rules_storage_transfer_confirmation_consumers",
+                    lambda: _test_mr_storage_transfer_confirmation_consumers(module),
+                ),
+                (
+                    "merchant_rules_storage_transfer_confirmation_observers",
+                    lambda: _test_mr_storage_transfer_confirmation_observers(module),
+                ),
+                (
+                    "merchant_rules_storage_transfer_confirmation_execute_handoff_gate",
+                    lambda: _test_mr_storage_transfer_confirmation_execute_handoff_gate(module),
+                ),
+                # MR-STORAGE-TRANSFER-CONFIRMATION-TESTS-END
             ]
         )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
@@ -101104,10 +101126,79 @@ _MR_SUCCESSOR_SOURCE_PAYLOAD = (
 )
 
 
+_MR_STORAGE_TRANSFER_CONFIRMATION_WIDGET_PAYLOAD = (
+    'c-qxlTX&+|vi&dpy7K@F5IAG(2Q>jPiJfTVw#R<pqCy1qw72LP=f9s>fC>anzCQgu?1vt7E3Qk`tXZ>at^S`M(_hQ<$AA5cZwaa_s&_vaCn~LJOOb_^)C&BmBu><cukf4~1e1v;dYn2DMb&Q!oX1IW5U_CKsncoTO@xUm%0K>n_hYlnMq~mnv%4P?j^if+^CV?52}4;?rKuqJvM08f>`Q^v;#;!kO<BlK#Fjjf6-ALb#&c4DW%!;?Bd%B8VvRxnCGwmo^LKbCG&a7Yk5ne$BSDq00i)ZVmH!0HT)VM!40VkQ?ZMQy%wxc`g*$4ihR!E}Fo;|>9&~5_{AWI#$ni9sh$%h~=h{)?2qx#6Duz@Kjuj@hFvL?jx~X{xj{MrO_}JAST1Ib>_`0*TnJK!~fDd(Z8VJK(kYajM<?!4F%uRyD^ZNdEd77SAM4Fxnt<Tf@mUi%XbswZA^DI-a*>DvshSH1m5&2es?z}BeJDy&9_o>Z2(p0hvx5{_LBcDniCT`rBdX~goOX7T?FWIagxx9LGn7YTRlQ2!@`0m{uMMu~ANFPV-%}d;YaXV|*+{8Xp*H7KfG3*&@Sbz%>u7%xQw$U3NCU46@H?D5Y&=bzJ_^D&}500JS*;yI)+{|Sr=h#Coh@;-ygW7!^e@tIF?SAwyUK`zhA6DJGX1|%onD?j8q~!6Hd;H`%jAJux?Q3cbuN`Y+uV@^6e}Gr8XKn9|_A_H1CgB5q^8gzN&o{^SENAAYDre|}$k#t2C;dnsb^Kma>EBZaUJnlQsx8VuO-<Oazcn7*$Om$sy6xDAv4%9+hN-zFv`t1GtUZ|ddU6cAomFt?@P4W>$4Y>@{@NWG4R+1eK6@E;7Op*<I@ZTJ^QrK>yuFX)2pmx0Y#laU=Ih_j9`%n^AiTo2Lq5>4$I&0((*|oyfxV4uy~dx%?&Mem)LlJ!54Fw8Utm2t#?(04r#x-)f2tlbTO2woKkj50_&NLh-q~inx^lZj67V6BN6*M?Kzs18u3K0r@SMU%QlRIyvsp5K9A*34`ob&hEWyUbnzFf0pNq56Sh9v=Y5d0bU7PE7hP>JzYR^~goX<Dd`HLZJVJ6q!%VIzntS0IBgoh|ZJU(W2De$gk-+ym^y0nAO-U(AV{-O+H0ZUr$4P4|r&`-jid4Ml;{Ql@tyv5)Q-HFTmQ}|3i*>F1QEFJq97*%HZJe|m410wQW5I5kzz>H_Fl2gnVHdubgcg0?2UN&bI7hCKZbDhTA&z|p>SLVGP2X5SlzuW|V+XajHjP_{sHiS)Z@K6PRX1>biwzM^27zu1{T*GZ|@a_wp#9{@e@_5MB*$_u7aD9fkfWdb9_&4HM+GX~r#4@;5*AC>DFx6JRuEoASZi?eeE-}?#u06+E+rXW%^->iv8l}eKVvC=PO_77npM}$raf$0ZhA6g=zzuTA>$2F_s>#piJ!!*3Xd##AlqQFXpAHh6ZIVfj$BJK({oh@?!x;~z=rD61>d6lCMTqHSqBq57=YV+NgH)UiQ*9kE%2@`*R@%gY#d>LN5%!W2uVWuj5?GHuP|5EnrJ#^V67PyfC4Kv>e{}6WgIP=PN}vc-m>a2xsXQoinJb0;?DV-uQ)Td;&z|1I8N!4@5c<fRhP{5|F9s>bJw7EG55dEE_E35&=0X}>`An>uKv#b~eRlJjLf^4LS8-dth@_G^%q&Gub90ze*LGK~Zf0qy>dFg*eYU=7{@>WkHngNNgqP%&fT`Qs8aRY*<J^uNo@`BFSeGx`QHkcBGO5Auu+Q~t;U7v7k9z)Do<8P(432-o9#_*$jn;B}?Pn)j+=6#~tOkE`6T6c<V$C71g6_-=uSAhfs_y)pny<c7qwuPay6t_FB)Cw;714i?hM}bay9qZLt1;s006TG>rEZ@Vz^&~@o>fS~_7&>xe#>Ts|D*(eFUurIA&qmI<X^Xnng7>bQup99ej3<jL{cN{&6i)`e%**cOFIHjYK;OnJ_G$iPUQYF*561O>V+H3smIK$x+(o;g)z>x9k^1=DN{UCW<KoBgZlY2)Mcqz7Nu(EDXCIwrb>i7>!Qv(XOPF5*)OVE{q?s)>`bro^41l`-4%}?&7!B40N?me%za5d0xyy!v&WwpP7u_);_(NDlXzajaFVES)zla=ZH0=A!lqW`o@jQk1I?jQtlGF5wgncdpXKn?phE7KnYyoipG<n4#1XI#t)QgF_uBtm`yJ-z6TFW#@yDNWXO*Xu_Q&9@y|29s?3nx7d;D{Ef5PIbiak_PmYZDmp3F%hLurbS_wBr*>PDA+b?2*UB|nIOO{C{&?^**Wu3<UdZ5(^H#N4wyjhP}+`8(D(KiT+GI@3XMs4jhs>D$kr$LJvqS>`T8g@NyDs;(m-on&jsf7{+yrN~Ews+GpP)`QuO&$O1jI15x13pdJBs#L48XK|gLfvaOt4eg5Gf})L@y+Wk)kEBqXP3d`!xaG(P=O)g#rJR=HowBc*IxJ~nhwXV>qz-V*{PcN=+Gj8Cw2o}tChT6Tw7wxRhEb4`+^NObS&3(BSzW1Es(!{AYq+^u#W)M_qP70K?jEpfw=Z}bo$yAVcN(yk|H-%{!!v(0x@)x<r(yhL1z*9&ls>uHI8}MzYU|q1Tgyrye_yxRSluX#-x{ue-=61cEyop&ThODZusel%jQlt05ydsq(|g|b)ZRT_{Wzy1Q{7d=Wp+tBn4<+^=UXi%=lxpzT^4zKBqIw~l5jyrc^eS52svbx>0le6HVaUnN0tRyqG7~ppY{?%e?sEcB+6yeBjE5XCr@@qWgb_SC~*ocQDF^P4O1M$Zn*+F5A%K7kD|KOu7yozmZ!9|R9)M;g}I&<7n2zGd$oz$OVsdnqu{!X89R2LnnX2<jmE*ktU$G?F<A+@dnicY*0F|b*el7>-t~qaNx5H5%|r^hOWJ!lrM+`1t*5Di$|FK0=x`Gp+P_F1()$hLOP&QPN3|2A>c-Iel)i|n0K=RXo)$C~C>-<}{B^Z{&7S9`T8=Y<Wnr79ST7>1oMJ$$N1~}bG%l&A2$f|`3J`{?id{crvgj)8>(y%`wwm63jH~~~x={6iM#=uiTt<-(pWoa2=h|;GyVl-=bULr~v33|yq`cxlAeThBgt-!9w`1kD6cR3R_n$0>stsG%TOf?*X^3Lw)buXNj<~*FPfsvbC*y&pIQDh*y}%w~bhtunyu<$`F5J&f9h$O)3VQvWL;lf|1NrB~m8J2Pb)R277`gmr_VUKn4l<0Zym;pNzpd&nb6ultzG_fsc6+f;rQ^Pw#uSm#m?F`c>-DpMrfJ*%AZpB0R5R?aQug1kCKFOeG=IKLrIl|}KC7bUC8b7MLwLpvT-INju#cU?^3SJl%h^OIEV|(0bA5_ABoyPkDz;9lh>5ZUO_o2(a^@ZUf1uc^7%l#txa}y$gS7MW!=LPM=X4f~c@;^Z=~bRPtw`czl=w{ITS8?;BZy*Th#~c$j-fSpckRKEjti*`4;MgLkWD^TA!aHwp~IrchpV3APRF<UD_0=)qN5F!K@3yGa%UScNfKK$eT%X4is+6)@%ZE+M?f4=ES3TI#y8sUvhP+)fzw$_R<1ccKf}$>9;(!?BCIz~I*j0sQ+McG{nZ-UM^sG*>MX%+k;69SaW0Ju)>0%|j?8i2Tuw+wEwEeD4S+wR=C3hFew>Uf6^B;PWC|3hect8Owa<df7F!~jnqp0^c8+2r?rRfb2#66tiFyR{ytQfWePIAg0V;w45twkEKBP7y>YHcOuP*8?BO@^fPWJ3RLNk~_@V$Ewl%DM-NYeS1N8*LpXbpf^D+78N;RA4d5~NAwcRTY8?U)idjP6pTG!?WWrtGgAYd<^3;iv<2zs^E?kkAPS&<!nXl)p#peIP$-DM;{O=npdh<ltE@bl_`U_id10x7hjt(PEM=!+KKB%F2>+#32775@DiLTl<JUhpnNFl$m3@JF1}E9!#evdCr1KoKfe(6>-@VlEg7Gh1}wcXp@DOijQPLsm6c#It3rmPOz#q(KCwQW*ih2tiC_ol_}j#lLK8VIO9YX84u^=k6WQ|>Uk7>iKhEER|>0I&+kkMvM5q>Qx;`T{11sj$~tLg)jSzCnL)^EmMI;WUh2iNIjUK$-U5BPc5+d51DDq$uT4nEG^x$pU69;rXASGMMi~`yizC-SmE3eqPCkvdu~0HD%!Lh;xrdU>K~hl(aFU>$LqHNq637US3LR$!HON5aNKod+auWa{cC5j#ys&OJ9gUD!e}|Y$o>E8xx-msXWVfv#W%422;IPJ2aFKKNq?Ga-BA4$<g->>T1^^`}K>uOfw=-^}J~52AaYuELp1o5os@_URBiN%1T9y?>{JhoDvLW(>4lp@b5;ecXSGIIt9$Hb<Y-sg*Bs;Nr)^uQaOTv&+3MSta2ZVbM5*ndGyMb<_u3vHt=+KKrn2wiAJD+>@U=J(4d$8bi)Q)c)RF>yaC#>WJj79gG$P3fAbxz~G4vC)FwE*EXJEy0^UuaC1?s#S1f65OQiS!a5LNPnM>rw8HAdbdcqtKfwWTv9t;lY%K6B(*DjO0=w7(F_eQn$pDbOq#RY-Cr3@Ll5O%-=di3D0q|(rVq|sW7fkPxuG$E#O0*6L{(F$L$)zrA?ID$(LIKW${h5y3vaOwU5X%RWjre&@AcE!PGg&_kNr88SLlf<J;{EGx-_{dM?#T_QgS@VXM8B?_alEV*Gcb*O8D@7hW&xPb_@!qHAsrg}Uv57m;(dwb@Jd?igSb%p~Bsuh(5Y4ys@C{KjvQ|8)Wj>V91V*!HTC6gD35xs9n_wueiXPPpk}V*6GR)pU}6W#04MQIqo7^t_I9a7B&vYsoL`FZ{Op+6Kfq?d5lE)qu;=dWlGQXdsiz_^Qb-5bYNZ(>Uq@1U+!rH*8wmayfjl=WT_ox}f4O-Y=8Sx9vdmf7=$Nqr~jE7=^V-ebm|WAKa_2tC9OTJ$)l?zPK=0uJux?vNzKSSP?O@!hTlZ8t$xrde7g+Pu{~@e>1Kd_=zQR(l~TM^e@d>iFfG6SQ3%=kl>O+4G*(8%&KN+BH}XI^GRz42Z?mnZ_ioZ!_#*$&>XWTjhEd>ai}L*V6ot^W$BjL>i6fG|8+n8#otW7=#_oGSgfslBzU@o06jf_8TBvR%(S&p>ZN7LSES6$GbYJ5+e{^*4OgKa%|TcKHT7-OIn*i%K@iyu<?ih31@{`eXVYt{iAbR_c~;1>B=~MSbajy?Oy*=#Axx(K=y1KA*zJ!ml`36x$7Cs@JmpDU#+mZa2WyuqCc86j)<FW3P{Yzw=7hg<vVZ^Y{{fLNhHU'
+)
+
+_MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V1 = (
+    'c-qZa*>d7Y7X25$jvq2pYfeNzSl9w#n=ZiCk{$h^1xXkQh!Xq6{QI0_6=iTy-4D}_a3~^?@-BJqx##A8?$Ym*^6uY%P+j4M%J1(OQB6J7O+(Q&J&saM9q>V9QWD1TU=XSy;R99Wk*<)CXhs~fWDxQ+jl+R5;Hq)==l$JmvfYswRM+qCc%0}wRR@NqsyenyDbZ6kiR08XQ<j=+5T;aRJdI3k5OGGiZWseC;$~v#RMX^+)ifMe*c7|MFu#`%Rk^>zZ-1zis0O{q!!+1&i8BRD3fB;m(|E}0|1onbG1N9m(<X`ENh8nQ#LOOx{sVWKw1|~XF4%jgk^T1DZabAwxt$6VpSKf!UIdCugv+rdUk6@N_(~5?Z6iu|9dBqAcyuV5PrB3U6j3vn`^;5^*P%(%O=G3Eh)bAvIl*%tGf~9j*Xpr5Ihd!WD$O%R|7<?;>~%=_GA>;fdamNL-ZUQfv~S)jkG%FMc$*v|POrWD@<5)YDTCvrjeC=FgY9!^GS$%7{r*w2Zha(vdo4VT_=-&tED8Od_WRJ9M&oXlHmu(xrWMX3$=*sn7yacipV-UP6uBj*<X}Z3hKeN(NIbLB7rwQCkA-Mho5bsU2*0y&ng#ybIpP{QO+I&;t7%fcXR+_*(YQBFTB9src^;KX@iMe5<Y6ilcaiw7$QNe<Pkc)bDTZB5)unm;6t^Y|V*mJ*bsYE_S)3;}UnQPBPnrc8ywQs}Ib_#lx^9}-Qa4QcdCTp8Gbym;CSZIiyk1%hh(}F(7L>glDc%TgRlXE_Ec{*?dK!}^Bc-kRN(Vu<KXzEOKXBM5_s)($H#O;sLCB4+V7s+I&Mx69VfGa7mT=*AcL4XmZzF`RgnD+#2Wbx&ErPK-zGPQ4-C^P-Y1HK7W0rMQrWX$rh^mJ+bcStv&~$M~y#nxAB%U@BUN^%w%Sh=U%YcXCWC<%s*hB^UNgiP>@B|UQli|Sg00$fT?P*lTneY%&!>U4G6sYW7sD1U6W$6Q8rEkGqM|CHF3vpTGQNtQ-5e}2_+LD!7N>iv*m~2l2Z<!qlqHh7w-3*)sbL|3%t^(=S>Gwrct~94<mmrq4(|pPj5K!oeDZ=bDhBXc>-C5ujbA-M|g}BjJNPo)Evxiah{a7V|*GBarMWtOusJMVtS<*DKz!!^9rmlt5HH#0#vrS3Rw@xHBtfxZL2$QJ*sqZVyU_`-^!Kk8M!C<Sm9=uJ?JpaVzr3)5s&z+~_^^LTxH=93p-#bpPueD`VC?7;Hn!Be%Z6iCg-nhMp+>XSlWcvv^Kna{q<!?SKMlTIy+oKXBz`Q*}MkttVdKIgF4sNoD^W>@lbC<yQA{tsbPPG^`U-fI>?czMNg&o#?wpxgF_GR3=8V!a6#hL^_1is0G(yh|I6~Je-oY4$1RX~LT7Mh4wJ4c;XPRm+H3J|eHh{!{4Rfxw)hIfhx@ry@l{FsXrH8()Z3KTN@GLFXR#<LPAtWI&{Uqc~;01Aqx9QYRsgiCZN=6Oe`GXu>f&VktqOoMuPxI~i2`Z|BVw~*iLPTx&MS*&BFTb(>oi6%W#8P)$!TzxT-)^;BOfCQxs<J4yA1lc32Z{3mo>XVMuCAs}FDv0pN{Jn*8Mhak~h}T*Rd-ZO$i2?vyu2RG+3!xrk>+Oj*y6>yBOYFz~)BC(%i}PiKJU!6`09SQ)-`3NNKbdBOsQ>gnlvELG=aGGU|I#rlU{$;;7IE=+Z0*tol;$xsO!9a^LMllfN+^_kjT)UNQjI`<!p1BDkHF85NZBfs9RC%X)h21wBmi=*ZxL=%<IB|J)Z0{CRIzosI@{XhRBp|6ekf;^bF@N3Q_Lg(V<Ir+l6I~^tf?5vPRIe-4hcODL!!Xh4+F3B9o=m%8V{4t`Ll4wy^n~|;-%~?BHyY2Tj<6I6B-dx8*ASC9GwdLQt<OuJFe@$;f!ViJTEbXbF6?Fl*z-toX3Z)FhD*Da5xivjYg%-<U8n);MnauXXW!O`_?fbnr6s^m|QtV&xtCRI3wl-ejBzCIW43`3=l@m@^Kwmk?c*usvEGr<hfnMk7w_n)>~Wl-g*Rq&vkas4MnAUk0_)dQQ5tGGL>9|L{U1e9MP}x(B*r*()$Q)el7blGy1`<+#E4WBaAZbTHC*90P>&CP(GR*DxM+tuD2npbjCAv*9MC;mSU-t3CS^SxidKi4SbS$Eq9I*p6*&Au&hADFf|KGuq&&8^UHhSS%|F|nsFz)=ErCbVYUwahskqyCruHwPBCZ5r=na4KJ<cYuy@K=EKCxj05&H+y9uN9EbE+_(vU&V$F_@EmgFT{D23q3A(pal{YwS*qwu))eZd`j|6BjOkfFLkqMh#`Oyd-&WRun3$tncDCWAE@VMj27Zxk$2qTt87ucHB753K`jPDNvx9lBit*%XaCz+hXBo%34OO3VQp97Ant@1()F*muh1d@HH^*U9rwB<#+IBjq1&4r<4a6R|Xm>=nk~5*eNS!cD>i`+orA8U+40Y;|?SF^<qSggaaB$LkhaB?bVya$ChxycZkPNfA@>bH8`>cF5h2HyAg33t8CA<tUFa&K@Ff+$j#|p}QP6Y7$m?9lm^7`+NHB{`{TOwTLSvMSAq(NS^t{8=cy@R6jYl>CbZ@+ucv9?d-be6E181YLb94khw(8wcjqCOHn6kn@EWtw?Nc4<aCEq*)qS3`74UL6;Jhgyy81J+LQ9fo<=R4ABNR$!-wS!d7S>9-5TqTt$gKk&F^GfZ}WU>-ga>rx1RHb+M3ESO|svw*{n0Zg<hu4kIc)&6r3gHCThPk3APtk7>c$r@1<w!buK08U$*&U42|WD82GworR<fLBuA;dAAg?@*u>cS-2cnAroVnpzxYjyRKN6o^C<Sx5OQBUlHu7sRl})H?H^5Vt1~ELnsMlelqn|PE*kP8dB3P>%#e$h?>YCk6URBZPCG{_CGX7}U*A?h&l(roQ*n}Y(6Da@y8S|uohZ3B6{LOVf-s;uQMSS9>{4)2Ze4K-(#swV_7`sP*q!fxAIZSMwfLsD*^MF=_|~4kjN9OdU4rD*iqG0~;J?-+88e6>1qm}$a&_S9$T@AE_||!LrQBi{euIeZ9WE~$*QHj#Rt1Wi#vo+jxuc-OT&j@a3yL42VEHWXZT7PYpu;pS#{h+KrvFnN{qw*71164Gkp'
+)
+
+_MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD = (
+    'c-qZb$#Ua368#rn#|ID~NMa)TV9KTz+iFX)xuByDTtre9DJe>eB~8q~&x2N~EZM5=!*o<IPz8}lWa8z^m#F{Tq(8>x&A<Q93?>A%Zg2YiBxI4nte9FfHNsG*j0(ZI=$jU2{glQbF?11YQEFOxOpJa^bxsXNb=nWb&7Ze7v+-s{VrqtQdn4k+5UJibxvm>r@246uQay>|)Ur~VTKFo}bSl!w;{8ZaO&F%x=aH}y)6h6qD^4fjXo^L#s=<i3RfEoMZ}8h6x<+(UyTxFc^e`nT!xXbLOf_qFS@nsjJCy^zPU;Rx{B|07?mDK<NcQeTv#u2}Yv+=_wQJdLzipRe7CgZqbn<yQ>E}hjTq0e8CB-W6lEP<QjC?IicNMR-Y2axCS${B^jdl^$gSk&#U3zUTsk>>+x{J7kc~=mO^O(va9z9R*JL8>soiOuO4VL(9KJuJZsELobbZO|h%%|N+JnHfnZ<$A4YZ$za_a3L0-hH|wkIIxOOkt2)OA{91+gMsuw-~?O4HfJ5d*ZiN(&NNujs|B*=y&<=1A7vUI$2t?e~&0Hn)f7oEyY~+J`VB3T7nsBNg>$Y3fH)aDNc3c#7a;4_5yn>WX)bDUi)48?RB$W;A!RXYuK!dd9%KpB;{Kc`)(eMx|5_a%mSL{QJEA^1KUO%CX%^}#D7M-1eF-^E!l?{b`2_&dGqKuw-~+M4WFWp179JE^TZL$#B=6Jy&(Np?QBf;(X}X$tzk*SGW5?&Zk~ElV99kr#fS8|X~iKC)ty;Tc5{SyExl#=REUxEyJ_fgs!T?##eLR>ldbnH7M*t-_HlbBM_>qDZN((km0Q7bD~Xt$!&O3^3EnNSh3mHixCed<E_4*svvYe;_JGkM7`dZ!c4gfiBwmt6bul_b+0a#Z@dzNQ>e`?=XgU45i$m%bfX^cF_)vPC49k2(tc@rG9;}%qv>;&}8SE!{gt@?zMEcDP2c8Ew*wAlHqB72;2bXI0H1uVG%-*`%(~nVBdjPDA4Y;eQZU@*xTo!p$vxggm!(_a&Rc4mT6fzYiTa&>1$PNV2vw`SN2F`-HRslp$1GTN=?~ABh@@CyBK`g6g{UJ+0K%plmaI;+-R5-A7XMtDD;ra?0;zlE>_EUzQGl=SMhb#%a7P1c^DxGPBj0@;AOX^k@_;L}d&@~Xcdhrf_HX#Xm_L0N})lhJ5aTN+n*LN9aQcc5@NvURDz+j`h>c5UpcK(UYOBXEOnl~Sk=U39QUmbDZd22VjJ>F7YA${P%aPA%twT0-+x}(-2a@z{0itWd!03~obQNQ`L7(UeyZBJ7m0p^_<BBFuWCKs{l=inxrG#^|&pza4SzK8~Pj#DlA^=ISKcUwRAWnqhTpDq`2m3`^=Hb;X&pV{L8h`={_P`cB!X9w6bO3rWwpQb<s0}G91qm?61r_F}FiWm^FL5R#lZ&}FuafWw_2>#1^&HOnQDRQolk`*vA_|lKs@XE82NUU~o;9rvwivbD@6@QNoW||5eD7wa(qPt-REmt@PW~X2p<jdVTl04+s>HFP<`eu9jZYs-S6|>ItxFeK%wIe7K@qgm#vw^fX>qr13D3u$>GE*hUE?K^GhR(B3+IENJ&eO0U(j)V?2GSWJfQ=$v@dnoFUTYHx0JdDF@K+^5)yKx`gQ#`hmT8AL_q~U=d9UK<(-3ib&=vsPw6p!T8fH#S6=u^i|LJuonMSmgN6z8>bH~iUs(4o};^Obv+J*}#&0}bo<o=9=WJw+>D3oG_9GxdhjX-|F#w-GlV4v?1+bEPA&lJUKozyB4z|<{$gK$B}m!Ze0w={WH#a8L+WNBfd1e=_2x=&|LOrfT9<G}x%GfhqLQw?HI<UmzI0m!yV=m{8-1<rmDc<mpkZgW|?8-I?UjWh1PM^r1G%Jw4i?I~aj-FRm~BSLCp&U>4qQej;U{JhbQtLkq!qnQNHD-7Wrr@#!-<nCY1`@4-WKs*U>IFmiDMWsX4JE)N0*v&g9>GP=S)*&Dqtq)uk^cWCmV5+7#Jwq^Z(1Pb$p)8_-Fe{c1^N5OKZw;)v2J0)H+j@L|^8RtYv0?Acj)ci57#D-dc01At(U`$*)yNI)5+sVU*~sDjG7nv`(<|Ng&=HrSuOegY?P76Cfj2ek=ZJk<4$m5Z{MTkkAFi5;N65X)Wymg@qnW-fgGCxEu~e#n<mk5CnQDXjKFPd>J4Xsnwj~i*W)Lw{&w>){N~gg2`86;WawCRjqM2RV$8Zi|whH~b@ndHzP2sem8>VvJF!&kgLodksyG{AbMkgT)U~}x#t1w!PvPqdxhQO@s+bApYQYBP_;K?DDvX|bu1p8TdT>8EcO=tI8?=+F2x<R7tA0SNg=%`|o<==^_1>h=YEmi@uFbTyZ{&w29o_}!uV+igvflP`<?Na^ym_&D?*(e~Qm!J%}iYPg@Am4TWs|@R--E0&P9?3XSQp-!`C`*NhC&o9)LsCR|H}IBkecvv6XmJzIUHhG{FkU?k0cq>5s)DA{!&H4*KiyrqX5&;=zVuqJd;gk^1kx}cLg=%2)tnw-hd&zz(Fj*U?rR94Mh@(Kt(wT%N4A$3)eVDj<`t-xXuj6Ke&wp9od%;~Cr>`+8y)LEj~~D38@78m)Y-#<RdNk!VDr$!L4!~L<Jm7<-;A;TJA%m3RgJ<%$ABNB2(?<ev(@fSqXB(_uFILajp9ST6>E@F5o_f8eQ!x_AG@Egjk0SFIIidF{sg_VGeF!#v)HGswvBPE(l@Z@!8O2nyaKStyC_%bxb(1(L$c*(6RC18({Ijg@_h`H#`uQfPVU$~;j*${uBsloV2}Vh;+J#hQdFy>LsVZCH&7k#u1@gPH$Hz=7p}!qH6JhR9fi?Tn$wv?4V<6<oV^V0KCX!4<oE1aU$-T~XP<L^tDU>+$7|!Z^~=2WoX_OeMD@n1<oue=6C#Cx(C3G8N96>Zr8GWrzda5%w}l|?jn6y1-*}#@KHx9g{Mm=v$CViPI%id{p>C!Q{mHI4Jnpeci{WGMFWZ{@`Z@jLHw`lVrT6Oxg`I}zvE)4&oLmmpPKzI!8&&+M4mq-uAsXd|wV4$As}1~vn`HAQ-~6Y`g)5<BEw9kdLBA?ZQv3Rf2u*}}wmcO_Ese&ZQr9o);3FkhTCud(Jfp@mgK8V+4E>yQO5<MG6!fk$?C)+l<B>bx{XSHVgKP0kcfIZZZ1Al!e;T#G5!(Q%`z)Wfw7&mb(ZSSI9hVxpb*bB^w^egIPkj3{x=Q2HGrys8=<aWfYnSzHK$iuQTZ=)+(sPGF>AZ)G44#nu5CtEP>auLtAZmnB^?w5xnMU|Ob)$d&_kR_i(47'
+)
+
+_MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V2 = (
+    'c-qZbOLOWt8vQTX4hvbbY-_4|fl16G2^}EuLtVYVHns^iP?tx5srm17#M9hB!tGv6FDRvCTi^S9=TrW3m;9I%cmMuFGq`DTy>e#=Ms%i=IMz)O8huOXMxxW0T2VA0eI9Yb!vQxU(;8TVgbO-I2xpWI2BE>3e)nhPZa&$bNKDNzDt97^4Uy;r9IqQ(A0!&ViE$JqmX*-NqJw^-=~N`4#Rs9FnlMarz(ZlhrlE1JPMl5q;~5UcsRkpWq86Q1?(pmnT_d`wRj^nlJ#Gogu*ED5Tg_TEE&n3w&g779;<`g(znz4hyNReXmc6QI*0nrh?M%|Qb}jwwx7~5ff+bjlPCg$e{VWfdOQb7sq*w=DocpYcm2YI>uA_}M3p{No>kme=(aytqu<)s?ORufPbvKDvcNrBB?+Su-5mA{(<LB9ZXR;Ts6J}P_Vu{b<L(f_FHSrM@F710R^J#Y)jl2BCTV<iw8U?SDgT=|Ucb}@{QHe5zDGXAv7#Ehc^Q8r6YF1^xl%(75vEN!tj}xCc8jK}<zsr9g+S72{Nt2rWdq{cSyeH{vAr`Xtar7t7(lnut)J)?j1xcs2kO^l}deXO-&@q=adlP%@cj>n`&3cYsD}!C5W?d|r_0=>k-qOf-vvAy<#*I-L&@2m!IDZ=2HvBM^%w5L*GyEl}#ENgp!NriPGDR&XyD8ClWxss#Is(3i7Z<T3R<Y+S;(AU7ui8bQ9K4IO1ZvFE8It_-k=tKA&T-@>pyES%-K1oY2<y%~D7qP3ypi6jc*@0C`rV}OajHayti^rShLNrJT`oHB2=+<6vk)*U45bRE^fpy++*-nCm+~s6&J^z!P~moUknVxsf(ad!>ggpNlsx2U9*o`bCAqTh4r4D)!nznAy=-ZWAeLCfdEkc4VaplRT?DC{BYl>!$4AoZq&VgyWNmmE>A{+5Omot&qk{c73$Yh?l1RUqBH&qo!1n#tG%TW2dN8SG&-%X1QQ13Fd-}=CN(WP^!p~K)+W}OFiaZNz_Gp{o5E-p)Rhfkng-V6U)->=w(j!3hY-DsN1!h59D@R7p0;SgJ`7$h4yjgb&0L!{re@J5hP~VeNnAxrkOBh(V^T5j&Fnx^*al^4x`V@W78HV+@W0eG63)Ke~70xU~#RYVh#&s(Ve7Wo^*EQg}dj1Z3wk`>J_6fv>WmixFNX9~~JxZh0I9FSi!TFUOY;@Oy*U6dYpU}K;f#R)2^C5nIB`y2a5%-<9cC*{#EoBwT2NsML?kT7(cxT=nx0a#XR(Yz>eu55AAWx_2nNRc4Qw`qsG?gUCd1nrfXh62<)m-&6V3SRn53U|i_X9b;42O1xsOE$EvvKXaot=lau*-Fyu9kA0erflvMuXvi*^>Ynfp4;)aA!%+4xlqy&S(ysX2=Q#6q?9JD?^>mnhkp$GGxRyLuA(XR=K>Nq<AL}VZXfB%%6Rcpymc>Spg%%FYTy}Zj6;gVYTxk{#t@ltzroRF0s!JL8!*m7PIsVO?Qh7TBh<GIXeT=pkAt%K=N2$=kIry>YH8k-9#4oI%1t;(}i4aZZ$H|d;dRJebJHj_8f@>2?}M#sm+uDvP)JkosskGleXO<ne#NtiS)?gt$}ie3m_wp*1UnUy0^+i0RSym3G7vcP`0u0`XFkZw^h<1&VBFUZP6>)`80x`9<(JAZr0g-TXwTB&}9WM+xn;Xp?DV3Ru($P_b-K+0afv?Tt@ldk+pLdvNVgpVdDD>6q3bRU!_7J)~L}%tk?+XCuGb+;0W}5580NXWcba{tTu72L;>J)LszcXQF>pw9#L;;@*;~Z!`0c*y4XgQo5ym-KtR-%u=rt%5{^a<%1_R_<5Uh+ClpB8HtBl;f@F@^4+F3L1Kn*QYt_kT|JjIf_dTRq{#3M=p>NNSw&0Cb3mg$t8++c{0-XxyYQX0$cU+gBAx3ivoL4!7IL?qWD3j{Hn)lT$F@Qe_@^CJDTnh__s&~*Kfw9|n&dTRe^{t~rsAejMn8ZBrOJRa+sx5Y@`^jMomTS3^hylVZNj~nwD+;|epy~#wuW)W>@%`ERr~Sqjy|)?(p<zg>VBvhP5eUA}Fkz^bSyw?XFPe=E)~~X@EB1V)``&lNHSa6W7zeo;p@dMQqE>2Nqn?)qfc|T9ln+-!#Utq6^)_S|&GB5{wZS}z6j>^iLo!TT?p%#Q1D~W`!(E_+r@NMjTxK9KR8NBf=t^hE^UG&o&E=L1%|$c4rpIUjVz%!4)yZRLM@?ZgMgXRa*LCZH@qI5y2YaP_W@D0&IdXI2)0=X%>}5`Xt7@e}eCuTeUaEy^AUqk!Qu@-nRA4_7k89uOqUr3P_09_!tQ#QO{sF)=PlhTqS^XWaa$!(qtf8HfnVOthYSXlgYxq_kqZufY-%4W8q;T9W)ZeEfs)}YK2Z>$*GUPg><TQeOH~p_uoR4v{k%M@|lUPwLFJ7Q6<sN<!zKI{=JjA<!w|X1+cHYB?8+-1??|hZx<!A^{TX$V1G^H7)Y}4kcdgGamb6WY*YrP)qYc^s~!)yei&!Tm6R!TclY!QT7Oo!9IP9gNjp?&C8Q(5~+4-})UFc4=^O4S0x*9N&?x+-ZW!8qU3laIxg$NJBc$8Y9_oesx7dkk2q)=&mE?|TR|00n70|Ap(D3C@3q6FH`;alg?qV8=K_ua@q7y}#3FfS+LMa%OHL|B!F_2H=!O8u?!D9mpMg_w%(;dP{(#dZzAAFgrU#_)RqPL&<78AJ<BA1A89ck~ohyB<$%f%2hlrIqGpNw(MddmEtn{CT`R3eV{nTHxPGr$Mz{NOZsxv^)Lkk1TYc5T#8Fx?v4&ob5+zpcdXuA;OlQ}{;DtBnos3=yrMfAqo+8hGYuPvpZ}b`467eE_;LDsdaJFw7U8qcHNWG|-Ob~ze%sk)-Wul%wKY|<v1&QLCi4tPK_K+SvE5NQ1!gIZkJ@ifg6(Y~fO~86p6@rF7itdp%QAnqq4sfO4t!m+YSvIUQ^)ya-y9wfxk>ZUWA87^n*Ms6e({?Inf=oH^&`Vh`k1lgJsF-|4%W_^pT$f?Ll}q%J<t$Fn9#SIrs|0MO~%>wO}71~%atpkQ!g*U&XK<=PEz~&iU>o5d9gj^CoYY_q14x}^57FBmqxLq*Sx^Sm`?PqaXP(ZoZ`4wlmg#%MuYt=XEb&f`{yHNIItGqbT_;C&j#K)i>Gl57_oDZy3g`yOB?vlB_6DEHF2p`*REc4x7BdGh<*FqyNct|3(qh)bPqSiwd?#gpsO6ktwjK2>A9nzaNhfj44+W^AO#<f>auJ<AYuY0T$mNL3a0&275($S{{sx_(1-'
+)
+
+
+_MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3 = (
+    'c-n<l$#Nn&5d9af!$E6FnutCa<0`=J>H(WtG|`7zDH|0K&0?Tq{(Vwx#vT|Bii9jh=F68)O8st>zovEL&%d$b2<6~r11m&vA'
+    'rnryND4-COl6*svQ!+)(kXK0AjN5c9GW{xDtMtv#w9NDLXu3%#?NMBG2KPvLU7h>IEo@h8On1eRO%#BF{flCCo;<ll<<rro)'
+    '+B6ge+uHaz%;~aY{&0qz<RdMx4)*$sB@0R3U`Z1S1Kcg>T@J4&=d(!r0lnghLQwO)!kAW}|z5H`=e(Mn?mj)ok>5haNxt`&E'
+    'R-q+WldC%skr+$weGZqkk^6Jk(AT%3E=DyxkXM}t{P*iuK8iD`gzpiCU~=0%`>CDEYFIz5xs!8#Ak7XF({xpu45n#UoVxBJu'
+    '4rSCCukq+}!HW^>tlhHwyd&BE7>h&rn3!`1NNXfvYo$puoCZSXj3977K^N1{FxvQ!?8cb8#n-#T-l29$5#{2Kjz)3&!k2L}x'
+    'y!Wyh`S-7P7h~I%M}7r(%wOTUO2ghbewmIk63q20|H8G|Ml{&QVQ;RV-~Tse3jD`JE%XZpF7d1O9-QvO2gc!-Uc4Ol--rvmL'
+    'a*Hk^mYq5HZd8h)N>bcJ*a-XwzfK4*H1=GKu@2sQy&3el_o)%5d~WF&C|91pEPN8;G2jJHgU+ex(+s<II4qp$o+N;^O+tIU|'
+    '(iLn{4v^5^hs?!5j3}oa4<qy(*pfwT^n*8<+ua&!p`$&O1Jwop>1$4ZPthKkCg@`@Q!!`WRY{E66`M@pe%sBtTy@x&XXyiRU'
+    'ii_pw)3HNIOO22J==;2Qch;F<TSxBejLwVxl{AAzfeVbF3Tgx%rT@Aij$c!QT!<^{mPNBm1Qq_kyHbB6l{H}NEZTGjHC#!r0'
+    'rFx)%m9PD|&5i^S{hp^u>m*Y|w!<}aPF-z;<i^f}cS6{T#EX2vp%^CoIMuWxW8vGUL4ub}+=Ycx4cRP>v0?=>wlIAx$^g)|n'
+    '&MR<b&l{YvG2ocPw`CsPUDeN{J%gif-wtDjaXV(HAmTWAsG!oiBs&ZvsfduO2}W|YcPUJX6iqP9VF#B2(etKK3bR8jjF8|kz'
+    'pNFEpU<)X=x(N8TgMqR0}gCo>m>AHHkegvYmb26PJe0dzRX*j+zZCtHXD6!PfztgB5841>o9Uefz@v0B0E#bO%!i19gQYx14'
+    't-zu1w+P%?PM$)2h<CKYH{Ir<eLw+R^))vJSR+xJFMkC;@ImZDZWu{n2gP8@_us388Bc^EgQ!U(V4J3=~_S@S0Ia^p<>Pok9'
+    'tIaw;ULbt)=PbyCI<ZdwaZmXniHWLp51J0DKix^prmuP_30C+`HC^tDCeaE<jd9|Q7tU<c0Wp8LFZ=Xp5%)DzI%p&F`$+QCs'
+    '$oG>y9kEy1$@LW4OIcGvPtrY@U=g)us1&ZDSZU'
+)
+
+
+def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
+    from base64 import b64decode
+    from base64 import b85decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    payloads = (
+        _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3,
+        _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V2,
+        _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD,
+        _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V1,
+        _MR_STORAGE_TRANSFER_CONFIRMATION_WIDGET_PAYLOAD,
+    )
+    data = raw
+    while True:
+        for payload in payloads:
+            recipe = loads(decompress(b85decode(payload.encode("ascii"))))
+            if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+                continue
+            for start, end, old_base64 in reversed(recipe["spans"]):
+                data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+            _expect(
+                [len(data), sha256(data).hexdigest()] == recipe["to"],
+                "Storage transfer confirmation widget inverse must recover the exact prior widget bytes.",
+            )
+            break
+        else:
+            return data
+
+
 def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
     """Reverse only the approved MR safe-label/protection successor edits to the base revision."""
     if key not in {"inventory_evidence", "widget", "harness"}:
         return raw
+    if key == "widget":
+        raw = _mr_storage_transfer_confirmation_widget_inverse(raw)
     from base64 import b64decode
     from base64 import b85decode
     from hashlib import sha256
@@ -101124,6 +101215,15 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
         if start < 0 or end < 0:
             return raw
         data = raw[:start] + raw[end + len(end_tag) :]
+        confirmation_start = b"                # MR-STORAGE-TRANSFER-CONFIRMATION-TESTS-BEGIN\r\n"
+        confirmation_end = b"                # MR-STORAGE-TRANSFER-CONFIRMATION-TESTS-END\r\n"
+        confirmation_at = data.find(confirmation_start)
+        confirmation_until = data.find(
+            confirmation_end,
+            confirmation_at + len(confirmation_start) if confirmation_at >= 0 else 0,
+        )
+        if confirmation_at >= 0 and confirmation_until >= 0:
+            data = data[:confirmation_at] + data[confirmation_until + len(confirmation_end) :]
         if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
             return raw
     else:
@@ -101177,6 +101277,3283 @@ def _test_mr_successor_source_inverse(module: types.ModuleType) -> None:
         == (50614, "a36963a73d3cc7d99f75a40a20ea79c59976691399387106776bf25714ac44a4"),
         "MR successor layer must compose with the preserved CP28 inventory-evidence inverse",
     )
+
+
+def _mr_st_observation(module: types.ModuleType, quantity: int, *, key: str = "") -> Any:
+    return module._storage_transfers.QuantityObservation.from_quantity(quantity, evidence_key=key)
+
+
+def _mr_st_unavailable(module: types.ModuleType, reason: str) -> Any:
+    return module._storage_transfers.QuantityObservation.unavailable(reason)
+
+
+def _mr_st_target(
+    module: types.ModuleType,
+    quantity: int,
+    *,
+    reached: bool = True,
+    key: str = "",
+    observed: bool = True,
+    reason: str = "",
+) -> Any:
+    return module._storage_transfers.TargetObservation(
+        reached,
+        (
+            _mr_st_observation(module, quantity, key=key)
+            if observed
+            else _mr_st_unavailable(module, reason or "test observation unavailable")
+        ),
+    )
+
+
+def _mr_st_assignment(
+    module: types.ModuleType,
+    *,
+    item_id: int,
+    model_id: int,
+    bag_id: int,
+    slot: int = 0,
+    quantity: int,
+    before_quantity: int = 0,
+    bag_container_item: int = 42,
+    key: str = "",
+    step_id: int = 0,
+) -> Any:
+    receipt = module._storage_transfers.DestinationReceipt(
+        item_id=item_id,
+        model_id=model_id,
+        bag_id=bag_id,
+        slot=slot,
+        bag_container_item=bag_container_item,
+        quantity=quantity,
+        step_id=step_id,
+    )
+    return module._storage_transfers.DestinationAssignment(
+        observed=True,
+        queued_quantity=quantity,
+        receipts=(receipt,),
+        before_quantities=(before_quantity,),
+        reason="test exact destination assignment",
+        evidence_key=key or f"{bag_id}:{bag_container_item}:{slot}:{before_quantity}",
+    )
+
+
+def _mr_st_run_transfer(
+    module: types.ModuleType,
+    transfers: list[Any],
+    *,
+    scoped_current: Any,
+    global_current: Any = None,
+    deposit: Callable[[int, int], object] | None = None,
+    withdraw: Callable[[int, int], object] | None = None,
+    queue_snapshot: object = None,
+    settled_queue_snapshot: object = None,
+    snapshot_raises: bool = False,
+    capture: Callable[[Any, int, int, int, str], Any] | None = None,
+    settle_cleared: bool = True,
+    action_receipts_confirmed: bool = True,
+    action_receipt_reason: str = "",
+    destination_target: Any = None,
+    material_result: Any = None,
+    events: list[str] | None = None,
+) -> tuple[Any, list[str], list[tuple[str, int, int]]]:
+    messages: list[str] = []
+    calls: list[tuple[str, int, int]] = []
+    trace = events if events is not None else []
+    storage = module._storage_transfers
+    empty_snapshot = storage.ActionQueueSnapshot(observed=True, empty=True, last_step_id=None)
+    initial_snapshot = empty_snapshot if queue_snapshot is None else queue_snapshot
+    snapshot_calls = {"count": 0}
+
+    def read_scoped(_item_id: int) -> Any:
+        return scoped_current(_item_id) if callable(scoped_current) else scoped_current
+
+    def read_global(_item_id: int) -> Any:
+        return (
+            global_current(_item_id)
+            if callable(global_current)
+            else (
+                global_current
+                if global_current is not None
+                else _mr_st_unavailable(module, "global observation not supplied")
+            )
+        )
+
+    def deposit_provider(item_id: int, /, *, ammount: int) -> object:
+        trace.append("deposit")
+        calls.append(("deposit", int(item_id), int(ammount)))
+        return bool(deposit(item_id, int(ammount))) if deposit is not None else False
+
+    def withdraw_provider(item_id: int, /, *, ammount: int) -> object:
+        trace.append("withdraw")
+        calls.append(("withdraw", int(item_id), int(ammount)))
+        return bool(withdraw(item_id, int(ammount))) if withdraw is not None else False
+
+    def snapshot_action_queue() -> object:
+        trace.append("snapshot")
+        snapshot_calls["count"] += 1
+        if snapshot_raises:
+            raise RuntimeError("queue snapshot failed")
+        if snapshot_calls["count"] == 1:
+            return initial_snapshot
+        if settled_queue_snapshot is not None:
+            return settled_queue_snapshot
+        return empty_snapshot
+
+    def capture_pending_destination(
+        snapshot: Any,
+        item_id: int,
+        model_id: int,
+        requested_quantity: int,
+        direction: str,
+    ) -> Any:
+        trace.append("capture")
+        if capture is not None:
+            return capture(snapshot, item_id, model_id, requested_quantity, direction)
+        bag_id = 1 if direction == module.STORAGE_TRANSFER_WITHDRAW else 8
+        return _mr_st_assignment(
+            module,
+            item_id=item_id,
+            model_id=model_id or 921,
+            bag_id=bag_id,
+            quantity=requested_quantity,
+            step_id=100,
+        )
+
+    def action_wait(*_args: object, **_kwargs: object) -> Generator[None, None, bool]:
+        trace.append("drain")
+        if False:
+            yield None
+        return bool(settle_cleared)
+
+    def action_step_wait(
+        _assignment: Any,
+        *,
+        timeout_ms: int,
+        step_ms: int,
+    ) -> Generator[None, None, Any]:
+        trace.append("action_steps")
+        if False:
+            yield None
+        return storage.ActionReceiptObservation(
+            bool(action_receipts_confirmed),
+            str(action_receipt_reason),
+        )
+
+    def destination_wait(
+        assignment: Any,
+        expected_quantity: int,
+        *,
+        timeout_ms: int,
+        step_ms: int,
+    ) -> Generator[None, None, Any]:
+        trace.append("destination_recheck")
+        if False:
+            yield None
+        if callable(destination_target):
+            return destination_target(assignment, expected_quantity)
+        if destination_target is not None:
+            return destination_target
+        return _mr_st_target(
+            module,
+            expected_quantity,
+            key=assignment.evidence_key,
+        )
+
+    def delay(_ms: int) -> Generator[None, None, None]:
+        if False:
+            yield None
+
+    def material_step(*_args: object, **_kwargs: object) -> Generator[None, None, Any]:
+        trace.append("material_step")
+        if False:
+            yield None
+        if material_result is not None:
+            return material_result
+        return types.SimpleNamespace(
+            attempted=False,
+            dispatched_quantity=0,
+            moved_quantity=0,
+            remaining_quantity=0,
+            abort_regular_fallback=False,
+            authorization_blocked=False,
+        )
+
+    counts = module.ExecutionPhaseOutcome(
+        label="Storage confirmation probe",
+        measure_label="items",
+        attempted=sum(max(0, int(transfer.quantity)) for transfer in transfers),
+    )
+    io = storage.TransferIO(
+        deposit_direction=lambda: module.STORAGE_TRANSFER_DEPOSIT,
+        withdraw_direction=lambda: module.STORAGE_TRANSFER_WITHDRAW,
+        get_scoped_quantity=lambda: read_scoped,
+        get_global_quantity=lambda: read_global,
+        get_regular_deposit=lambda: deposit_provider,
+        get_regular_withdraw=lambda: withdraw_provider,
+        get_action_drain=lambda: action_wait,
+        get_action_step_wait=lambda: action_step_wait,
+        snapshot_action_queue=snapshot_action_queue,
+        capture_pending_destination=capture_pending_destination,
+        get_destination_target=lambda: destination_wait,
+        get_delay=lambda: delay,
+        get_debug=lambda: messages.append,
+        get_authorize_deposit=lambda: (lambda *_args, **_kwargs: True),
+        get_authorize_withdraw=lambda: (lambda *_args, **_kwargs: True),
+    )
+    _drain_generator_return(
+        storage.execute_transfers(
+            transfers,
+            phase_label="Storage confirmation probe",
+            counts=counts,
+            get_material_step=lambda: material_step,
+            io=io,
+        )
+    )
+    return counts, messages, calls
+
+
+def _test_mr_storage_transfer_confirmation_accounting(module: types.ModuleType) -> None:
+    first = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_DEPOSIT,
+        key="item:73",
+        label="Bone (921)",
+        item_id=73,
+        quantity=25,
+        model_id=921,
+    )
+    second = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_DEPOSIT,
+        key="item:74",
+        label="Bone (921)",
+        item_id=74,
+        quantity=25,
+        model_id=921,
+    )
+
+    trace: list[str] = []
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        events=trace,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures, counts.depleted)
+        == (25, 25, 0, 0)
+        and calls == [("deposit", 73, 25)]
+        and trace
+        == [
+            "material_step",
+            "snapshot",
+            "deposit",
+            "capture",
+            "action_steps",
+            "destination_recheck",
+        ]
+        and "transfer result" in messages[-1]
+        and "destination_receipts_after_wait=25" in messages[-1],
+        f"Normal deposit must snapshot before dispatch, capture before yielding, and require a destination receipt: "
+        f"{counts!r}, calls={calls!r}, trace={trace!r}, log={messages[-1:]!r}",
+    )
+
+    partial_assignment = _mr_st_assignment(
+        module,
+        item_id=73,
+        model_id=921,
+        bag_id=8,
+        quantity=25,
+        key="exact-25",
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first, second],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        capture=lambda *_args: partial_assignment,
+        destination_target=_mr_st_target(module, 10, reached=False, key="exact-25"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures, counts.depleted) == (10, 25, 15, 0)
+        and calls == [("deposit", 73, 25)]
+        and "transfer unconfirmed" in messages[-1]
+        and "dispatched=25 confirmed=10 unconfirmed=15 not_queued=0" in messages[-1],
+        f"Confirmed partial deposit must stop the remaining phase: {counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_unavailable(module, "inventory cache incomplete"),
+        deposit=lambda _item_id, _ammount: True,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures, counts.timeout_failures, counts.depleted)
+        == (0, 0, 25, 0, 0)
+        and not calls
+        and "stopped before dispatch" in messages[-1],
+        f"Unknown pre-dispatch source must not move or become depleted: {counts!r}, calls={calls!r}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=None,
+        deposit=lambda _item_id, _ammount: True,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures) == (0, 0, 25)
+        and not calls
+        and "quantity callback returned malformed evidence" in messages[-1],
+        f"Malformed source evidence must fail closed before dispatch: {counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 0),
+        deposit=lambda _item_id, _ammount: True,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.depleted, counts.load_failures) == (0, 0, 25, 0)
+        and not calls,
+        f"Strict absent source must remain a verified depleted skip: {counts!r}, calls={calls!r}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        snapshot_raises=True,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures, counts.timeout_failures)
+        == (0, 0, 25, 0)
+        and not calls
+        and "stopped before dispatch" in messages[-1]
+        and "action_queue=unavailable(ACTION queue snapshot failed: queue snapshot failed)" in messages[-1],
+        f"An unavailable ACTION snapshot must stop before dispatch: {counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        queue_snapshot=["malformed"],
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures) == (0, 0, 25)
+        and not calls
+        and "action_queue=unavailable(ACTION queue snapshot returned malformed evidence)" in messages[-1],
+        f"A malformed ACTION snapshot must fail closed before dispatch: {counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        queue_snapshot=module._storage_transfers.ActionQueueSnapshot(
+            observed=True,
+            empty=False,
+            names=("unrelated_action",),
+            next_step_id=1,
+            last_step_id=0,
+        ),
+        settle_cleared=False,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures, counts.timeout_failures) == (0, 0, 25, 0)
+        and not calls
+        and "action_queue=unavailable(ACTION queue did not settle before dispatch)" in messages[-1],
+        f"A preexisting ACTION queue that does not settle must stop before dispatch: "
+        f"{counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    settled_trace: list[str] = []
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        queue_snapshot=module._storage_transfers.ActionQueueSnapshot(
+            observed=True,
+            empty=False,
+            names=("unrelated_action",),
+            next_step_id=1,
+            last_step_id=0,
+        ),
+        events=settled_trace,
+    )
+    _expect(
+        (counts.completed, counts.dispatched) == (25, 25)
+        and calls == [("deposit", 73, 25)]
+        and settled_trace
+        == [
+            "material_step",
+            "snapshot",
+            "drain",
+            "snapshot",
+            "deposit",
+            "capture",
+            "action_steps",
+            "destination_recheck",
+        ],
+        f"Unrelated queued ACTION work must settle and be preserved before dispatch: "
+        f"{counts!r}, calls={calls!r}, trace={settled_trace!r}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        action_receipts_confirmed=False,
+        action_receipt_reason="unexpected ACTION step 101 executed during the transfer window",
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and "transfer unconfirmed" in messages[-1]
+        and "action_attribution=False" in messages[-1]
+        and "unexpected ACTION step 101" in messages[-1],
+        f"Captured receipt steps must execute without interference before confirmation: "
+        f"{counts!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        destination_target=_mr_st_target(module, 0, reached=False, observed=False, reason="bounded read failed"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and "destination_receipts_after_wait=unavailable(bounded read failed)" in messages[-1],
+        f"Unavailable bounded recheck must stop unconfirmed: {counts!r}, log={messages[-1:]}",
+    )
+
+    def raising_deposit(_item_id: int, _ammount: int) -> bool:
+        raise RuntimeError("provider exception after queue")
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=raising_deposit,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (25, 25, 0)
+        and "dispatch_error=provider exception after queue" in messages[-1],
+        f"A confirmed post-dispatch exception should retain exact confirmation: {counts!r}, log={messages[-1:]}",
+    )
+
+    exception_assignment = _mr_st_assignment(
+        module,
+        item_id=73,
+        model_id=921,
+        bag_id=8,
+        quantity=25,
+        key="exception-partial",
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=raising_deposit,
+        capture=lambda *_args: exception_assignment,
+        destination_target=_mr_st_target(
+            module,
+            0,
+            reached=False,
+            key="exception-partial",
+            observed=False,
+            reason="target recheck unavailable",
+        ),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and "transfer unconfirmed" in messages[-1]
+        and "dispatch_error=provider exception after queue" in messages[-1],
+        f"An unconfirmed post-dispatch exception must stop without retry: {counts!r}, log={messages[-1:]}",
+    )
+
+    queued_partial = _mr_st_assignment(
+        module,
+        item_id=73,
+        model_id=921,
+        bag_id=8,
+        quantity=10,
+        key="queued-partial",
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first, second],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        capture=lambda *_args: queued_partial,
+        destination_target=_mr_st_target(module, 10, reached=False, key="queued-partial"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (10, 10, 15)
+        and calls == [("deposit", 73, 25)]
+        and "transfer incomplete" in messages[-1]
+        and "requested=25 dispatched=10 confirmed=10 unconfirmed=0 not_queued=15" in messages[-1],
+        f"A fully confirmed queued partial must stay incomplete and stop without retrying: "
+        f"{counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        capture=lambda *_args: module._storage_transfers.DestinationAssignment.unavailable(
+            "destination BEFORE state unavailable for 8:0"
+        ),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and "destination_reason=destination BEFORE state unavailable for 8:0" in messages[-1],
+        f"An unreadable destination slot must remain unconfirmed without assuming a moved item ID: "
+        f"{counts!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        capture=lambda *_args: None,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and "destination capture returned malformed evidence" in messages[-1],
+        f"Malformed destination evidence must remain unconfirmed: {counts!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        destination_target=_mr_st_target(module, 0, reached=False, key="exact:8:42:0:0"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 25, 25)
+        and calls == [("deposit", 73, 25)]
+        and "destination_receipts_after_wait=0 destination_queued=25" in messages[-1],
+        f"Source availability alone must not count as destination receipt: {counts!r}, log={messages[-1:]}",
+    )
+
+
+def _test_mr_storage_transfer_confirmation_model_material(module: types.ModuleType) -> None:
+    transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="model:522",
+        label="Dark Remains (522)",
+        item_id=4242,
+        quantity=4,
+        model_id=522,
+    )
+    withdrawal_assignment = _mr_st_assignment(
+        module,
+        item_id=4242,
+        model_id=522,
+        bag_id=1,
+        slot=2,
+        quantity=4,
+        before_quantity=1,
+        bag_container_item=77,
+        key="1:77:2:1",
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [transfer],
+        scoped_current=_mr_st_unavailable(module, "not used"),
+        global_current=_mr_st_observation(module, 79),
+        withdraw=lambda _item_id, _ammount: True,
+        capture=lambda *_args: withdrawal_assignment,
+        destination_target=_mr_st_target(module, 5, key="1:77:2:1"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (4, 4, 0)
+        and calls == [("withdraw", 4242, 4)]
+        and "destination_receipts_after_wait=4 destination_queued=4" in messages[-1],
+        f"Exact destination-slot receipt should preserve normal withdrawal: {counts!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [transfer],
+        scoped_current=_mr_st_unavailable(module, "not used"),
+        global_current=_mr_st_observation(module, 79),
+        withdraw=lambda _item_id, _ammount: True,
+        capture=lambda *_args: withdrawal_assignment,
+        destination_target=_mr_st_target(module, 0, reached=False, key="1:77:2:1"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 4, 4)
+        and "destination_receipts_after_wait=0 destination_queued=4" in messages[-1],
+        f"Source quantity alone must not confirm a withdrawal whose destination slot did not gain: "
+        f"{counts!r}, log={messages[-1:]}",
+    )
+
+    partial_transfer = replace(transfer, item_id=900, quantity=2)
+    partial_assignment = _mr_st_assignment(
+        module,
+        item_id=900,
+        model_id=522,
+        bag_id=1,
+        slot=3,
+        quantity=2,
+        before_quantity=0,
+        bag_container_item=77,
+        key="1:77:3:0",
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [partial_transfer],
+        scoped_current=_mr_st_unavailable(module, "not used"),
+        global_current=_mr_st_observation(module, 2),
+        withdraw=lambda _item_id, _ammount: True,
+        capture=lambda *_args: partial_assignment,
+        destination_target=_mr_st_target(module, 1, reached=False, key="1:77:3:0"),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (1, 2, 1)
+        and calls == [("withdraw", 900, 2)]
+        and "transfer unconfirmed" in messages[-1]
+        and "dispatched=2 confirmed=1 unconfirmed=1" in messages[-1],
+        f"Confirmed partial withdrawal must stop instead of retrying the remainder in the same Execute: "
+        f"{counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [transfer],
+        scoped_current=_mr_st_unavailable(module, "not used"),
+        global_current=_mr_st_unavailable(module, "storage quantity unavailable"),
+        withdraw=lambda _item_id, _ammount: True,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.load_failures) == (0, 0, 4)
+        and not calls,
+        f"An unavailable source must stop before dispatch: {counts!r}, calls={calls!r}",
+    )
+
+    unmodeled = replace(transfer, model_id=0, item_id=77)
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [unmodeled],
+        scoped_current=_mr_st_unavailable(module, "not used"),
+        global_current=_mr_st_observation(module, 79),
+        withdraw=lambda _item_id, _ammount: True,
+        capture=lambda *_args: module._storage_transfers.DestinationAssignment.unavailable(
+            "destination model identity unavailable"
+        ),
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 4, 4)
+        and "destination model identity unavailable" in messages[-1],
+        f"An unmodeled withdrawal must remain unconfirmed without assuming a moved item ID: "
+        f"{counts!r}, log={messages[-1:]}",
+    )
+
+    def material_probe(
+        *,
+        storage_quantity: int,
+        action_cleared: bool = True,
+        action_receipts_confirmed: bool = True,
+        effect: bool = True,
+        raises: bool = False,
+        prepare_unavailable: bool = False,
+        prepare_wrong_model: bool = False,
+    ) -> tuple[Any, list[tuple[int, int, int, int]], list[str]]:
+        state = {"quantity": storage_quantity}
+        moves: list[tuple[int, int, int, int]] = []
+        material_messages: list[str] = []
+        empty_snapshot = module._storage_transfers.ActionQueueSnapshot(
+            observed=True,
+            empty=True,
+            last_step_id=None,
+        )
+
+        def prepare(
+            item_id: int,
+            bag_id: int,
+            slot: int,
+            model_id: int,
+            quantity: int,
+        ) -> Any:
+            if prepare_unavailable:
+                return module._storage_transfers.DestinationAssignment.unavailable(
+                    "material destination slot unreadable"
+                )
+            if prepare_wrong_model:
+                return module._storage_transfers.DestinationAssignment.unavailable(
+                    "material destination contains model 999"
+                )
+            receipt = module._storage_transfers.DestinationReceipt(
+                item_id=item_id,
+                model_id=model_id,
+                bag_id=bag_id,
+                slot=slot,
+                bag_container_item=module.MATERIAL_STORAGE_BAG_ID,
+                quantity=quantity,
+            )
+            return module._storage_transfers.DestinationAssignment(
+                observed=True,
+                queued_quantity=quantity,
+                receipts=(receipt,),
+                before_quantities=(max(0, int(state["quantity"])),),
+                reason="test material BEFORE state",
+                evidence_key=f"{bag_id}:{module.MATERIAL_STORAGE_BAG_ID}:{slot}:{state['quantity']}",
+            )
+
+        def move_item(item_id: int, bag_id: int, slot: int, quantity: int) -> None:
+            moves.append((item_id, bag_id, slot, quantity))
+            if effect:
+                state["quantity"] += quantity
+            if raises:
+                raise RuntimeError("material move exception")
+
+        def action_wait(*_args: object, **_kwargs: object) -> Generator[None, None, bool]:
+            if False:
+                yield None
+            return bool(action_cleared)
+
+        def snapshot_action_queue() -> Any:
+            if action_cleared:
+                return empty_snapshot
+            return module._storage_transfers.ActionQueueSnapshot(
+                observed=True,
+                empty=False,
+                names=("unrelated_action",),
+                next_step_id=1,
+                last_step_id=0,
+            )
+
+        def capture_material(
+            _snapshot: Any,
+            prepared: Any,
+            item_id: int,
+        ) -> Any:
+            receipt = prepared.receipts[0]
+            queued_receipt = module._storage_transfers.DestinationReceipt(
+                item_id=receipt.item_id,
+                model_id=receipt.model_id,
+                bag_id=receipt.bag_id,
+                slot=receipt.slot,
+                bag_container_item=receipt.bag_container_item,
+                quantity=receipt.quantity,
+                step_id=42,
+            )
+            return module._storage_transfers.DestinationAssignment(
+                observed=True,
+                queued_quantity=prepared.queued_quantity,
+                receipts=(queued_receipt,),
+                before_quantities=prepared.before_quantities,
+                reason=prepared.reason,
+                evidence_key=prepared.evidence_key,
+            )
+
+        def action_step_wait(
+            _assignment: Any,
+            *,
+            timeout_ms: int,
+            step_ms: int,
+        ) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            return module._storage_transfers.ActionReceiptObservation(
+                bool(action_receipts_confirmed),
+                "" if action_receipts_confirmed else "unexpected ACTION step 43 executed",
+            )
+
+        def destination_target(
+            assignment: Any,
+            expected_quantity: int,
+            **_kwargs: object,
+        ) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            before = assignment.before_quantities[0]
+            gained = min(
+                max(0, int(state["quantity"]) - int(before)),
+                int(assignment.queued_quantity),
+            )
+            observation = _mr_st_observation(
+                module,
+                gained,
+                key=assignment.evidence_key,
+            )
+            return module._storage_transfers.TargetObservation(
+                gained >= expected_quantity,
+                observation,
+            )
+
+        result = module.MaterialStorageDepositResult(remaining_quantity=25)
+        io = module._storage_transfers.MaterialSlotIO(
+            get_live_model=lambda: (lambda _item_id: 921),
+            get_classify=lambda: (lambda _item_id, *, model_id: model_id == 921),
+            is_known_material=lambda model_id: model_id == 921,
+            get_slot_scan=lambda: (lambda _model_id: (storage_quantity, 0, 8)),
+            get_slot_lookup=lambda: None,
+            max_stack=lambda: 250,
+            get_move_item=lambda: move_item,
+            bag_id=lambda: module.MATERIAL_STORAGE_BAG_ID,
+            get_prepare_destination=lambda: prepare,
+            get_capture_material_dispatch=lambda: capture_material,
+            snapshot_action_queue=snapshot_action_queue,
+            get_action_drain=lambda: action_wait,
+            get_action_step_wait=lambda: action_step_wait,
+            get_destination_target=lambda: destination_target,
+            get_debug=lambda: material_messages.append,
+        )
+        _drain_generator_return(
+            module._storage_transfers.attempt_material_slot(
+                73,
+                25,
+                planned_model_id=921,
+                authorize_handoff=lambda _quantity: True,
+                result=result,
+                io=io,
+            )
+        )
+        return result, moves, material_messages
+
+    result, moves, material_messages = material_probe(storage_quantity=240)
+    _expect(
+        (result.attempted, result.dispatched_quantity, result.moved_quantity, result.remaining_quantity, result.abort_regular_fallback)
+        == (True, 10, 10, 15, False)
+        and moves == [(73, module.MATERIAL_STORAGE_BAG_ID, 0, 10)],
+        f"Confirmed bounded material move must permit regular fallback for its remainder: {result!r}, moves={moves!r}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=250)
+    _expect(
+        (result.attempted, result.dispatched_quantity, result.moved_quantity, result.remaining_quantity, result.abort_regular_fallback)
+        == (False, 0, 0, 25, False)
+        and not moves
+        and "without a speculative move" in material_messages[-1],
+        f"Reported-full Material Storage must fall back before dispatch: {result!r}, moves={moves!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, prepare_unavailable=True)
+    _expect(
+        (result.attempted, result.dispatched_quantity, result.moved_quantity, result.abort_regular_fallback)
+        == (False, 0, 0, False)
+        and not moves
+        and "falling back to regular storage before dispatch" in material_messages[-1],
+        f"Unreadable material destination must fall back before dispatch, not after an uncertain move: "
+        f"{result!r}, moves={moves!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, prepare_wrong_model=True)
+    _expect(
+        result.attempted is False and not moves and result.abort_regular_fallback is False,
+        f"A material target containing another model must not dispatch or claim a receipt: "
+        f"{result!r}, moves={moves!r}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, effect=False)
+    _expect(
+        result.moved_quantity == 0 and result.abort_regular_fallback and result.remaining_quantity == 25,
+        f"Unconfirmed material movement must withhold regular fallback: {result!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, action_cleared=False)
+    _expect(
+        result.attempted is False
+        and not moves
+        and result.abort_regular_fallback is False
+        and "ACTION queue did not settle before dispatch" in material_messages[-1],
+        f"Unsettled material ACTION queue must not dispatch: {result!r}, moves={moves!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(
+        storage_quantity=240,
+        action_receipts_confirmed=False,
+    )
+    _expect(
+        result.moved_quantity == 0
+        and result.abort_regular_fallback
+        and len(moves) == 1
+        and "action_attribution=False" in material_messages[-1]
+        and "unexpected ACTION step 43" in material_messages[-1],
+        f"Interfering material ACTION steps must withhold confirmation and fallback: "
+        f"{result!r}, moves={moves!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, raises=True)
+    _expect(
+        (result.moved_quantity, result.remaining_quantity, result.abort_regular_fallback) == (10, 15, False)
+        and "dispatch_error=material move exception" in material_messages[-1],
+        f"A confirmed bounded material move after an exception may retain its exact result: {result!r}, log={material_messages[-1:]}",
+    )
+
+    result, moves, material_messages = material_probe(storage_quantity=240, effect=False, raises=True)
+    _expect(
+        result.moved_quantity == 0 and result.abort_regular_fallback and "dispatch_error=material move exception" in material_messages[-1],
+        f"An unconfirmed material exception must stop without fallback: {result!r}, log={material_messages[-1:]}",
+    )
+
+    unsettled_material = types.SimpleNamespace(
+        attempted=True,
+        dispatched_quantity=10,
+        moved_quantity=0,
+        remaining_quantity=25,
+        abort_regular_fallback=False,
+        authorization_blocked=False,
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first := module.PlannedStorageTransfer(
+            direction=module.STORAGE_TRANSFER_DEPOSIT,
+            key="item:73",
+            label="Bone (921)",
+            item_id=73,
+            quantity=25,
+            model_id=921,
+        )],
+        scoped_current=_mr_st_observation(module, 30, key="1:20,2:20"),
+        deposit=lambda _item_id, _ammount: True,
+        material_result=unsettled_material,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (0, 10, 25)
+        and calls == []
+        and "regular-storage fallback withheld" in messages[-1],
+        f"Unsettled material movement must suppress regular fallback and completion: {counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    confirmed_material = types.SimpleNamespace(
+        attempted=True,
+        dispatched_quantity=10,
+        moved_quantity=10,
+        remaining_quantity=15,
+        abort_regular_fallback=False,
+        authorization_blocked=False,
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        material_result=confirmed_material,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (25, 25, 0)
+        and calls == [("deposit", 73, 15)],
+        f"Confirmed material remainder should use regular storage and preserve quantity: "
+        f"{counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+    reported_full_material = types.SimpleNamespace(
+        attempted=False,
+        dispatched_quantity=0,
+        moved_quantity=0,
+        remaining_quantity=25,
+        abort_regular_fallback=False,
+        authorization_blocked=False,
+    )
+    counts, messages, calls = _mr_st_run_transfer(
+        module,
+        [first],
+        scoped_current=_mr_st_observation(module, 30),
+        deposit=lambda _item_id, _ammount: True,
+        material_result=reported_full_material,
+    )
+    _expect(
+        (counts.completed, counts.dispatched, counts.timeout_failures) == (25, 25, 0)
+        and calls == [("deposit", 73, 25)],
+        f"Pre-dispatch reported-full Material Storage must use regular storage without a speculative material move: "
+        f"{counts!r}, calls={calls!r}, log={messages[-1:]}",
+    )
+
+
+def _test_mr_storage_transfer_confirmation_consumers(module: types.ModuleType) -> None:
+    def advance(ms: object = 0) -> Generator[None, None, None]:
+        if False:
+            yield None
+
+    def recover_probe(*, confirmed: bool) -> tuple[list[str], list[str]]:
+        resale_calls: list[str] = []
+        messages: list[str] = []
+        withdrawal_passes = {"count": 0}
+        rule = types.SimpleNamespace(include_material_storage=False)
+        transfer = module.PlannedStorageTransfer(
+            direction=module.STORAGE_TRANSFER_WITHDRAW,
+            key="xunlai_sell:test:model:522",
+            label="Dark Remains (522)",
+            item_id=4242,
+            quantity=4,
+            model_id=522,
+        )
+
+        def withdrawal_plan(*_args: object) -> tuple[list[Any], list[Any]]:
+            withdrawal_passes["count"] += 1
+            if withdrawal_passes["count"] == 1:
+                return [transfer], [rule]
+            return [], []
+
+        def transfer_phase(*_args: object, **_kwargs: object) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            return module.ExecutionPhaseOutcome(
+                label="Xunlai sell withdraws",
+                measure_label="items",
+                attempted=4,
+                completed=4 if confirmed else 2,
+                dispatched=4,
+                timeout_failures=0 if confirmed else 2,
+            )
+
+        def resale(_plan: object, *, phase_label: str) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            resale_calls.append(phase_label)
+            return module.ExecutionPhaseOutcome(label=phase_label, completed=1)
+
+        def merge(total: Any, part: Any) -> None:
+            total.completed += max(0, int(part.completed))
+            total.timeout_failures += max(0, int(part.timeout_failures))
+            total.dispatched += max(0, int(getattr(part, "dispatched", 0)))
+
+        io = module._xunlai_sales.XunlaiSaleIO(
+            get_inventory=lambda: (lambda: []),
+            get_regular_storage=lambda: (lambda: []),
+            get_material_storage=lambda: (lambda: []),
+            get_material_permission=lambda: (lambda _rule: False),
+            get_withdrawal_plan=lambda: withdrawal_plan,
+            get_transfers=lambda: transfer_phase,
+            get_subplan=lambda: (lambda _rules: module.PlanResult()),
+            get_resale=lambda: resale,
+            get_material_sales=lambda: (lambda *_args, **_kwargs: None),
+            get_merchant_sales=lambda: (lambda *_args, **_kwargs: None),
+            get_rune_sales=lambda: (lambda *_args, **_kwargs: None),
+            get_merge=lambda: merge,
+            get_debug=lambda: messages.append,
+            get_wait=lambda: advance,
+            materials_kind=lambda: "materials",
+            rare_materials_kind=lambda: "rare_materials",
+            merchant_kind=lambda: "merchant",
+            rune_kind=lambda: "rune_trader",
+        )
+        plan = types.SimpleNamespace(coords={})
+        counts = module.ExecutionPhaseOutcome(label="Recover probe")
+        _drain_generator_return(
+            module._xunlai_sales.recover(
+                plan,
+                [(0, rule)],
+                counts=counts,
+                io=io,
+            )
+        )
+        return resale_calls, messages
+
+    resale_calls, messages = recover_probe(confirmed=False)
+    _expect(
+        not resale_calls and any("remains unconfirmed" in message for message in messages),
+        f"Unsettled Xunlai recovery must stop before resale and another pass: calls={resale_calls!r}, messages={messages!r}",
+    )
+    resale_calls, messages = recover_probe(confirmed=True)
+    _expect(
+        resale_calls == ["Xunlai sells"],
+        f"Confirmed Xunlai recovery should preserve resale progression: calls={resale_calls!r}, messages={messages!r}",
+    )
+
+    kit_transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="model:2992",
+        label="Normal Salvage Kit (2992)",
+        item_id=900,
+        quantity=1,
+        model_id=2992,
+    )
+    merchant_calls: list[str] = []
+
+    def transfer_outcome(*_args: object, **_kwargs: object) -> Generator[None, None, Any]:
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label="Early kit transfer",
+            measure_label="items",
+            attempted=1,
+            completed=0,
+            dispatched=1,
+            timeout_failures=1,
+        )
+
+    kit_io = module._early_kit_authorization.EarlyKitAcquisitionIO(
+        usable=lambda: (lambda _category: False),
+        outcome=lambda: module.EarlyKitPrerequisiteOutcome,
+        storage_source=lambda: (lambda _plan, _category, _blocked: kit_transfer),
+        replace_transfer=lambda: (lambda transfer, /, *, quantity: replace(transfer, quantity=quantity)),
+        execute_transfers=lambda: transfer_outcome,
+        label=lambda: (lambda _model_id: "Normal Salvage Kit"),
+        merchant_source=lambda: (lambda *_args, **_kwargs: merchant_calls.append("merchant")),
+        merchant_type=lambda: module.MERCHANT_TYPE_MERCHANT,
+        open_merchant=lambda: (lambda _coords: advance()),
+        buy_one=lambda: (lambda *_args, **_kwargs: advance()),
+        quarantine=lambda: (lambda *_args, **_kwargs: None),
+        consume=lambda: (lambda *_args, **_kwargs: None),
+        defer=lambda: (lambda *_args, **_kwargs: None),
+    )
+    early_result = _drain_generator_return(
+        module._early_kit_authorization.execute_early_kit_prerequisite(
+            module.PlanResult(storage_transfers=[kit_transfer]),
+            "normal_salvage",
+            module.EarlyKitExecutionState(),
+            set(),
+            io=kit_io,
+        )
+    )
+    _expect(
+        early_result.xunlai_failed and not early_result.acquired and not merchant_calls,
+        f"Unsettled early-kit withdrawal must not acquire or immediately fall through to merchant purchase: {early_result!r}",
+    )
+
+    shortcut_item = types.SimpleNamespace(item_id=77, model_id=921, quantity=40)
+
+    def shortcut_widget(
+        outcomes: list[Any],
+        *,
+        feedbacks: list[str] | None = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        widget = object.__new__(module.MerchantRulesWidget)
+        state: dict[str, Any] = {
+            "execute_calls": [],
+            "cleared": [],
+            "material_source_reads": 0,
+            "capacity_reads": 0,
+        }
+        outcome_iter = iter(outcomes)
+        feedback_iter = iter(feedbacks or [])
+        capacity_values = [4, 2] if len(outcomes) > 1 else [4]
+
+        def execute_stub(
+            transfers: list[Any],
+            *,
+            phase_label: str,
+        ) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            state["execute_calls"].append(
+                (phase_label, [int(getattr(transfer, "quantity", 0)) for transfer in transfers])
+            )
+            state["cleared"].append(not hasattr(widget, "_last_storage_phase_feedback"))
+            try:
+                feedback = next(feedback_iter, "")
+            except StopIteration:
+                feedback = ""
+            if feedback:
+                widget._append_storage_phase_feedback(feedback)
+            return next(outcome_iter)
+
+        def mark_dirty(message: str = "") -> None:
+            widget._preview_session.preview_ready = False
+            if message:
+                widget.status_message = message
+
+        widget.status_message = ""
+        widget._preview_session = types.SimpleNamespace(preview_ready=True)
+        widget._execute_storage_transfers = execute_stub
+        widget._mark_preview_dirty = mark_dirty
+        widget._get_inventory_shortcut_live_item_for_action = lambda *_args: (shortcut_item, "")
+        widget._is_inventory_shortcut_material_withdraw_candidate = lambda _item: True
+        widget._is_inventory_shortcut_xunlai_pane_withdraw_candidate = lambda _item: True
+        widget._is_storage_open = lambda: True
+        widget._get_inventory_shortcut_material_withdraw_capacity = lambda _item: (
+            state.__setitem__("capacity_reads", state["capacity_reads"] + 1)
+            or capacity_values[min(state["capacity_reads"] - 1, len(capacity_values) - 1)]
+        )
+        widget._get_inventory_shortcut_xunlai_pane_material_sources = lambda _item: [shortcut_item]
+
+        def material_sources(_item: object) -> list[Any] | None:
+            state["material_source_reads"] += 1
+            return [shortcut_item]
+
+        widget._get_inventory_shortcut_material_storage_material_sources = material_sources
+        widget._clear_inventory_shortcut_material_storage_count_cache = lambda _reason: None
+        return widget, state
+
+    shortcut_widget_instance, shortcut_state = shortcut_widget(
+        [
+            module.ExecutionPhaseOutcome(
+                label="Right-click Combined Withdraw: Xunlai Panes",
+                measure_label="items",
+                attempted=4,
+                completed=2,
+                dispatched=4,
+                timeout_failures=2,
+            )
+        ],
+        feedbacks=[
+            "Transfer unconfirmed: Right-click Combined Withdraw: Xunlai Panes "
+            "confirmed=2 unconfirmed=2 not_queued=0; reason=the destination slot receipt was not confirmed "
+            "within the bounded wait; stopped before retry, fallback, or dependent purchase."
+        ],
+    )
+    shortcut_widget_instance._last_storage_phase_feedback = ("stale feedback",)
+    _drain_generator_return(
+        module._shortcut_storage.run_inventory_shortcut_live_both_withdraw(
+            77,
+            921,
+            "Bone",
+            io=shortcut_widget_instance._cp28_shortcut_action_io(lambda: None),
+        )
+    )
+    _expect(
+        shortcut_state["cleared"] == [True]
+        and len(shortcut_state["execute_calls"]) == 1
+        and shortcut_state["material_source_reads"] == 0
+        and "Withdrew 2 of 4 Bone from Xunlai panes; Material Storage was not touched." in shortcut_widget_instance.status_message
+        and "confirmed=2 unconfirmed=2 not_queued=0" in shortcut_widget_instance.status_message
+        and "reason=the destination slot receipt was not confirmed within the bounded wait" in shortcut_widget_instance.status_message
+        and "stale feedback" not in shortcut_widget_instance.status_message,
+        f"Shortcut preview feedback must clear stale storage feedback and surface confirmed/unconfirmed progress "
+        f"for a partial combined first source: state={shortcut_state!r}, status={shortcut_widget_instance.status_message!r}",
+    )
+
+    single_widget, single_state = shortcut_widget(
+        [
+            module.ExecutionPhaseOutcome(
+                label="Right-click Material Storage Withdraw",
+                measure_label="items",
+                attempted=4,
+                completed=0,
+                dispatched=4,
+                timeout_failures=4,
+            )
+        ],
+        feedbacks=[
+            "Transfer unconfirmed: Right-click Material Storage Withdraw confirmed=0 unconfirmed=4 "
+            "not_queued=0; reason=the destination slots could not be read during the bounded recheck; "
+            "stopped before retry, fallback, or dependent purchase."
+        ],
+    )
+    _drain_generator_return(
+        module._shortcut_storage.run_inventory_shortcut_live_material_storage_withdraw(
+            77,
+            921,
+            "Bone",
+            io=single_widget._cp28_shortcut_action_io(lambda: None),
+        )
+    )
+    _expect(
+        single_state["cleared"] == [True]
+        and "Could not confirm withdrawing Bone from Material Storage." in single_widget.status_message
+        and "confirmed=0 unconfirmed=4 not_queued=0" in single_widget.status_message
+        and "destination slots could not be read during the bounded recheck" in single_widget.status_message,
+        f"Shortcut status must surface an unconfirmed single-source withdrawal and its reason: "
+        f"state={single_state!r}, status={single_widget.status_message!r}",
+    )
+
+    combined_widget, combined_state = shortcut_widget(
+        [
+            module.ExecutionPhaseOutcome(
+                label="Right-click Combined Withdraw: Xunlai Panes",
+                measure_label="items",
+                attempted=4,
+                completed=4,
+                dispatched=4,
+            ),
+            module.ExecutionPhaseOutcome(
+                label="Right-click Combined Withdraw: Material Storage",
+                measure_label="items",
+                attempted=2,
+                completed=1,
+                dispatched=2,
+                timeout_failures=1,
+            ),
+        ],
+        feedbacks=[
+            "",
+            "Transfer unconfirmed: Right-click Combined Withdraw: Material Storage confirmed=1 unconfirmed=1 "
+            "not_queued=0; reason=the destination did not show the full expected receipt within the bounded wait; "
+            "stopped before retry, fallback, or dependent purchase.",
+        ],
+    )
+    _drain_generator_return(
+        module._shortcut_storage.run_inventory_shortcut_live_both_withdraw(
+            77,
+            921,
+            "Bone",
+            io=combined_widget._cp28_shortcut_action_io(lambda: None),
+        )
+    )
+    _expect(
+        combined_state["cleared"] == [True, True]
+        and combined_state["material_source_reads"] == 1
+        and len(combined_state["execute_calls"]) == 2
+        and "Withdrew 4 Bone from Xunlai panes and 1 of 2 from Material Storage." in combined_widget.status_message
+        and "confirmed=1 unconfirmed=1 not_queued=0" in combined_widget.status_message
+        and "the destination did not show the full expected receipt" in combined_widget.status_message,
+        f"Shortcut combined withdraw must surface second-source confirmed/unconfirmed quantities and reason: "
+        f"state={combined_state!r}, status={combined_widget.status_message!r}",
+    )
+
+    successful_widget, successful_state = shortcut_widget(
+        [
+            module.ExecutionPhaseOutcome(
+                label="Right-click Material Storage Withdraw",
+                measure_label="items",
+                attempted=4,
+                completed=4,
+                dispatched=4,
+            )
+        ]
+    )
+    _drain_generator_return(
+        module._shortcut_storage.run_inventory_shortcut_live_material_storage_withdraw(
+            77,
+            921,
+            "Bone",
+            io=successful_widget._cp28_shortcut_action_io(lambda: None),
+        )
+    )
+    _expect(
+        successful_state["execute_calls"] == [("Right-click Material Storage Withdraw", [4])]
+        and successful_widget.status_message
+        == "Withdrew 4 Bone from Material Storage. Preview again before execution."
+        and "unconfirmed=" not in successful_widget.status_message,
+        f"Fully confirmed shortcut behavior must remain unchanged: "
+        f"state={successful_state!r}, status={successful_widget.status_message!r}",
+    )
+
+    original_execute = module._storage_transfers.execute_transfers
+
+    def fake_execute_transfers(
+        _transfers: object,
+        *,
+        phase_label: str,
+        counts: Any,
+        io: Any,
+        **_kwargs: object,
+    ) -> Generator[None, None, None]:
+        if False:
+            yield None
+        counts.attempted = 4
+        counts.completed = 2
+        counts.dispatched = 4
+        counts.timeout_failures = 2
+        io.get_debug()(
+            f"{phase_label} transfer unconfirmed: item_id=73 dispatched=4 confirmed=2 unconfirmed=2 "
+            "action_attribution=False "
+            "action_attribution_reason=unexpected ACTION step 103 executed during the transfer window "
+            "destination_receipts_after_wait=unavailable(did not run); "
+            "stopped before retry, fallback, or dependent purchase"
+        )
+
+    widget = object.__new__(module.MerchantRulesWidget)
+
+    def lifecycle(*, require_service: bool) -> Generator[None, None, int]:
+        if False:
+            yield None
+        return 4
+
+    widget._wait_for_merchant_rules_lifecycle = lifecycle
+    widget._debug_log = lambda _message: None
+    widget._clear_inventory_shortcut_material_storage_count_cache = lambda _reason: None
+    widget._last_protection_feedback = ("Protection uncertain: rune evidence unavailable",)
+    module._storage_transfers.execute_transfers = fake_execute_transfers
+    try:
+        feedback_outcome = _drain_generator_return(
+            widget._execute_storage_transfers(
+                [
+                    module.PlannedStorageTransfer(
+                        direction=module.STORAGE_TRANSFER_DEPOSIT,
+                        key="item:73",
+                        label="Bone (921)",
+                        item_id=73,
+                        quantity=4,
+                        model_id=921,
+                    )
+                ],
+                phase_label="Feedback probe",
+            )
+        )
+        feedback = widget._consume_storage_phase_feedback()
+    finally:
+        module._storage_transfers.execute_transfers = original_execute
+    _expect(
+        feedback_outcome.dispatched == 4
+        and feedback_outcome.completed == 2
+        and "Protection uncertain: rune evidence unavailable" in feedback
+        and "Transfer unconfirmed: Feedback probe confirmed=2 unconfirmed=2 not_queued=0" in feedback
+        and "unexpected ACTION steps or queue changes prevented exclusive attribution" in feedback,
+        f"Widget storage feedback must preserve protection and transfer uncertainty reasons: {feedback!r}",
+    )
+
+    def execute_order_probe(
+        transfers: list[Any],
+        *,
+        unsettled_phase: str,
+    ) -> tuple[list[tuple[str, tuple[int, ...]]], list[str], Any]:
+        widget = _make_widget(module)
+        phase_calls: list[tuple[str, tuple[int, ...]]] = []
+        rune_buy_calls: list[str] = []
+        plan = module.PlanResult(
+            supported_map=True,
+            coords={
+                module.MERCHANT_TYPE_STORAGE: (1.0, 1.0),
+                module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+            },
+            rune_trader_buys=[
+                module.PlannedTraderBuy(
+                    identifier="rune:test",
+                    quantity=1,
+                    label="Test Rune",
+                )
+            ],
+            storage_transfers=list(transfers),
+            storage_exact=True,
+            xunlai_first_storage_scan_reliable=True,
+            xunlai_first_merchant_stock_targets={
+                522: "Dark Remains",
+                523: "Bone",
+            },
+            has_actions=True,
+        )
+
+        def build_plan(**_kwargs: object) -> Any:
+            return plan
+
+        def execute_storage(
+            selected: list[Any],
+            *,
+            phase_label: str,
+        ) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            models = tuple(int(getattr(transfer, "model_id", 0)) for transfer in selected)
+            phase_calls.append((phase_label, models))
+            attempted = sum(max(0, int(getattr(transfer, "quantity", 0))) for transfer in selected)
+            if unsettled_phase == "ordinary-known-failure" and phase_label == "Storage withdraws":
+                return module.ExecutionPhaseOutcome(
+                    label=phase_label,
+                    measure_label="items",
+                    attempted=attempted,
+                    completed=0,
+                    dispatched=0,
+                    load_failures=attempted,
+                )
+            if unsettled_phase == phase_label or (
+                unsettled_phase == "xunlai-first"
+                and phase_label == "Xunlai-first withdraws"
+                and models
+                and models[0] == 522
+            ):
+                return module.ExecutionPhaseOutcome(
+                    label=phase_label,
+                    measure_label="items",
+                    attempted=attempted,
+                    completed=0,
+                    dispatched=attempted,
+                    timeout_failures=attempted,
+                )
+            return module.ExecutionPhaseOutcome(
+                label=phase_label,
+                measure_label="items",
+                attempted=attempted,
+                completed=attempted,
+                dispatched=attempted,
+            )
+
+        def rune_buys(*_args: object, phase_label: str, **_kwargs: object) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            rune_buy_calls.append(phase_label)
+            return module.ExecutionPhaseOutcome(label=phase_label, measure_label="items", attempted=1, completed=1)
+
+        def empty_phase(label: str, **_kwargs: object) -> Generator[None, None, Any]:
+            if False:
+                yield None
+            return module.ExecutionPhaseOutcome(label=label)
+
+        def lifecycle(**_kwargs: object) -> Generator[None, None, int]:
+            if False:
+                yield None
+            return 7
+
+        widget._wait_for_merchant_rules_lifecycle = lifecycle
+        widget._build_plan = build_plan
+        widget._get_preview_here_availability = lambda: {
+            module.MERCHANT_TYPE_STORAGE: True,
+            module.MERCHANT_TYPE_RUNE_TRADER: True,
+        }
+        widget._get_locally_actionable_preview_counts = lambda *_args, **_kwargs: (0, 0)
+        widget._begin_execute_reservation_scope = lambda: None
+        widget._end_execute_reservation_scope = lambda _owned: None
+        widget._should_use_consumable_crafter_multi_stop_route = lambda: False
+        widget._capture_early_kit_purchase_budgets = lambda *_args, **_kwargs: None
+        widget._clamp_early_kit_merchant_buys = lambda *_args, **_kwargs: None
+        widget._filter_blocked_early_kit_xunlai_actions = lambda *_args, **_kwargs: None
+        widget._apply_deferred_early_kit_cleanups = lambda *_args, **_kwargs: None
+        widget._should_identify_before_execute = lambda: False
+        widget._has_enabled_salvage_settings = lambda: False
+        widget._has_ready_xunlai_sell_rules = lambda: False
+        widget._plan_needs_exact_storage_scan = lambda _plan: False
+        widget._pause_inventory_plus = lambda: None
+        widget._is_storage_open = lambda: True
+        widget._execute_destroy_phase = lambda *_args, **_kwargs: empty_phase("Destroys")
+        widget._execute_merchant_sell_phase = lambda *_args, **_kwargs: empty_phase("Merchant sells")
+        widget._execute_storage_transfers = execute_storage
+        widget._buy_planned_rune_trader_items = rune_buys
+
+        _drain_generator_return(widget._execute_now(local_only=True))
+        return phase_calls, rune_buy_calls, widget
+
+    ordinary_transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="ordinary:111",
+        label="Iron Sword (111)",
+        item_id=101,
+        quantity=2,
+        model_id=111,
+    )
+    first_model_transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="xunlai_first:model:522",
+        label="Dark Remains (522)",
+        item_id=102,
+        quantity=3,
+        model_id=522,
+        xunlai_first_merchant_stock=True,
+    )
+    second_model_transfer = module.PlannedStorageTransfer(
+        direction=module.STORAGE_TRANSFER_WITHDRAW,
+        key="xunlai_first:model:523",
+        label="Bone (523)",
+        item_id=103,
+        quantity=3,
+        model_id=523,
+        xunlai_first_merchant_stock=True,
+    )
+
+    phase_calls, rune_calls, _widget = execute_order_probe(
+        [ordinary_transfer, first_model_transfer, second_model_transfer],
+        unsettled_phase="Storage withdraws",
+    )
+    _expect(
+        phase_calls == [("Storage withdraws", (111,))] and not rune_calls,
+        f"An unsettled ordinary storage phase must prevent every Xunlai-first group and dependent purchase: "
+        f"phase_calls={phase_calls!r}, rune_calls={rune_calls!r}",
+    )
+
+    phase_calls, rune_calls, _widget = execute_order_probe(
+        [ordinary_transfer, first_model_transfer, second_model_transfer],
+        unsettled_phase="ordinary-known-failure",
+    )
+    _expect(
+        phase_calls
+        == [
+            ("Storage withdraws", (111,)),
+            ("Xunlai-first withdraws", (522,)),
+            ("Xunlai-first withdraws", (523,)),
+        ]
+        and rune_calls == ["Rune trader buys"],
+        f"A proven pre-dispatch ordinary failure must not be mislabeled as an unsettled move or block unrelated work: "
+        f"phase_calls={phase_calls!r}, rune_calls={rune_calls!r}",
+    )
+
+    phase_calls, rune_calls, _widget = execute_order_probe(
+        [first_model_transfer, second_model_transfer],
+        unsettled_phase="xunlai-first",
+    )
+    _expect(
+        phase_calls == [("Xunlai-first withdraws", (522,))] and not rune_calls,
+        f"An unsettled Xunlai-first model group must stop later groups and dependent purchases: "
+        f"phase_calls={phase_calls!r}, rune_calls={rune_calls!r}",
+    )
+
+    phase_calls, rune_calls, _widget = execute_order_probe(
+        [first_model_transfer, second_model_transfer],
+        unsettled_phase="",
+    )
+    _expect(
+        phase_calls
+        == [
+            ("Xunlai-first withdraws", (522,)),
+            ("Xunlai-first withdraws", (523,)),
+        ]
+        and rune_calls == ["Rune trader buys"],
+        f"Confirmed Xunlai-first groups must preserve later groups and dependent purchases: "
+        f"phase_calls={phase_calls!r}, rune_calls={rune_calls!r}",
+    )
+
+def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -> None:
+    from collections import deque
+    from datetime import datetime
+
+    original_action_queue_manager = module.ActionQueueManager
+    original_routines_wait = module.Routines.Yield.wait
+    original_item = getattr(module.GLOBAL_CACHE, "Item", None)
+    original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
+    original_pyinventory = sys.modules.get("PyInventory")
+    name_calls: list[str] = []
+    model_count_calls: list[int] = []
+
+    def forbidden_name(*_args: object, **_kwargs: object) -> str:
+        name_calls.append("name")
+        raise AssertionError("Storage confirmation observers must not request item names")
+
+    def forbidden_model_count(model_id: int) -> int:
+        model_count_calls.append(int(model_id))
+        return 10
+
+    class _World:
+        def __init__(self, *, apply_move: bool) -> None:
+            self.apply_move = apply_move
+            self.events: list[object] = []
+            self.bag_sizes = {1: 20, 2: 10, 3: 15, 4: 15, 6: 8, 8: 2}
+            self.bag_sizes.update({bag_id: 0 for bag_id in range(9, 22)})
+            self.bag_containers = {bag_id: 1000 + bag_id for bag_id in self.bag_sizes}
+            self.bag_containers[6] = 6000
+            self.unavailable_bags: set[int] = set()
+            self.bags: dict[int, dict[int, Any]] = {bag_id: {} for bag_id in self.bag_sizes}
+            self.next_item_id = 10000
+            self.pending_get_items: dict[int, list[list[Any]]] = {}
+            self.bag_count_overrides: dict[int, tuple[int, int]] = {}
+            self.disable_get_bag = False
+
+        def add(self, bag_id: int, slot: int, item_id: int, model_id: int, quantity: int) -> None:
+            self.bags[bag_id][slot] = types.SimpleNamespace(
+                item_id=item_id,
+                slot=slot,
+                model_id=model_id,
+                quantity=quantity,
+            )
+
+        def find_item(self, item_id: int) -> tuple[int, Any] | None:
+            for bag_id, entries in self.bags.items():
+                for entry in entries.values():
+                    if int(entry.item_id) == int(item_id):
+                        return bag_id, entry
+            return None
+
+        def quantity_for(self, item_id: int) -> int:
+            found = self.find_item(item_id)
+            return max(0, int(found[1].quantity)) if found is not None else 0
+
+        def model_for(self, item_id: int) -> int:
+            found = self.find_item(item_id)
+            return max(0, int(found[1].model_id)) if found is not None else 0
+
+        def move(
+            self,
+            item_id: int,
+            bag_id: int,
+            slot: int,
+            quantity: int,
+            *,
+            force_apply: bool = False,
+        ) -> None:
+            self.events.append(("move", int(item_id), int(bag_id), int(slot), int(quantity)))
+            if not self.apply_move and not force_apply:
+                return
+            found = self.find_item(item_id)
+            if found is None or quantity <= 0 or int(found[1].quantity) < quantity:
+                return
+            source_bag_id, source_entry = found
+            source_entry.quantity -= quantity
+            if source_entry.quantity <= 0:
+                self.bags[source_bag_id].pop(source_entry.slot, None)
+            destination = self.bags.setdefault(bag_id, {}).get(slot)
+            if destination is None:
+                self.next_item_id += 1
+                self.bags[bag_id][slot] = types.SimpleNamespace(
+                    item_id=self.next_item_id,
+                    slot=slot,
+                    model_id=source_entry.model_id,
+                    quantity=quantity,
+                )
+            elif int(destination.model_id) == int(source_entry.model_id):
+                destination.quantity += quantity
+            else:
+                self.bags[source_bag_id][source_entry.slot] = source_entry
+                source_entry.quantity += quantity
+
+        def get_items(self, bag_id: int) -> list[Any]:
+            pending = self.pending_get_items.get(bag_id)
+            if pending:
+                result = pending.pop(0)
+                if not pending:
+                    del self.pending_get_items[bag_id]
+                return list(result)
+            return list(self.bags.get(bag_id, {}).values())
+
+        def get_item_count(self, bag_id: int) -> int:
+            if bag_id in self.bag_count_overrides:
+                return int(self.bag_count_overrides[bag_id][0])
+            return len(self.bags.get(bag_id, {}))
+
+        def get_items_count_attribute(self, bag_id: int) -> int:
+            if bag_id in self.bag_count_overrides:
+                return int(self.bag_count_overrides[bag_id][1])
+            return len(self.bags.get(bag_id, {}))
+
+        def get_bag_snapshot(self, bag_id: int) -> Any:
+            if self.disable_get_bag:
+                return None
+            items = [
+                {
+                    "item_id": int(entry.item_id),
+                    "slot": int(entry.slot),
+                    "model_id": int(entry.model_id),
+                    "quantity": int(entry.quantity),
+                }
+                for entry in self.bags.get(bag_id, {}).values()
+            ]
+            return {
+                "id": int(bag_id),
+                "size": int(self.bag_sizes.get(bag_id, 0)),
+                "container_item": int(self.bag_containers.get(bag_id, -1)),
+                "items_count": self.get_items_count_attribute(bag_id),
+                "items": items,
+            }
+
+    class _FakeBag:
+        def __init__(self, world: _World, bag_id: int) -> None:
+            self._world = world
+            self.id = int(bag_id)
+            self.name = f"Bag_{bag_id}"
+
+        @property
+        def container_item(self) -> int:
+            return int(self._world.bag_containers.get(self.id, -1))
+
+        @property
+        def items_count(self) -> int:
+            return self._world.get_items_count_attribute(self.id)
+
+        def GetContext(self) -> None:
+            return None
+
+        def GetSize(self) -> int:
+            if self.id in self._world.unavailable_bags:
+                raise RuntimeError(f"bag {self.id} unavailable")
+            return int(self._world.bag_sizes.get(self.id, 0))
+
+        def GetItems(self) -> list[Any]:
+            if self.id in self._world.unavailable_bags:
+                raise RuntimeError(f"bag {self.id} unavailable")
+            return self._world.get_items(self.id)
+
+        def GetItemCount(self) -> int:
+            if self.id in self._world.unavailable_bags:
+                raise RuntimeError(f"bag {self.id} unavailable")
+            return self._world.get_item_count(self.id)
+
+    class _NativeInventory:
+        def __init__(self, world: _World) -> None:
+            self._world = world
+
+        def MoveItem(self, item_id: int, bag_id: int, slot: int, quantity: int = 1) -> None:
+            self._world.move(item_id, bag_id, slot, quantity)
+
+    class _CompetingInventory:
+        def __init__(self, world: _World) -> None:
+            self._world = world
+
+        def MoveItem(self, item_id: int, bag_id: int, slot: int, quantity: int = 1) -> None:
+            self._world.move(item_id, bag_id, slot, quantity, force_apply=True)
+
+    class _FakeItemCache:
+        def __init__(self, world: _World) -> None:
+            self._world = world
+            self.Properties = types.SimpleNamespace(
+                GetQuantity=world.quantity_for,
+                IsStackable=lambda _item_id: True,
+            )
+
+        def GetModelID(self, item_id: int) -> int:
+            return self._world.model_for(item_id)
+
+    bags_enum = enum.IntEnum(
+        "_StorageObserverBags",
+        {
+            "Backpack": 1,
+            "BeltPouch": 2,
+            "Bag1": 3,
+            "Bag2": 4,
+            "MaterialStorage": 6,
+            **{f"Storage{index}": 7 + index for index in range(1, 15)},
+        },
+    )
+
+    def load_queue_source() -> tuple[Any, list[int]]:
+        path = REPO_ROOT / "Py4GWCoreLib" / "py4gwcorelib_src" / "ActionQueue.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+        classes = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name in {"ActionQueue", "ActionQueueNode", "ActionQueueManager"}
+        ]
+        _expect(
+            [node.name for node in classes] == ["ActionQueue", "ActionQueueNode", "ActionQueueManager"],
+            "Observer proof must load the actual ActionQueue classes.",
+        )
+
+        class _InstantTimer:
+            def Start(self) -> None:
+                return None
+
+            def Reset(self) -> None:
+                return None
+
+            def HasElapsed(self, _threshold: int) -> bool:
+                return True
+
+        namespace: dict[str, Any] = {
+            "Timer": _InstantTimer,
+            "datetime": datetime,
+            "deque": deque,
+            "Enum": enum.Enum,
+            "__name__": "mr_storage_observer_action_queue",
+        }
+        exec(compile(ast.Module(body=classes, type_ignores=[]), str(path), "exec"), namespace)
+        manager = namespace["ActionQueueManager"]()
+        process_calls = [0]
+        original_process = manager.ProcessQueue
+
+        def observed_process(queue_name: str) -> Any:
+            process_calls[0] += 1
+            return original_process(queue_name)
+
+        manager.ProcessQueue = observed_process
+        return manager, process_calls
+
+    def load_inventory_cache_class(world: _World) -> type[Any]:
+        path = REPO_ROOT / "Py4GWCoreLib" / "GlobalCache" / "InventoryCache.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+        source_class = next(
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "InventoryCache"
+        )
+        methods = [
+            node
+            for node in source_class.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in {"_item_id", "MoveItem", "WithdrawItemFromStorage", "DepositItemToStorage"}
+        ]
+        _expect(
+            [node.name for node in methods]
+            == ["_item_id", "MoveItem", "DepositItemToStorage", "WithdrawItemFromStorage"],
+            "Observer proof must load the actual InventoryCache dispatch methods.",
+        )
+        extracted = ast.ClassDef(
+            name="_ObserverInventoryCache",
+            bases=[],
+            keywords=[],
+            body=methods,
+            decorator_list=[],
+            type_params=[],
+        )
+        pyinventory = types.SimpleNamespace(Bag=lambda bag_id, _name="": _FakeBag(world, bag_id))
+        namespace: dict[str, Any] = {
+            "PyInventory": pyinventory,
+            "Bags": bags_enum,
+            "ModelID": types.SimpleNamespace(Vial_Of_Dye=types.SimpleNamespace(value=917)),
+            "Item": types.SimpleNamespace(
+                Dye=types.SimpleNamespace(GetInfo=lambda *_args, **_kwargs: types.SimpleNamespace(dye1=types.SimpleNamespace(ToInt=lambda: 0)))
+            ),
+            "__name__": "mr_storage_observer_inventory_cache",
+        }
+        extracted_module = ast.fix_missing_locations(ast.Module(body=[extracted], type_ignores=[]))
+        exec(compile(extracted_module, str(path), "exec"), namespace)
+        return namespace["_ObserverInventoryCache"]
+
+    @contextmanager
+    def observer_environment(*, apply_move: bool = True, mode: str = "withdrawal"):
+        world = _World(apply_move=apply_move)
+        if mode == "withdrawal":
+            world.add(1, 0, 700, 222, 245)
+            world.add(8, 0, 900, 222, 40)
+        elif mode == "deposit":
+            world.add(2, 0, 73, 921, 30)
+            world.add(6, 0, 600, 921, 240)
+            world.add(8, 0, 701, 921, 245)
+        else:
+            raise AssertionError(f"Unsupported observer environment mode: {mode}")
+        manager, process_calls = load_queue_source()
+        cache_type = load_inventory_cache_class(world)
+        cache = cache_type()
+        native_inventory = _NativeInventory(world)
+        cache._action_queue_manager = manager
+        cache._inventory_instance = native_inventory
+        cache.item_cache = _FakeItemCache(world)
+        module.ActionQueueManager = lambda: manager
+        def yielding_wait(_ms: int) -> Generator[None, None, None]:
+            yield None
+
+        module.Routines.Yield.wait = yielding_wait
+        module.GLOBAL_CACHE.Inventory = types.SimpleNamespace(
+            IsStorageOpen=lambda: True,
+            OpenXunlaiWindow=lambda: None,
+            MoveItem=cache.MoveItem,
+            DepositItemToStorage=lambda item_id, Anniversary_panel=True, ammount=-1: cache.DepositItemToStorage(
+                item_id,
+                Anniversary_panel,
+                ammount,
+            ),
+            WithdrawItemFromStorage=lambda item_id, ammount=-1: cache.WithdrawItemFromStorage(item_id, ammount),
+            GetModelCount=forbidden_model_count,
+        )
+        module.GLOBAL_CACHE.Item = types.SimpleNamespace(
+            GetModelID=world.model_for,
+            Properties=types.SimpleNamespace(GetQuantity=world.quantity_for),
+            GetName=forbidden_name,
+            RequestName=forbidden_name,
+        )
+        pyinventory = types.SimpleNamespace(
+            Bag=lambda bag_id, _name="": _FakeBag(world, bag_id),
+            get_bag=world.get_bag_snapshot,
+        )
+        sys.modules["PyInventory"] = pyinventory
+        widget = object.__new__(module.MerchantRulesWidget)
+        messages: list[str] = []
+
+        def lifecycle(**_kwargs: object) -> Generator[None, None, int]:
+            if False:
+                yield None
+            return 11
+
+        widget._wait_for_merchant_rules_lifecycle = lifecycle
+        widget._debug_log = messages.append
+        widget._clear_inventory_shortcut_material_storage_count_cache = lambda _reason: None
+        widget._get_inventory_stack_quantities = lambda item_ids: {
+            int(item_id): world.quantity_for(int(item_id))
+            for item_id in item_ids
+            if world.quantity_for(int(item_id)) > 0
+        }
+        widget._is_live_material_item = (
+            lambda item_id, *, model_id=0: int(model_id or world.model_for(int(item_id))) == 921
+        )
+        yield types.SimpleNamespace(
+            world=world,
+            manager=manager,
+            queue_node=manager.GetQueue("ACTION"),
+            action_queue=manager.GetQueue("ACTION").action_queue,
+            process_calls=process_calls,
+            cache=cache,
+            native_inventory=native_inventory,
+            competing_inventory=_CompetingInventory(world),
+            pyinventory=pyinventory,
+            widget=widget,
+            messages=messages,
+        )
+
+    def withdrawal_transfer(*, model_id: int = 222) -> Any:
+        return module.PlannedStorageTransfer(
+            direction=module.STORAGE_TRANSFER_WITHDRAW,
+            key="storage:model:222",
+            label="Bone (222)",
+            item_id=900,
+            quantity=10,
+            model_id=model_id,
+        )
+
+    try:
+        upkeeper_source = (
+            REPO_ROOT / "Widgets" / "System" / "Environment Upkeeper.py"
+        ).read_text(encoding="utf-8")
+        _expect(
+            upkeeper_source.index("for routine in GLOBAL_CACHE.Coroutines[:]")
+            < upkeeper_source.index('action_queue_manager.ProcessQueue("ACTION")'),
+            "Environment Upkeeper must advance coroutines before it processes ACTION.",
+        )
+
+        class _UnnamedAction:
+            def __init__(self, world: Any) -> None:
+                self._world = world
+
+            def __call__(self) -> None:
+                self._world.events.append("unrelated")
+
+        with observer_environment(apply_move=True) as env:
+            env.manager.AddAction("ACTION", _UnnamedAction(env.world))
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Normal withdrawal after unrelated work",
+            )
+            _expect(
+                next(generator) is None,
+                "MR must pause for a preexisting unrelated ACTION to settle before dispatch.",
+            )
+            _expect(
+                len(env.action_queue.queue) == 1
+                and len(env.action_queue._step_ids) == 1
+                and env.process_calls[0] == 0
+                and env.world.bags[1][0].quantity == 245,
+                "Pre-dispatch settlement must not clear, consume, or stringify unrelated ACTION work.",
+            )
+            env.manager.ProcessQueue("ACTION")
+            _expect(
+                env.world.events == ["unrelated"]
+                and env.action_queue.is_empty(),
+                "Environment Upkeeper processes the unrelated ACTION normally before MR dispatch.",
+            )
+            _expect(
+                next(generator) is None,
+                "MR must pause at its captured ACTION step window after dispatch.",
+            )
+            names = list(env.queue_node.GetAllActionNames())
+            first_step_id = env.action_queue.get_next_step_id()
+            _expect(
+                names == ["MoveItem,900,1,0,5", "MoveItem,900,1,1,5"]
+                and first_step_id == 1
+                and env.action_queue.get_last_step_id() == 0
+                and env.world.bags[1][0].quantity == 245
+                and 1 not in env.world.bags[1],
+                f"Capture must bind exact new step IDs after unrelated work settles: names={names!r}, "
+                f"next={first_step_id!r}, last={env.action_queue.get_last_step_id()!r}",
+            )
+            for _ in range(2):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and env.action_queue.get_last_step_id() == 2
+                and env.world.bags[1][0].quantity == 250
+                and env.world.bags[1][1].quantity == 5
+                and env.world.events
+                == [
+                    "unrelated",
+                    ("move", 900, 1, 0, 5),
+                    ("move", 900, 1, 1, 5),
+                ]
+                and any(
+                    "destination_receipts_after_wait=10 destination_queued=10" in message
+                    for message in env.messages
+                ),
+                f"Preexisting unrelated ACTION work must settle cleanly and preserve normal MR receipt attribution: "
+                f"outcome={outcome!r}, events={env.world.events!r}, destination={env.world.bags[1]!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer(model_id=0)],
+                phase_label="Unmodeled queue proof",
+            )
+            _expect(next(generator) is None, "Unmodeled queue proof must pause at captured ACTION steps.")
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched) == (10, 10),
+                f"Capture may resolve the live model without a native item-name request: "
+                f"outcome={outcome!r}, messages={env.messages!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Captured-step timeout proof",
+            )
+            _expect(next(generator) is None, "Timeout proof must pause before captured ACTION steps run.")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 10, 10)
+                and len(env.queue_node.GetAllActionNames()) == 2
+                and any(
+                    "action_attribution=False" in message and "timed out" in message
+                    for message in env.messages
+                ),
+                f"Captured ACTION timeout must not consume the queue or confirm movement: "
+                f"outcome={outcome!r}, queue={env.queue_node.GetAllActionNames()!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            original_withdraw = env.cache.WithdrawItemFromStorage
+            provider_calls: list[int] = []
+
+            def withdraw_then_raise(item_id: int, ammount: int = -1) -> bool:
+                provider_calls.append(int(item_id))
+                original_withdraw(item_id, ammount)
+                raise RuntimeError("exception after physical queue append")
+
+            module.GLOBAL_CACHE.Inventory.WithdrawItemFromStorage = withdraw_then_raise
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Exception proof",
+            )
+            _expect(next(generator) is None, "Exception proof must capture after the provider raises.")
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and provider_calls == [900]
+                and any(
+                    "dispatch_error=exception after physical queue append" in message
+                    for message in env.messages
+                ),
+                f"A post-enqueue exception must reuse captured steps and never dispatch twice: "
+                f"outcome={outcome!r}, provider_calls={provider_calls!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Incomplete cache proof",
+            )
+            _expect(next(generator) is None, "Incomplete-cache proof must pause at captured ACTION steps.")
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 10, 10)
+                and not model_count_calls
+                and any(
+                    "destination_receipts_after_wait=0 destination_queued=10" in message
+                    for message in env.messages
+                ),
+                f"Same-scope model counts must not substitute for exact destination receipts: "
+                f"outcome={outcome!r}, model_count_calls={model_count_calls!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            competing_transfer = replace(withdrawal_transfer(), quantity=5)
+            env.manager.AddAction("ACTION", env.competing_inventory.MoveItem, 900, 1, 0, 5)
+            generator = env.widget._execute_storage_transfers(
+                [competing_transfer],
+                phase_label="Preexisting competing ACTION",
+            )
+            _expect(
+                next(generator) is None,
+                "Preexisting competing ACTION must be allowed to settle before MR dispatch.",
+            )
+            _expect(
+                len(env.queue_node.GetAllActionNames()) == 1
+                and env.world.bags[1][0].quantity == 245,
+                "MR must not append its MoveItem ahead of a preexisting competing ACTION.",
+            )
+            env.manager.ProcessQueue("ACTION")
+            _expect(
+                env.world.bags[1][0].quantity == 250,
+                "Preexisting competing ACTION should create its own destination gain before MR dispatch.",
+            )
+            _expect(next(generator) is None, "MR must pause at its own captured ACTION step.")
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 5, 5)
+                and env.world.bags[1][0].quantity == 250
+                and any(
+                    "destination_receipts_after_wait=0 destination_queued=5" in message
+                    for message in env.messages
+                ),
+                f"A preexisting competing ACTION gain must not be attributed to the no-op MR move: "
+                f"outcome={outcome!r}, destination={env.world.bags[1]!r}, messages={env.messages[-3:]!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            competing_transfer = replace(withdrawal_transfer(), quantity=5)
+            generator = env.widget._execute_storage_transfers(
+                [competing_transfer],
+                phase_label="Later competing ACTION",
+            )
+            _expect(next(generator) is None, "Later competing ACTION proof must pause at captured steps.")
+            _expect(
+                env.queue_node.GetAllActionNames() == ["MoveItem,900,1,0,5"],
+                f"MR must capture its single pending MoveItem before the later competitor: "
+                f"{env.queue_node.GetAllActionNames()!r}",
+            )
+            env.manager.AddAction("ACTION", env.competing_inventory.MoveItem, 900, 1, 0, 5)
+            _expect(
+                env.queue_node.GetAllActionNames()
+                == ["MoveItem,900,1,0,5", "MoveItem,900,1,0,5"],
+                "Later competing ACTION must remain queued after MR's captured action.",
+            )
+            _expect(
+                next(generator) is None,
+                "Later queue growth must stop MR's attribution wait before destination recheck.",
+            )
+            _expect(
+                len(env.queue_node.GetAllActionNames()) == 2
+                and env.process_calls[0] == 0
+                and any("action_attribution=False" in message for message in env.messages),
+                f"MR must reject later queue growth without consuming or clearing it: "
+                f"queue={env.queue_node.GetAllActionNames()!r}, process_calls={env.process_calls!r}, "
+                f"messages={env.messages[-3:]!r}",
+            )
+            for _ in range(2):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 5, 5)
+                and env.world.bags[1][0].quantity == 250,
+                f"The later competing ACTION may execute normally, but MR must not attribute its gain: "
+                f"outcome={outcome!r}, destination={env.world.bags[1]!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            env.world.bags[1][0].quantity = 5
+            partial_transfer = replace(withdrawal_transfer(), quantity=5)
+            original_withdraw = env.cache.WithdrawItemFromStorage
+
+            def withdraw_then_partial_read(item_id: int, ammount: int = -1) -> bool:
+                result = original_withdraw(item_id, ammount)
+                env.world.pending_get_items[1] = [[]]
+                return result
+
+            module.GLOBAL_CACHE.Inventory.WithdrawItemFromStorage = withdraw_then_partial_read
+            generator = env.widget._execute_storage_transfers(
+                [partial_transfer],
+                phase_label="Partial bag probe",
+            )
+            _expect(
+                next(generator) is None,
+                "Partial bag proof must stop the unconfirmed path before confirmation.",
+            )
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 5, 5)
+                and env.world.bags[1][0].quantity == 5
+                and any(
+                    "item list is incomplete" in message
+                    for message in env.messages
+                ),
+                f"A partial BEFORE snapshot must not turn existing quantity 5 into a gain: "
+                f"outcome={outcome!r}, destination={env.world.bags[1]!r}, messages={env.messages[-5:]!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            snapshot = env.widget._snapshot_storage_action_queue()
+            _expect(
+                snapshot is not None and snapshot.observed and snapshot.empty and snapshot.names == (),
+                f"Empty ACTION snapshot must be explicit: {snapshot!r}",
+            )
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 99, 5)
+            unavailable_slot = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not unavailable_slot.observed
+                and "destination slot 1:99 is unavailable" in unavailable_slot.reason
+                and env.queue_node.GetAllActionNames() == ["MoveItem,900,1,99,5"],
+                f"Missing or unavailable destination slots must fail closed without consuming the queue: "
+                f"assignment={unavailable_slot!r}, queue={env.queue_node.GetAllActionNames()!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.world.unavailable_bags.add(1)
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            unavailable_bag = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not unavailable_bag.observed
+                and "destination BEFORE state unavailable for 1:0" in unavailable_bag.reason
+                and "bag 1 unavailable" in unavailable_bag.reason,
+                f"An unavailable destination bag must fail closed without consuming the queue: {unavailable_bag!r}",
+            )
+            env.world.unavailable_bags.remove(1)
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            duplicate_probe = env.world.get_items(1)[0]
+            env.world.pending_get_items[1] = [[duplicate_probe, duplicate_probe]]
+            duplicate_observation = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not duplicate_observation.observed
+                and "returned slot 0 more than once" in duplicate_observation.reason,
+                f"Duplicate destination-slot entries must fail closed: {duplicate_observation!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            valid_probe = env.world.get_items(1)[0]
+            env.world.pending_get_items[1] = [
+                [
+                    valid_probe,
+                    types.SimpleNamespace(slot=1, item_id=0, model_id=0, quantity=0),
+                ]
+            ]
+            malformed_observation = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not malformed_observation.observed
+                and "malformed item evidence" in malformed_observation.reason,
+                f"Malformed entries anywhere in a bag observation must fail closed: {malformed_observation!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            env.world.bag_count_overrides[1] = (2, 1)
+            count_mismatch = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            env.world.bag_count_overrides.pop(1, None)
+            _expect(
+                not count_mismatch.observed
+                and "GetItemCount()=2 disagrees with items_count=1" in count_mismatch.reason,
+                f"GetItemCount and items_count disagreement must fail closed: {count_mismatch!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            original_get_bag = env.pyinventory.get_bag
+            env.pyinventory.get_bag = lambda bag_id: {
+                **original_get_bag(bag_id),
+                "items": [],
+            }
+            inconsistent_observation = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            env.pyinventory.get_bag = original_get_bag
+            _expect(
+                not inconsistent_observation.observed
+                and "Bag.GetItems() and get_bag() entries disagree" in inconsistent_observation.reason,
+                f"Independent bag list disagreement must fail closed: {inconsistent_observation!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            env.world.bag_count_overrides[1] = (0, 0)
+            env.pyinventory.get_bag = None
+            count_zero_without_evidence = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            env.pyinventory.get_bag = original_get_bag
+            env.world.bag_count_overrides.pop(1, None)
+            _expect(
+                not count_zero_without_evidence.observed
+                and "no independent bag snapshot is available" in count_zero_without_evidence.reason,
+                f"An unexplained zero item count must not stand alone as completeness proof: "
+                f"{count_zero_without_evidence!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            env.world.bag_count_overrides[1] = (0, 0)
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Zero-count corroboration",
+            )
+            _expect(next(generator) is None, "Zero-count corroboration must pause at captured ACTION steps.")
+            for _ in range(len(env.queue_node.GetAllActionNames())):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0),
+                f"Known lower/zero count metadata must not break normal transfers when both bag APIs agree: "
+                f"outcome={outcome!r}, messages={env.messages[-4:]!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            snapshot = env.widget._snapshot_storage_action_queue()
+            _expect(snapshot is not None, "Container-change proof needs an empty snapshot.")
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            assignment = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                assignment.observed
+                and assignment.receipts[0].bag_container_item == 1001
+                and assignment.before_quantities == (245,),
+                f"Destination capture must retain exact slot identity and BEFORE quantity: {assignment!r}",
+            )
+            env.world.bag_containers[1] = 2002
+            env.manager.ProcessQueue("ACTION")
+            changed_scope = _drain_generator_return(
+                env.widget._wait_for_storage_destination_observation(
+                    assignment,
+                    5,
+                    timeout_ms=0,
+                    step_ms=1,
+                )
+            )
+            _expect(
+                not changed_scope.reached
+                and changed_scope.observation.observed
+                and changed_scope.observation.quantity == 0,
+                f"Changed bag-container scope must reject an otherwise positive slot quantity: {changed_scope!r}",
+            )
+
+        with observer_environment(apply_move=True, mode="deposit") as env:
+            env.widget._is_live_material_item = lambda *_args, **_kwargs: False
+            deposit = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="right_click:73",
+                label="Bone (921)",
+                item_id=73,
+                quantity=10,
+                model_id=921,
+            )
+            generator = env.widget._execute_storage_transfers(
+                [deposit],
+                phase_label="Normal deposit",
+            )
+            _expect(next(generator) is None, "Normal deposit must pause at captured ACTION steps.")
+            _expect(
+                env.queue_node.GetAllActionNames()
+                == ["MoveItem,73,8,0,5", "MoveItem,73,8,1,5"],
+                f"Normal deposit must queue exact regular-storage MoveItem receipts: "
+                f"{env.queue_node.GetAllActionNames()!r}",
+            )
+            for _ in range(2):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and env.world.bags[6][0].quantity == 240
+                and env.world.bags[8][0].quantity == 250
+                and env.world.bags[8][1].quantity == 5,
+                f"Normal regular-storage deposit must remain successful: "
+                f"outcome={outcome!r}, material={env.world.bags[6]!r}, storage={env.world.bags[8]!r}",
+            )
+
+        with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bags[6][0].quantity = 250
+            deposit = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="right_click:73",
+                label="Bone (921)",
+                item_id=73,
+                quantity=10,
+                model_id=921,
+            )
+            env.world.events.clear()
+            generator = env.widget._execute_storage_transfers(
+                [deposit],
+                phase_label="Reported-full material fallback",
+            )
+            _expect(next(generator) is None, "Reported-full material fallback must pause at captured ACTION steps.")
+            _expect(
+                env.queue_node.GetAllActionNames()
+                == ["MoveItem,73,8,0,5", "MoveItem,73,8,1,5"]
+                and all("move" not in str(event) or event[2] != 6 for event in env.world.events),
+                f"Reported-full Material Storage must dispatch only the regular-storage fallback: "
+                f"queue={env.queue_node.GetAllActionNames()!r}, events={env.world.events!r}",
+            )
+            for _ in range(2):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and env.world.bags[6][0].quantity == 250
+                and env.world.bags[8][0].quantity == 250
+                and env.world.bags[8][1].quantity == 5,
+                f"Reported-full material fallback must confirm the regular-storage receipts: "
+                f"outcome={outcome!r}, events={env.world.events!r}, storage={env.world.bags[8]!r}",
+            )
+
+        with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bags[6][0].quantity = 240
+            deposit = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="right_click:73",
+                label="Bone (921)",
+                item_id=73,
+                quantity=25,
+                model_id=921,
+            )
+            env.world.events.clear()
+            generator = env.widget._execute_storage_transfers(
+                [deposit],
+                phase_label="Material fallback remainder",
+            )
+            _expect(next(generator) is None, "Material bounded move must pause at captured ACTION steps.")
+            _expect(
+                env.queue_node.GetAllActionNames() == ["MoveItem,73,6,0,10"]
+                and env.world.bags[6][0].quantity == 240,
+                f"Material phase must enqueue only its bounded exact target: "
+                f"queue={env.queue_node.GetAllActionNames()!r}, material={env.world.bags[6]!r}",
+            )
+            env.manager.ProcessQueue("ACTION")
+            _expect(
+                env.world.bags[6][0].quantity == 250
+                and env.world.events == [("move", 73, 6, 0, 10)],
+                f"Physical material dispatch must execute exactly once: events={env.world.events!r}",
+            )
+            _expect(
+                next(generator) is None,
+                "Confirmed material move must pause again for the regular remainder.",
+            )
+            _expect(
+                env.queue_node.GetAllActionNames() == ["MoveItem,73,8,0,5", "MoveItem,73,8,1,10"],
+                f"Confirmed material receipt must allow only the regular-storage remainder: "
+                f"queue={env.queue_node.GetAllActionNames()!r}",
+            )
+            for _ in range(2):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (25, 25, 0)
+                and env.world.bags[6][0].quantity == 250
+                and env.world.bags[8][0].quantity == 250
+                and env.world.bags[8][1].quantity == 10
+                and env.world.events
+                == [
+                    ("move", 73, 6, 0, 10),
+                    ("move", 73, 8, 0, 5),
+                    ("move", 73, 8, 1, 10),
+                ],
+                f"Only a confirmed bounded material receipt may permit regular fallback for the remainder: "
+                f"outcome={outcome!r}, events={env.world.events!r}, material={env.world.bags[6]!r}, "
+                f"storage={env.world.bags[8]!r}, messages={env.messages[-5:]!r}",
+            )
+
+        _expect(not name_calls, "Storage confirmation observers made a native name request.")
+        # The earlier queue-name-only scenarios remain below as frozen predecessor coverage;
+        # the R3 scenarios above replace their registration.
+        return
+
+        with observer_environment(apply_move=True) as env:
+            def prefix_action() -> None:
+                env.world.events.append("prefix")
+
+            def trailing_action() -> None:
+                env.world.events.append("trailing")
+
+            env.manager.AddAction("ACTION", prefix_action)
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Queue proof",
+            )
+            _expect(next(generator) is None, "Queue proof must pause at the bounded ACTION wait.")
+            captured_declared = list(env.manager.GetAllActionNames("ACTION"))
+            _expect(
+                captured_declared
+                == [
+                    "prefix_action",
+                    "MoveItem,900,1,0,5",
+                    "MoveItem,900,1,1,5",
+                ],
+                f"Snapshot capture must preserve the existing prefix and exact appended MoveItem order: "
+                f"{captured_declared!r}",
+            )
+            _expect(
+                env.process_calls[0] == 0
+                and env.world.bags[1][0].quantity == 245
+                and 1 not in env.world.bags[1],
+                f"Capture must run before ACTION processing even when the queue timer is already expired: "
+                f"process_calls={env.process_calls!r}, destination={env.world.bags[1]!r}",
+            )
+
+            env.manager.AddAction("ACTION", trailing_action)
+            _expect(
+                env.manager.GetAllActionNames("ACTION")[-1] == "trailing_action",
+                "A later coroutine append must remain behind the captured tail instead of being consumed by MR.",
+            )
+            for _ in range(4):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and env.world.bags[1][0].quantity == 250
+                and env.world.bags[1][1].quantity == 5
+                and env.world.events
+                == [
+                    "prefix",
+                    ("move", 900, 1, 0, 5),
+                    ("move", 900, 1, 1, 5),
+                    "trailing",
+                ]
+                and any(
+                    "destination_receipts_after_wait=10 destination_queued=10" in message
+                    for message in env.messages
+                ),
+                f"Physical ACTION dispatch must be observed without consuming, reordering, or racing it: "
+                f"outcome={outcome!r}, events={env.world.events!r}, destination={env.world.bags[1]!r}, "
+                f"messages={env.messages[-1:]!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer(model_id=0)],
+                phase_label="Unmodeled queue proof",
+            )
+            _expect(next(generator) is None, "Unmodeled queue proof must pause at the ACTION wait.")
+            for _ in range(len(env.manager.GetAllActionNames("ACTION"))):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched) == (10, 10),
+                f"Capture may resolve the live model without a native item-name request: "
+                f"outcome={outcome!r}, messages={env.messages!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Timeout proof",
+            )
+            _expect(next(generator) is None, "Timeout proof must pause while ACTION remains queued.")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 10, 10)
+                and len(env.manager.GetAllActionNames("ACTION")) == 2
+                and any("queue_cleared=False" in message for message in env.messages),
+                f"Queue timeout must not consume the queue or confirm movement: "
+                f"outcome={outcome!r}, queue={env.manager.GetAllActionNames('ACTION')!r}, "
+                f"messages={env.messages[-3:]!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            original_withdraw = env.cache.WithdrawItemFromStorage
+            provider_calls: list[int] = []
+
+            def withdraw_then_raise(item_id: int, ammount: int = -1) -> bool:
+                provider_calls.append(int(item_id))
+                result = original_withdraw(item_id, ammount)
+                raise RuntimeError("exception after physical queue append")
+
+            module.GLOBAL_CACHE.Inventory.WithdrawItemFromStorage = withdraw_then_raise
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Exception proof",
+            )
+            _expect(next(generator) is None, "Exception proof must capture after the provider raises.")
+            for _ in range(len(env.manager.GetAllActionNames("ACTION"))):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and provider_calls == [900]
+                and any(
+                    "dispatch_error=exception after physical queue append" in message
+                    for message in env.messages
+                ),
+                f"A post-enqueue exception must reuse the captured receipt and never dispatch twice: "
+                f"outcome={outcome!r}, provider_calls={provider_calls!r}, messages={env.messages[-3:]!r}",
+            )
+
+        with observer_environment(apply_move=False) as env:
+            generator = env.widget._execute_storage_transfers(
+                [withdrawal_transfer()],
+                phase_label="Incomplete cache proof",
+            )
+            _expect(next(generator) is None, "Incomplete-cache proof must pause at the ACTION wait.")
+            for _ in range(len(env.manager.GetAllActionNames("ACTION"))):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (0, 10, 10)
+                and not model_count_calls
+                and any(
+                    "destination_receipts_after_wait=0 destination_queued=10" in message
+                    for message in env.messages
+                ),
+                f"Same-scope model counts must not substitute for exact destination receipts: "
+                f"outcome={outcome!r}, model_count_calls={model_count_calls!r}, messages={env.messages[-3:]!r}",
+            )
+
+        with observer_environment(apply_move=True) as env:
+            snapshot = env.widget._snapshot_storage_action_queue()
+            _expect(snapshot == (), f"Empty ACTION snapshot must be explicit: {snapshot!r}")
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 99, 5)
+            unavailable_slot = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not unavailable_slot.observed
+                and "destination slot 1:99 is unavailable" in unavailable_slot.reason
+                and env.manager.GetAllActionNames("ACTION") == ["MoveItem,900,1,99,5"],
+                f"Missing or unavailable destination slots must fail closed without consuming the queue: "
+                f"assignment={unavailable_slot!r}, queue={env.manager.GetAllActionNames('ACTION')!r}",
+            )
+
+            env.manager.ResetQueue("ACTION")
+            env.world.unavailable_bags.add(1)
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            unavailable_bag = env.widget._capture_pending_storage_destination(
+                (),
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                not unavailable_bag.observed
+                and "destination BEFORE state unavailable for 1:0" in unavailable_bag.reason
+                and "bag 1 unavailable" in unavailable_bag.reason
+                and env.manager.GetAllActionNames("ACTION") == ["MoveItem,900,1,0,5"],
+                f"An unavailable destination bag must fail closed without consuming the queue: "
+                f"assignment={unavailable_bag!r}, queue={env.manager.GetAllActionNames('ACTION')!r}",
+            )
+            env.world.unavailable_bags.remove(1)
+
+            env.manager.ResetQueue("ACTION")
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            assignment = env.widget._capture_pending_storage_destination(
+                (),
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            _expect(
+                assignment.observed
+                and assignment.receipts[0].bag_container_item == 1001
+                and assignment.before_quantities == (245,),
+                f"Destination capture must retain exact slot identity and BEFORE quantity: {assignment!r}",
+            )
+            env.world.bag_containers[1] = 2002
+            env.manager.ProcessQueue("ACTION")
+            changed_scope = _drain_generator_return(
+                env.widget._wait_for_storage_destination_observation(
+                    assignment,
+                    5,
+                    timeout_ms=0,
+                    step_ms=1,
+                )
+            )
+            _expect(
+                not changed_scope.reached
+                and changed_scope.observation.observed
+                and changed_scope.observation.quantity == 0,
+                f"Changed bag-container scope must reject an otherwise positive slot quantity: {changed_scope!r}",
+            )
+
+        with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bags[6][0].quantity = 250
+            deposit = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="right_click:73",
+                label="Bone (921)",
+                item_id=73,
+                quantity=10,
+                model_id=921,
+            )
+            env.world.events.clear()
+            generator = env.widget._execute_storage_transfers(
+                [deposit],
+                phase_label="Reported-full material fallback",
+            )
+            _expect(next(generator) is None, "Reported-full material fallback must pause at ACTION.")
+            _expect(
+                all("move" not in str(event) or event[2] != 6 for event in env.world.events),
+                f"Reported-full Material Storage must not receive a speculative material MoveItem: {env.world.events!r}",
+            )
+            for _ in range(len(env.manager.GetAllActionNames("ACTION"))):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (10, 10, 0)
+                and env.world.bags[6][0].quantity == 250
+                and env.world.bags[8][0].quantity == 250
+                and env.world.bags[8][1].quantity == 5,
+                f"Reported-full material fallback must dispatch directly to regular storage and confirm every slot: "
+                f"outcome={outcome!r}, events={env.world.events!r}, material={env.world.bags[6]!r}, "
+                f"storage={env.world.bags[8]!r}",
+            )
+
+        with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bags[6][0].quantity = 240
+            deposit = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="right_click:73",
+                label="Bone (921)",
+                item_id=73,
+                quantity=25,
+                model_id=921,
+            )
+            env.world.events.clear()
+            generator = env.widget._execute_storage_transfers(
+                [deposit],
+                phase_label="Material fallback remainder",
+            )
+            _expect(next(generator) is None, "Material bounded move must pause at ACTION before fallback.")
+            _expect(
+                env.manager.GetAllActionNames("ACTION") == ["MoveItem,73,6,0,10"]
+                and env.world.bags[6][0].quantity == 240,
+                f"Material phase must enqueue only its bounded exact target before awaiting receipt: "
+                f"queue={env.manager.GetAllActionNames('ACTION')!r}, material={env.world.bags[6]!r}",
+            )
+            env.manager.ProcessQueue("ACTION")
+            _expect(
+                env.world.bags[6][0].quantity == 250
+                and env.world.events == [("move", 73, 6, 0, 10)],
+                f"Physical material dispatch must execute exactly once: events={env.world.events!r}",
+            )
+            _expect(next(generator) is None, "Confirmed material move must pause again for the regular remainder.")
+            _expect(
+                env.manager.GetAllActionNames("ACTION")
+                == ["MoveItem,73,8,0,5", "MoveItem,73,8,1,10"],
+                f"Confirmed material receipt must allow only the regular-storage remainder: "
+                f"queue={env.manager.GetAllActionNames('ACTION')!r}",
+            )
+            for _ in range(len(env.manager.GetAllActionNames("ACTION"))):
+                env.manager.ProcessQueue("ACTION")
+            outcome = _drain_generator_return(generator)
+            _expect(
+                (outcome.completed, outcome.dispatched, outcome.timeout_failures) == (25, 25, 0)
+                and env.world.bags[6][0].quantity == 250
+                and env.world.bags[8][0].quantity == 250
+                and env.world.bags[8][1].quantity == 10
+                and env.world.events
+                == [
+                    ("move", 73, 6, 0, 10),
+                    ("move", 73, 8, 0, 5),
+                    ("move", 73, 8, 1, 10),
+                ],
+                f"Only a confirmed bounded material receipt may permit regular fallback for the remainder: "
+                f"outcome={outcome!r}, events={env.world.events!r}, material={env.world.bags[6]!r}, "
+                f"storage={env.world.bags[8]!r}, messages={env.messages!r}",
+            )
+
+        _expect(not name_calls, "Storage confirmation observers made a native name request.")
+    finally:
+        module.ActionQueueManager = original_action_queue_manager
+        module.Routines.Yield.wait = original_routines_wait
+        if original_item is None:
+            if hasattr(module.GLOBAL_CACHE, "Item"):
+                delattr(module.GLOBAL_CACHE, "Item")
+        else:
+            module.GLOBAL_CACHE.Item = original_item
+        if original_inventory is None:
+            if hasattr(module.GLOBAL_CACHE, "Inventory"):
+                delattr(module.GLOBAL_CACHE, "Inventory")
+        else:
+            module.GLOBAL_CACHE.Inventory = original_inventory
+        if original_pyinventory is None:
+            sys.modules.pop("PyInventory", None)
+        else:
+            sys.modules["PyInventory"] = original_pyinventory
+
+
+def _test_mr_storage_transfer_confirmation_execute_handoff_gate(module: types.ModuleType) -> None:
+    def yielding_wait(_milliseconds: int) -> Generator[None, None, None]:
+        if False:
+            yield None
+
+    original_execute_transfers = module._storage_transfers.execute_transfers
+    original_wait = module.Routines.Yield.wait
+    module.Routines.Yield.wait = yielding_wait
+    try:
+        def run_probe(mode: str) -> dict[str, Any]:
+            widget = _make_widget(module)
+            transfer_calls: list[tuple[str, tuple[int, ...]]] = []
+            merchant_sell_calls: list[str] = []
+            rune_buy_calls: list[str] = []
+            build_calls: list[bool] = []
+
+            prepull_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_WITHDRAW,
+                key="xunlai_sell:test:522",
+                label="Dark Remains (522)",
+                item_id=4242,
+                quantity=4,
+                model_id=522,
+            )
+            ordinary_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_WITHDRAW,
+                key="ordinary:111",
+                label="Iron Sword (111)",
+                item_id=101,
+                quantity=2,
+                model_id=111,
+            )
+            first_model_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_WITHDRAW,
+                key="xunlai_first:model:522",
+                label="Dark Remains (522)",
+                item_id=102,
+                quantity=3,
+                model_id=522,
+                xunlai_first_merchant_stock=True,
+            )
+            second_model_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_WITHDRAW,
+                key="xunlai_first:model:523",
+                label="Bone (523)",
+                item_id=103,
+                quantity=3,
+                model_id=523,
+                xunlai_first_merchant_stock=True,
+            )
+            cleanup_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_DEPOSIT,
+                key="cleanup:104",
+                label="Iron Sword (111)",
+                item_id=104,
+                quantity=1,
+                model_id=111,
+            )
+            kit_transfer = module.PlannedStorageTransfer(
+                direction=module.STORAGE_TRANSFER_WITHDRAW,
+                key="model:2992",
+                label="Normal Salvage Kit (2992)",
+                item_id=900,
+                quantity=1,
+                model_id=2992,
+                xunlai_first_merchant_stock=True,
+            )
+            xunlai_rule = types.SimpleNamespace(include_material_storage=False)
+            plan = module.PlanResult(
+                supported_map=True,
+                coords={
+                    module.MERCHANT_TYPE_STORAGE: (1.0, 1.0),
+                    module.MERCHANT_TYPE_RUNE_TRADER: (2.0, 2.0),
+                    module.MERCHANT_TYPE_MERCHANT: (3.0, 3.0),
+                },
+                storage_transfers=[
+                    ordinary_transfer,
+                    first_model_transfer,
+                    second_model_transfer,
+                ],
+                cleanup_transfers=[cleanup_transfer],
+                rune_trader_buys=[
+                    module.PlannedTraderBuy(
+                        identifier="rune:test",
+                        quantity=1,
+                        label="Test Rune",
+                    )
+                ],
+                merchant_sales=[
+                    module.PlannedMerchantSale(
+                        item_id=4343,
+                        model_id=111,
+                        label="Iron Sword (111)",
+                        quantity_to_sell=1,
+                        retained_quantity=0,
+                    )
+                ],
+                salvage_item_ids=[2001] if mode == "early-kit-unsettled" else [],
+                storage_exact=True,
+                xunlai_first_storage_scan_reliable=True,
+                xunlai_first_merchant_stock_targets={
+                    522: "Dark Remains",
+                    523: "Bone",
+                },
+                has_actions=True,
+            )
+
+            def lifecycle(*_args: object, **_kwargs: object) -> Generator[None, None, int]:
+                if False:
+                    yield None
+                return 11
+
+            def build_plan(**kwargs: object) -> Any:
+                build_calls.append(bool(kwargs.get("cleanup_only", False)))
+                return plan
+
+            def merchant_sells(coords: object, sales: Sequence[Any]) -> Generator[None, None, Any]:
+                if False:
+                    yield None
+                if coords and sales:
+                    merchant_sell_calls.append("Merchant sells")
+                return module.ExecutionPhaseOutcome(
+                    label="Merchant sells",
+                    measure_label="items",
+                    attempted=len(sales),
+                    completed=len(sales),
+                )
+
+            def rune_buys(
+                coords: object,
+                buys: Sequence[Any],
+                *,
+                phase_label: str = "Rune trader buys",
+            ) -> Generator[None, None, Any]:
+                if False:
+                    yield None
+                if coords and buys:
+                    rune_buy_calls.append(phase_label)
+                return module.ExecutionPhaseOutcome(
+                    label=phase_label,
+                    measure_label="items",
+                    attempted=len(buys),
+                    completed=len(buys),
+                )
+
+            def fake_execute_transfers(
+                transfers: list[Any],
+                *,
+                phase_label: str,
+                counts: Any,
+                io: Any,
+                **_kwargs: object,
+            ) -> Generator[None, None, None]:
+                if False:
+                    yield None
+                models = tuple(int(getattr(transfer, "model_id", 0)) for transfer in transfers)
+                transfer_calls.append((phase_label, models))
+                attempted = sum(max(0, int(getattr(transfer, "quantity", 0))) for transfer in transfers)
+                if phase_label.startswith("Early ") and mode == "early-kit-unsettled":
+                    counts.attempted = attempted
+                    counts.dispatched = attempted
+                    counts.timeout_failures = attempted
+                    io.get_debug()(
+                        f"{phase_label} transfer unconfirmed: direction=withdraw label=Normal Salvage Kit (2992) "
+                        f"model=2992 item_id=900 requested={attempted} dispatched={attempted} confirmed=0 "
+                        f"unconfirmed={attempted} not_queued=0 destination_receipts_after_wait=unavailable "
+                        f"destination_queued={attempted}; stopped before retry, fallback, or dependent purchase"
+                    )
+                    return
+                if phase_label == "Xunlai sell pre-pull":
+                    if mode == "confirmed-pre-pull":
+                        counts.attempted = attempted
+                        counts.completed = attempted
+                        counts.dispatched = attempted
+                        return
+                    if mode == "pre-dispatch-failure":
+                        counts.attempted = attempted
+                        counts.load_failures = attempted
+                        io.get_debug()(
+                            f"{phase_label} transfer stopped before dispatch: direction=withdraw "
+                            f"label=Dark Remains (522) planned={attempted} move={attempted} "
+                            "source_read=unavailable(inventory cache incomplete)"
+                        )
+                        return
+                    if mode == "recovery-unsettled":
+                        counts.attempted = attempted
+                        counts.timeout_failures = attempted
+                        io.get_debug()(
+                            f"{phase_label} transfer stopped before dispatch: direction=withdraw "
+                            f"label=Dark Remains (522) planned={attempted} move={attempted} "
+                            "source_read=unavailable(inventory cache incomplete)"
+                        )
+                        return
+                    counts.attempted = attempted
+                    counts.dispatched = attempted
+                    counts.timeout_failures = attempted
+                    io.get_debug()(
+                        f"{phase_label} transfer unconfirmed: direction=withdraw label=Dark Remains (522) "
+                        f"model=522 item_id=4242 requested={attempted} dispatched={attempted} confirmed=0 "
+                        f"unconfirmed={attempted} not_queued=0 destination_receipts_after_wait=unavailable "
+                        f"destination_queued={attempted}; stopped before retry, fallback, or dependent purchase"
+                    )
+                    return
+                if phase_label == "Xunlai sell withdraws":
+                    counts.attempted = attempted
+                    if mode == "recovery-unsettled":
+                        counts.dispatched = attempted
+                        counts.timeout_failures = attempted
+                        io.get_debug()(
+                            f"{phase_label} transfer unconfirmed: direction=withdraw label=Dark Remains (522) "
+                            f"model=522 item_id=4242 requested={attempted} dispatched={attempted} confirmed=0 "
+                            f"unconfirmed={attempted} not_queued=0 destination_receipts_after_wait=unavailable "
+                            f"destination_queued={attempted}; stopped before retry, fallback, or dependent purchase"
+                        )
+                    else:
+                        counts.completed = attempted
+                        counts.dispatched = attempted
+                    return
+                counts.attempted = attempted
+                counts.completed = attempted
+                counts.dispatched = attempted
+
+            widget._wait_for_merchant_rules_lifecycle = lifecycle
+            widget._build_plan = build_plan
+            widget._get_preview_here_availability = lambda: {
+                module.MERCHANT_TYPE_STORAGE: True,
+                module.MERCHANT_TYPE_RUNE_TRADER: True,
+                module.MERCHANT_TYPE_MERCHANT: True,
+            }
+            widget._get_locally_actionable_preview_counts = lambda *_args, **_kwargs: (0, 0)
+            widget._begin_execute_reservation_scope = lambda: None
+            widget._end_execute_reservation_scope = lambda _owned: None
+            widget._should_use_consumable_crafter_multi_stop_route = lambda: False
+            widget._capture_early_kit_purchase_budgets = lambda *_args, **_kwargs: None
+            widget._clamp_early_kit_merchant_buys = lambda *_args, **_kwargs: None
+            widget._filter_blocked_early_kit_xunlai_actions = lambda *_args, **_kwargs: None
+            widget._apply_deferred_early_kit_cleanups = lambda *_args, **_kwargs: None
+            widget._should_identify_before_execute = lambda: False
+            widget._has_enabled_salvage_settings = lambda: mode == "early-kit-unsettled"
+            widget._get_early_salvage_kit_categories = lambda *_args, **_kwargs: (
+                {"normal_salvage"} if mode == "early-kit-unsettled" else set()
+            )
+            widget._get_normal_salvage_kit_id = lambda: 0
+            widget._get_upgrade_salvage_kit_id = lambda: 0
+            widget._early_kit_is_usable = lambda _category: False
+            widget._get_early_kit_storage_source = lambda *_args, **_kwargs: (
+                kit_transfer if mode == "early-kit-unsettled" else None
+            )
+            widget._plan_needs_exact_storage_scan = lambda _plan: False
+            widget._pause_inventory_plus = lambda: None
+            widget._is_storage_open = lambda: True
+            widget._has_ready_xunlai_sell_rules = lambda: True
+            widget._collect_enabled_xunlai_sell_rules = lambda: [(0, xunlai_rule)]
+            widget._collect_inventory_items = lambda: []
+            widget._collect_storage_items = lambda: []
+            widget._plan_xunlai_sell_withdrawals = lambda *_args, **_kwargs: (
+                [prepull_transfer],
+                [xunlai_rule],
+            )
+            widget._execute_merchant_sell_phase = merchant_sells
+            widget._buy_planned_rune_trader_items = rune_buys
+            widget._clear_preview_projection_state = lambda: None
+
+            module._storage_transfers.execute_transfers = fake_execute_transfers
+            _drain_generator_return(widget._execute_now(local_only=True))
+            return {
+                "widget": widget,
+                "transfer_calls": transfer_calls,
+                "merchant_sell_calls": merchant_sell_calls,
+                "rune_buy_calls": rune_buy_calls,
+                "build_calls": build_calls,
+            }
+
+        confirmed = run_probe("confirmed-pre-pull")
+        confirmed_calls = [
+            ("Xunlai sell pre-pull", (522,)),
+            ("Storage withdraws", (111,)),
+            ("Xunlai-first withdraws", (522,)),
+            ("Xunlai-first withdraws", (523,)),
+            ("Storage deposits", (111,)),
+        ]
+        _expect(
+            confirmed["transfer_calls"] == confirmed_calls
+            and confirmed["merchant_sell_calls"] == ["Merchant sells"]
+            and confirmed["rune_buy_calls"] == ["Rune trader buys"]
+            and confirmed["widget"].execution_completed_successfully
+            and "Stopped for the rest of this Execute"
+            not in confirmed["widget"].last_execution_summary,
+            f"A confirmed pre-pull must preserve later sales, storage phases, and dependent Rune Trader purchases: "
+            f"{confirmed!r}",
+        )
+
+        pre_dispatch = run_probe("pre-dispatch-failure")
+        _expect(
+            pre_dispatch["transfer_calls"] == confirmed_calls
+            and pre_dispatch["merchant_sell_calls"] == ["Merchant sells"]
+            and pre_dispatch["rune_buy_calls"] == ["Rune trader buys"]
+            and pre_dispatch["widget"].execution_completed_successfully
+            and "Transfer incomplete: Xunlai sell pre-pull"
+            in pre_dispatch["widget"].last_execution_summary
+            and "Stopped for the rest of this Execute"
+            not in pre_dispatch["widget"].last_execution_summary,
+            f"A pre-dispatch pre-pull failure must not be treated as unsettled or block safe later work: "
+            f"{pre_dispatch!r}",
+        )
+
+        unsettled = run_probe("unsettled-pre-pull")
+        unsettled_summary = unsettled["widget"].last_execution_summary
+        unsettled_status = unsettled["widget"].status_message
+        _expect(
+            unsettled["transfer_calls"] == [("Xunlai sell pre-pull", (522,))]
+            and not unsettled["merchant_sell_calls"]
+            and not unsettled["rune_buy_calls"]
+            and not unsettled["widget"].execution_completed_successfully
+            and "Transfer unconfirmed: Xunlai sell pre-pull confirmed=0 unconfirmed=4 not_queued=0"
+            in unsettled_summary
+            and "the destination slots could not be read during the bounded recheck"
+            in unsettled_summary
+            and "Stopped for the rest of this Execute after the Xunlai sell pre-pull"
+            in unsettled_summary
+            and all(
+                label in unsettled_summary
+                for label in (
+                    "Merchant sells",
+                    "Storage withdraws",
+                    "Xunlai-first withdraws",
+                    "Rune trader buys",
+                    "Storage deposits",
+                )
+            )
+            and "dispatched but its destination receipt was not confirmed" in unsettled_status
+            and "Rune trader buys" in unsettled_status
+            and not unsettled["widget"].preview_ready,
+            f"An unsettled pre-pull must stop later inventory-changing and dependent phases with visible reasons: "
+            f"{unsettled!r}, status={unsettled_status!r}",
+        )
+
+        recovery = run_probe("recovery-unsettled")
+        recovery_summary = recovery["widget"].last_execution_summary
+        _expect(
+            recovery["transfer_calls"]
+            == [
+                ("Xunlai sell pre-pull", (522,)),
+                ("Xunlai sell withdraws", (522,)),
+            ]
+            and recovery["merchant_sell_calls"] == ["Merchant sells"]
+            and not recovery["rune_buy_calls"]
+            and not recovery["widget"].execution_completed_successfully
+            and "Transfer unconfirmed: Xunlai sell withdraws confirmed=0 unconfirmed=4 not_queued=0"
+            in recovery_summary
+            and "Stopped for the rest of this Execute after the Xunlai sell recovery"
+            in recovery_summary
+            and all(
+                label in recovery_summary
+                for label in (
+                    "Storage withdraws",
+                    "Xunlai-first withdraws",
+                    "Rune trader buys",
+                    "Storage deposits",
+                )
+            ),
+            f"An unsettled Xunlai recovery withdrawal must stop later storage and dependent purchases: "
+            f"{recovery!r}, status={recovery['widget'].status_message!r}",
+        )
+
+        early_kit = run_probe("early-kit-unsettled")
+        early_summary = early_kit["widget"].last_execution_summary
+        _expect(
+            early_kit["transfer_calls"]
+            == [("Early normal_salvage kit withdrawal", (2992,))]
+            and not early_kit["merchant_sell_calls"]
+            and not early_kit["rune_buy_calls"]
+            and not early_kit["widget"].execution_completed_successfully
+            and not early_kit["widget"].preview_ready
+            and "Transfer unconfirmed: Early normal_salvage kit withdrawal confirmed=0 unconfirmed=1 not_queued=0"
+            in early_summary
+            and "Stopped for the rest of this Execute after the early normal salvage kit withdrawal"
+            in early_summary
+            and all(
+                label in early_summary
+                for label in ("Salvage", "Rune trader buys", "Storage deposits")
+            ),
+            f"An unsettled early-kit handoff must stop later Salvage, sales, storage, and purchases: "
+            f"{early_kit!r}, status={early_kit['widget'].status_message!r}",
+        )
+    finally:
+        module._storage_transfers.execute_transfers = original_execute_transfers
+        module.Routines.Yield.wait = original_wait
 
 
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-END
