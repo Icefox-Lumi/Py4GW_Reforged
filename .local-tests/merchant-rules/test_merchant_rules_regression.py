@@ -2237,6 +2237,15 @@ def _test_manual_vendor_matching_sell_uses_current_merchant_only(module) -> None
     plan = module.PlanResult(
         supported_map=True,
         merchant_sell_item_ids=[10, 20],
+        merchant_sales=[
+            module.PlannedMerchantSale(
+                item_id=10,
+                model_id=111,
+                label="Item 10",
+                quantity_to_sell=1,
+                retained_quantity=0,
+            ),
+        ],
         material_sales=[
             module.PlannedMaterialSale(
                 merchant_type=module.MERCHANT_TYPE_MATERIALS,
@@ -22049,10 +22058,13 @@ def _test_execute_now_reuses_common_material_keep_zero_leftover_plan(module) -> 
         (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.batch_size, sale.merchant_type)
         for sale in preview_plan.material_sales
     ]
-    preview_sell_ids = list(preview_plan.merchant_sell_item_ids)
+    preview_merchant_sales = [
+        (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity)
+        for sale in preview_plan.merchant_sales
+    ]
 
     captured_material_sales: list[tuple[int, int, int, int, str]] = []
-    captured_merchant_sell_ids: list[int] = []
+    captured_merchant_sales: list[tuple[int, int, int, int]] = []
 
     def _capture_material_sales(_coords, sales, *, phase_label="Material sales"):
         captured_material_sales.extend(
@@ -22074,11 +22086,14 @@ def _test_execute_now_reuses_common_material_keep_zero_leftover_plan(module) -> 
             completed=sum(max(0, int(sale.batches_to_sell)) for sale in sales),
         )
 
-    def _capture_merchant_sell(_coords, item_ids, **_kwargs):
-        captured_merchant_sell_ids.extend(int(item_id) for item_id in item_ids)
+    def _capture_merchant_sell(_coords, sales, **_kwargs):
+        captured_merchant_sales.extend(
+            (int(sale.item_id), int(sale.model_id), int(sale.quantity_to_sell), int(sale.retained_quantity))
+            for sale in sales
+        )
         if False:
             yield None
-        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(item_ids), completed=len(item_ids))
+        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(sales), completed=len(sales))
 
     widget._sell_planned_materials = _capture_material_sales
     widget._execute_merchant_sell_phase = _capture_merchant_sell
@@ -22086,7 +22101,10 @@ def _test_execute_now_reuses_common_material_keep_zero_leftover_plan(module) -> 
     _drain_generator_return(widget._execute_now())
 
     _expect(captured_material_sales == preview_material_sales, "Execute should rebuild and reuse the same material-trader batch plan that preview produced.")
-    _expect(captured_merchant_sell_ids == preview_sell_ids, "Execute should rebuild and reuse the same Merchant leftover plan that preview produced.")
+    _expect(
+        captured_merchant_sales == preview_merchant_sales,
+        "Execute should rebuild and reuse the same explicit Merchant leftover quantities that preview produced.",
+    )
 
 
 def _test_sell_explicit_targets_keep_counts_apply_per_model(module) -> None:
@@ -22302,9 +22320,12 @@ def _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module) -
             )
             for sale in preview_plan.material_sales
         ]
-        preview_merchant_sell_ids = list(preview_plan.merchant_sell_item_ids)
+        preview_merchant_sales = [
+            (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity)
+            for sale in preview_plan.merchant_sales
+        ]
         captured_material_sales: list[tuple[int, int, int, int, int, str]] = []
-        captured_merchant_sell_ids: list[int] = []
+        captured_merchant_sales: list[tuple[int, int, int, int]] = []
 
         def _capture_material_sales(_coords, sales, *, phase_label="Material sales"):
             captured_material_sales.extend(
@@ -22327,15 +22348,18 @@ def _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module) -
                 completed=sum(max(0, int(sale.batches_to_sell)) for sale in sales),
             )
 
-        def _capture_merchant_sell(_coords, item_ids, **_kwargs):
-            captured_merchant_sell_ids.extend(int(item_id) for item_id in item_ids)
+        def _capture_merchant_sell(_coords, sales, **_kwargs):
+            captured_merchant_sales.extend(
+                (int(sale.item_id), int(sale.model_id), int(sale.quantity_to_sell), int(sale.retained_quantity))
+                for sale in sales
+            )
             if False:
                 yield None
             return module.ExecutionPhaseOutcome(
                 label="Merchant sells",
                 measure_label="items",
-                attempted=len(item_ids),
-                completed=len(item_ids),
+                attempted=len(sales),
+                completed=len(sales),
             )
 
         widget._sell_planned_materials = _capture_material_sales
@@ -22347,9 +22371,9 @@ def _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module) -
             f"expected {preview_material_sales!r}, got {captured_material_sales!r}.",
         )
         _expect(
-            captured_merchant_sell_ids == preview_merchant_sell_ids,
+            captured_merchant_sales == preview_merchant_sales,
             f"MR-05 Sell Items keep {keep_count} execute merchant fallback should match preview: "
-            f"expected {preview_merchant_sell_ids!r}, got {captured_merchant_sell_ids!r}.",
+            f"expected {preview_merchant_sales!r}, got {captured_merchant_sales!r}.",
         )
 
     guard_widget = _make_keep_ten_widget()
@@ -22390,6 +22414,1136 @@ def _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module) -
     _expect(
         checked_item is None and "model" in reason,
         f"MR-05 execution guard should reject changed item identity, got item={checked_item!r}, reason={reason!r}.",
+    )
+
+
+def _mr05_sell_coords(module) -> dict[str, tuple[float, float] | None]:
+    return {
+        module.MERCHANT_TYPE_MERCHANT: (1.0, 1.0),
+        module.MERCHANT_TYPE_MATERIALS: (2.0, 2.0),
+        module.MERCHANT_TYPE_RUNE_TRADER: (3.0, 3.0),
+        module.MERCHANT_TYPE_RARE_MATERIALS: (4.0, 4.0),
+        module.MERCHANT_TYPE_SCROLL_TRADER: (5.0, 5.0),
+        module.MERCHANT_TYPE_CONSUMABLE_CRAFTER: None,
+    }
+
+
+def _mr05_explicit_sell_widget(
+    module,
+    targets: list[tuple[int, int]],
+    items: list[object],
+    *,
+    sell_from_xunlai: bool = False,
+):
+    widget = _make_widget(module)
+    for item in items:
+        widget.catalog_by_model_id[int(item.model_id)] = {
+            "model_id": int(item.model_id),
+            "name": str(item.name),
+        }
+    widget.sell_rules = [
+        module._normalize_sell_rule(
+            module.SellRule(
+                enabled=True,
+                kind=module.SELL_KIND_EXPLICIT_MODELS,
+                rule_id="mr05_stackable_sell",
+                sell_from_xunlai=sell_from_xunlai,
+                whitelist_targets=[
+                    module.WhitelistTarget(model_id=int(model_id), keep_count=int(keep_count))
+                    for model_id, keep_count in targets
+                ],
+            )
+        )
+    ]
+    widget._get_supported_context = lambda *, passive=False: (
+        True,
+        "Ready",
+        _mr05_sell_coords(module),
+    )
+    widget._collect_inventory_items = lambda: list(items)
+    return widget
+
+
+def _test_mr05_stackable_item_sell_quantity_planning(module) -> None:
+    def _plan_one(quantity: int, keep_count: int):
+        item = _make_item(
+            module,
+            item_id=1001,
+            model_id=941,
+            name="Dark Remains",
+            quantity=quantity,
+            is_stackable=True,
+            item_type_id=int(module.ItemType.Trophy),
+            item_type_name="Trophy",
+        )
+        widget = _mr05_explicit_sell_widget(module, [(941, keep_count)], [item])
+        return item, widget._build_plan()
+
+    for quantity, keep_count, expected_sale, expected_retained in (
+        (25, 10, 15, 10),
+        (19, 10, 9, 10),
+        (170, 70, 100, 70),
+    ):
+        item, plan = _plan_one(quantity, keep_count)
+        _expect(
+            [
+                (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity)
+                for sale in plan.merchant_sales
+            ]
+            == [(item.item_id, item.model_id, expected_sale, expected_retained)],
+            f"MR-05 {quantity}/{keep_count} should plan sale {expected_sale} and retain {expected_retained}.",
+        )
+        _expect(
+            plan.merchant_sell_item_ids == [item.item_id],
+            "The compatibility merchant-sale item list should still contain each selling stack once.",
+        )
+        sell_entries = [
+            entry
+            for entry in plan.entries
+            if entry.action_type == "sell" and entry.state == module.PLAN_STATE_WILL_EXECUTE
+        ]
+        _expect(
+            len(sell_entries) == 1 and sell_entries[0].quantity == expected_sale,
+            f"Preview should show the actual {expected_sale}-unit Merchant sale quantity.",
+        )
+        _expect(
+            f"retains {expected_retained}" in sell_entries[0].reason,
+            f"Preview should show the separate retained quantity {expected_retained}.",
+        )
+        _expect(
+            not any(
+                entry.state == module.PLAN_STATE_SKIPPED
+                and entry.model_id == item.model_id
+                and entry.quantity == quantity
+                for entry in plan.entries
+            ),
+            "A partially sold stack must not also produce a misleading full-stack Not Changed row.",
+        )
+
+    stacks = [
+        _make_item(module, item_id=2001, model_id=941, name="Dark Remains", quantity=25, is_stackable=True),
+        _make_item(module, item_id=2002, model_id=941, name="Dark Remains", quantity=15, is_stackable=True),
+    ]
+    widget = _mr05_explicit_sell_widget(module, [(941, 12)], stacks)
+    plan = widget._build_plan()
+    _expect(
+        {sale.item_id: (sale.quantity_to_sell, sale.retained_quantity) for sale in plan.merchant_sales}
+        == {2001: (25, 0), 2002: (3, 12)},
+        "MR-05 should reserve keep across matching duplicate-model stacks and pair each physical item ID to its units.",
+    )
+    _expect(
+        sum(sale.quantity_to_sell for sale in plan.merchant_sales) == 28
+        and sum(sale.retained_quantity for sale in plan.merchant_sales) == 12,
+        "Multiple-stack preview totals should equal total minus requested keep.",
+    )
+    preview_by_item = {
+        entry.quantity: entry
+        for entry in plan.entries
+        if entry.action_type == "sell" and entry.state == module.PLAN_STATE_WILL_EXECUTE
+    }
+    _expect(
+        preview_by_item[3].quantity == 3 and "retains 12" in preview_by_item[3].reason,
+        "The split stack should preview its sold units and retained remainder separately.",
+    )
+    _expect(
+        preview_by_item[25].quantity == 25 and "Sells all 25" in preview_by_item[25].reason,
+        "The whole-selling stack should remain paired with its 25-unit quantity.",
+    )
+
+    for keep_count, expected_sales in ((0, {2001: (25, 0), 2002: (15, 0)}), (40, {}), (50, {})):
+        widget = _mr05_explicit_sell_widget(module, [(941, keep_count)], stacks)
+        plan = widget._build_plan()
+        _expect(
+            {sale.item_id: (sale.quantity_to_sell, sale.retained_quantity) for sale in plan.merchant_sales}
+            == expected_sales,
+            f"MR-05 keep {keep_count} across 40 total units should produce {expected_sales!r}.",
+        )
+        if keep_count >= 40:
+            skipped_quantities = sorted(
+                entry.quantity
+                for entry in plan.entries
+                if entry.action_type == "sell" and entry.state == module.PLAN_STATE_SKIPPED
+            )
+            _expect(
+                skipped_quantities == [15, 25],
+                "Keep equal to or above total should show both fully retained stacks as unchanged.",
+            )
+
+    nonstackable_items = [
+        _make_item(
+            module,
+            item_id=3001,
+            model_id=950,
+            name="Non-stackable Trophy",
+            quantity=1,
+            is_stackable=False,
+        ),
+        _make_item(
+            module,
+            item_id=3002,
+            model_id=950,
+            name="Non-stackable Trophy",
+            quantity=1,
+            is_stackable=False,
+        ),
+    ]
+    widget = _mr05_explicit_sell_widget(module, [(950, 1)], nonstackable_items)
+    plan = widget._build_plan()
+    _expect(
+        [(sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in plan.merchant_sales]
+        == [(3002, 1, 0)],
+        "Non-stackable explicit Merchant items should retain whole-item keep behavior.",
+    )
+
+    weapon = _make_item(
+        module,
+        item_id=3101,
+        model_id=111,
+        name="Iron Sword",
+        quantity=1,
+        rarity="Gold",
+        is_weapon_like=True,
+        item_type_id=int(module.ItemType.Axe),
+        item_type_name="Axe",
+    )
+    weapon_widget = _make_widget(module)
+    weapon_widget.catalog_by_model_id[111] = {"model_id": 111, "name": "Iron Sword"}
+    weapon_widget.sell_rules = [
+        module._normalize_sell_rule(
+            module.SellRule(
+                enabled=True,
+                kind=module.SELL_KIND_WEAPONS,
+                rarities=_rarity_flags("gold"),
+            )
+        )
+    ]
+    weapon_widget._get_supported_context = lambda *, passive=False: (
+        True,
+        "Ready",
+        _mr05_sell_coords(module),
+    )
+    weapon_widget._collect_inventory_items = lambda: [weapon]
+    weapon_plan = weapon_widget._build_plan()
+    _expect(
+        [
+            (sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity)
+            for sale in weapon_plan.merchant_sales
+        ]
+        == [(3101, 111, 1, 0)],
+        "The shared equippable Merchant-sale producer should emit one explicit whole-item record.",
+    )
+
+
+def _test_mr05_stackable_item_sell_tome_and_category_planning(module) -> None:
+    items = [
+        _make_item(
+            module,
+            item_id=4001,
+            model_id=9800,
+            name="Tome of Mesmer",
+            quantity=19,
+            is_stackable=True,
+            is_tome=True,
+            item_type_id=int(module.ItemType.Usable),
+            item_type_name="Usable",
+        ),
+        _make_item(
+            module,
+            item_id=4002,
+            model_id=9801,
+            name="Elite Tome of Mesmer",
+            quantity=1,
+            is_stackable=True,
+            is_tome=True,
+            item_type_id=int(module.ItemType.Usable),
+            item_type_name="Usable",
+        ),
+        replace(
+            _make_item(
+                module,
+                item_id=4003,
+                model_id=941,
+                name="Dark Remains",
+                quantity=25,
+                is_stackable=True,
+                is_tome=False,
+                item_type_id=int(module.ItemType.Trophy),
+                item_type_name="Trophy",
+            ),
+            value=0,
+        ),
+        _make_item(
+            module,
+            item_id=4004,
+            model_id=942,
+            name="Candy Cane Shard",
+            quantity=19,
+            is_stackable=True,
+            item_type_id=int(module.ItemType.Usable),
+            item_type_name="Usable",
+        ),
+        _make_item(
+            module,
+            item_id=4005,
+            model_id=943,
+            name="Zaishen Key",
+            quantity=12,
+            is_stackable=True,
+            item_type_id=int(module.ItemType.Key),
+            item_type_name="Key",
+        ),
+    ]
+    widget = _mr05_explicit_sell_widget(
+        module,
+        [(9800, 0), (9801, 0), (941, 10), (942, 5), (943, 2)],
+        items,
+    )
+    plan = widget._build_plan()
+    sales = {sale.item_id: (sale.quantity_to_sell, sale.retained_quantity) for sale in plan.merchant_sales}
+    _expect(
+        sales == {4003: (15, 10), 4004: (14, 5), 4005: (10, 2)},
+        f"Trophy, usable and key stackables should share quantity-aware Merchant planning, got {sales!r}.",
+    )
+    _expect(
+        4001 not in sales and 4002 not in sales,
+        "Both regular and elite skill tomes classified by is_tome must be excluded from Merchant sales.",
+    )
+    tome_entries = [entry for entry in plan.entries if entry.action_type == "sell" and entry.model_id in {9800, 9801}]
+    _expect(
+        len(tome_entries) == 2
+        and all(entry.state == module.PLAN_STATE_SKIPPED for entry in tome_entries)
+        and all("Merchant will not buy skill tomes" in entry.reason for entry in tome_entries),
+        f"Skill-tome preview rows should have the accurate unsellable reason, got {tome_entries!r}.",
+    )
+    _expect(
+        4003 in sales,
+        "A zero-value, non-tome stackable item must not be blanket-classified as merchant-unsellable.",
+    )
+
+
+def _test_mr05_stackable_item_sell_simulation_and_multistop(module) -> None:
+    material_item = _make_item(
+        module,
+        item_id=5001,
+        model_id=921,
+        name="Wood Planks",
+        quantity=25,
+        is_material=True,
+        is_stackable=True,
+    )
+    material_widget = _mr05_explicit_sell_widget(module, [(921, 0)], [material_item])
+    material_plan = material_widget._build_plan()
+    _expect(
+        [(sale.quantity_to_sell, sale.batches_to_sell) for sale in material_plan.material_sales] == [(20, 2)]
+        and [(sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in material_plan.merchant_sales]
+        == [(5001, 5, 0)],
+        "MR-05 material fallback should record only the remaining five Merchant units after the 20-unit trader sale.",
+    )
+    after_material = module._planning.get_items_after_planned_pre_buy_actions(
+        [material_item],
+        material_plan,
+        quantity_reader=lambda _item_id: material_item.quantity,
+    )
+    _expect(
+        after_material == [],
+        f"Simulation should subtract material and Merchant fallback quantities exactly once, got {after_material!r}.",
+    )
+    _expect(
+        module._planning.build_simulated_model_counts([material_item], material_plan) == {},
+        "Simulated model counts must not double-count material trader sales plus their Merchant fallback.",
+    )
+
+    trophy_item = _make_item(
+        module,
+        item_id=5002,
+        model_id=941,
+        name="Dark Remains",
+        quantity=25,
+        is_stackable=True,
+        item_type_id=int(module.ItemType.Trophy),
+        item_type_name="Trophy",
+    )
+    trophy_widget = _mr05_explicit_sell_widget(module, [(941, 10)], [trophy_item])
+    trophy_plan = trophy_widget._build_plan()
+    after_trophy = module._planning.get_items_after_planned_pre_buy_actions(
+        [trophy_item],
+        trophy_plan,
+        quantity_reader=lambda _item_id: trophy_item.quantity,
+    )
+    _expect(
+        len(after_trophy) == 1 and after_trophy[0].quantity == 10,
+        f"Simulation should retain 10 of 25 Dark Remains, got {after_trophy!r}.",
+    )
+    _expect(
+        module._planning.build_simulated_model_counts([trophy_item], trophy_plan) == {941: 10},
+        "Simulated model counts should match the exact planned Merchant sale quantity.",
+    )
+
+    widget = _configure_consumable_multistop_fixture(module, include_material_buy=True)
+    multistop_model_id = 941
+    widget.catalog_by_model_id[multistop_model_id] = {
+        "model_id": multistop_model_id,
+        "name": "Dark Remains",
+    }
+    original_inventory_collector = widget._collect_inventory_items
+    multistop_item = _make_item(
+        module,
+        item_id=13,
+        model_id=multistop_model_id,
+        name="Dark Remains",
+        quantity=25,
+        is_stackable=True,
+        item_type_id=int(module.ItemType.Trophy),
+        item_type_name="Trophy",
+    )
+    widget._collect_inventory_items = lambda: [*original_inventory_collector(), multistop_item]
+    widget.sell_rules = [
+        module._normalize_sell_rule(
+            module.SellRule(
+                enabled=True,
+                kind=module.SELL_KIND_EXPLICIT_MODELS,
+                rule_id="mr05_multistop_sell",
+                whitelist_targets=[module.WhitelistTarget(model_id=multistop_model_id, keep_count=10)],
+            )
+        )
+    ]
+    restore = _CP8Restoration()
+    try:
+        restore.binding(
+            module.GLOBAL_CACHE,
+            "Inventory",
+            types.SimpleNamespace(
+                IsStorageOpen=lambda: True,
+                GetGoldOnCharacter=lambda: 1000,
+                GetGoldInStorage=lambda: 0,
+                GetFreeSlotCount=lambda: 10,
+            ),
+        )
+        restore.binding(
+            module,
+            "Player",
+            types.SimpleNamespace(
+                GetAccountEmail=lambda: "merchant.rules@example.com",
+                GetName=lambda: "Merchant Rules Tester",
+                GetPlayerUUID=lambda: (1, 2, 3, 4),
+                GetSkillPointData=lambda: (5, 100),
+                GetTitle=lambda _title_id: types.SimpleNamespace(current_points=999999),
+            ),
+        )
+        plan = widget._build_plan(projected_preview=True)
+    finally:
+        restore.restore()
+    _expect(
+        [(sale.item_id, sale.model_id, sale.quantity_to_sell, sale.retained_quantity) for sale in plan.merchant_sales]
+        == [(13, multistop_model_id, 15, 10)],
+        "Multi-stop plan composition must carry the explicit Merchant sale record and retained quantity.",
+    )
+    _expect(
+        any(
+            entry.action_type == "sell"
+            and entry.merchant_type == module.MERCHANT_TYPE_MERCHANT
+            and entry.model_id == multistop_model_id
+            and entry.quantity == 15
+            for entry in plan.entries
+        ),
+        "Multi-stop preview should preserve the planned 15-unit Merchant sale row.",
+    )
+
+
+def _test_mr05_stackable_item_sell_automatic_executor(module) -> None:
+    coords = _mr05_sell_coords(module)
+    trophy_type_id = int(module.ItemType.Trophy)
+    trophy_type_name = str(module.ItemType.Trophy.name)
+
+    def _item(item_id: int, model_id: int, quantity: int, name: str):
+        return _make_item(
+            module,
+            item_id=item_id,
+            model_id=model_id,
+            name=name,
+            quantity=quantity,
+            is_stackable=True,
+            item_type_id=trophy_type_id,
+            item_type_name=trophy_type_name,
+        )
+
+    def _run(
+        widget,
+        records: Sequence[object],
+        initial_live_items: dict[int, object],
+        *,
+        empty_slot: bool = True,
+        split_effect: bool = True,
+        confirm_success: bool = True,
+        protection_hit: tuple[str, str] | None = None,
+    ) -> tuple[object, dict[str, list[object]], dict[int, object]]:
+        live_items = dict(initial_live_items)
+        events: dict[str, list[object]] = {
+            "moves": [],
+            "bulk_sells": [],
+            "direct_sells": [],
+            "confirmations": [],
+        }
+        next_split_item_id = [9000]
+        restore = _CP8Restoration()
+
+        def get_item_type(item_id: int) -> tuple[int, str]:
+            item = live_items[item_id]
+            return (int(item.item_type_id), str(item.item_type_name))
+
+        def get_model_id(item_id: int) -> int:
+            return int(live_items[item_id].model_id)
+
+        def get_quantity(item_id: int) -> int:
+            item = live_items.get(item_id)
+            return int(item.quantity) if item is not None else 0
+
+        def get_value(item_id: int) -> int:
+            item = live_items.get(item_id)
+            return int(item.value) if item is not None else 0
+
+        def move_item(item_id: int, bag_id: int, slot: int, keep_quantity: int) -> bool:
+            events["moves"].append((item_id, bag_id, slot, keep_quantity))
+            if not split_effect:
+                return False
+            source_item = live_items.get(item_id)
+            if source_item is None:
+                return False
+            retained_item_id = next_split_item_id[0]
+            next_split_item_id[0] += 1
+            live_items[item_id] = replace(
+                source_item,
+                quantity=max(0, int(source_item.quantity) - int(keep_quantity)),
+            )
+            live_items[retained_item_id] = replace(
+                source_item,
+                item_id=retained_item_id,
+                quantity=int(keep_quantity),
+            )
+            return True
+
+        def sell_item(item_id: int, cost: int) -> bool:
+            events["direct_sells"].append((item_id, cost))
+            live_items.pop(item_id, None)
+            return True
+
+        def sell_items(item_ids: list[int]):
+            events["bulk_sells"].append(list(item_ids))
+            for item_id in list(item_ids):
+                live_items.pop(item_id, None)
+            if False:
+                yield None
+            return None
+
+        def confirm(previous: dict[int, int], **_options: int):
+            events["confirmations"].append(dict(previous))
+            if confirm_success:
+                confirmed = {
+                    item_id
+                    for item_id, expected_quantity in previous.items()
+                    if item_id not in live_items or int(live_items[item_id].quantity) != int(expected_quantity)
+                }
+                pending = set(previous) - confirmed
+            else:
+                confirmed = set()
+                pending = set(previous)
+            if False:
+                yield None
+            return confirmed, pending
+
+        def target_wait(item_id: int, _expected_quantity: int, **_options: int):
+            if False:
+                yield None
+            item = live_items.get(item_id)
+            return int(item.quantity) if item is not None else 0
+
+        def drain(_queue_name: str, **_options: int):
+            if False:
+                yield None
+            return True
+
+        def wait(_milliseconds: int):
+            if False:
+                yield None
+            return None
+
+        def lifecycle(*, require_service: bool):
+            _expect(require_service, "Manual split execution must retain the lifecycle guard.")
+            if False:
+                yield None
+            return 1
+
+        def open_merchant(_coords: tuple[float, float]):
+            if False:
+                yield None
+            return [123]
+
+        def empty_slot_reader():
+            if not empty_slot:
+                return None
+            return types.SimpleNamespace(bag_id=2, slot=4)
+
+        restore.binding(
+            module.GLOBAL_CACHE,
+            "Item",
+            types.SimpleNamespace(
+                GetItemType=get_item_type,
+                GetModelID=get_model_id,
+                Properties=types.SimpleNamespace(GetQuantity=get_quantity, GetValue=get_value),
+            ),
+        )
+        restore.binding(
+            module.GLOBAL_CACHE,
+            "Inventory",
+            types.SimpleNamespace(MoveItem=move_item),
+        )
+        restore.binding(
+            module.GLOBAL_CACHE,
+            "Trading",
+            types.SimpleNamespace(Merchant=types.SimpleNamespace(SellItem=sell_item)),
+        )
+        restore.binding(module.Routines.Yield, "wait", wait)
+        restore.binding(module.Routines.Yield.Merchant, "SellItems", sell_items)
+        widget._debug_log = lambda _message: None
+        widget._get_inventory_item_ids = lambda: list(live_items.keys())
+        widget._open_merchant = open_merchant
+        widget._character_profile_gate_block_reason = lambda: ""
+        widget._build_inventory_item_info = lambda item_id: live_items.get(item_id)
+        widget._collect_enabled_sell_rules = lambda: []
+        widget._get_hard_protection_hit = lambda _item, _rules: protection_hit
+        widget._find_inventory_empty_slot = empty_slot_reader
+        widget._wait_for_stack_quantity_target = target_wait
+        widget._wait_for_action_queue_empty = drain
+        widget._wait_for_merchant_sell_confirmation = confirm
+        widget._wait_for_merchant_rules_lifecycle = lifecycle
+        try:
+            outcome = _drain_generator_return(widget._execute_merchant_sell_phase(coords, list(records)))
+        finally:
+            restore.restore()
+        return outcome, events, live_items
+
+    partial_item = _item(1001, 941, 25, "Dark Remains")
+    partial_widget = _mr05_explicit_sell_widget(module, [(941, 10)], [partial_item])
+    partial_plan = partial_widget._build_plan()
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: partial_item},
+    )
+    _expect(
+        events["moves"] == [(1001, 2, 4, 10)],
+        f"MR-05 partial execution should split off exactly the 10 retained units, got {events!r}.",
+    )
+    _expect(
+        events["direct_sells"] == [(1001, 15 * partial_item.value)] and events["bulk_sells"] == [],
+        f"MR-05 partial execution should sell exactly 15 of 25 units, got {events!r}.",
+    )
+    _expect(
+        [int(item.quantity) for item in remaining.values()] == [10],
+        f"MR-05 partial execution should leave the split 10-unit stack and no sold stack, got {remaining!r}.",
+    )
+    _expect(
+        outcome.completed == 1 and outcome.unavailable == 0 and outcome.timeout_failures == 0,
+        f"MR-05 partial execution outcome should report one confirmed sale, got {vars(outcome)!r}.",
+    )
+
+    multi_items = [
+        _item(1101, 941, 25, "Dark Remains"),
+        _item(1102, 941, 19, "Dark Remains"),
+        _item(1103, 942, 19, "Candy Cane Shard"),
+    ]
+    multi_widget = _mr05_explicit_sell_widget(module, [(941, 10), (942, 5)], multi_items)
+    multi_plan = multi_widget._build_plan()
+    _expect(
+        [(sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in multi_plan.merchant_sales]
+        == [(1101, 25, 0), (1102, 9, 10), (1103, 14, 5)],
+        "Multiple stacks and duplicate models should retain distinct physical IDs and exact unit quantities.",
+    )
+    outcome, events, remaining = _run(
+        multi_widget,
+        multi_plan.merchant_sales,
+        {item.item_id: item for item in multi_items},
+    )
+    _expect(
+        events["bulk_sells"] == [[1101]]
+        and events["moves"] == [(1102, 2, 4, 10), (1103, 2, 4, 5)]
+        and events["direct_sells"] == [(1102, 9 * 100), (1103, 14 * 100)],
+        f"Multiple-stack execution should batch the whole stack and split each partial stack independently, got {events!r}.",
+    )
+    _expect(
+        sorted(int(item.quantity) for item in remaining.values()) == [5, 10] and outcome.completed == 3,
+        f"Multiple-stack execution should confirm all three sales and retain 10 plus 5 units, got {remaining!r}, {vars(outcome)!r}.",
+    )
+
+    zero_keep_item = _item(1201, 941, 25, "Dark Remains")
+    zero_keep_widget = _mr05_explicit_sell_widget(module, [(941, 0)], [zero_keep_item])
+    zero_keep_plan = zero_keep_widget._build_plan()
+    outcome, events, remaining = _run(
+        zero_keep_widget,
+        zero_keep_plan.merchant_sales,
+        {zero_keep_item.item_id: zero_keep_item},
+    )
+    _expect(
+        events["bulk_sells"] == [[1201]] and events["moves"] == [] and events["direct_sells"] == [],
+        f"Zero keep should use the unchanged whole-stack batch executor, got {events!r}.",
+    )
+    _expect(
+        remaining == {} and outcome.completed == 1,
+        "Zero-keep execution should sell all 25 units and leave no retained stack.",
+    )
+
+    drifted_item = replace(partial_item, quantity=10)
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: drifted_item},
+    )
+    _expect(
+        events["moves"] == [] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+        f"The reproduced 25/keep-10/live-10 case must be withheld without selling, got {events!r}.",
+    )
+    _expect(
+        remaining[1001].quantity == 10 and outcome.unavailable == 1 and outcome.completed == 0,
+        "Quantity drift should fail closed instead of accepting the 10-unit sale threshold and leaving zero retained.",
+    )
+
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: partial_item},
+        empty_slot=False,
+    )
+    _expect(
+        events["moves"] == [] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+        "A partial sale with no empty split slot must not fall back to selling the entire 25-unit stack.",
+    )
+    _expect(
+        remaining[1001].quantity == 25 and outcome.timeout_failures == 1 and outcome.completed == 0,
+        "Missing split capacity should report failure and preserve all 25 units.",
+    )
+
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: partial_item},
+        split_effect=False,
+    )
+    _expect(
+        events["moves"] == [(1001, 2, 4, 10)] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+        "A failed split confirmation must stop before any Merchant sale.",
+    )
+    _expect(
+        remaining[1001].quantity == 25 and outcome.timeout_failures == 1 and outcome.completed == 0,
+        "Failed split verification should leave the original stack intact and report one timeout.",
+    )
+
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: partial_item},
+        protection_hit=("Merchant", "Protected by MR-05 test."),
+    )
+    _expect(
+        events["moves"] == [] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+        "Accepted protection must continue to withhold a planned partial Merchant sale.",
+    )
+    _expect(
+        remaining[1001].quantity == 25 and outcome.unavailable == 1,
+        "Protection withholding should preserve the full stack and record one unavailable item.",
+    )
+
+    changed_identity_item = replace(partial_item, model_id=942)
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: changed_identity_item},
+    )
+    _expect(
+        events["moves"] == [] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+        "Changed inventory model identity must withhold the sale without splitting or selling.",
+    )
+    _expect(
+        remaining[1001].model_id == 942 and outcome.unavailable == 1,
+        "Identity withholding should preserve the changed item and record it unavailable.",
+    )
+
+    outcome, events, remaining = _run(
+        partial_widget,
+        partial_plan.merchant_sales,
+        {partial_item.item_id: partial_item},
+        confirm_success=False,
+    )
+    _expect(
+        events["moves"] == [(1001, 2, 4, 10)]
+        and events["direct_sells"] == [(1001, 15 * partial_item.value)]
+        and outcome.completed == 0
+        and outcome.timeout_failures == 1,
+        "The exact Merchant confirmation guard must still report a pending sale as timeout.",
+    )
+
+    valid_record = partial_plan.merchant_sales[0]
+    for records, expected_attempted, expected_unavailable, label in (
+        ([], 0, 0, "missing"),
+        ([valid_record, valid_record], 2, 2, "duplicate"),
+        ([replace(valid_record, quantity_to_sell=0)], 1, 1, "malformed"),
+    ):
+        outcome, events, remaining = _run(
+            partial_widget,
+            records,
+            {partial_item.item_id: partial_item},
+        )
+        _expect(
+            events["moves"] == [] and events["direct_sells"] == [] and events["bulk_sells"] == [],
+            f"{label.title()} planned Merchant sale records must be withheld without whole-stack fallback.",
+        )
+        _expect(
+            remaining[1001].quantity == 25
+            and outcome.attempted == expected_attempted
+            and outcome.unavailable == expected_unavailable
+            and outcome.completed == 0,
+            f"{label.title()} record accounting should fail closed, got {vars(outcome)!r}.",
+        )
+
+
+def _test_mr05_stackable_item_sell_manual_vendor(module) -> None:
+    def _run(
+        normal_item_ids: list[int],
+        normal_sales: list[object],
+    ) -> list[tuple[int, int]]:
+        widget = _make_widget(module)
+        widget.auto_sell_on_manual_vendor_interaction = True
+        widget.auto_sell_to_any_merchant = True
+        widget.auto_sell_any_merchant_materials = True
+        widget.auto_sell_any_merchant_runes = True
+        widget.auto_sell_any_merchant_normal_items = False
+        widget.preview_ready = True
+        context = module.ManualVendorContext(
+            signature="mr05-manual-merchant",
+            merchant_types={module.MERCHANT_TYPE_MERCHANT},
+        )
+        plan = module.PlanResult(
+            supported_map=True,
+            merchant_sell_item_ids=[*normal_item_ids, 21],
+            merchant_sales=list(normal_sales),
+            material_sales=[
+                module.PlannedMaterialSale(
+                    merchant_type=module.MERCHANT_TYPE_MATERIALS,
+                    item_id=20,
+                    model_id=946,
+                    label="Wood Planks",
+                    batches_to_sell=1,
+                    quantity_to_sell=10,
+                )
+            ],
+            rune_trader_sales=[
+                module.PlannedTraderSale(
+                    item_id=30,
+                    model_id=5551,
+                    label="Superior Vigor",
+                )
+            ],
+            has_actions=True,
+        )
+        captured_sales: list[tuple[int, int]] = []
+
+        def _capture_open_merchant_sales(manual_sales, *, phase_label="Merchant sells"):
+            captured_sales.extend((int(sale.item_id), int(sale.quantity_to_sell)) for sale in manual_sales)
+            if False:
+                yield None
+            return module.ExecutionPhaseOutcome(
+                label=phase_label,
+                measure_label="items",
+                attempted=len(manual_sales),
+                completed=len(manual_sales),
+            )
+
+        def _select_sale(
+            item_id: int,
+            quantity_to_sell: int = 0,
+            *,
+            model_id: int = 0,
+            label: str = "",
+        ):
+            selected_model_id = int(model_id or (941 if int(item_id) in normal_item_ids else 921))
+            return module.PlannedManualMerchantSale(
+                item_id=int(item_id),
+                model_id=selected_model_id,
+                label=label or f"Item {item_id}",
+                quantity_to_sell=int(quantity_to_sell),
+            )
+
+        widget._is_merchant_window_open = lambda: True
+        widget._get_current_manual_vendor_context = lambda: context
+        widget._build_plan = lambda **_kwargs: plan
+        widget._execute_open_merchant_sell_phase = _capture_open_merchant_sales
+        widget._get_manual_merchant_sale_for_item_id = _select_sale
+        widget._get_manual_material_fallback_merchant_sell_item_ids = lambda _plan: {21}
+        _drain_generator_return(widget._run_manual_vendor_pass(context))
+        return captured_sales
+
+    partial_record = module.PlannedMerchantSale(
+        item_id=10,
+        model_id=941,
+        label="Dark Remains",
+        quantity_to_sell=15,
+        retained_quantity=10,
+    )
+    captured = _run([10, 11], [partial_record])
+    _expect(
+        captured == [(10, 15), (20, 10), (21, 0), (30, 0)],
+        (
+            "Manual-vendor reconciliation should apply the planned 15-unit quantity to the normal matching "
+            "stack, withhold the unmapped ID 11, preserve the 10-unit material plan, and leave material "
+            f"fallback plus rune zero-sentinel selections unchanged; got {captured!r}."
+        ),
+    )
+
+    captured = _run([10], [partial_record, partial_record])
+    _expect(
+        captured == [(20, 10), (21, 0), (30, 0)],
+        "A duplicate planned Merchant sale record must withhold the normal matching manual-vendor sale.",
+    )
+
+    mismatched_record = replace(partial_record, model_id=942)
+    captured = _run([10], [mismatched_record])
+    _expect(
+        captured == [(20, 10), (21, 0), (30, 0)],
+        "A planned model mismatch must withhold the normal matching manual-vendor sale.",
+    )
+
+
+def _test_mr05_stackable_item_sell_xunlai(module) -> None:
+    owner = module._xunlai_sales
+    merchant_sales = [
+        module.PlannedMerchantSale(
+            item_id=601,
+            model_id=941,
+            label="Dark Remains",
+            quantity_to_sell=15,
+            retained_quantity=10,
+        )
+    ]
+    plan = module.PlanResult(
+        coords=_mr05_sell_coords(module),
+        material_sales=[
+            module.PlannedMaterialSale(
+                merchant_type=module.MERCHANT_TYPE_MATERIALS,
+                item_id=602,
+                model_id=921,
+                label="Wood Planks",
+                batches_to_sell=2,
+                quantity_to_sell=20,
+            )
+        ],
+        merchant_sales=merchant_sales,
+        rune_trader_sales=[
+            module.PlannedTraderSale(
+                item_id=603,
+                model_id=5551,
+                label="Superior Vigor",
+            )
+        ],
+    )
+    call_order: list[str] = []
+    forwarded_merchant_rows: list[tuple[int, int, int, int]] = []
+    merged_labels: list[str] = []
+
+    def _material_sales(_coords, rows, *, phase_label: str):
+        call_order.append("material")
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label=phase_label,
+            measure_label="trades",
+            attempted=len(rows),
+            completed=len(rows),
+        )
+
+    def _merchant_sales(_coords, rows, *, phase_label: str = "Xunlai sells merchant sales"):
+        call_order.append("merchant")
+        forwarded_merchant_rows.extend(
+            (int(row.item_id), int(row.model_id), int(row.quantity_to_sell), int(row.retained_quantity)) for row in rows
+        )
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label=phase_label,
+            measure_label="items",
+            attempted=len(rows),
+            completed=len(rows),
+        )
+
+    def _rune_sales(_coords, rows, *, phase_label: str):
+        call_order.append("rune")
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label=phase_label,
+            measure_label="items",
+            attempted=len(rows),
+            completed=len(rows),
+        )
+
+    def _merge(_total, part):
+        merged_labels.append(part.label)
+
+    io = types.SimpleNamespace(
+        materials_kind=lambda: module.MERCHANT_TYPE_MATERIALS,
+        rare_materials_kind=lambda: module.MERCHANT_TYPE_RARE_MATERIALS,
+        merchant_kind=lambda: module.MERCHANT_TYPE_MERCHANT,
+        rune_kind=lambda: module.MERCHANT_TYPE_RUNE_TRADER,
+        get_material_sales=lambda: _material_sales,
+        get_merchant_sales=lambda: _merchant_sales,
+        get_rune_sales=lambda: _rune_sales,
+        get_merge=lambda: _merge,
+    )
+    outcome = module.ExecutionPhaseOutcome(label="Xunlai sells", measure_label="actions")
+    _drain_generator_return(
+        owner.sell_plan(
+            plan,
+            phase_label="Xunlai sells",
+            counts=outcome,
+            io=io,
+        )
+    )
+    _expect(
+        call_order == ["material", "merchant", "rune"]
+        and forwarded_merchant_rows == [(601, 941, 15, 10)]
+        and merged_labels
+        == [
+            "Xunlai sells material sales",
+            "Xunlai sells merchant sales",
+            "Xunlai sells rune trader sales",
+        ],
+        (
+            "Xunlai sell_plan should preserve material-before-Merchant-before-rune ordering while forwarding "
+            f"the exact PlannedMerchantSale quantities; got order={call_order!r}, rows={forwarded_merchant_rows!r}, "
+            f"labels={merged_labels!r}."
+        ),
+    )
+
+    def _plan_with_storage(inventory_quantity: int, storage_quantity: int, *, storage_open: bool):
+        inventory_item = _make_item(
+            module,
+            item_id=7001,
+            model_id=941,
+            name="Dark Remains",
+            quantity=inventory_quantity,
+            is_stackable=True,
+            item_type_id=int(module.ItemType.Trophy),
+            item_type_name="Trophy",
+        )
+        storage_item = _make_item(
+            module,
+            item_id=7002,
+            model_id=941,
+            name="Dark Remains",
+            quantity=storage_quantity,
+            is_stackable=True,
+            item_type_id=int(module.ItemType.Trophy),
+            item_type_name="Trophy",
+        )
+        widget = _mr05_explicit_sell_widget(
+            module,
+            [(941, 10)],
+            [inventory_item],
+            sell_from_xunlai=True,
+        )
+        widget._collect_storage_items = lambda: [storage_item] if storage_quantity > 0 else []
+        widget._collect_material_storage_items = lambda: []
+        widget._can_use_local_storage_actions = lambda: True
+        restore = _CP8Restoration()
+        inventory_api = getattr(module.GLOBAL_CACHE, "Inventory", None)
+        if inventory_api is None:
+            restore.binding(
+                module.GLOBAL_CACHE,
+                "Inventory",
+                types.SimpleNamespace(IsStorageOpen=lambda: storage_open),
+            )
+        else:
+            restore.binding(inventory_api, "IsStorageOpen", lambda: storage_open)
+        try:
+            planned = widget._build_plan()
+        finally:
+            restore.restore()
+        return widget, inventory_item, storage_item, planned
+
+    _, _, _, keep_in_storage_plan = _plan_with_storage(25, 10, storage_open=True)
+    keep_storage_sales = [
+        (sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in keep_in_storage_plan.merchant_sales
+    ]
+    keep_storage_transfers = [
+        (transfer.item_id, transfer.quantity) for transfer in keep_in_storage_plan.storage_transfers
+    ]
+    _expect(
+        keep_storage_sales == [(7001, 25, 0)] and keep_storage_transfers == [],
+        (
+            "When accessible Xunlai storage already satisfies Keep Count 10, inventory sells all 25 and "
+            f"storage keeps 10; got sales={keep_storage_sales!r}, transfers={keep_storage_transfers!r}."
+        ),
+    )
+
+    split_widget, split_inventory_item, split_storage_item, split_plan = _plan_with_storage(
+        25,
+        15,
+        storage_open=True,
+    )
+    split_plan_sales = [
+        (sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in split_plan.merchant_sales
+    ]
+    split_plan_transfers = [(transfer.item_id, transfer.quantity) for transfer in split_plan.storage_transfers]
+    split_prepull_quantities = [
+        entry.quantity
+        for entry in split_plan.entries
+        if entry.action_type == "sell" and entry.merchant_type == module.MERCHANT_TYPE_STORAGE
+    ]
+    transfers, adjusted_rules = split_widget._plan_xunlai_sell_withdrawals(
+        list(enumerate(split_widget.sell_rules)),
+        current_items=[split_inventory_item],
+        regular_storage_items=[split_storage_item],
+        material_storage_items=[],
+        coords=_mr05_sell_coords(module),
+    )
+    direct_transfers = [(transfer.item_id, transfer.quantity) for transfer in transfers]
+    _expect(
+        split_plan_sales == [(7001, 25, 0)]
+        and split_plan_transfers == []
+        and split_prepull_quantities == [5]
+        and direct_transfers == [(7002, 5)],
+        (
+            "Accessible storage above Keep Count should reserve 10 in storage, advertise a 5-unit Xunlai "
+            "pre-pull, and replan the exact 5-unit withdrawal during execution; "
+            f"got sales={split_plan_sales!r}, plan transfers={split_plan_transfers!r}, "
+            f"prepull={split_prepull_quantities!r}, direct transfers={direct_transfers!r}."
+        ),
+    )
+    withdrawn_item = replace(split_storage_item, quantity=5)
+    split_widget._collect_inventory_items = lambda: [withdrawn_item]
+    resale_plan = split_widget._build_xunlai_sell_subplan(adjusted_rules)
+    _expect(
+        [(transfer.item_id, transfer.quantity) for transfer in transfers] == [(7002, 5)]
+        and [(sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in resale_plan.merchant_sales]
+        == [(7002, 5, 0)],
+        "The Xunlai resale subplan should sell the withdrawn 5-unit excess with zero additional inventory reserve.",
+    )
+
+    _, _, _, partial_storage_plan = _plan_with_storage(25, 4, storage_open=True)
+    _expect(
+        [(sale.item_id, sale.quantity_to_sell, sale.retained_quantity) for sale in partial_storage_plan.merchant_sales]
+        == [(7001, 19, 6)]
+        and partial_storage_plan.storage_transfers == [],
+        "With only 4 accessible storage units, inventory should sell 19 and retain 6 for the combined Keep Count 10.",
+    )
+
+    _, _, _, unavailable_storage_plan = _plan_with_storage(25, 15, storage_open=False)
+    _expect(
+        [
+            (sale.item_id, sale.quantity_to_sell, sale.retained_quantity)
+            for sale in unavailable_storage_plan.merchant_sales
+        ]
+        == [(7001, 15, 10)]
+        and unavailable_storage_plan.storage_transfers == [],
+        "An inaccessible Xunlai reserve must not reduce the inventory keep and must leave 10 units in inventory.",
     )
 
 
@@ -22854,11 +24008,11 @@ def _test_execute_now_respects_per_target_whitelist_keep_counts(module) -> None:
             yield None
         return module.ExecutionPhaseOutcome(label="Destroy", measure_label="items", attempted=len(actions), completed=len(actions))
 
-    def _capture_merchant_sell(_coords, item_ids, **_kwargs):
-        captured_sell_ids.extend(int(item_id) for item_id in item_ids)
+    def _capture_merchant_sell(_coords, sales, **_kwargs):
+        captured_sell_ids.extend(int(sale.item_id) for sale in sales)
         if False:
             yield None
-        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(item_ids), completed=len(item_ids))
+        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(sales), completed=len(sales))
 
     widget._execute_destroy_phase = _capture_destroy
     widget._execute_merchant_sell_phase = _capture_merchant_sell
@@ -26128,11 +27282,11 @@ def _test_execute_here_ignores_travel_and_reports_local_summary(module) -> None:
             yield None
         return True
 
-    def _capture_merchant_sell(_coords, item_ids, **_kwargs):
-        merchant_sell_ids.extend(int(item_id) for item_id in item_ids)
+    def _capture_merchant_sell(_coords, sales, **_kwargs):
+        merchant_sell_ids.extend(int(sale.item_id) for sale in sales)
         if False:
             yield None
-        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(item_ids), completed=len(item_ids))
+        return module.ExecutionPhaseOutcome(label="Merchant sells", measure_label="items", attempted=len(sales), completed=len(sales))
 
     def _capture_storage_transfers(_transfers, *, phase_label="Storage transfers"):
         storage_phase_calls.append(phase_label)
@@ -27753,15 +28907,15 @@ def _test_typed_exact_downstream_protection_contract(module) -> None:
     captured_sell_ids: list[int] = []
     captured_material_ids: list[int] = []
 
-    def capture_merchant_sell(_coords, item_ids, **_kwargs):
-        captured_sell_ids.extend(int(item_id) for item_id in item_ids)
+    def capture_merchant_sell(_coords, sales, **_kwargs):
+        captured_sell_ids.extend(int(sale.item_id) for sale in sales)
         if False:
             yield None
         return module.ExecutionPhaseOutcome(
             label="Merchant sells",
             measure_label="items",
-            attempted=len(item_ids),
-            completed=len(item_ids),
+            attempted=len(sales),
+            completed=len(sales),
         )
 
     execute_widget._execute_merchant_sell_phase = capture_merchant_sell
@@ -51776,6 +52930,13 @@ _CP7_RECORD_FIELDS: dict[str, list[tuple[str, str, str, object]]] = {
         ('quantity_to_sell', 'int', 'required', None),
         ('batch_size', 'int', 'scalar', 10),
     ],
+    'PlannedMerchantSale': [
+        ('item_id', 'int', 'required', None),
+        ('model_id', 'int', 'required', None),
+        ('label', 'str', 'required', None),
+        ('quantity_to_sell', 'int', 'required', None),
+        ('retained_quantity', 'int', 'required', None),
+    ],
     'PlannedTraderSale': [
         ('item_id', 'int', 'required', None),
         ('model_id', 'int', 'required', None),
@@ -51858,6 +53019,7 @@ _CP7_RECORD_FIELDS: dict[str, list[tuple[str, str, str, object]]] = {
         ('xunlai_first_merchant_stock_targets', 'dict[int, str]', 'factory', 'dict'),
         ('xunlai_first_storage_scan_reliable', 'bool', 'scalar', True),
         ('has_actions', 'bool', 'scalar', False),
+        ('merchant_sales', 'list[PlannedMerchantSale]', 'factory', 'list'),
     ],
 }
 _CP7_SCALARS: dict[str, object] = {
@@ -51907,6 +53069,7 @@ def _cp7_record_builders() -> dict[str, Callable[[], object]]:
         'PlannedMerchantBuy': lambda: p.PlannedMerchantBuy(1, 1, 'literal'),
         'PlannedMaterialBuy': lambda: p.PlannedMaterialBuy('literal', 1, 1, 'literal'),
         'PlannedMaterialSale': lambda: p.PlannedMaterialSale('literal', 1, 1, 'literal', 1, 1),
+        'PlannedMerchantSale': lambda: p.PlannedMerchantSale(1, 1, 'literal', 1, 0),
         'PlannedTraderSale': lambda: p.PlannedTraderSale(1, 1, 'literal'),
         'PlannedTraderBuy': lambda: p.PlannedTraderBuy('literal', 1, 'literal'),
         'PlannedScrollTraderBuy': lambda: p.PlannedScrollTraderBuy(1, 1, 'literal'),
@@ -61085,6 +62248,7 @@ def _cp11_empty_plan() -> dict[str, object]:
         "xunlai_first_merchant_stock_targets": {},
         "xunlai_first_storage_scan_reliable": True,
         "has_actions": False,
+        "merchant_sales": [],
     }
 
 
@@ -65166,6 +66330,7 @@ def _cp12_multistop_literal_observations() -> dict[str, object]:
             "xunlai_first_merchant_stock_targets": {},
             "xunlai_first_storage_scan_reliable": True,
             "has_actions": True,
+            "merchant_sales": [],
         },
         "embark": {
             "entries": [
@@ -65243,6 +66408,7 @@ def _cp12_multistop_literal_observations() -> dict[str, object]:
             "xunlai_first_merchant_stock_targets": {},
             "xunlai_first_storage_scan_reliable": True,
             "has_actions": True,
+            "merchant_sales": [],
         },
         "destination": {
             "entries": [
@@ -65319,6 +66485,7 @@ def _cp12_multistop_literal_observations() -> dict[str, object]:
             "xunlai_first_merchant_stock_targets": {},
             "xunlai_first_storage_scan_reliable": True,
             "has_actions": True,
+            "merchant_sales": [],
         },
         "trace": ["inventory:0", "inventory:1"],
     }
@@ -74109,6 +75276,19 @@ def _trader_sales_route_trace(module: types.ModuleType, route: str) -> list[str]
                 material_sales=material_sales,
                 rune_trader_sales=rune_sales,
                 merchant_sell_item_ids=[19] if route == "execute" else [],
+                merchant_sales=(
+                    [
+                        module.PlannedMerchantSale(
+                            item_id=19,
+                            model_id=941,
+                            label="Ordinary item",
+                            quantity_to_sell=1,
+                            retained_quantity=0,
+                        )
+                    ]
+                    if route == "execute"
+                    else []
+                ),
                 entries=[module.ExecutionPlanEntry("sell", common, "Wood", 10, module.PLAN_STATE_WILL_EXECUTE)],
             )
 
@@ -74165,7 +75345,8 @@ def _trader_sales_route_trace(module: types.ModuleType, route: str) -> list[str]
             trace.append("resume")
             return True
 
-        def ordinary(position: tuple[float, float], ids: list[int]) -> Generator[str, None, object]:
+        def ordinary(position: tuple[float, float], sales: list[object]) -> Generator[str, None, object]:
+            ids = [int(sale.item_id) for sale in sales]
             trace.append(f"ordinary:{position}:{ids}")
             yield "merchant"
             return module.ExecutionPhaseOutcome(
@@ -79447,7 +80628,19 @@ def _xunlai_sales_trace(module: types.ModuleType, family: str) -> dict[str, list
             restore.binding(module, "MERCHANT_TYPE_RARE_MATERIALS", rare_kind)
             calls: list[str] = []
             filtered: list[list[Any]] = []
-            inventory_ids = [701] if mode != "empty" else []
+            merchant_rows = (
+                [
+                    types.SimpleNamespace(
+                        item_id=701,
+                        model_id=941,
+                        label="Merchant row",
+                        quantity_to_sell=1,
+                        retained_quantity=0,
+                    )
+                ]
+                if mode != "empty"
+                else []
+            )
             rune_rows = [object()] if mode != "empty" else []
             pending_context = ""
             merge_parts: list[Any] = []
@@ -79502,9 +80695,9 @@ def _xunlai_sales_trace(module: types.ModuleType, family: str) -> dict[str, list
                     return material_rows
 
                 @property
-                def merchant_sell_item_ids(self) -> list[int]:
-                    log.append("merchant ids")
-                    return inventory_ids
+                def merchant_sales(self) -> list[object]:
+                    log.append("merchant rows")
+                    return merchant_rows
 
                 @property
                 def rune_trader_sales(self) -> list[object]:
@@ -79531,11 +80724,11 @@ def _xunlai_sales_trace(module: types.ModuleType, family: str) -> dict[str, list
                 yield phase_label
                 return module.ExecutionPhaseOutcome(label=phase_label, attempted=1, completed=1)
 
-            def merchant(coords: object, item_ids: list[int]) -> Generator[str, None, Any]:
-                _expect(item_ids is inventory_ids, f"{key}: original ID list")
+            def merchant(coords: object, rows: list[object]) -> Generator[str, None, Any]:
+                _expect(rows is merchant_rows, f"{key}: original Merchant sale list")
                 _expect(coords == (None if mode == "no-merchant" else (5, 6)), key)
                 calls.append("merchant")
-                log.append(["merchant send", item_ids[:], coords])
+                log.append(["merchant send", [int(row.item_id) for row in rows], coords])
                 yield "merchant"
                 return module.ExecutionPhaseOutcome(label="before relabel", attempted=1, completed=1)
 
@@ -79593,8 +80786,8 @@ def _xunlai_sales_trace(module: types.ModuleType, family: str) -> dict[str, list
             merchant_lookup = log.index(["lookup", "_execute_merchant_sell_phase"])
             _expect(
                 log[merchant_lookup + 1 : merchant_lookup + 4]
-                == ["coords", ["coordinate", merchant_kind], "merchant ids"],
-                f"{key}: resolved merchant before its coordinate/ID arguments",
+                == ["coords", ["coordinate", merchant_kind], "merchant rows"],
+                f"{key}: resolved merchant before its coordinate/record arguments",
             )
             log.append(["outcome", result.label, counters(result)])
 
@@ -95966,6 +97159,30 @@ def main() -> int:
             (
                 "mr05_material_sell_preview_execute_parity_and_quantity_guard",
                 lambda: _test_mr05_material_sell_preview_execute_parity_and_quantity_guard(module),
+            ),
+            (
+                "mr05_stackable_item_sell_quantity_planning",
+                lambda: _test_mr05_stackable_item_sell_quantity_planning(module),
+            ),
+            (
+                "mr05_stackable_item_sell_tome_and_category_planning",
+                lambda: _test_mr05_stackable_item_sell_tome_and_category_planning(module),
+            ),
+            (
+                "mr05_stackable_item_sell_simulation_and_multistop",
+                lambda: _test_mr05_stackable_item_sell_simulation_and_multistop(module),
+            ),
+            (
+                "mr05_stackable_item_sell_automatic_executor",
+                lambda: _test_mr05_stackable_item_sell_automatic_executor(module),
+            ),
+            (
+                "mr05_stackable_item_sell_manual_vendor",
+                lambda: _test_mr05_stackable_item_sell_manual_vendor(module),
+            ),
+            (
+                "mr05_stackable_item_sell_xunlai",
+                lambda: _test_mr05_stackable_item_sell_xunlai(module),
             ),
             ("destroy_material_keep_count_plans_partial_stack", lambda: _test_destroy_material_keep_count_plans_partial_stack(module)),
             ("destroy_material_keep_count_blocks_without_split_slot", lambda: _test_destroy_material_keep_count_blocks_without_split_slot(module)),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from collections.abc import Generator
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from typing import Protocol
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from Sources.icefox.MerchantRules.configuration import SellRule
     from Sources.icefox.MerchantRules.inventory_evidence import InventoryItemInfo
     from Sources.icefox.MerchantRules.planning import PlannedMaterialSale
+    from Sources.icefox.MerchantRules.planning import PlannedMerchantSale
     from Sources.icefox.MerchantRules.planning import PlannedStorageTransfer
     from Sources.icefox.MerchantRules.planning import PlannedTraderSale
     from Sources.icefox.MerchantRules.planning import PlanResult
@@ -63,7 +65,7 @@ class XunlaiSaleIO[O: _Outcome]:
     get_subplan: _Get[Callable[[list[SellRule]], PlanResult]]
     get_resale: _Get[_Phase[PlanResult, O]]
     get_material_sales: _Get[_TraderSale[PlannedMaterialSale, O]]
-    get_merchant_sales: _Get[Callable[[_Coords | None, list[int]], _Steps[O]]]
+    get_merchant_sales: _Get[Callable[[_Coords | None, Sequence[PlannedMerchantSale]], _Steps[O]]]
     get_rune_sales: _Get[_TraderSale[PlannedTraderSale, O]]
     get_merge: _Get[Callable[[O, O], None]]
     get_debug: _Get[Callable[[str], None]]
@@ -188,7 +190,7 @@ def sell_plan[O: _Outcome](plan: PlanResult, *, phase_label: str, counts: O, io:
 
     merchant_outcome = yield from io.get_merchant_sales()(
         plan.coords.get(io.merchant_kind()),
-        plan.merchant_sell_item_ids,
+        plan.merchant_sales,
     )
     merchant_outcome.label = f"{phase_label} merchant sales"
     io.get_merge()(counts, merchant_outcome)

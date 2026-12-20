@@ -17,6 +17,7 @@ import traceback
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
+from collections.abc import Sequence
 from copy import deepcopy
 from functools import partial
 from hashlib import md5
@@ -3601,6 +3602,9 @@ PlannedMaterialBuy = _planning.PlannedMaterialBuy
 
 
 PlannedMaterialSale = _planning.PlannedMaterialSale
+
+
+PlannedMerchantSale = _planning.PlannedMerchantSale
 
 
 PlannedTraderSale = _planning.PlannedTraderSale
@@ -18419,29 +18423,95 @@ class MerchantRulesWidget:
 
         return outcome
 
+    def _index_unique_planned_merchant_sales(
+        self,
+        merchant_sales: Iterable[object],
+    ) -> tuple[dict[int, PlannedMerchantSale], dict[int, int], set[int], int]:
+        unique_sales: dict[int, PlannedMerchantSale] = {}
+        occurrence_counts: dict[int, int] = {}
+        ambiguous_item_ids: set[int] = set()
+        invalid_without_item_id = 0
+
+        for raw_sale in merchant_sales:
+            if not isinstance(raw_sale, PlannedMerchantSale):
+                invalid_without_item_id += 1
+                continue
+
+            raw_item_id: object = raw_sale.item_id
+            raw_model_id: object = raw_sale.model_id
+            raw_label: object = raw_sale.label
+            raw_sale_quantity: object = raw_sale.quantity_to_sell
+            raw_retained_quantity: object = raw_sale.retained_quantity
+            has_valid_item_id = isinstance(raw_item_id, int) and not isinstance(raw_item_id, bool) and raw_item_id > 0
+            item_id = int(raw_item_id) if has_valid_item_id else 0
+            if has_valid_item_id:
+                occurrence_counts[item_id] = occurrence_counts.get(item_id, 0) + 1
+                if occurrence_counts[item_id] > 1:
+                    ambiguous_item_ids.add(item_id)
+
+            fields_valid = (
+                has_valid_item_id
+                and isinstance(raw_model_id, int)
+                and not isinstance(raw_model_id, bool)
+                and raw_model_id > 0
+                and isinstance(raw_label, str)
+                and bool(raw_label.strip())
+                and isinstance(raw_sale_quantity, int)
+                and not isinstance(raw_sale_quantity, bool)
+                and raw_sale_quantity > 0
+                and isinstance(raw_retained_quantity, int)
+                and not isinstance(raw_retained_quantity, bool)
+                and raw_retained_quantity >= 0
+            )
+            if not fields_valid:
+                if has_valid_item_id:
+                    ambiguous_item_ids.add(item_id)
+                else:
+                    invalid_without_item_id += 1
+                continue
+            if item_id in ambiguous_item_ids:
+                continue
+            unique_sales[item_id] = raw_sale
+
+        for item_id in ambiguous_item_ids:
+            unique_sales.pop(item_id, None)
+        return unique_sales, occurrence_counts, ambiguous_item_ids, invalid_without_item_id
+
     def _execute_merchant_sell_phase(
         self,
         merchant_coords: tuple[float, float] | None,
-        merchant_sell_item_ids: list[int],
+        merchant_sales: Sequence[PlannedMerchantSale],
     ) -> Generator[object, None, ExecutionPhaseOutcome]:
-        admitted_item_ids = list(merchant_sell_item_ids)
-        occurrence_counts: dict[int, int] = {}
-        planned_item_ids: list[int] = []
-        for item_id in admitted_item_ids:
-            occurrence_counts[item_id] = occurrence_counts.get(item_id, 0) + 1
-            if occurrence_counts[item_id] == 1:
-                planned_item_ids.append(item_id)
+        admitted_sales = list(merchant_sales)
         outcome = ExecutionPhaseOutcome(
             label="Merchant sells",
             measure_label="items",
-            attempted=len(admitted_item_ids),
+            attempted=len(admitted_sales),
         )
-        if not merchant_coords or not admitted_item_ids:
+        if not merchant_coords or not admitted_sales:
+            return outcome
+
+        (
+            unique_sales_by_item_id,
+            occurrence_counts,
+            ambiguous_item_ids,
+            invalid_without_item_id,
+        ) = self._index_unique_planned_merchant_sales(admitted_sales)
+        outcome.unavailable += invalid_without_item_id
+        for item_id in sorted(ambiguous_item_ids):
+            withheld_occurrences = max(1, int(occurrence_counts.get(item_id, 1)))
+            outcome.unavailable += withheld_occurrences
+            self._debug_log(f"Merchant sell withheld item {item_id}: duplicate or malformed planned sale record(s).")
+
+        planned_sales = list(unique_sales_by_item_id.values())
+        planned_item_ids = [int(sale.item_id) for sale in planned_sales]
+        if not planned_item_ids:
+            self._debug_log("Merchant sell phase skipped: no unique planned sale records remained.")
             return outcome
 
         self._debug_log(
             f"Merchant sell phase: coords={self._format_debug_coords(merchant_coords)} "
-            f"item_count={len(admitted_item_ids)}"
+            f"item_count={len(planned_item_ids)}"
         )
 
         def sale_identity_error(
@@ -18516,6 +18586,7 @@ class MerchantRulesWidget:
                 pre_open_identity_states[item_id] = ("unprovable", None, pre_open_membership_error)
         else:
             for item_id in planned_item_ids:
+                planned_sale = unique_sales_by_item_id.get(item_id)
                 if item_id not in pre_open_item_ids:
                     pre_open_identity_states[item_id] = (
                         "absent",
@@ -18530,6 +18601,16 @@ class MerchantRulesWidget:
                         "unprovable",
                         None,
                         f"pre-open inventory identity is unprovable: {pre_open_reason}",
+                    )
+                elif planned_sale is None or int(pre_open_identity[2]) != int(planned_sale.model_id):
+                    planned_model_id = int(planned_sale.model_id) if planned_sale is not None else 0
+                    pre_open_identity_states[item_id] = (
+                        "mismatch",
+                        pre_open_identity,
+                        (
+                            "pre-open inventory model does not match the planned Merchant sale: "
+                            f"planned={planned_model_id}, observed={int(pre_open_identity[2])}"
+                        ),
                     )
                 else:
                     pre_open_identity_states[item_id] = ("verified", pre_open_identity, "")
@@ -18581,8 +18662,8 @@ class MerchantRulesWidget:
         enabled_sell_rules: list[tuple[int, SellRule]] | None = None
         protection_error = ""
         pre_sale_quantities: dict[int, int] = {}
-        withheld_item_ids: set[int] = set()
-        for item_id in planned_item_ids:
+        for planned_sale in planned_sales:
+            item_id = int(planned_sale.item_id)
             if item_id not in carried_item_ids:
                 continue
 
@@ -18607,6 +18688,11 @@ class MerchantRulesWidget:
                     current_identity_error, current_identity = sale_identity_error(item, item_id)
                     if current_identity_error or current_identity is None:
                         reason = current_identity_error or "current item identity is unreadable"
+                    elif int(current_identity[2]) != int(planned_sale.model_id):
+                        reason = (
+                            "inventory model changed from the planned Merchant sale: "
+                            f"planned={int(planned_sale.model_id)}, observed={int(current_identity[2])}"
+                        )
                     else:
                         pre_open_state, pre_open_identity, pre_open_reason = pre_open_identity_states.get(
                             item_id,
@@ -18641,40 +18727,78 @@ class MerchantRulesWidget:
                                 if protection_hit is not None:
                                     reason = f"{protection_hit[0]}: {protection_hit[1]}"
                                 elif not reason:
-                                    pre_sale_quantities[item_id] = int(quantity)
+                                    expected_quantity = max(0, int(planned_sale.quantity_to_sell)) + max(
+                                        0, int(planned_sale.retained_quantity)
+                                    )
+                                    if int(quantity) != expected_quantity:
+                                        reason = (
+                                            "current stack quantity does not match the planned Merchant sale: "
+                                            f"expected={expected_quantity} "
+                                            f"(sell={int(planned_sale.quantity_to_sell)}, "
+                                            f"retain={int(planned_sale.retained_quantity)}), "
+                                            f"observed={int(quantity)}"
+                                        )
+                                    else:
+                                        pre_sale_quantities[item_id] = int(quantity)
 
             if item_id not in pre_sale_quantities:
-                withheld_item_ids.add(item_id)
                 outcome.unavailable += occurrence_counts[item_id]
                 self._debug_log(f"Merchant sell withheld item {item_id}: {reason}.")
 
-        sale_item_ids = (
-            admitted_item_ids
-            if not withheld_item_ids
-            else [item_id for item_id in admitted_item_ids if item_id not in withheld_item_ids]
-        )
-        if not sale_item_ids:
+        eligible_sales = [sale for sale in planned_sales if int(sale.item_id) in pre_sale_quantities]
+        if not eligible_sales:
             self._debug_log("Merchant sell phase skipped: no planned items remained eligible after revalidation.")
             return outcome
 
-        def get_ordered_pre_sale_quantities(_item_ids: list[int]) -> dict[int, int]:
-            return pre_sale_quantities
+        whole_stack_sales = [sale for sale in eligible_sales if int(sale.retained_quantity) <= 0]
+        partial_stack_sales = [sale for sale in eligible_sales if int(sale.retained_quantity) > 0]
 
-        yield from _merchant_sales.execute_planned_merchant_sales(
-            sale_item_ids,
-            counts=outcome,
-            io=_merchant_sales.PlannedSaleIO(
-                get_stack_quantities=lambda: get_ordered_pre_sale_quantities,
-                get_sell_items=lambda: Routines.Yield.Merchant.SellItems,
-                get_confirmation=lambda: self._wait_for_merchant_sell_confirmation,
-                get_debug=lambda: self._debug_log,
-                warn_pending=lambda pending_ids: ConsoleLog(
-                    MODULE_NAME,
-                    f"Merchant sell verification timed out for {len(pending_ids)} item(s) after SellItems.",
-                    Console.MessageType.Warning,
+        if whole_stack_sales:
+            whole_stack_item_id_set = {int(sale.item_id) for sale in whole_stack_sales}
+
+            def get_ordered_pre_sale_quantities(item_ids: list[int]) -> dict[int, int]:
+                return {
+                    item_id: pre_sale_quantities[item_id]
+                    for item_id in item_ids
+                    if item_id in whole_stack_item_id_set and item_id in pre_sale_quantities
+                }
+
+            yield from _merchant_sales.execute_planned_merchant_sales(
+                [int(sale.item_id) for sale in whole_stack_sales],
+                counts=outcome,
+                io=_merchant_sales.PlannedSaleIO(
+                    get_stack_quantities=lambda: get_ordered_pre_sale_quantities,
+                    get_sell_items=lambda: Routines.Yield.Merchant.SellItems,
+                    get_confirmation=lambda: self._wait_for_merchant_sell_confirmation,
+                    get_debug=lambda: self._debug_log,
+                    warn_pending=lambda pending_ids: ConsoleLog(
+                        MODULE_NAME,
+                        f"Merchant sell verification timed out for {len(pending_ids)} item(s) after SellItems.",
+                        Console.MessageType.Warning,
+                    ),
                 ),
-            ),
-        )
+            )
+
+        if partial_stack_sales:
+            partial_sales = [
+                PlannedManualMerchantSale(
+                    item_id=int(sale.item_id),
+                    model_id=int(sale.model_id),
+                    label=sale.label,
+                    quantity_to_sell=int(sale.quantity_to_sell),
+                )
+                for sale in partial_stack_sales
+            ]
+            partial_outcome = yield from self._execute_open_merchant_sell_phase(
+                partial_sales,
+                phase_label="Merchant sells",
+            )
+            outcome.completed += max(0, int(partial_outcome.completed))
+            outcome.unavailable += max(0, int(partial_outcome.unavailable))
+            outcome.timeout_failures += max(0, int(partial_outcome.timeout_failures))
+            outcome.load_failures += max(0, int(partial_outcome.load_failures))
+            outcome.depleted += max(0, int(partial_outcome.depleted))
+
         return outcome
 
     def _get_manual_vendor_enabled_buy_kinds(self) -> set[str]:
@@ -19147,12 +19271,20 @@ class MerchantRulesWidget:
             )
 
             paused_inventory_plus = self._pause_inventory_plus()
+            matching_merchant_sell_item_ids = self._get_manual_matching_merchant_sell_item_ids(plan)
+
+            def matching_merchant_sell_item_ids_reader(_plan: PlanResult) -> list[int]:
+                return list(matching_merchant_sell_item_ids)
+
+            unique_planned_merchant_sales, _occurrences, _ambiguous, _invalid = (
+                self._index_unique_planned_merchant_sales(plan.merchant_sales)
+            )
             normal_merchant_sales = _merchant_sales.select_manual_sales(
                 plan,
                 io=_merchant_sales.ManualSaleSelectionIO(
                     merchant_type=lambda: MERCHANT_TYPE_MERCHANT,
                     fallback=lambda: self._get_manual_material_fallback_merchant_sell_item_ids,
-                    matching=lambda: self._get_manual_matching_merchant_sell_item_ids,
+                    matching=lambda: matching_merchant_sell_item_ids_reader,
                     debug_filter=lambda: self._debug_manual_vendor_sell_filter,
                     add_sale=lambda: self._add_manual_merchant_sale,
                     select_sale=lambda: self._get_manual_merchant_sale_for_item_id,
@@ -19165,6 +19297,23 @@ class MerchantRulesWidget:
                     merchant_types=lambda: context.merchant_types,
                 ),
             )
+            for item_id in matching_merchant_sell_item_ids:
+                selected_sale = normal_merchant_sales.get(item_id)
+                if selected_sale is None:
+                    continue
+                planned_sale = unique_planned_merchant_sales.get(item_id)
+                selected_quantity = max(0, int(selected_sale.quantity_to_sell))
+                if (
+                    planned_sale is None
+                    or int(selected_sale.model_id) != int(planned_sale.model_id)
+                    or (selected_quantity > 0 and selected_quantity != int(planned_sale.quantity_to_sell))
+                ):
+                    normal_merchant_sales.pop(item_id, None)
+                    self._debug_log(
+                        f"Manual merchant sell withheld item {item_id}: no unique matching planned Merchant sale."
+                    )
+                    continue
+                selected_sale.quantity_to_sell = int(planned_sale.quantity_to_sell)
             if normal_merchant_sales:
                 outcome = yield from self._execute_open_merchant_sell_phase(
                     list(normal_merchant_sales.values()),
@@ -20146,7 +20295,7 @@ class MerchantRulesWidget:
                 phase_summaries.append(rare_material_sale_summary)
 
             merchant_sell_started_at = time.perf_counter()
-            merchant_sell_outcome = yield from self._execute_merchant_sell_phase(merchant_coords, plan.merchant_sell_item_ids)
+            merchant_sell_outcome = yield from self._execute_merchant_sell_phase(merchant_coords, plan.merchant_sales)
             self.last_execution_phase_durations_ms["merchant_sells"] = max(0.0, (time.perf_counter() - merchant_sell_started_at) * 1000.0)
             merchant_sell_summary = self._format_execution_phase_summary(merchant_sell_outcome)
             if merchant_sell_summary:

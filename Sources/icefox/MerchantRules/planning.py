@@ -494,6 +494,17 @@ class PlannedMaterialSale:
 
 
 @dataclass
+class PlannedMerchantSale:
+    """Represent one explicit quantity and retained remainder for an ordinary merchant sale."""
+
+    item_id: int
+    model_id: int
+    label: str
+    quantity_to_sell: int
+    retained_quantity: int
+
+
+@dataclass
 class PlannedTraderSale:
     """Represent one standalone item sale to a specialized trader."""
 
@@ -618,6 +629,7 @@ class PlanResult:
     xunlai_first_merchant_stock_targets: dict[int, str] = field(default_factory=dict)
     xunlai_first_storage_scan_reliable: bool = True
     has_actions: bool = False
+    merchant_sales: list[PlannedMerchantSale] = field(default_factory=list)
 
 
 def get_inventory_model_counts(items: list["InventoryItemInfo"]) -> dict[int, int]:
@@ -640,7 +652,19 @@ def get_items_after_planned_pre_buy_actions(
         int(item_id) for item_id in [*plan.identify_claimed_item_ids, *plan.identify_item_ids] if int(item_id) > 0
     }
     salvage_item_ids = {int(item_id) for item_id in plan.salvage_item_ids if int(item_id) > 0}
-    merchant_sell_item_ids = {int(item_id) for item_id in plan.merchant_sell_item_ids if int(item_id) > 0}
+    merchant_sale_quantities_by_item_id: dict[int, int] = {}
+    for merchant_sale in plan.merchant_sales:
+        safe_item_id = int(merchant_sale.item_id)
+        if safe_item_id <= 0:
+            continue
+        merchant_sale_quantities_by_item_id[safe_item_id] = merchant_sale_quantities_by_item_id.get(
+            safe_item_id, 0
+        ) + max(0, int(merchant_sale.quantity_to_sell))
+    legacy_merchant_sell_item_ids = {
+        int(item_id)
+        for item_id in plan.merchant_sell_item_ids
+        if int(item_id) > 0 and int(item_id) not in merchant_sale_quantities_by_item_id
+    }
     rune_sale_item_ids = {
         int(trader_sale.item_id) for trader_sale in plan.rune_trader_sales if int(trader_sale.item_id) > 0
     }
@@ -676,10 +700,11 @@ def get_items_after_planned_pre_buy_actions(
         safe_item_id = int(item.item_id)
         remaining_quantity -= max(0, int(destroy_quantities_by_item_id.get(safe_item_id, 0)))
         remaining_quantity -= max(0, int(material_sale_quantities_by_item_id.get(safe_item_id, 0)))
+        remaining_quantity -= max(0, int(merchant_sale_quantities_by_item_id.get(safe_item_id, 0)))
         if (
             safe_item_id in identify_item_ids
             or safe_item_id in salvage_item_ids
-            or safe_item_id in merchant_sell_item_ids
+            or safe_item_id in legacy_merchant_sell_item_ids
             or safe_item_id in rune_sale_item_ids
         ):
             remaining_quantity = 0
@@ -751,7 +776,14 @@ def build_simulated_model_counts(items: list["InventoryItemInfo"], plan: PlanRes
         ) + max(0, int(material_sale.quantity_to_sell))
         subtract_model_quantity(material_sale.model_id, material_sale.quantity_to_sell)
 
+    merchant_sale_item_ids: set[int] = set()
+    for merchant_sale in plan.merchant_sales:
+        merchant_sale_item_ids.add(int(merchant_sale.item_id))
+        subtract_model_quantity(merchant_sale.model_id, merchant_sale.quantity_to_sell)
+
     for item_id in plan.merchant_sell_item_ids:
+        if int(item_id) in merchant_sale_item_ids:
+            continue
         item = item_by_id.get(int(item_id))
         if item is not None:
             material_sold_quantity = max(0, int(material_sale_quantities_by_item_id.get(int(item_id), 0)))
@@ -1143,6 +1175,9 @@ class SalePlanner:
         self._withdrawal_label = withdrawal_label
         self._diagnostic = diagnostic
 
+    def _merchant_sale_label(self, item: "InventoryItemInfo") -> str:
+        return str(item.name or "").strip() or self._model_label(int(item.model_id))
+
     def allocate_inventory_sales(
         self,
         plan: PlanResult,
@@ -1358,6 +1393,15 @@ class SalePlanner:
                                 )
                             else:
                                 plan.merchant_sell_item_ids.append(item.item_id)
+                                plan.merchant_sales.append(
+                                    PlannedMerchantSale(
+                                        item_id=item.item_id,
+                                        model_id=item.model_id,
+                                        label=self._merchant_sale_label(item),
+                                        quantity_to_sell=remaining_quantity,
+                                        retained_quantity=0,
+                                    )
+                                )
                                 plan.entries.append(
                                     ExecutionPlanEntry(
                                         "sell",
@@ -1441,6 +1485,116 @@ class SalePlanner:
                         )
                         continue
 
+                    tome_item_ids = {
+                        int(item.item_id)
+                        for item in matching_items
+                        if bool(item.is_tome) and explicit_destination(item) == MERCHANT_TYPE_MERCHANT
+                    }
+                    for item in matching_items:
+                        if item.item_id not in tome_item_ids:
+                            continue
+                        claimed_item_ids.add(item.item_id)
+                        plan.entries.append(
+                            ExecutionPlanEntry(
+                                "sell",
+                                MERCHANT_TYPE_MERCHANT,
+                                item.name,
+                                item.quantity,
+                                PLAN_STATE_SKIPPED,
+                                f"Skipped by {rule_reference}: the Merchant will not buy skill tomes.",
+                                model_id=item.model_id,
+                            )
+                        )
+                    matching_items = [item for item in matching_items if item.item_id not in tome_item_ids]
+                    if not matching_items:
+                        continue
+
+                    stackable_merchant_items = all(
+                        bool(item.is_stackable) and explicit_destination(item) == MERCHANT_TYPE_MERCHANT
+                        for item in matching_items
+                    )
+                    if stackable_merchant_items:
+                        remaining_keep = target_keep_count
+                        sale_quantities_by_item_id: dict[int, int] = {}
+                        retained_quantities_by_item_id: dict[int, int] = {}
+                        for item in sorted(
+                            matching_items,
+                            key=lambda candidate: (max(0, int(candidate.quantity)), int(candidate.item_id)),
+                        ):
+                            quantity = max(0, int(item.quantity))
+                            retained_quantity = min(quantity, remaining_keep)
+                            remaining_keep -= retained_quantity
+                            retained_quantities_by_item_id[item.item_id] = retained_quantity
+                            sale_quantities_by_item_id[item.item_id] = max(0, quantity - retained_quantity)
+
+                        merchant_coords = coords.get(MERCHANT_TYPE_MERCHANT)
+                        for item in matching_items:
+                            claimed_item_ids.add(item.item_id)
+                            sale_quantity = sale_quantities_by_item_id.get(item.item_id, 0)
+                            retained_quantity = retained_quantities_by_item_id.get(item.item_id, 0)
+                            if sale_quantity <= 0:
+                                if retained_quantity > 0:
+                                    plan.entries.append(
+                                        ExecutionPlanEntry(
+                                            "sell",
+                                            MERCHANT_TYPE_MERCHANT,
+                                            item.name,
+                                            retained_quantity,
+                                            PLAN_STATE_SKIPPED,
+                                            (
+                                                f"Kept by {rule_reference}: {retained_quantity} unit(s) "
+                                                f"reserved to satisfy keep count {target_keep_count}."
+                                            ),
+                                            model_id=item.model_id,
+                                        )
+                                    )
+                                continue
+                            if merchant_coords is None:
+                                plan.entries.append(
+                                    ExecutionPlanEntry(
+                                        "sell",
+                                        MERCHANT_TYPE_MERCHANT,
+                                        item.name,
+                                        sale_quantity,
+                                        PLAN_STATE_SKIPPED,
+                                        (
+                                            f"Blocked by {rule_reference}: "
+                                            f"{self._merchant_type_labels[MERCHANT_TYPE_MERCHANT]} could not be "
+                                            "found in the current map."
+                                        ),
+                                        model_id=item.model_id,
+                                    )
+                                )
+                                continue
+
+                            plan.merchant_sell_item_ids.append(item.item_id)
+                            plan.merchant_sales.append(
+                                PlannedMerchantSale(
+                                    item_id=item.item_id,
+                                    model_id=item.model_id,
+                                    label=self._merchant_sale_label(item),
+                                    quantity_to_sell=sale_quantity,
+                                    retained_quantity=retained_quantity,
+                                )
+                            )
+                            sale_detail = (
+                                f" Sells {sale_quantity} and retains {retained_quantity} for keep count {target_keep_count}."
+                                if retained_quantity > 0
+                                else f" Sells all {sale_quantity}."
+                            )
+                            plan.entries.append(
+                                ExecutionPlanEntry(
+                                    "sell",
+                                    MERCHANT_TYPE_MERCHANT,
+                                    item.name,
+                                    sale_quantity,
+                                    PLAN_STATE_WILL_EXECUTE,
+                                    f"Matched {rule_reference}.{sale_detail}",
+                                    model_id=item.model_id,
+                                )
+                            )
+                        continue
+
                     material_quantity_keep = (
                         all(item.is_material for item in matching_items)
                         and coords.get(material_destination(target_model_id)) is not None
@@ -1509,6 +1663,15 @@ class SalePlanner:
 
                             for item in destination_items:
                                 plan.merchant_sell_item_ids.append(item.item_id)
+                                plan.merchant_sales.append(
+                                    PlannedMerchantSale(
+                                        item_id=item.item_id,
+                                        model_id=item.model_id,
+                                        label=self._merchant_sale_label(item),
+                                        quantity_to_sell=max(0, int(item.quantity)),
+                                        retained_quantity=0,
+                                    )
+                                )
                                 plan.entries.append(
                                     ExecutionPlanEntry(
                                         "sell",
@@ -1636,6 +1799,15 @@ class SalePlanner:
                                     )
                                 else:
                                     plan.merchant_sell_item_ids.append(item.item_id)
+                                    plan.merchant_sales.append(
+                                        PlannedMerchantSale(
+                                            item_id=item.item_id,
+                                            model_id=item.model_id,
+                                            label=self._merchant_sale_label(item),
+                                            quantity_to_sell=remaining_quantity,
+                                            retained_quantity=0,
+                                        )
+                                    )
                                     plan.entries.append(
                                         ExecutionPlanEntry(
                                             "sell",
@@ -1763,6 +1935,15 @@ class SalePlanner:
                 )
             else:
                 plan.merchant_sell_item_ids.append(item.item_id)
+                plan.merchant_sales.append(
+                    PlannedMerchantSale(
+                        item_id=item.item_id,
+                        model_id=item.model_id,
+                        label=self._merchant_sale_label(item),
+                        quantity_to_sell=max(0, int(item.quantity)),
+                        retained_quantity=0,
+                    )
+                )
 
             reason_detail = (
                 " Standalone weapon upgrade component."
@@ -6851,6 +7032,7 @@ class PlanComposer[
             destroy_actions=list(destination_plan.destroy_actions),
             destroy_item_ids=list(destination_plan.destroy_item_ids),
             merchant_sell_item_ids=list(destination_plan.merchant_sell_item_ids),
+            merchant_sales=list(destination_plan.merchant_sales),
             rune_trader_sales=list(destination_plan.rune_trader_sales),
             storage_plan_state=storage_plan_state,
             storage_exact=bool(
@@ -7375,6 +7557,7 @@ class PlanComposer[
             or plan.material_buys
             or plan.material_sales
             or plan.merchant_sell_item_ids
+            or plan.merchant_sales
             or plan.rune_trader_sales
             or plan.rune_trader_buys
             or plan.scroll_trader_buys
