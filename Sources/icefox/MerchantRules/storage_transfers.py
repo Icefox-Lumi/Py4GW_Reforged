@@ -251,6 +251,8 @@ def execute_transfers(
             if transfer.direction == io.deposit_direction()
             else max(0, int(io.get_global_quantity()(item_id)))
         )
+        source_read_after_wait = False
+        inventory_model_read_after_wait: int | None = None
         moved_quantity = 0
         if transfer.direction == io.withdraw_direction() and transfer_model_id > 0:
             final_inventory_model_count = yield from io.get_model_target()(
@@ -259,6 +261,7 @@ def execute_transfers(
                 timeout_ms=2000 if queue_cleared else 1000,
                 step_ms=50,
             )
+            inventory_model_read_after_wait = max(0, int(final_inventory_model_count))
             moved_quantity = max(0, int(final_inventory_model_count) - before_inventory_model_count)
         elif transfer.direction == io.deposit_direction() and queue_cleared:
             expected_quantity = max(0, current_quantity - requested_quantity)
@@ -268,6 +271,7 @@ def execute_transfers(
                 timeout_ms=2000,
                 step_ms=50,
             )
+            source_read_after_wait = True
         elif queue_cleared:
             expected_quantity = max(0, current_quantity - requested_quantity)
             final_quantity = yield from io.get_global_target()(
@@ -276,6 +280,7 @@ def execute_transfers(
                 timeout_ms=2000,
                 step_ms=50,
             )
+            source_read_after_wait = True
 
         if moved_quantity <= 0:
             moved_quantity = max(0, current_quantity - max(0, int(final_quantity)))
@@ -285,10 +290,16 @@ def execute_transfers(
         if shortfall > 0:
             counts.timeout_failures += shortfall
         counts.depleted += depleted_quantity
+        if inventory_model_read_after_wait is not None:
+            result_quantity = f"inventory_model_read_after_wait={inventory_model_read_after_wait}"
+        elif source_read_after_wait:
+            result_quantity = f"source_read_after_wait={max(0, int(final_quantity))}"
+        else:
+            result_quantity = f"source_read_immediate={max(0, int(final_quantity))}"
         io.get_debug()(
             f"{phase_label} transfer result: direction={transfer.direction} label={transfer_label} "
             f"model={transfer_model_id} item_id={item_id} moved={moved_quantity} shortfall={shortfall} "
-            f"final={max(0, int(final_quantity))}" + (f" reason={transfer_reason}" if transfer_reason else "")
+            f"{result_quantity}" + (f" reason={transfer_reason}" if transfer_reason else "")
         )
         yield from io.get_delay()(60)
 
