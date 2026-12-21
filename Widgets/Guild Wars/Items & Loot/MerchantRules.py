@@ -6817,6 +6817,8 @@ class MerchantRulesWidget:
             ]
             | None
         ) = None
+        self._equipment_model_label_cache: dict[tuple[int, str, int, bool, bool], str] = {}
+        self._equipment_model_label_cache_generation = -1
         self.outpost_entries: list[dict[str, object]] = []
         self.shared_profile_refresh_timer = ThrottledTimer(SHARED_PROFILE_REFRESH_INTERVAL_MS)
         self._runtime_inventory_signature_provider: Callable[[], tuple[tuple[int, int], ...]] | None = None
@@ -11777,6 +11779,7 @@ class MerchantRulesWidget:
         return self._catalog_session.rebuild_catalog_alias_index(get_loader=lambda: self._get_catalog_loader())
 
     def _load_catalog(self):
+        self._invalidate_equipment_model_label_cache()
         return self._catalog_session.load_catalog(
             get_loader=lambda: self._get_catalog_loader(),
             invalidate_cleanup_filter_targets=lambda: self._invalidate_cleanup_deposit_filter_targets_cache(),
@@ -12632,6 +12635,7 @@ class MerchantRulesWidget:
         return self._append_model_attribute_suffix(label, model_id)
 
     def _rebuild_equipment_typed_entry_index(self) -> None:
+        self._invalidate_equipment_model_label_cache()
         return self._catalog_session.rebuild_equipment_typed_entry_index()
 
     def _get_equipment_typed_entries_for_model(self, model_id: object) -> list[dict[str, object]]:
@@ -12685,6 +12689,10 @@ class MerchantRulesWidget:
             include_standalone_runes=include_standalone_runes,
         )
 
+    def _invalidate_equipment_model_label_cache(self, generation: int = -1) -> None:
+        self._equipment_model_label_cache.clear()
+        self._equipment_model_label_cache_generation = generation
+
     def _format_equipment_model_label(
         self,
         model_id: object,
@@ -12693,17 +12701,34 @@ class MerchantRulesWidget:
         include_standalone_weapon_mods: bool = False,
         include_standalone_runes: bool = False,
     ) -> str:
+        generation = self._catalog_generation
+        if generation != self._equipment_model_label_cache_generation:
+            self._invalidate_equipment_model_label_cache(generation)
+        cache_key = (
+            generation,
+            str(rule_kind),
+            max(0, _safe_int(model_id, 0)),
+            bool(include_standalone_weapon_mods),
+            bool(include_standalone_runes),
+        )
+        cached_label = self._equipment_model_label_cache.get(cache_key)
+        if cached_label is not None:
+            return cached_label
+        if len(self._equipment_model_label_cache) >= 4096:
+            self._invalidate_equipment_model_label_cache(generation)
+
         entry = self._get_equipment_model_search_entry(
             model_id,
             rule_kind,
             include_standalone_weapon_mods=include_standalone_weapon_mods,
             include_standalone_runes=include_standalone_runes,
         )
+        group_label = ""
         if entry is not None:
             group_label = str(entry.get("equipment_group_label", "")).strip()
-            if group_label:
-                return group_label
-        return self._format_model_label_long(max(0, _safe_int(model_id, 0)))
+        result = group_label or self._format_model_label_long(max(0, _safe_int(model_id, 0)))
+        self._equipment_model_label_cache[cache_key] = result
+        return result
 
     def _iter_exact_catalog_entries(self) -> Iterable[dict[str, object]]:
         yield from self._catalog_session.iter_exact_catalog_entries()
@@ -28631,16 +28656,6 @@ class MerchantRulesWidget:
             self._set_active_rules_workspace(RULES_WORKSPACE_DESTROY)
             return
 
-        entries = self._build_protection_hub_entries()
-        filtered_entries = [entry for entry in entries if self._entry_matches_protection_filters(entry)]
-        owner_rule_indices = {entry.owner_rule_index for entry in entries}
-        enabled_owner_rule_indices = {entry.owner_rule_index for entry in entries if entry.owner_rule_enabled}
-        type_counts = {
-            filter_key: sum(1 for entry in entries if entry.filter_key == filter_key)
-            for filter_key, _label in PROTECTION_TYPE_FILTER_OPTIONS
-            if filter_key != PROTECTION_FILTER_ALL
-        }
-
         self._draw_section_heading("Protections")
         self._draw_colored_text(
             "Manage items Merchant Rules should keep safe.",
@@ -28660,6 +28675,15 @@ class MerchantRulesWidget:
         PyImGui.separator()
 
         if self.active_protections_workspace == PROTECTIONS_WORKSPACE_SUMMARY:
+            entries = self._build_protection_hub_entries()
+            filtered_entries = [entry for entry in entries if self._entry_matches_protection_filters(entry)]
+            owner_rule_indices = {entry.owner_rule_index for entry in entries}
+            enabled_owner_rule_indices = {entry.owner_rule_index for entry in entries if entry.owner_rule_enabled}
+            type_counts = {
+                filter_key: sum(1 for entry in entries if entry.filter_key == filter_key)
+                for filter_key, _label in PROTECTION_TYPE_FILTER_OPTIONS
+                if filter_key != PROTECTION_FILTER_ALL
+            }
             self._draw_protections_summary_section(
                 entries,
                 filtered_entries,
@@ -28677,6 +28701,15 @@ class MerchantRulesWidget:
             self._draw_cleanup_protections_editor()
         else:
             self.active_protections_workspace = PROTECTIONS_WORKSPACE_SUMMARY
+            entries = self._build_protection_hub_entries()
+            filtered_entries = [entry for entry in entries if self._entry_matches_protection_filters(entry)]
+            owner_rule_indices = {entry.owner_rule_index for entry in entries}
+            enabled_owner_rule_indices = {entry.owner_rule_index for entry in entries if entry.owner_rule_enabled}
+            type_counts = {
+                filter_key: sum(1 for entry in entries if entry.filter_key == filter_key)
+                for filter_key, _label in PROTECTION_TYPE_FILTER_OPTIONS
+                if filter_key != PROTECTION_FILTER_ALL
+            }
             self._draw_protections_summary_section(
                 entries,
                 filtered_entries,

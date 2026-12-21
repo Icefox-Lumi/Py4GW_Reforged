@@ -98437,6 +98437,12 @@ def main() -> int:
                     lambda: _test_catalog_session_exact_lookup_raw_model_index(module),
                 ),
                 # MR-CATALOG-EXACT-LOOKUP-TESTS-END
+                # MR-PROTECTIONS-DISPLAY-PERFORMANCE-TESTS-BEGIN
+                (
+                    "merchant_rules_protections_display_performance",
+                    lambda: _test_mr_protections_display_performance(module),
+                ),
+                # MR-PROTECTIONS-DISPLAY-PERFORMANCE-TESTS-END
             ]
         )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
@@ -101207,6 +101213,20 @@ _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4 = (
 )
 
 
+_MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
+    'c-pm8O>>(%6#Xx(z0fz@H`7Jz#Mrn_V;lrlrVBtoTnn42<Jh#*|6bwXHqN}6w|WcaGDr8`qoX6;pHBIGS3CbaVc}v#@W5e$17J=u'
+    '^SqP+(S<0=Tzf3zS`a`kE)fPqbC-!SgG?hrKoG65$SI?#^L60tn{>OkO`iz3F7pO9073)Du03(ubs5+|ndl*x0HK2}xNw0uVm8a='
+    '<Zl*d9<z|Zu6Kb1qg|n3{7<3a0y@Zc7&z0>P4)gu<5i_-@T!wxnfc?jijU%Uv8z7jbzfdfq?6z<^>v$3c}&RZc~#5(RsJL}dLr9w'
+    'J^Z2KQ~lXMozdWBm4sy$!^UDgPZ!~!+Go2~?dGFnmC*ZVRm(DsIhy(SRrzwC5VQF_x;f64o5u2d>Lg*xxrfN$65oj$nrs`kX)J$C'
+    'Z&8&KxmRmmuC}tt{IJX?R;Vw(Y2UnN26j3QN@dCN+L*kpnkyl`YO+aatmsWb<Uvn@MkVv=VL8msHQP<4YG|kad5uqfbLjuidELQY'
+    '_}}u4J%BM<k!O=*IOa7V72l&YhC@PnuI+r+_imB}n!VHYstGr_fmX*SV-Mw^eDkf}kK5NAGO7<M3CetHc_lPi9hzb^v<6J8%bwGi'
+    'Rev;7bU#}EHQ3_T(34SP_<#7?VWZY>9u-UefkPfvaj;i$2-g=X<hd`)6#;DP&b}7M_h-}Zy*7L6ZJUr6Q#|gfoXVHk?cINRbkTBE'
+    'zq|pfvrgj^>hz^V^4a3wIJ@4xcLu(zWV4@+VQ+PqY&2}_BUnTmh{EVTT1N0C!J&%oWEpPET;9oLf?y%<%)_IZU-|HM|4jX%cQt)P'
+    'RWuGBZ0+q^9r(-W6ooP<7tv{ceQws<3eEZlBRHqsgK@DP8BPy+7@a}SrDxDis+Zk)_6fkm&J?e(gRek>xFpA@K(5vtV_a%Xh1LRt'
+    'c1s4xV=OPQmm)i2D1wq^1@l~nx%2hcZ@Al~QU'
+)
+
+
 def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from base64 import b64decode
     from base64 import b85decode
@@ -101215,6 +101235,7 @@ def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from zlib import decompress
 
     payloads = (
+        _MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V2,
@@ -101279,6 +101300,18 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
         )
         if catalog_at >= 0 and catalog_until >= 0:
             data = data[:catalog_at] + data[catalog_until + len(catalog_end) :]
+        display_performance_start = b"                # MR-PROTECTIONS-DISPLAY-PERFORMANCE-TESTS-BEGIN\r\n"
+        display_performance_end = b"                # MR-PROTECTIONS-DISPLAY-PERFORMANCE-TESTS-END\r\n"
+        display_performance_at = data.find(display_performance_start)
+        display_performance_until = data.find(
+            display_performance_end,
+            display_performance_at + len(display_performance_start) if display_performance_at >= 0 else 0,
+        )
+        if display_performance_at >= 0 and display_performance_until >= 0:
+            data = (
+                data[:display_performance_at]
+                + data[display_performance_until + len(display_performance_end) :]
+            )
         if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
             return raw
     else:
@@ -105074,6 +105107,696 @@ def _test_catalog_session_exact_lookup_raw_model_index(module: types.ModuleType)
         )
     finally:
         session._is_valid_exact_item_type_id = original_classifier
+
+
+def _test_mr_protections_display_performance(module: types.ModuleType) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from unittest.mock import patch
+
+    item_type = module.ItemType
+    axe_type = int(item_type.Axe)
+    sword_type = int(item_type.Sword)
+    material_type = int(item_type.Materials_Zcoins)
+
+    def configure_catalog(widget: Any) -> tuple[dict[str, object], dict[str, object]]:
+        axe = {
+            "item_type_id": axe_type,
+            "model_id": 9070,
+            "name": "Order Axe",
+            "item_type": "Axe",
+            "attributes": [],
+        }
+        sword = {
+            "item_type_id": sword_type,
+            "model_id": 9070,
+            "name": "Order Sword",
+            "item_type": "Sword",
+            "attributes": [],
+        }
+        bones = {
+            "item_type_id": material_type,
+            "model_id": 9080,
+            "name": "Bones",
+            "item_type": "Materials_Zcoins",
+            "attributes": [],
+        }
+        widget._catalog_generation = 0
+        widget.catalog_by_model_id = {
+            9070: {"model_id": 9070, "name": "Order Sword", "item_type": "Sword"},
+            9080: {"model_id": 9080, "name": "Bones", "item_type": ""},
+            9090: {"model_id": 9090, "name": "Flat Blade", "item_type": "Sword"},
+        }
+        widget.exact_catalog_by_item_key = {
+            (axe_type, 9070): axe,
+            (sword_type, 9070): sword,
+            (material_type, 9080): bones,
+        }
+        widget.exact_catalog_untyped_by_model_id = {}
+        widget._rebuild_equipment_typed_entry_index()
+        return axe, sword
+
+    def uncached_equipment_label(
+        widget: Any,
+        model_id: object,
+        rule_kind: str,
+        *,
+        include_standalone_weapon_mods: bool = False,
+        include_standalone_runes: bool = False,
+    ) -> str:
+        entry = widget._get_equipment_model_search_entry(
+            model_id,
+            rule_kind,
+            include_standalone_weapon_mods=include_standalone_weapon_mods,
+            include_standalone_runes=include_standalone_runes,
+        )
+        if entry is not None:
+            group_label = str(entry.get("equipment_group_label", "")).strip()
+            if group_label:
+                return group_label
+        return widget._format_model_label_long(max(0, module._safe_int(model_id, 0)))
+
+    # Exact parity against the original uncached formatter, including grouped and fallback labels.
+    widget = _make_widget(module)
+    configure_catalog(widget)
+    parity_cases: list[tuple[object, str, dict[str, bool]]] = [
+        (9070, module.SELL_KIND_WEAPONS, {}),
+        (9080, module.SELL_KIND_WEAPONS, {}),
+        (9090, module.SELL_KIND_WEAPONS, {}),
+        (9070, module.SELL_KIND_ARMOR, {"include_standalone_runes": True}),
+        (9999, module.SELL_KIND_WEAPONS, {}),
+        (0, module.SELL_KIND_WEAPONS, {}),
+        (-9070, module.SELL_KIND_WEAPONS, {}),
+    ]
+    expected_labels = [
+        uncached_equipment_label(widget, model_id, rule_kind, **kwargs) for model_id, rule_kind, kwargs in parity_cases
+    ]
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    actual_labels = [
+        widget._format_equipment_model_label(model_id, rule_kind, **kwargs)
+        for model_id, rule_kind, kwargs in parity_cases
+    ]
+    _expect(
+        actual_labels == expected_labels,
+        f"Cached equipment labels must exactly match uncached output: expected={expected_labels!r}, "
+        f"actual={actual_labels!r}",
+    )
+    _expect(
+        actual_labels[0] == "Order Axe / Order Sword (9070) - Axe + Sword",
+        f"Grouped collision label changed: {actual_labels[0]!r}",
+    )
+    _expect(
+        actual_labels[1] == "Bones (9080)",
+        f"Fallback material label changed: {actual_labels[1]!r}",
+    )
+    _expect(
+        actual_labels[2] == "Flat Blade (9090) [Sword]",
+        f"Flat fallback label changed: {actual_labels[2]!r}",
+    )
+
+    # Cold miss invokes every expensive dependency once; warm hits invoke none of them.
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    with (
+        patch.object(
+            widget,
+            "_get_equipment_model_search_entry",
+            wraps=widget._get_equipment_model_search_entry,
+        ) as search_entry,
+        patch.object(widget, "_format_model_label_long", wraps=widget._format_model_label_long) as long_formatter,
+        patch.object(
+            widget,
+            "_append_model_attribute_suffix",
+            wraps=widget._append_model_attribute_suffix,
+        ) as suffix_formatter,
+        patch.object(
+            widget,
+            "_get_exact_catalog_entries_for_model",
+            wraps=widget._get_exact_catalog_entries_for_model,
+        ) as exact_lookup,
+    ):
+        cold_fallback = widget._format_equipment_model_label(9080, module.SELL_KIND_WEAPONS)
+        cold_calls = (
+            search_entry.call_count,
+            long_formatter.call_count,
+            suffix_formatter.call_count,
+            exact_lookup.call_count,
+        )
+        warm_fallback = widget._format_equipment_model_label(9080, module.SELL_KIND_WEAPONS)
+        _expect(
+            warm_fallback == cold_fallback
+            and all(count > 0 for count in cold_calls)
+            and (
+                search_entry.call_count,
+                long_formatter.call_count,
+                suffix_formatter.call_count,
+                exact_lookup.call_count,
+            )
+            == cold_calls,
+            f"Warm fallback label must not recompute inner formatting: cold_calls={cold_calls!r}, "
+            f"warm_calls={(search_entry.call_count, long_formatter.call_count, suffix_formatter.call_count, exact_lookup.call_count)!r}",
+        )
+
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    with patch.object(
+        widget,
+        "_get_equipment_model_search_entry",
+        wraps=widget._get_equipment_model_search_entry,
+    ) as grouped_search:
+        grouped_first = widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+        grouped_calls = grouped_search.call_count
+        grouped_second = widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+        _expect(
+            grouped_first == grouped_second == expected_labels[0]
+            and grouped_calls == 1
+            and grouped_search.call_count == 1,
+            f"Warm grouped label must reuse its display string: first={grouped_first!r}, "
+            f"second={grouped_second!r}, calls={grouped_search.call_count}",
+        )
+
+    # Effective key normalization: numeric spelling, string-subclass rule kind, and bool/int flags.
+    class _RuleKind(str):
+        pass
+
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    with patch.object(
+        widget,
+        "_get_equipment_model_search_entry",
+        wraps=widget._get_equipment_model_search_entry,
+    ) as normalized_search:
+        normalized_a = widget._format_equipment_model_label(
+            "0x236e",
+            module.SELL_KIND_WEAPONS,
+            include_standalone_weapon_mods=0,
+            include_standalone_runes=0,
+        )
+        normalized_b = widget._format_equipment_model_label(
+            9070,
+            _RuleKind(module.SELL_KIND_WEAPONS),
+            include_standalone_weapon_mods=False,
+            include_standalone_runes=False,
+        )
+        _expect(
+            normalized_a == normalized_b == expected_labels[0] and normalized_search.call_count == 1,
+            f"Effective cache keys must normalize model, rule kind and flags: "
+            f"a={normalized_a!r}, b={normalized_b!r}, calls={normalized_search.call_count}",
+        )
+
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    with patch.object(
+        widget,
+        "_get_equipment_model_search_entry",
+        wraps=widget._get_equipment_model_search_entry,
+    ) as zero_search:
+        negative_label = widget._format_equipment_model_label(-9090, module.SELL_KIND_WEAPONS)
+        zero_label = widget._format_equipment_model_label(0, module.SELL_KIND_WEAPONS)
+        _expect(
+            negative_label == zero_label == "No item selected" and zero_search.call_count == 1,
+            f"Negative and zero model IDs must share the normalized zero key: "
+            f"negative={negative_label!r}, zero={zero_label!r}, calls={zero_search.call_count}",
+        )
+
+    # Empty strings are valid cached display values and must not be treated as misses.
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+    with (
+        patch.object(widget, "_get_equipment_model_search_entry", return_value=None) as empty_search,
+        patch.object(widget, "_format_model_label_long", return_value="") as empty_formatter,
+    ):
+        empty_first = widget._format_equipment_model_label(9098, module.SELL_KIND_WEAPONS)
+        empty_second = widget._format_equipment_model_label(9098, module.SELL_KIND_WEAPONS)
+        _expect(
+            empty_first == ""
+            and empty_second == ""
+            and empty_search.call_count == 1
+            and empty_formatter.call_count == 1,
+            f"Empty cached labels must preserve output and count as hits: first={empty_first!r}, "
+            f"second={empty_second!r}, search_calls={empty_search.call_count}, "
+            f"formatter_calls={empty_formatter.call_count}",
+        )
+
+    # Capacity pressure clears the cache before inserting the 4097th distinct key.
+    widget._invalidate_equipment_model_label_cache(widget._catalog_generation)
+
+    def capacity_entry(model_id: object, _rule_kind: str, **_kwargs: object) -> dict[str, object]:
+        return {"equipment_group_label": f"Capacity {model_id}"}
+
+    with patch.object(widget, "_get_equipment_model_search_entry", side_effect=capacity_entry) as capacity_search:
+        for model_id in range(1, 4097):
+            _expect(
+                widget._format_equipment_model_label(model_id, "capacity") == f"Capacity {model_id}",
+                f"Capacity cache miss returned an unexpected label for {model_id}.",
+            )
+            _expect(
+                len(widget._equipment_model_label_cache) <= 4096,
+                "Display-string cache exceeded its 4096-entry cap.",
+            )
+        _expect(
+            len(widget._equipment_model_label_cache) == 4096 and capacity_search.call_count == 4096,
+            f"Capacity fill must stop at 4096 entries: size={len(widget._equipment_model_label_cache)}, "
+            f"calls={capacity_search.call_count}",
+        )
+        _expect(
+            widget._format_equipment_model_label(4097, "capacity") == "Capacity 4097"
+            and len(widget._equipment_model_label_cache) == 1
+            and capacity_search.call_count == 4097,
+            f"Capacity pressure must clear before inserting the next key: size={len(widget._equipment_model_label_cache)}, "
+            f"calls={capacity_search.call_count}",
+        )
+        _expect(
+            widget._format_equipment_model_label(1, "capacity") == "Capacity 1"
+            and len(widget._equipment_model_label_cache) == 2
+            and capacity_search.call_count == 4098,
+            "The first evicted key must recompute after capacity clearing.",
+        )
+
+    # Supported catalog mutation advances generation and rolls the display cache.
+    mutation_widget = _make_widget(module)
+    mutation_widget.catalog_loaded = True
+    mutation_widget._catalog_generation = 0
+    mutation_widget._register_catalog_entry(
+        9090,
+        "Alpha Blade",
+        "Sword",
+        source="display-performance-test",
+        priority=100,
+    )
+    alpha_generation = mutation_widget._catalog_generation
+    alpha_label = mutation_widget._format_equipment_model_label(9090, module.SELL_KIND_WEAPONS)
+    _expect(
+        alpha_label == "Alpha Blade (9090) [Sword]"
+        and mutation_widget._equipment_model_label_cache_generation == alpha_generation
+        and len(mutation_widget._equipment_model_label_cache) == 1,
+        f"Initial catalog label must populate generation-keyed cache: label={alpha_label!r}, "
+        f"generation={mutation_widget._catalog_generation}, cache={mutation_widget._equipment_model_label_cache!r}",
+    )
+    mutation_widget._register_catalog_entry(
+        9090,
+        "Beta Blade",
+        "Sword",
+        source="display-performance-test",
+        priority=1,
+    )
+    beta_generation = mutation_widget._catalog_generation
+    beta_label = mutation_widget._format_equipment_model_label(9090, module.SELL_KIND_WEAPONS)
+    _expect(
+        beta_generation != alpha_generation
+        and beta_label == "Beta Blade (9090) [Sword]"
+        and mutation_widget._equipment_model_label_cache_generation == beta_generation
+        and len(mutation_widget._equipment_model_label_cache) == 1
+        and all(key[0] == beta_generation for key in mutation_widget._equipment_model_label_cache),
+        f"Catalog mutation must clear stale display labels through generation rollover: "
+        f"label={beta_label!r}, generations={alpha_generation}->{beta_generation}, "
+        f"cache={mutation_widget._equipment_model_label_cache!r}",
+    )
+
+    # Reload succeeds and invalidates before delegation; failed and partial loads leave the cache empty.
+    reload_widget = _make_widget(module)
+    configure_catalog(reload_widget)
+    _expect(
+        reload_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS) == expected_labels[0],
+        "Reload fixture must seed a cached label first.",
+    )
+    reload_result = module.CatalogLoadResult(
+        catalog_by_model_id={9091: {"model_id": 9091, "name": "Reloaded Blade", "item_type": "Sword"}},
+        exact_catalog_by_item_key={},
+        exact_catalog_untyped_by_model_id={},
+    )
+    reload_widget._get_catalog_loader = lambda: SimpleNamespace(load=lambda: reload_result)
+    reload_widget._reload_catalog()
+    _expect(
+        reload_widget._equipment_model_label_cache == {}
+        and reload_widget._equipment_model_label_cache_generation == -1,
+        f"Successful reload must invalidate display strings before delegation: "
+        f"cache={reload_widget._equipment_model_label_cache!r}, "
+        f"generation={reload_widget._equipment_model_label_cache_generation!r}",
+    )
+    reloaded_label = reload_widget._format_equipment_model_label(9091, module.SELL_KIND_WEAPONS)
+    _expect(
+        reloaded_label == "Reloaded Blade (9091) [Sword]"
+        and reload_widget._equipment_model_label_cache_generation == reload_widget._catalog_generation,
+        f"Reloaded catalog must produce and cache its new label: {reloaded_label!r}",
+    )
+
+    load_failure = RuntimeError("display performance load failure")
+
+    def fail_load() -> Any:
+        raise load_failure
+
+    reload_widget._get_catalog_loader = lambda: SimpleNamespace(load=fail_load)
+    try:
+        reload_widget._load_catalog()
+    except RuntimeError as exc:
+        _expect(exc is load_failure, "Failed catalog load must preserve exception identity.")
+    else:
+        raise AssertionError("Failed catalog load did not raise.")
+    _expect(
+        reload_widget._equipment_model_label_cache == {}
+        and reload_widget._equipment_model_label_cache_generation == -1,
+        f"Failed catalog load must leave the display cache empty: "
+        f"cache={reload_widget._equipment_model_label_cache!r}, "
+        f"generation={reload_widget._equipment_model_label_cache_generation!r}",
+    )
+
+    partial_widget = _make_widget(module)
+    configure_catalog(partial_widget)
+    _ = partial_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+    partial_result = module.CatalogLoadResult(
+        catalog_by_model_id={9092: {"model_id": 9092, "name": "Partial Blade", "item_type": "Sword"}},
+        exact_catalog_by_item_key={},
+        exact_catalog_untyped_by_model_id={},
+    )
+    partial_failure = RuntimeError("display performance partial publication failure")
+    partial_widget._get_catalog_loader = lambda: SimpleNamespace(load=lambda: partial_result)
+    with patch.object(
+        partial_widget._catalog_session,
+        "rebuild_equipment_typed_entry_index",
+        side_effect=partial_failure,
+    ):
+        try:
+            partial_widget._load_catalog()
+        except RuntimeError as exc:
+            _expect(exc is partial_failure, "Partial catalog failure must preserve exception identity.")
+        else:
+            raise AssertionError("Partial catalog publication failure did not raise.")
+    _expect(
+        partial_widget._equipment_model_label_cache == {}
+        and partial_widget._equipment_model_label_cache_generation == -1
+        and 9092 in partial_widget.catalog_by_model_id,
+        f"Partial catalog publication must clear labels before delegation and retain its partial state: "
+        f"cache={partial_widget._equipment_model_label_cache!r}, "
+        f"keys={list(partial_widget.catalog_by_model_id)}",
+    )
+
+    # Explicit rebuild invalidates both successfully and when the delegate raises.
+    rebuild_widget = _make_widget(module)
+    configure_catalog(rebuild_widget)
+    _ = rebuild_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+    rebuild_widget._rebuild_equipment_typed_entry_index()
+    _expect(
+        rebuild_widget._equipment_model_label_cache == {}
+        and rebuild_widget._equipment_model_label_cache_generation == -1,
+        "Equipment-index rebuild must clear display labels before delegating.",
+    )
+    _ = rebuild_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+    rebuild_failure = RuntimeError("display performance rebuild failure")
+    with patch.object(
+        rebuild_widget._catalog_session,
+        "rebuild_equipment_typed_entry_index",
+        side_effect=rebuild_failure,
+    ):
+        try:
+            rebuild_widget._rebuild_equipment_typed_entry_index()
+        except RuntimeError as exc:
+            _expect(exc is rebuild_failure, "Failed equipment rebuild must preserve exception identity.")
+        else:
+            raise AssertionError("Failed equipment rebuild did not raise.")
+    _expect(
+        rebuild_widget._equipment_model_label_cache == {}
+        and rebuild_widget._equipment_model_label_cache_generation == -1,
+        "Failed equipment rebuild must leave the display cache empty.",
+    )
+
+    # Classifier changes use the established explicit rebuild contract and invalidate the label cache there.
+    classifier_widget = _make_widget(module)
+    configure_catalog(classifier_widget)
+    session = classifier_widget._catalog_session
+    original_classifier = session._is_valid_exact_item_type_id
+    baseline_grouped = classifier_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+    _expect(
+        "Order Axe" in baseline_grouped and "Order Sword" in baseline_grouped,
+        f"Classifier fixture must begin with both weapon categories: {baseline_grouped!r}",
+    )
+
+    def reject_axe(item_type_id: object) -> bool:
+        try:
+            return int(item_type_id) != axe_type and bool(original_classifier(item_type_id))
+        except Exception:
+            return False
+
+    try:
+        session._is_valid_exact_item_type_id = reject_axe
+        stale_before_rebuild = classifier_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+        _expect(
+            stale_before_rebuild == baseline_grouped,
+            "Classifier changes must not silently alter the existing equipment label without explicit rebuild.",
+        )
+        classifier_widget._rebuild_equipment_typed_entry_index()
+        after_reject = classifier_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+        _expect(
+            "Order Axe" not in after_reject and "Order Sword" in after_reject,
+            f"Explicit rebuild after classifier rejection must refresh the label: {after_reject!r}",
+        )
+        session._is_valid_exact_item_type_id = original_classifier
+        classifier_widget._rebuild_equipment_typed_entry_index()
+        after_restore = classifier_widget._format_equipment_model_label(9070, module.SELL_KIND_WEAPONS)
+        _expect(
+            after_restore == baseline_grouped,
+            f"Explicit rebuild after classifier restoration must restore the grouped label: {after_restore!r}",
+        )
+    finally:
+        session._is_valid_exact_item_type_id = original_classifier
+
+    # Live in-place rule edits, profile replacement and filters stay fresh; only label strings are cached.
+    rules_widget = _make_widget(module)
+    configure_catalog(rules_widget)
+    owner_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Owner",
+        blacklist_model_ids=[9070, 9080],
+    )
+    rules_widget.sell_rules = [owner_rule]
+    first_rows = rules_widget._build_protection_hub_entries()
+    second_rows = rules_widget._build_protection_hub_entries()
+    _expect(
+        first_rows == second_rows
+        and first_rows is not second_rows
+        and all(left is not right for left, right in zip(first_rows, second_rows, strict=True)),
+        "Summary projection must retain CP25 fresh row identity while reusing display labels.",
+    )
+    owner_rule.enabled = False
+    owner_rule.name = "Renamed Owner"
+    owner_rule.blacklist_model_ids.append(9090)
+    edited_rows = rules_widget._build_protection_hub_entries()
+    _expect(
+        all(not row.owner_rule_enabled and "Renamed Owner" in row.owner_rule_label for row in edited_rows)
+        and [row.target_key for row in edited_rows] == ["model:9070", "model:9080", "model:9090"],
+        f"In-place enable/name/list edits must update rows without invalidating label strings: {edited_rows!r}",
+    )
+    owner_rule.blacklist_model_ids.remove(9070)
+    contracted_rows = rules_widget._build_protection_hub_entries()
+    _expect(
+        [row.target_key for row in contracted_rows] == ["model:9080", "model:9090"],
+        f"In-place blacklist removal must update rows immediately: {[row.target_key for row in contracted_rows]!r}",
+    )
+
+    armor_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_ARMOR,
+        name="Armor Owner",
+        blacklist_model_ids=[9090],
+    )
+    rules_widget.sell_rules = [armor_rule]
+    profile_rows = rules_widget._build_protection_hub_entries()
+    _expect(
+        [row.target_key for row in profile_rows] == ["model:9090"]
+        and all(row.owner_rule_kind == module.SELL_KIND_ARMOR for row in profile_rows),
+        f"Profile replacement must project the replacement rules immediately: {profile_rows!r}",
+    )
+
+    filter_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Filter Owner",
+        blacklist_model_ids=[9070, 9080],
+    )
+    rules_widget.sell_rules = [filter_rule]
+    rules_widget.protections_owner_filter = module.PROTECTION_FILTER_ALL
+    rules_widget.protections_type_filter = module.PROTECTION_FILTER_MODELS
+    rules_widget.protections_active_only = False
+    rules_widget.protections_search_text = "bones"
+    filter_rows = rules_widget._build_protection_hub_entries()
+    filtered_rows = [row for row in filter_rows if rules_widget._entry_matches_protection_filters(row)]
+    _expect(
+        [row.target_key for row in filtered_rows] == ["model:9080"],
+        f"Search changes must filter fresh rows immediately: {[row.target_key for row in filtered_rows]!r}",
+    )
+    filter_rule.enabled = False
+    rules_widget.protections_search_text = ""
+    rules_widget.protections_active_only = True
+    active_rows = rules_widget._build_protection_hub_entries()
+    _expect(
+        [row for row in active_rows if rules_widget._entry_matches_protection_filters(row)] == [],
+        "Active Only must reflect an in-place enablement change immediately.",
+    )
+    rules_widget.protections_active_only = False
+    rules_widget.protections_owner_filter = module.SELL_KIND_ARMOR
+    owner_filtered = [
+        row
+        for row in rules_widget._build_protection_hub_entries()
+        if rules_widget._entry_matches_protection_filters(row)
+    ]
+    _expect(owner_filtered == [], "Owner filter changes must apply immediately to freshly projected rows.")
+
+    # Warm wrappers still run once per row while inner formatting, equipment search, suffix and exact lookup do not.
+    rules_widget.sell_rules = [
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_WEAPONS,
+            name="Warm Owner",
+            blacklist_model_ids=[9070, 9080],
+        )
+    ]
+    rules_widget.protections_owner_filter = module.PROTECTION_FILTER_ALL
+    rules_widget.protections_type_filter = module.PROTECTION_FILTER_ALL
+    rules_widget.protections_search_text = ""
+    _ = rules_widget._build_protection_hub_entries()
+    with (
+        patch.object(
+            rules_widget,
+            "_format_equipment_model_label",
+            wraps=rules_widget._format_equipment_model_label,
+        ) as warm_wrapper,
+        patch.object(
+            rules_widget,
+            "_get_equipment_model_search_entry",
+            wraps=rules_widget._get_equipment_model_search_entry,
+        ) as warm_search,
+        patch.object(
+            rules_widget,
+            "_append_model_attribute_suffix",
+            wraps=rules_widget._append_model_attribute_suffix,
+        ) as warm_suffix,
+        patch.object(
+            rules_widget,
+            "_get_exact_catalog_entries_for_model",
+            wraps=rules_widget._get_exact_catalog_entries_for_model,
+        ) as warm_exact,
+    ):
+        warm_rows = rules_widget._build_protection_hub_entries()
+        _expect(
+            len(warm_rows) == 2
+            and warm_wrapper.call_count == 2
+            and warm_search.call_count == 0
+            and warm_suffix.call_count == 0
+            and warm_exact.call_count == 0,
+            f"Warm hub rows must call only the cache wrapper: wrapper={warm_wrapper.call_count}, "
+            f"search={warm_search.call_count}, suffix={warm_suffix.call_count}, exact={warm_exact.call_count}",
+        )
+
+    # Route gating: Destroy first, real tab normalization, zero builds outside Summary/fallback.
+    route_widget = _make_widget(module)
+    route_widget.sell_rules = []
+    route_widget.destroy_include_protected_items = False
+    build_hub = Mock(wraps=route_widget._build_protection_hub_entries)
+    draw_summary = Mock()
+    draw_protected = Mock()
+    draw_cleanup = Mock()
+    set_rules_workspace = Mock()
+    tabs = Mock(wraps=route_widget._draw_protections_workspace_tabs)
+    workspace_button = Mock(return_value=False)
+    with (
+        patch.object(route_widget, "_build_protection_hub_entries", build_hub),
+        patch.object(route_widget, "_draw_protections_summary_section", draw_summary),
+        patch.object(route_widget, "_draw_protected_items_workspace", draw_protected),
+        patch.object(route_widget, "_draw_cleanup_protections_editor", draw_cleanup),
+        patch.object(route_widget, "_set_active_rules_workspace", set_rules_workspace),
+        patch.object(route_widget, "_draw_protections_workspace_tabs", tabs),
+        patch.object(route_widget, "_draw_workspace_button", workspace_button),
+        patch.object(route_widget, "_draw_section_heading", Mock(return_value=None)),
+        patch.object(route_widget, "_draw_colored_text", Mock(return_value=None)),
+        patch.object(route_widget, "_draw_secondary_text", Mock(return_value=None)),
+        patch.object(
+            module,
+            "PyImGui",
+            SimpleNamespace(
+                separator=Mock(return_value=None),
+                same_line=Mock(return_value=None),
+            ),
+        ),
+    ):
+        for workspace_id, expected in (
+            (module.PROTECTIONS_WORKSPACE_SUMMARY, (1, 1, 0, 0, 1, 0)),
+            (module.PROTECTIONS_WORKSPACE_PROTECTED_ITEMS, (0, 0, 1, 0, 1, 0)),
+            (module.PROTECTIONS_WORKSPACE_CLEANUP, (0, 0, 0, 1, 1, 0)),
+            (module.PROTECTIONS_WORKSPACE_SELL, (0, 0, 1, 0, 1, 0)),
+            ("unexpected-workspace", (1, 1, 0, 0, 1, 0)),
+        ):
+            for mock_call in (build_hub, draw_summary, draw_protected, draw_cleanup, tabs, set_rules_workspace):
+                mock_call.reset_mock()
+            route_widget.active_protections_workspace = workspace_id
+            route_widget.active_protected_items_workspace = module.PROTECTED_ITEMS_WORKSPACE_EXACT
+            route_widget._draw_protections_section()
+            observed = (
+                build_hub.call_count,
+                draw_summary.call_count,
+                draw_protected.call_count,
+                draw_cleanup.call_count,
+                tabs.call_count,
+                set_rules_workspace.call_count,
+            )
+            _expect(
+                observed == expected,
+                f"Protections route {workspace_id!r} must preserve normalization and zero-build behavior: "
+                f"expected={expected!r}, observed={observed!r}",
+            )
+            if workspace_id == module.PROTECTIONS_WORKSPACE_SELL:
+                _expect(
+                    route_widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_PROTECTED_ITEMS
+                    and route_widget.active_protected_items_workspace == module.PROTECTED_ITEMS_WORKSPACE_EQUIPMENT,
+                    "Sell alias must normalize to Protected Items equipment view.",
+                )
+
+        for mock_call in (build_hub, draw_summary, draw_protected, draw_cleanup, tabs, set_rules_workspace):
+            mock_call.reset_mock()
+        route_widget.active_protections_workspace = module.PROTECTIONS_WORKSPACE_DESTROY
+        route_widget._draw_protections_section()
+        _expect(
+            build_hub.call_count == 0
+            and draw_summary.call_count == 0
+            and draw_protected.call_count == 0
+            and draw_cleanup.call_count == 0
+            and tabs.call_count == 0
+            and set_rules_workspace.call_args.args == (module.RULES_WORKSPACE_DESTROY,)
+            and route_widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_SUMMARY,
+            f"Destroy Safety redirect must remain first and perform zero hub builds: "
+            f"build={build_hub.call_count}, tabs={tabs.call_count}, rules={set_rules_workspace.call_args!r}",
+        )
+
+        # Exercise the explicit fallback branch when tab normalization is unavailable.
+        tabs.return_value = None
+        tabs.side_effect = lambda: None
+        for mock_call in (build_hub, draw_summary, draw_protected, draw_cleanup, tabs, set_rules_workspace):
+            mock_call.reset_mock()
+        route_widget.active_protections_workspace = "unexpected-fallback"
+        route_widget._draw_protections_section()
+        _expect(
+            build_hub.call_count == 1
+            and draw_summary.call_count == 1
+            and route_widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_SUMMARY,
+            f"Unnormalized fallback must normalize to Summary and build exactly once: "
+            f"build={build_hub.call_count}, summary={draw_summary.call_count}",
+        )
+
+    # Label formatting and hub projection never request native item names.
+    forbidden_names: list[str] = []
+
+    def forbidden_name(*_args: object, **_kwargs: object) -> str:
+        forbidden_names.append("name")
+        raise AssertionError("Display label cache must not request native item names.")
+
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Item",
+        SimpleNamespace(GetName=forbidden_name, RequestName=forbidden_name),
+        create=True,
+    ):
+        rules_widget._invalidate_equipment_model_label_cache(rules_widget._catalog_generation)
+        _ = rules_widget._build_protection_hub_entries()
+        _ = rules_widget._build_protection_hub_entries()
+    _expect(
+        forbidden_names == [],
+        f"Protections display cache must preserve native-name avoidance: {forbidden_names!r}",
+    )
 
 
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-END
