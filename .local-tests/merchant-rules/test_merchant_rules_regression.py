@@ -98431,6 +98431,12 @@ def main() -> int:
                     lambda: _test_mr_storage_transfer_confirmation_execute_handoff_gate(module),
                 ),
                 # MR-STORAGE-TRANSFER-CONFIRMATION-TESTS-END
+                # MR-CATALOG-EXACT-LOOKUP-TESTS-BEGIN
+                (
+                    "catalog_session_exact_lookup_raw_model_index",
+                    lambda: _test_catalog_session_exact_lookup_raw_model_index(module),
+                ),
+                # MR-CATALOG-EXACT-LOOKUP-TESTS-END
             ]
         )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
@@ -101264,6 +101270,15 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
         )
         if confirmation_at >= 0 and confirmation_until >= 0:
             data = data[:confirmation_at] + data[confirmation_until + len(confirmation_end) :]
+        catalog_start = b"                # MR-CATALOG-EXACT-LOOKUP-TESTS-BEGIN\r\n"
+        catalog_end = b"                # MR-CATALOG-EXACT-LOOKUP-TESTS-END\r\n"
+        catalog_at = data.find(catalog_start)
+        catalog_until = data.find(
+            catalog_end,
+            catalog_at + len(catalog_start) if catalog_at >= 0 else 0,
+        )
+        if catalog_at >= 0 and catalog_until >= 0:
+            data = data[:catalog_at] + data[catalog_until + len(catalog_end) :]
         if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
             return raw
     else:
@@ -104789,6 +104804,276 @@ def _test_mr_storage_transfer_confirmation_execute_handoff_gate(module: types.Mo
     finally:
         module._storage_transfers.execute_transfers = original_execute_transfers
         module.Routines.Yield.wait = original_wait
+
+
+def _test_catalog_session_exact_lookup_raw_model_index(module: types.ModuleType) -> None:
+    class _CountingExactCatalog(dict[tuple[int, int], dict[str, object]]):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            self.items_calls = 0
+
+        def items(self) -> Any:
+            self.items_calls += 1
+            return super().items()
+
+    widget = _make_widget(module)
+    session = widget._catalog_session
+    original_classifier = session._is_valid_exact_item_type_id
+    allowed_types = {
+        int(module.ItemType.Axe),
+        int(module.ItemType.Sword),
+        int(module.ItemType.Rune_Mod),
+        int(module.ItemType.Salvage),
+    }
+    classifier_calls: list[int] = []
+
+    def classify(item_type_id: object) -> bool:
+        try:
+            safe_type_id = int(item_type_id)
+        except Exception:
+            return False
+        classifier_calls.append(safe_type_id)
+        return safe_type_id in allowed_types and bool(original_classifier(safe_type_id))
+
+    axe = {"item_type_id": int(module.ItemType.Axe), "model_id": 70, "name": "Order Axe"}
+    sword = {"item_type_id": int(module.ItemType.Sword), "model_id": 70, "name": "Order Sword"}
+    rune = {"item_type_id": int(module.ItemType.Rune_Mod), "model_id": 70, "name": "Order Rune"}
+    salvage = {"item_type_id": int(module.ItemType.Salvage), "model_id": 70, "name": "Order Salvage"}
+    untyped_70 = {"model_id": 70, "name": "Untyped 70", "item_type_id": None}
+    untyped_71 = {"model_id": 71, "name": "Untyped 71", "item_type_id": None}
+    exact = _CountingExactCatalog(
+        {
+            (int(module.ItemType.Axe), 70): axe,
+            (int(module.ItemType.Sword), 70): sword,
+            (int(module.ItemType.Rune_Mod), 70): rune,
+            (int(module.ItemType.Salvage), 70): salvage,
+        }
+    )
+    session._is_valid_exact_item_type_id = classify
+    try:
+        widget.exact_catalog_by_item_key = exact
+        widget.exact_catalog_untyped_by_model_id = {70: untyped_70, 71: untyped_71}
+
+        exact.items_calls = 0
+        classifier_calls.clear()
+        first = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            first == [axe, sword, rune, salvage]
+            and all(actual is expected for actual, expected in zip(first, (axe, sword, rune, salvage))),
+            f"Exact lookup must preserve multi-category collision order and row identity: {first!r}",
+        )
+        _expect(
+            exact.items_calls == 1,
+            f"A cold exact lookup must build the model index exactly once: items_calls={exact.items_calls}",
+        )
+        _expect(
+            classifier_calls
+            == [
+                int(module.ItemType.Axe),
+                int(module.ItemType.Sword),
+                int(module.ItemType.Rune_Mod),
+                int(module.ItemType.Salvage),
+            ],
+            f"Raw-index rebuild must defer type validation to ordered lookup-time calls: {classifier_calls!r}",
+        )
+
+        exact.items_calls = 0
+        classifier_calls.clear()
+        second = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            second == first and second is not first,
+            "Warm exact lookup must return a fresh list with the same ordered rows.",
+        )
+        _expect(
+            exact.items_calls == 0,
+            f"Warm exact lookups must not scan the full catalog: items_calls={exact.items_calls}",
+        )
+        _expect(
+            classifier_calls
+            == [
+                int(module.ItemType.Axe),
+                int(module.ItemType.Sword),
+                int(module.ItemType.Rune_Mod),
+                int(module.ItemType.Salvage),
+            ],
+            f"Warm lookup must re-evaluate the current classifier in row order: {classifier_calls!r}",
+        )
+        _expect(
+            widget._get_exact_catalog_entries_for_model("0x46")[0] is axe
+            and widget._get_exact_catalog_entries_for_model(70.9)[0] is axe,
+            "Exact lookup must preserve safe numeric model-ID normalization.",
+        )
+        zero_a = widget._get_exact_catalog_entries_for_model(0)
+        zero_b = widget._get_exact_catalog_entries_for_model(-1)
+        _expect(
+            zero_a == [] and zero_b == [] and zero_a is not zero_b and exact.items_calls == 0,
+            "Zero and negative model IDs must return independent empty lists without scanning.",
+        )
+
+        allowed_types = {int(module.ItemType.Sword), int(module.ItemType.Salvage)}
+        rejected = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            rejected == [sword, salvage] and rejected[0] is sword and rejected[1] is salvage and exact.items_calls == 0,
+            f"A newly rejected type must disappear without rebuilding or retaining stale Axe evidence: {rejected!r}",
+        )
+
+        allowed_types = {int(module.ItemType.Rune_Mod)}
+        reaccepted = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            reaccepted == [rune] and reaccepted[0] is rune and exact.items_calls == 0,
+            f"A previously rejected type that becomes valid must reappear from the raw index: {reaccepted!r}",
+        )
+
+        allowed_types = set()
+        fallback = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            fallback == [untyped_70] and fallback[0] is untyped_70 and exact.items_calls == 0,
+            f"Untyped fallback must appear only when no typed row is currently valid: {fallback!r}",
+        )
+        plain_fallback = widget._get_exact_catalog_entries_for_model(71)
+        _expect(
+            plain_fallback == [untyped_71] and plain_fallback[0] is untyped_71,
+            "Models without typed rows must retain untyped fallback behavior.",
+        )
+
+        sentinel = RuntimeError("late exact classifier sentinel")
+
+        def explode(_item_type_id: object) -> bool:
+            raise sentinel
+
+        session._is_valid_exact_item_type_id = explode
+        try:
+            widget._get_exact_catalog_entries_for_model(70)
+        except RuntimeError as exc:
+            _expect(exc is sentinel, "Late exact classifier exceptions must propagate unchanged.")
+        else:
+            raise AssertionError("Late exact classifier exception was swallowed.")
+        session._is_valid_exact_item_type_id = classify
+
+        allowed_types = {int(module.ItemType.Axe)}
+        replacement_axe = {"item_type_id": int(module.ItemType.Axe), "model_id": 70, "name": "Replacement Axe"}
+        replacement_sword = {"item_type_id": int(module.ItemType.Sword), "model_id": 70, "name": "Replacement Sword"}
+        replacement = _CountingExactCatalog({(int(module.ItemType.Axe), 70): replacement_axe})
+        widget.exact_catalog_by_item_key = replacement
+        replacement.items_calls = 0
+        replaced = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            replaced == [replacement_axe] and replaced[0] is replacement_axe and replacement.items_calls == 1,
+            f"Whole-dict replacement must invalidate and rebuild the exact model index: {replaced!r}",
+        )
+        replacement.items_calls = 0
+        _expect(
+            widget._get_exact_catalog_entries_for_model(70) == [replacement_axe] and replacement.items_calls == 0,
+            "A replaced exact catalog must become warm after one rebuild.",
+        )
+
+        allowed_types = {int(module.ItemType.Axe), int(module.ItemType.Sword)}
+        replacement[(int(module.ItemType.Sword), 70)] = replacement_sword
+        replacement.items_calls = 0
+        expanded = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            expanded == [replacement_axe, replacement_sword] and replacement.items_calls == 1,
+            f"In-place add/remove length changes must invalidate the model index: {expanded!r}",
+        )
+        del replacement[(int(module.ItemType.Sword), 70)]
+        replacement.items_calls = 0
+        contracted = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            contracted == [replacement_axe] and replacement.items_calls == 1,
+            f"In-place removal must invalidate the model index: {contracted!r}",
+        )
+
+        # Same-length in-place edits cannot be observed from a built-in dict without scanning it.
+        # The supported boundary requires an explicit rebuild to invalidate the raw exact index.
+        newest_axe = {"item_type_id": int(module.ItemType.Axe), "model_id": 70, "name": "Newest Axe"}
+        replacement[(int(module.ItemType.Axe), 70)] = newest_axe
+        widget._rebuild_equipment_typed_entry_index()
+        replacement.items_calls = 0
+        rebuilt = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            rebuilt == [newest_axe] and rebuilt[0] is newest_axe and replacement.items_calls == 1,
+            f"Explicit equipment-index rebuild must invalidate and refresh raw exact rows: {rebuilt!r}",
+        )
+
+        replacement.clear()
+        empty_source_fallback = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            empty_source_fallback == [untyped_70] and empty_source_fallback[0] is untyped_70,
+            f"An empty exact source must ignore retained typed rows and use untyped fallback: {empty_source_fallback!r}",
+        )
+
+        malformed_key = _CountingExactCatalog({(int(module.ItemType.Axe),): replacement_axe})
+        widget.exact_catalog_by_item_key = malformed_key
+        try:
+            widget._get_exact_catalog_entries_for_model(70)
+        except ValueError as exc:
+            _expect(
+                str(exc) == "not enough values to unpack (expected 2, got 1)",
+                f"Malformed tuple key must retain its original unpacking error: {exc!r}",
+            )
+        else:
+            raise AssertionError("Malformed exact-catalog tuple key was accepted.")
+
+        malformed_model = _CountingExactCatalog({(int(module.ItemType.Axe), "not-a-model"): replacement_axe})
+        widget.exact_catalog_by_item_key = malformed_model
+        try:
+            widget._get_exact_catalog_entries_for_model(70)
+        except ValueError as exc:
+            _expect(
+                "invalid literal for int()" in str(exc),
+                f"Malformed model key must retain its original int conversion error: {exc!r}",
+            )
+        else:
+            raise AssertionError("Malformed exact-catalog model key was accepted.")
+
+        allowed_types = {int(module.ItemType.Axe), int(module.ItemType.Sword)}
+        first_reload_exact = _CountingExactCatalog(
+            {
+                (int(module.ItemType.Axe), 70): axe,
+                (int(module.ItemType.Sword), 70): sword,
+            }
+        )
+        first_reload_result = module.CatalogLoadResult(
+            catalog_by_model_id={70: {"model_id": 70, "name": "Reload Flat"}},
+            exact_catalog_by_item_key=first_reload_exact,
+            exact_catalog_untyped_by_model_id={70: untyped_70},
+        )
+        widget._get_catalog_loader = lambda: types.SimpleNamespace(load=lambda: first_reload_result)
+        widget._reload_catalog()
+        first_reload_exact.items_calls = 0
+        reloaded = widget._get_exact_catalog_entries_for_model(70)
+        _expect(
+            reloaded == [axe, sword] and first_reload_exact.items_calls == 1,
+            f"Catalog reload must rebuild the exact raw index once: {reloaded!r}",
+        )
+        first_reload_exact.items_calls = 0
+        _expect(
+            widget._get_exact_catalog_entries_for_model(70) == [axe, sword] and first_reload_exact.items_calls == 0,
+            "Catalog reload must leave warm exact lookups indexed.",
+        )
+
+        second_reload_sword = {"item_type_id": int(module.ItemType.Sword), "model_id": 70, "name": "Reload Sword"}
+        second_reload_result = module.CatalogLoadResult(
+            catalog_by_model_id={70: {"model_id": 70, "name": "Reload Sword Flat"}},
+            exact_catalog_by_item_key=_CountingExactCatalog({(int(module.ItemType.Sword), 70): second_reload_sword}),
+            exact_catalog_untyped_by_model_id={},
+        )
+        widget._get_catalog_loader = lambda: types.SimpleNamespace(load=lambda: second_reload_result)
+        widget._reload_catalog()
+        _expect(
+            widget._get_exact_catalog_entries_for_model(70) == [second_reload_sword],
+            "A second catalog reload must not expose rows from the previous catalog.",
+        )
+
+        widget._get_catalog_loader = lambda: types.SimpleNamespace(load=module.CatalogLoadResult)
+        widget._reload_catalog()
+        _expect(
+            widget._get_exact_catalog_entries_for_model(70) == []
+            and widget._get_exact_catalog_entries_for_model(71) == [],
+            "An empty catalog reload must clear typed and untyped exact results.",
+        )
+    finally:
+        session._is_valid_exact_item_type_id = original_classifier
 
 
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-END

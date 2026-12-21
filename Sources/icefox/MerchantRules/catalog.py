@@ -1721,6 +1721,8 @@ class CatalogSession:
         self.exact_catalog_untyped_by_model_id: dict[int, dict[str, object]] = {}
         self._equipment_typed_entries_by_model_id: dict[int, tuple[dict[str, object], ...]] = {}
         self._equipment_model_search_entry_cache: dict[tuple[int, str, bool, bool], dict[str, object]] = {}
+        self._exact_catalog_raw_entries_by_model_id: dict[int, tuple[tuple[object, dict[str, object]], ...]] = {}
+        self._exact_catalog_raw_entries_state: tuple[dict[tuple[int, int], dict[str, object]], int] | None = None
         self._catalog_generation: int = 0
         self._catalog_building: bool = False
         self.catalog_alias_to_model_ids: dict[str, list[int]] = {}
@@ -1956,6 +1958,8 @@ class CatalogSession:
             self.catalog_by_model_id = {}
             self.exact_catalog_by_item_key = {}
             self.exact_catalog_untyped_by_model_id = {}
+            self._exact_catalog_raw_entries_by_model_id = {}
+            self._exact_catalog_raw_entries_state = None
             self.catalog_alias_to_model_ids = {}
             self.catalog_alias_display_names = {}
             self.common_salvage_model_ids_by_item_key = {}
@@ -2028,6 +2032,8 @@ class CatalogSession:
         """Index the typed catalog rows used by Equipment's collision projections."""
 
         self._equipment_model_search_entry_cache = {}
+        self._exact_catalog_raw_entries_by_model_id = {}
+        self._exact_catalog_raw_entries_state = None
         entries_by_model_id: dict[int, list[dict[str, object]]] = {}
         for (raw_item_type_id, raw_model_id), entry in self.exact_catalog_by_item_key.items():
             model_id = max(0, _session_safe_int(raw_model_id, 0))
@@ -2039,6 +2045,21 @@ class CatalogSession:
             model_id: tuple(entries)
             for model_id, entries in entries_by_model_id.items()
         }
+
+    def rebuild_exact_catalog_raw_entry_index(self) -> None:
+        """Group ordered exact rows by model before applying late type validation."""
+
+        source = self.exact_catalog_by_item_key
+        entries_by_model_id: dict[int, list[tuple[object, dict[str, object]]]] = {}
+        for (raw_item_type_id, raw_model_id), entry in source.items():
+            model_id = int(raw_model_id)
+            if model_id <= 0:
+                continue
+            entries_by_model_id.setdefault(model_id, []).append((raw_item_type_id, entry))
+        self._exact_catalog_raw_entries_by_model_id = {
+            model_id: tuple(entries) for model_id, entries in entries_by_model_id.items()
+        }
+        self._exact_catalog_raw_entries_state = (source, len(source))
 
     def get_equipment_typed_entries_for_model(self, model_id: object) -> list[dict[str, object]]:
         safe_model_id = max(0, _session_safe_int(model_id, 0))
@@ -2273,11 +2294,23 @@ class CatalogSession:
         safe_model_id = max(0, _session_safe_int(model_id, 0))
         if safe_model_id <= 0:
             return []
-        typed_entries = [
-            entry
-            for (item_type_id, entry_model_id), entry in self.exact_catalog_by_item_key.items()
-            if int(entry_model_id) == safe_model_id and self._is_valid_exact_item_type_id(item_type_id)
-        ]
+        source = self.exact_catalog_by_item_key
+        if not source:
+            if self._exact_catalog_raw_entries_state is not None:
+                self._exact_catalog_raw_entries_by_model_id = {}
+                self._exact_catalog_raw_entries_state = None
+            typed_entries: list[dict[str, object]] = []
+        else:
+            state = self._exact_catalog_raw_entries_state
+            # Whole-dict replacements and length changes are supported; same-length in-place edits
+            # require an explicit rebuild and are not rescanned on every warm lookup.
+            if state is None or state[0] is not source or state[1] != len(source):
+                self.rebuild_exact_catalog_raw_entry_index()
+            typed_entries = [
+                entry
+                for raw_item_type_id, entry in self._exact_catalog_raw_entries_by_model_id.get(safe_model_id, ())
+                if self._is_valid_exact_item_type_id(raw_item_type_id)
+            ]
         if typed_entries:
             return typed_entries
         fallback = self.exact_catalog_untyped_by_model_id.get(safe_model_id)
