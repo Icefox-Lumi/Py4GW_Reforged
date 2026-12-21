@@ -44,6 +44,7 @@ from Py4GWCoreLib.FrameTree import FrameId
 from Py4GWCoreLib.UIManager import MerchantWindow
 from Py4GWCoreLib.UIManager import TraderWindow
 from Py4GWCoreLib.enums_src.Item_enums import ItemType
+from Py4GWCoreLib.enums_src.Item_enums import MaterialMap
 from Py4GWCoreLib.enums_src.Title_enums import TITLE_TIERS
 from Py4GWCoreLib.enums_src.Title_enums import TitleID
 from Py4GWCoreLib.mods_types import ItemUpgrade as ItemUpgrade
@@ -6778,6 +6779,10 @@ class MerchantRulesWidget:
             free_slots=lambda: self._get_inventory_free_slot_count(),
             model_label=lambda model_id: self._format_model_label(model_id),
             model_label_short=lambda model_id: self._format_model_label_short(model_id),
+            material_model_label=lambda model_id: self._format_material_model_label(model_id),
+            material_model_label_short=lambda model_id: self._format_material_model_label_short(model_id),
+            merchant_stock_model_label=lambda model_id: self._format_merchant_stock_model_label(model_id),
+            scroll_model_label=lambda model_id: self._format_scroll_trader_stock_model_label(model_id),
             rune_label=lambda identifier: self._get_rune_label(identifier),
             rule_reference=lambda index, rule: self._format_buy_rule_reference(index, rule),
             scroll_service_label=lambda: self._get_scroll_trader_service_label(),
@@ -6851,6 +6856,7 @@ class MerchantRulesWidget:
             get_hard_protection=lambda: self._get_hard_protection_hit,
             get_rarity_match=lambda: self._rule_matches_selected_rarity,
             get_model_label=lambda: self._format_model_label,
+            get_material_model_label=lambda: self._format_material_model_label,
             get_rule_reference=lambda: self._format_destroy_rule_reference,
             get_diagnostic=lambda: self._debug_log,
             get_choose_keep=lambda: _choose_keep_subset,
@@ -12086,6 +12092,179 @@ class MerchantRulesWidget:
             return f"{clean_name} ({safe_model_id})"
         return f"Model {safe_model_id}"
 
+    def _format_typed_model_label(self, model_id: int, item_type_id: int) -> str:
+        if isinstance(model_id, bool):
+            return "Model 0"
+        safe_model_id = _safe_int(model_id, 0)
+        if safe_model_id <= 0:
+            return "Model 0"
+        fallback = f"Model {safe_model_id}"
+        if isinstance(item_type_id, bool) or not _is_valid_exact_item_type_id(item_type_id):
+            return fallback
+        safe_item_type_id = _safe_int(item_type_id, -1)
+        if safe_item_type_id < 0:
+            return fallback
+        entry = self._get_exact_catalog_entry(safe_item_type_id, safe_model_id)
+        if not isinstance(entry, dict):
+            return fallback
+        raw_entry_model_id = entry.get("model_id")
+        raw_entry_item_type_id = entry.get("item_type_id")
+        if (
+            isinstance(raw_entry_model_id, bool)
+            or isinstance(raw_entry_item_type_id, bool)
+            or _safe_int(raw_entry_model_id, -1) != safe_model_id
+            or _safe_int(raw_entry_item_type_id, -1) != safe_item_type_id
+            or entry.get("exact_match_mode") == "wildcard"
+        ):
+            return fallback
+        clean_name = self._get_clean_catalog_name(entry.get("name"), safe_model_id)
+        if not clean_name:
+            return fallback
+        folded_name = re.sub(r"\s+", " ", clean_name).strip().casefold()
+        if folded_name in {"placeholder", "selected item"}:
+            return fallback
+        return f"{clean_name} ({safe_model_id})"
+
+    def _format_material_model_label(self, model_id: int) -> str:
+        if isinstance(model_id, bool):
+            return "Model 0"
+        safe_model_id = _safe_int(model_id, 0)
+        if safe_model_id <= 0:
+            return "Model 0"
+        fallback = f"Model {safe_model_id}"
+        if safe_model_id not in ALL_CRAFTING_MATERIAL_MODEL_IDS:
+            return fallback
+
+        def normalize_display_name(value: str) -> str:
+            return re.sub(r"\s+", " ", value).strip().casefold()
+
+        try:
+            material_key = ModelID(safe_model_id)
+        except (TypeError, ValueError):
+            return fallback
+        map_name = self._get_clean_catalog_name(MaterialMap.get(material_key), safe_model_id)
+        if not map_name:
+            return fallback
+        flat_entry = self._get_model_entry(safe_model_id)
+        if not isinstance(flat_entry, dict):
+            return fallback
+        flat_model_id = flat_entry.get("model_id")
+        if isinstance(flat_model_id, bool) or _safe_int(flat_model_id, -1) != safe_model_id:
+            return fallback
+        material_type = str(flat_entry.get("material_type", "") or "").strip().casefold()
+        if material_type not in {"common", "rare"}:
+            return fallback
+        curated_name = self._get_clean_catalog_name(flat_entry.get("name"), safe_model_id)
+        if not curated_name:
+            return fallback
+        normalized_curated_name = normalize_display_name(curated_name)
+        if normalized_curated_name != normalize_display_name(map_name):
+            return fallback
+
+        material_type_id = int(ItemType.Materials_Zcoins)
+        exact_key = (material_type_id, safe_model_id)
+        exact_entries = self.exact_catalog_by_item_key
+        if exact_key not in exact_entries:
+            return f"{curated_name} ({safe_model_id})"
+        exact_entry = exact_entries.get(exact_key)
+        if not isinstance(exact_entry, dict):
+            return fallback
+        exact_material_type = str(exact_entry.get("material_type", "") or "").strip().casefold()
+        if exact_material_type and exact_material_type != material_type:
+            return fallback
+        typed_label = self._format_typed_model_label(safe_model_id, material_type_id)
+        suffix = f" ({safe_model_id})"
+        if typed_label == fallback or not typed_label.endswith(suffix):
+            return fallback
+        exact_name = typed_label[: -len(suffix)]
+        if normalize_display_name(exact_name) != normalized_curated_name:
+            return fallback
+        return typed_label
+
+    def _format_material_model_label_short(self, model_id: int) -> str:
+        injected_formatter = self.__dict__.get("_format_model_label_short")
+        if callable(injected_formatter):
+            return str(injected_formatter(model_id))
+        if not isinstance(model_id, bool):
+            safe_model_id = _safe_int(model_id, 0)
+            if safe_model_id in ALL_CRAFTING_MATERIAL_MODEL_IDS:
+                return self._format_material_model_label(safe_model_id)
+        return self._format_model_label_short(model_id)
+
+    def _format_merchant_stock_model_label(self, model_id: int) -> str:
+        if isinstance(model_id, bool):
+            return "Model 0"
+        safe_model_id = _safe_int(model_id, 0)
+        if safe_model_id <= 0:
+            return self._format_model_label(safe_model_id)
+        essential_entry = self._get_merchant_essential(safe_model_id)
+        if not isinstance(essential_entry, dict):
+            return self._format_model_label(safe_model_id)
+        fallback = f"Model {safe_model_id}"
+        flat_entry = self._get_model_entry(safe_model_id)
+        if not isinstance(flat_entry, dict):
+            return fallback
+        raw_flat_model_id = flat_entry.get("model_id")
+        if isinstance(raw_flat_model_id, bool) or _safe_int(raw_flat_model_id, -1) != safe_model_id:
+            return fallback
+        essential_name = self._get_clean_catalog_name(essential_entry.get("name"), safe_model_id)
+        flat_name = self._get_clean_catalog_name(flat_entry.get("name"), safe_model_id)
+        if not essential_name or not flat_name:
+            return fallback
+        normalized_essential = re.sub(r"\s+", " ", essential_name).strip().casefold()
+        normalized_flat = re.sub(r"\s+", " ", flat_name).strip().casefold()
+        if normalized_essential != normalized_flat:
+            return fallback
+        essential_item_type = str(essential_entry.get("item_type", "") or "").strip()
+        flat_item_type = str(flat_entry.get("item_type", "") or "").strip()
+        if (
+            not essential_item_type
+            or (flat_item_type and flat_item_type.casefold() != essential_item_type.casefold())
+        ):
+            return fallback
+        resolved_item_type_id: int | None = None
+        for member_name, member in ItemType.__members__.items():
+            if member_name.casefold() == essential_item_type.casefold():
+                resolved_item_type_id = int(member)
+                break
+        if resolved_item_type_id is None:
+            return fallback
+        typed_label = self._format_typed_model_label(safe_model_id, resolved_item_type_id)
+        suffix = f" ({safe_model_id})"
+        if typed_label == fallback or not typed_label.endswith(suffix):
+            return fallback
+        typed_name = typed_label[: -len(suffix)]
+        if re.sub(r"\s+", " ", typed_name).strip().casefold() != normalized_essential:
+            return fallback
+        return typed_label
+
+    def _format_scroll_trader_stock_model_label(self, model_id: int) -> str:
+        if isinstance(model_id, bool):
+            return "Model 0"
+        safe_model_id = _safe_int(model_id, 0)
+        if safe_model_id <= 0:
+            return self._format_model_label(safe_model_id)
+        if safe_model_id not in SCROLL_TRADER_STOCK_MODEL_IDS:
+            return self._format_model_label(safe_model_id)
+        fallback = f"Model {safe_model_id}"
+        typed_label = self._format_typed_model_label(safe_model_id, int(ItemType.Scroll))
+        suffix = f" ({safe_model_id})"
+        if typed_label == fallback or not typed_label.endswith(suffix):
+            return fallback
+        exact_name = typed_label[: -len(suffix)]
+        flat_entry = self._get_model_entry(safe_model_id)
+        if isinstance(flat_entry, dict):
+            raw_flat_model_id = flat_entry.get("model_id")
+            if isinstance(raw_flat_model_id, bool) or _safe_int(raw_flat_model_id, -1) != safe_model_id:
+                return fallback
+            flat_name = self._get_clean_catalog_name(flat_entry.get("name"), safe_model_id)
+            if flat_name and (
+                re.sub(r"\s+", " ", flat_name).strip().casefold()
+                != re.sub(r"\s+", " ", exact_name).strip().casefold()
+            ):
+                return fallback
+        return typed_label
+
     @staticmethod
     def _get_clean_catalog_name(raw_value: object, model_id: int | None = None) -> str:
         plain = _strip_item_display_markup(str(raw_value or "")).strip()
@@ -13543,7 +13722,13 @@ class MerchantRulesWidget:
         return CLEANUP_TARGET_SCOPE_LABELS.get(scope, "Exact item")
 
     def _format_cleanup_target_label_short(self, target: CleanupTarget) -> str:
-        return f"{self._format_model_label_short(target.model_id)} [{self._format_cleanup_target_scope_label(target)}]"
+        normalized_scope = _normalize_cleanup_target_scope(getattr(target, "scope", ""), target.model_id)
+        label = (
+            self._format_material_model_label_short(target.model_id)
+            if normalized_scope in (CLEANUP_TARGET_SCOPE_COMMON_MATERIAL, CLEANUP_TARGET_SCOPE_RARE_MATERIAL)
+            else self._format_model_label_short(target.model_id)
+        )
+        return f"{label} [{CLEANUP_TARGET_SCOPE_LABELS.get(normalized_scope, 'Exact item')}]"
 
     def _cleanup_target_matches_deposit_filter(
         self,
@@ -14749,7 +14934,11 @@ class MerchantRulesWidget:
             else:
                 for entry in results:
                     model_id = int(entry.get("model_id", 0))
-                    label = self._format_model_label_long(model_id)
+                    label = self._format_merchant_stock_model_label(model_id)
+                    item_type = self._get_model_item_type(model_id)
+                    if item_type:
+                        label = f"{label} [{item_type}]"
+                    label = self._append_model_attribute_suffix(label, model_id)
                     if self._draw_colored_selectable(label, self._get_model_text_color(model_id), f"{child_id}_{model_id}"):
                         picked_model_id = model_id
                         break
@@ -14784,7 +14973,7 @@ class MerchantRulesWidget:
                 for entry in results:
                     model_id = int(entry.get("model_id", 0))
                     material_type = str(entry.get("material_type", "")).strip().lower()
-                    label = self._format_model_label(model_id)
+                    label = self._format_material_model_label(model_id)
                     if material_type:
                         label = f"{label} [{material_type}]"
                     label = self._format_model_label_with_exact_protection_status(label, model_id)
@@ -14873,7 +15062,11 @@ class MerchantRulesWidget:
             else:
                 for entry in results:
                     model_id = int(entry.get("model_id", 0))
-                    label = self._format_model_label_long(model_id)
+                    label = self._format_scroll_trader_stock_model_label(model_id)
+                    item_type = self._get_model_item_type(model_id)
+                    if item_type:
+                        label = f"{label} [{item_type}]"
+                    label = self._append_model_attribute_suffix(label, model_id)
                     if self._draw_colored_selectable(
                         label,
                         self._get_item_name_text_color(
@@ -14915,7 +15108,7 @@ class MerchantRulesWidget:
                 for entry in results:
                     model_id = int(entry.get("model_id", 0))
                     material_type = str(entry.get("material_type", "")).strip().lower()
-                    label = self._format_model_label(model_id)
+                    label = self._format_material_model_label(model_id)
                     if material_type:
                         label = f"{label} [{material_type}]"
                     if badge_label and model_id in existing_ids:
@@ -15449,6 +15642,7 @@ class MerchantRulesWidget:
         equipment_rule_kind: str = "",
         include_standalone_weapon_mods: bool = False,
         include_standalone_runes: bool = False,
+        material_model_labels: bool = False,
     ) -> int:
         if not model_ids:
             self._draw_secondary_text("No items selected yet.", wrapped=False)
@@ -15497,15 +15691,19 @@ class MerchantRulesWidget:
                         removed_model_id = model_id
                         break
                     PyImGui.table_set_column_index(1)
-                    PyImGui.text_colored(
-                        self._format_equipment_model_label(
+                    if equipment_rule_kind in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR):
+                        item_label = self._format_equipment_model_label(
                             model_id,
                             equipment_rule_kind,
                             include_standalone_weapon_mods=include_standalone_weapon_mods,
                             include_standalone_runes=include_standalone_runes,
                         )
-                        if equipment_rule_kind in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR)
-                        else self._format_model_label_long(model_id),
+                    elif material_model_labels:
+                        item_label = self._format_material_model_label_short(model_id)
+                    else:
+                        item_label = self._format_model_label_long(model_id)
+                    PyImGui.text_colored(
+                        item_label,
                         self._get_model_text_color(model_id),
                     )
                     if show_exact_protection_badge:
@@ -15533,6 +15731,7 @@ class MerchantRulesWidget:
         display_model_ids: set[int] | None = None,
         filtered_empty_text: str = "",
         show_exact_protection_badge: bool = False,
+        material_model_labels: bool = False,
     ) -> tuple[list[WhitelistTarget], int]:
         normalized_targets = _normalize_whitelist_targets(targets)
         if not normalized_targets:
@@ -15600,12 +15799,18 @@ class MerchantRulesWidget:
                 for target_row in display_targets:
                     PyImGui.table_next_row()
                     PyImGui.table_set_column_index(0)
+                    target_model_id = max(0, _safe_int(getattr(target_row, "model_id", 0), 0))
+                    item_label = (
+                        self._format_material_model_label_short(target_model_id)
+                        if material_model_labels
+                        else self._format_model_label_short(target_model_id)
+                    )
                     PyImGui.text_colored(
-                        self._format_model_label_short(target_row.model_id),
-                        self._get_model_text_color(target_row.model_id),
+                        item_label,
+                        self._get_model_text_color(target_model_id),
                     )
                     if show_exact_protection_badge:
-                        self._draw_exact_protected_item_badge(target_row.model_id)
+                        self._draw_exact_protected_item_badge(target_model_id)
 
                     if show_merchant_column:
                         PyImGui.table_set_column_index(1)
@@ -17156,8 +17361,9 @@ class MerchantRulesWidget:
             )
             caps.append(available // safe_quantity)
             if storage_exact and available < safe_quantity:
+                ingredient_label = self._format_material_model_label_short(int(ingredient_model_id))
                 blockers.append(
-                    f"Need {safe_quantity} {self._format_model_label_short(int(ingredient_model_id))}; found {available}."
+                    f"Need {safe_quantity} {ingredient_label}; found {available}."
                 )
 
         if skill_points_per_craft > 0 and max(0, int(current_skill_points)) < skill_points_per_craft:
@@ -19176,7 +19382,7 @@ class MerchantRulesWidget:
                     get_withdraw=lambda: GLOBAL_CACHE.Inventory.WithdrawItemFromStorage,
                     get_count_wait=lambda: self._wait_for_inventory_model_count_at_least,
                     get_debug=lambda: self._debug_log,
-                    get_label=lambda: self._format_model_label_short,
+                    get_label=lambda: self._format_material_model_label_short,
                 ),
             )
         )
@@ -19198,7 +19404,7 @@ class MerchantRulesWidget:
                     get_count=lambda: GLOBAL_CACHE.Inventory.GetModelCount,
                     get_material_withdraw=lambda: self._withdraw_model_to_inventory_for_crafting,
                     get_wait=lambda: Routines.Yield.wait,
-                    get_label=lambda: self._format_model_label_short,
+                    get_label=lambda: self._format_material_model_label_short,
                     get_console=lambda: cast(Callable[[str, str, int], None], ConsoleLog),
                     read_module=lambda: MODULE_NAME,
                     read_warning=lambda: Console.MessageType.Warning,
@@ -19212,7 +19418,7 @@ class MerchantRulesWidget:
             io=_consumable_crafting.IngredientIO(
                 get_inventory_ids=lambda: self._get_inventory_model_item_ids,
                 get_quantity=lambda: GLOBAL_CACHE.Item.Properties.GetQuantity,
-                get_label=lambda: self._format_model_label_short,
+                get_label=lambda: self._format_material_model_label_short,
             ),
         )
 
@@ -20294,8 +20500,12 @@ class MerchantRulesWidget:
         return max(0, int(withdraw_quantity))
 
     def _get_xunlai_sell_withdraw_label(self, item: InventoryItemInfo) -> str:
-        if int(item.model_id) in ALL_CRAFTING_MATERIAL_MODEL_IDS:
-            return self._format_model_label_short(int(item.model_id))
+        safe_model_id = max(0, int(item.model_id))
+        if (
+            bool(getattr(item, "is_material", False))
+            or bool(getattr(item, "is_rare_material", False))
+        ) and safe_model_id in ALL_CRAFTING_MATERIAL_MODEL_IDS:
+            return self._format_material_model_label_short(safe_model_id)
         return str(item.name or f"Item {int(item.item_id)}")
 
     def _plan_xunlai_sell_withdrawals(
@@ -29024,8 +29234,13 @@ class MerchantRulesWidget:
                     target_row = cast(MerchantStockTarget, target_object)
                     PyImGui.table_next_row()
                     PyImGui.table_set_column_index(0)
+                    item_label = (
+                        self._format_scroll_trader_stock_model_label(target_row.model_id)
+                        if _is_scroll_trader_stock_model(target_row.model_id)
+                        else self._format_merchant_stock_model_label(target_row.model_id)
+                    )
                     PyImGui.text_colored(
-                        self._format_model_label_short(target_row.model_id),
+                        item_label,
                         self._get_model_text_color(target_row.model_id),
                     )
 
@@ -29141,10 +29356,11 @@ class MerchantRulesWidget:
                 for target_row in display_targets:
                     PyImGui.table_next_row()
                     PyImGui.table_set_column_index(0)
+                    target_model_id = max(0, _safe_int(getattr(target_row, "model_id", 0), 0))
                     PyImGui.text_colored(
-                        self._format_model_label_short(target_row.model_id),
+                        self._format_scroll_trader_stock_model_label(target_model_id),
                         self._get_item_name_text_color(
-                            target_row.model_id,
+                            target_model_id,
                             category_hint=ITEM_NAME_CATEGORY_KNOWLEDGE,
                         ),
                     )
@@ -29412,10 +29628,11 @@ class MerchantRulesWidget:
                 for target_row in display_targets:
                     PyImGui.table_next_row()
                     PyImGui.table_set_column_index(0)
+                    target_model_id = max(0, _safe_int(getattr(target_row, "model_id", 0), 0))
                     PyImGui.text_colored(
-                        self._format_model_label_short(target_row.model_id),
+                        self._format_material_model_label_short(target_model_id),
                         self._get_item_name_text_color(
-                            target_row.model_id,
+                            target_model_id,
                             category_hint=ITEM_NAME_CATEGORY_MATERIAL,
                         ),
                     )
@@ -31091,6 +31308,7 @@ class MerchantRulesWidget:
                 display_model_ids=visible_target_model_ids,
                 filtered_empty_text=filtered_empty_text,
                 show_exact_protection_badge=True,
+                material_model_labels=rule.kind == SELL_KIND_COMMON_MATERIALS,
             )
             if removed_model_id > 0:
                 if self._set_sell_rule_model_ids(index, rule, [model_id for model_id in rule.model_ids if model_id != removed_model_id]):
@@ -31374,6 +31592,7 @@ class MerchantRulesWidget:
                 display_model_ids=visible_target_model_ids,
                 filtered_empty_text=filtered_empty_text,
                 show_exact_protection_badge=True,
+                material_model_labels=rule.kind == DESTROY_KIND_MATERIALS,
             )
             if removed_model_id > 0:
                 if self._set_destroy_rule_model_ids(index, rule, [model_id for model_id in rule.model_ids if model_id != removed_model_id]):
@@ -32128,6 +32347,7 @@ class MerchantRulesWidget:
             "salvage_common_materials",
             index,
             target_model_ids,
+            material_model_labels=True,
         )
         if removed_model_id > 0:
             changed = self._set_salvage_rule_common_material_model_ids(

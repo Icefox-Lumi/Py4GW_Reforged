@@ -2640,6 +2640,10 @@ class BuyPlanner[R: CrafterRecipeView]:
         scroll_service_label: Callable[[], str],
         buy_kind_labels: Callable[[], Mapping[str, str]],
         merchant_type_labels: Callable[[], Mapping[str, str]],
+        material_model_label: Callable[[int], str] | None = None,
+        material_model_label_short: Callable[[int], str] | None = None,
+        merchant_stock_model_label: Callable[[int], str] | None = None,
+        scroll_model_label: Callable[[int], str] | None = None,
     ) -> None:
         self._rules = rules
         self._normalize_rule = normalize_rule
@@ -2656,6 +2660,10 @@ class BuyPlanner[R: CrafterRecipeView]:
         self._free_slots = free_slots
         self._model_label = model_label
         self._model_label_short = model_label_short
+        self._material_model_label = material_model_label or model_label
+        self._material_model_label_short = material_model_label_short or model_label_short
+        self._merchant_stock_model_label = merchant_stock_model_label or model_label
+        self._scroll_model_label = scroll_model_label or model_label
         self._rune_label = rune_label
         self._rule_reference = rule_reference
         self._scroll_service_label = scroll_service_label
@@ -2873,8 +2881,9 @@ class BuyPlanner[R: CrafterRecipeView]:
             caps.append(available // safe_quantity)
             if available < safe_quantity:
                 needed_quantity = safe_quantity * safe_requested_quantity
+                ingredient_label = self._material_model_label_short(int(ingredient_model_id))
                 blockers.append(
-                    f"Need {needed_quantity} {self._model_label_short(int(ingredient_model_id))}; found {available}."
+                    f"Need {needed_quantity} {ingredient_label}; found {available}."
                 )
 
         return (min(caps) if caps else 0), blockers
@@ -3184,7 +3193,7 @@ class BuyPlanner[R: CrafterRecipeView]:
 
                 for material_target in buy_rule.material_targets:
                     material_model_id = max(0, int(material_target.model_id))
-                    material_label = self._model_label(material_model_id)
+                    material_label = self._material_model_label(material_model_id)
                     if material_model_id <= 0:
                         plan.entries.append(
                             ExecutionPlanEntry(
@@ -3362,9 +3371,14 @@ class BuyPlanner[R: CrafterRecipeView]:
                 merchant_coords = coords.get(merchant_type)
                 for merchant_stock_target in merchant_stock_targets:
                     merchant_stock_model_id = max(0, int(merchant_stock_target.model_id))
-                    model_label = self._model_label(merchant_stock_model_id)
+                    is_scroll_stock = bool(self._scroll_stock(merchant_stock_model_id))
+                    model_label = (
+                        self._scroll_model_label(merchant_stock_model_id)
+                        if is_scroll_stock
+                        else self._merchant_stock_model_label(merchant_stock_model_id)
+                    )
                     target_merchant_type = (
-                        MERCHANT_TYPE_SCROLL_TRADER if self._scroll_stock(merchant_stock_model_id) else merchant_type
+                        MERCHANT_TYPE_SCROLL_TRADER if is_scroll_stock else merchant_type
                     )
                     target_merchant_coords = coords.get(target_merchant_type)
                     use_xunlai_first = bool(
@@ -3914,7 +3928,7 @@ class BuyPlanner[R: CrafterRecipeView]:
                 scroll_trader_coords = coords.get(MERCHANT_TYPE_SCROLL_TRADER)
                 for scroll_target in scroll_targets:
                     scroll_model_id = max(0, int(scroll_target.model_id))
-                    scroll_label = self._model_label(scroll_model_id)
+                    scroll_label = self._scroll_model_label(scroll_model_id)
                     if scroll_model_id <= 0 or not self._scroll_stock(scroll_model_id):
                         plan.entries.append(
                             ExecutionPlanEntry(
@@ -6064,6 +6078,7 @@ class DestroyPlanner:
         get_choose_keep_at_most: Callable[[], Callable[[Sequence[StackQuantityView], int], tuple[set[int], int]]],
         get_action_factory: Callable[[], DestroyActionFactory],
         get_entry_factory: Callable[[], PlanEntryFactory],
+        get_material_model_label: Callable[[], Callable[[int], str]] | None = None,
     ) -> None:
         self._normalizers = normalizers
         self._read_rules = read_rules
@@ -6080,6 +6095,7 @@ class DestroyPlanner:
         self._get_choose_keep_at_most = get_choose_keep_at_most
         self._get_action_factory = get_action_factory
         self._get_entry_factory = get_entry_factory
+        self._get_material_model_label = get_material_model_label
 
     def collect_enabled_destroy_rules(self) -> list[tuple[int, DestroyRule]]:
         enabled_destroy_rules: list[tuple[int, DestroyRule]] = []
@@ -6286,6 +6302,12 @@ class DestroyPlanner:
         include_protected_items = bool(self._read_include_protected())
         candidate_label = self._read_kind_labels().get(rule.kind, "Destroy Rule")
         rule_reference = self._get_rule_reference()(rule_index, rule)
+
+        def skipped_target_display_label(model_id: int, fallback_label: str) -> str:
+            if rule.kind == DESTROY_KIND_MATERIALS and self._get_material_model_label is not None:
+                return self._get_material_model_label()(model_id)
+            return fallback_label
+
         if rule.kind in (DESTROY_KIND_EXPLICIT_MODELS, DESTROY_KIND_MATERIALS):
             whitelist_targets = self._normalizers.get_whitelist_targets()(getattr(rule, "whitelist_targets", []))
             if not whitelist_targets:
@@ -6334,7 +6356,7 @@ class DestroyPlanner:
                         self._get_entry_factory()(
                             "destroy",
                             MERCHANT_TYPE_INVENTORY,
-                            target_label,
+                            skipped_target_display_label(target_model_id, target_label),
                             0,
                             PLAN_STATE_SKIPPED,
                             missing_reason,
@@ -6476,6 +6498,9 @@ class DestroyPlanner:
                 split_keep_quantity_needed = max(0, int(target_plan["split_keep_quantity_needed"]))
                 target_keep_count = max(0, int(target_plan["target_keep_count"]))
                 target_label = str(target_plan["label"] or candidate_label)
+                skipped_target_model_id = (
+                    max(0, int(getattr(matching_items[0], "model_id", 0))) if matching_items else 0
+                )
 
                 for item in matching_items:
                     claimed_item_ids.add(item.item_id)
@@ -6551,7 +6576,7 @@ class DestroyPlanner:
                         self._get_entry_factory()(
                             "destroy",
                             MERCHANT_TYPE_INVENTORY,
-                            target_label,
+                            skipped_target_display_label(skipped_target_model_id, target_label),
                             0,
                             PLAN_STATE_SKIPPED,
                             f"Blocked by {rule_reference}: {destroy_block_reason}",
@@ -6615,7 +6640,7 @@ class DestroyPlanner:
                         self._get_entry_factory()(
                             "destroy",
                             MERCHANT_TYPE_INVENTORY,
-                            target_label,
+                            skipped_target_display_label(skipped_target_model_id, target_label),
                             0,
                             PLAN_STATE_SKIPPED,
                             f"Kept by {rule_reference}: matching items were reserved to satisfy keep count {target_keep_count}.",

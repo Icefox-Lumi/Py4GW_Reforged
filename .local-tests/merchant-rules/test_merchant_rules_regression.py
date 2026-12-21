@@ -98455,6 +98455,12 @@ def main() -> int:
                     lambda: _test_mr_combined_display_performance(module),
                 ),
                 # MR-COMBINED-DISPLAY-PERFORMANCE-TESTS-END
+                # MR-CONTEXTUAL-SAFE-LABELS-TESTS-BEGIN
+                (
+                    "merchant_rules_contextual_safe_labels",
+                    lambda: _test_mr_contextual_safe_labels(module),
+                ),
+                # MR-CONTEXTUAL-SAFE-LABELS-TESTS-END
             ]
         )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
@@ -98626,6 +98632,27 @@ def main() -> int:
 
 
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-BEGIN
+_MR_CONTEXTUAL_ORIGINAL_INSTALL_STUB_MODULES = _install_stub_modules
+
+
+def _mr_contextual_load_real_item_material_map(repo_root: Path):
+    item_enums_path = repo_root / "Py4GWCoreLib" / "enums_src" / "Item_enums.py"
+    module_name = "Py4GWCoreLib.enums_src.Item_enums_real_contextual"
+    spec = importlib.util.spec_from_file_location(module_name, item_enums_path)
+    _expect(spec is not None and spec.loader is not None, "Failed to create import spec for contextual Item_enums.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module.MaterialMap
+
+
+def _install_stub_modules(project_root: Path) -> None:
+    _MR_CONTEXTUAL_ORIGINAL_INSTALL_STUB_MODULES(project_root)
+    item_enums = sys.modules.get("Py4GWCoreLib.enums_src.Item_enums")
+    if item_enums is not None and not hasattr(item_enums, "MaterialMap"):
+        item_enums.MaterialMap = _mr_contextual_load_real_item_material_map(REPO_ROOT)
+
+
 def _mr_fixture_identity_evidence(module: types.ModuleType, item: Any) -> Any:
     evidence_type = module.ItemIdentityEvidence
     try:
@@ -101225,6 +101252,26 @@ _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4 = (
 )
 
 
+_MR_CONTEXTUAL_SAFE_LABELS_WIDGET_PAYLOAD = (
+    'c$~df$#UXI5d9a<I@G>QL>~-|#Adn?MiO%Pppp>KNI(o2gD2+SCxwvLF}5SReW-'
+    'X=x~N?0<;(h~mj1oUYkys1p{Yj9s>N6{$>b!SU?M5T7)gXFi((m3g!qKfNNI`UD2fxMu}OtA6N8e-'
+    'kdzxrYByGGvyPS<IP@ATL@cZXwrXI%CYn*AEmC+8l}R%pz@#~orHOM)2(~!aQn1n_2t%+7fHQ8@+Kr28x$1{7aB-'
+    'ZoX*lo5n0T9T&eJg02jkl)Ab1x#-X<XX**FKJ{gt5|)NQ%5I8U;q!MBFEnX&acY-GA^Z~y0v{wDP8+a#!`iDMr^;vqQam!b8nI`{FsOb5euz'
+    'cKyx?HIO{To4ODsb^uoT=mV^?_{QNq1&x~W}NYDK*C*|<5^<sD#UURpdozOb*j{|MR$O@r8}rER7q-'
+    '%^lx(4m_4b`;xRKtC8Cy43{m_AnJKP{%oNvuIx~r>lGFmwSeNXRSa2XDfKceH_rYY8ZC&cEdrLQ)wA^$|ASv3(!p5}Un7{SA(|R3o76;xsc5'
+    'r5vZfbnJ2>pF(9D5%6cdPG%)hS}3g@W)T(PzUeSLBbUVPNAZsBc4`1DQM6I9?i&>^5xF*JggP8X@oU%GSN%h&KbA*aNTr^D4XCwC%oq)!e5;'
+    'l>KmRT^}v*&(VDGerj-^F&RzYZBVk`nLJ)qsYd=_-Mc6`ATf}QTLtiwo=Ad~CYB_Ga9NoM$W&osNWNc;Pb-EE`)GXoGQbb}Db%C#L7#G@y?R'
+    'ua&MrATRi?$};jSSsMT_*fpr1&u)tMz&XA{T%1u5LcxkjPihvlYG0B$@zAN%ey9L~@<=qy20Q`kd$`RiVk8et+V07BHM=<qk_8~`nJ{Y-'
+    '=8?FG+5e=wcU{w&PB6bL>8a<7vX$Zu<V4@J#;na-'
+    'i;+i~!c^!qd>vt7I#tRi4;*8#>B&E;gz8l<?CZh&Ol33rLl7jW(@$?bJ<1~6Us=8qDs6cf<f05ImxhJGx{srNMCcAUGjAM^T0Lw>kJm<0lJs'
+    '{nm|D*Q&5f~vx$VB)PTog=$TZTyY_@jP^z;sdgMA36GvH0~aX3Qq|Mb6PWm#51|BufsVgOmTk&>xR!r4$8!)gVFvnK>guh6plcBS^>g!ujvh'
+    'kBOC1ar`z-Zv*zf2^;&gWoh)g22lMd?RXl=DK+l@GVmnL&2IJcTgrR!kd+~u8J{mFn^UGwWbPh8RGpiU-'
+    '2%{<@_~7(tEF$~rh%nab=$tV2zVq_3-'
+    'aPn$wwNKN6{HHnk5rW^d|*P4MuN`D%^yg$a4JgY^!!ugv#Dy(AgCdru5=Xx%P7cwfsE_Q$SHxB`VouQaP0=3+}qXh5w8fPuur0hvNSQoM2x|'
+    '!02xH#Eh<?wfr`ck>m*_{mBgf&BuR`WCRREohVe8-iLTxJ`yc+eqQn'
+)
+
+
 _MR_COMBINED_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
     'c-rMyOOv8V5dJS-*F(K{)JDuf>;-LGr`2viCgwm<qPC#M_;zFe`(^>H;A1vocVjPmAj(c4pWm06^zXI!$1<(``VH$Qp_JEa1_~*Qr63|?jBtbm'
     'qK2UvEF2@oBZ0XL8I27hVoaor&{#w!kBDGe93#nV-|MyYDqO5V={L+x9qDy~kV*A=4eouT2w{rqa1c|=MH)49MC$6$@u$c{Is=i32|bG#)s%>F'
@@ -101290,6 +101337,7 @@ def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from zlib import decompress
 
     payloads = (
+        _MR_CONTEXTUAL_SAFE_LABELS_WIDGET_PAYLOAD,
         _MR_COMBINED_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
         _MR_PROTECTED_ITEMS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
         _MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
@@ -101393,6 +101441,15 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
                 data[:combined_display_at]
                 + data[combined_display_until + len(combined_display_end) :]
             )
+        contextual_start = b"                # MR-CONTEXTUAL-SAFE-LABELS-TESTS-BEGIN\r\n"
+        contextual_end = b"                # MR-CONTEXTUAL-SAFE-LABELS-TESTS-END\r\n"
+        contextual_at = data.find(contextual_start)
+        contextual_until = data.find(
+            contextual_end,
+            contextual_at + len(contextual_start) if contextual_at >= 0 else 0,
+        )
+        if contextual_at >= 0 and contextual_until >= 0:
+            data = data[:contextual_at] + data[contextual_until + len(contextual_end) :]
         if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
             return raw
     else:
@@ -108153,6 +108210,1346 @@ def _test_mr_combined_display_performance(module: types.ModuleType) -> None:
             }
         ],
         "Full catalog load must clear alias candidates before publishing new searchable alias keys.",
+    )
+
+
+def _test_mr_contextual_safe_labels(module: types.ModuleType) -> None:
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from unittest.mock import patch
+
+    imgui = module.PyImGui
+    widget = _make_widget(module)
+    _load_real_merchant_rules_catalog_for_test(module, widget)
+
+    material_ids = sorted(int(model_id) for model_id in module.ALL_CRAFTING_MATERIAL_MODEL_IDS)
+    material_collision_count = 0
+    for model_id in material_ids:
+        names = {
+            widget._get_clean_catalog_name(entry.get("name"), model_id)
+            for (item_type_id, entry_model_id), entry in widget.exact_catalog_by_item_key.items()
+            if int(entry_model_id) == model_id and isinstance(entry, dict)
+        }
+        names.discard("")
+        if len(names) > 1:
+            material_collision_count += 1
+    diagnostic_material_labels = {
+        model_id: widget._format_material_model_label(model_id) for model_id in material_ids
+    }
+    resolved_material_names = sum(
+        label != f"Model {model_id}" for model_id, label in diagnostic_material_labels.items()
+    )
+    typed_material_zcoin_rows = sum(
+        1
+        for item_type_id, _model_id in widget.exact_catalog_by_item_key
+        if item_type_id == int(module.ItemType.Materials_Zcoins)
+    )
+    print(
+        "CONTEXTUAL_SAFE_LABELS_DIAGNOSTIC: "
+        f"known_materials={len(material_ids)} "
+        f"resolved_material_names={resolved_material_names} "
+        f"material_name_collisions={material_collision_count} "
+        f"typed_material_zcoin_rows={typed_material_zcoin_rows}"
+    )
+
+    cache_snapshot = (
+        dict(widget._equipment_model_label_cache),
+        dict(widget._model_item_name_category_cache),
+        dict(widget._equipment_search_result_cache),
+        dict(widget._selected_model_id_display_order_cache),
+    )
+
+    synthetic = _make_widget(module)
+
+    def reset_synthetic(
+        *,
+        flat: dict[int, dict[str, object]] | None = None,
+        exact: dict[tuple[int, int], object] | None = None,
+        essentials: Sequence[dict[str, object]] = (),
+    ) -> None:
+        synthetic.catalog_by_model_id = dict(flat or {})
+        synthetic.exact_catalog_by_item_key = dict(exact or {})
+        synthetic.catalog_merchant_essentials = list(essentials)
+
+    def capture_labels(
+        call: Callable[[], object],
+        *,
+        extra_patches: Mapping[str, object] | None = None,
+    ) -> tuple[object, list[str]]:
+        captured: list[str] = []
+        with ExitStack() as stack:
+            for name, value in (
+                ("begin_child", lambda *_args, **_kwargs: True),
+                ("end_child", lambda *_args, **_kwargs: None),
+                ("text_wrapped", lambda *_args, **_kwargs: None),
+                ("text", lambda *_args, **_kwargs: None),
+                ("text_colored", lambda text, *_args, **_kwargs: captured.append(str(text)) or None),
+                ("separator", lambda *_args, **_kwargs: None),
+                ("same_line", lambda *_args, **_kwargs: None),
+                ("spacing", lambda *_args, **_kwargs: None),
+                ("begin_table", lambda *_args, **_kwargs: True),
+                ("end_table", lambda *_args, **_kwargs: None),
+                ("table_setup_column", lambda *_args, **_kwargs: None),
+                ("table_next_row", lambda *_args, **_kwargs: None),
+                ("table_set_column_index", lambda *_args, **_kwargs: None),
+                ("push_item_width", lambda *_args, **_kwargs: None),
+                ("pop_item_width", lambda *_args, **_kwargs: None),
+                ("small_button", lambda *_args, **_kwargs: False),
+                ("input_int", lambda _label, value, *_args, **_kwargs: value),
+                ("checkbox", lambda _label, value, *_args, **_kwargs: value),
+                ("combo", lambda _label, current, *_args, **_kwargs: current),
+                ("begin_disabled", lambda *_args, **_kwargs: None),
+                ("end_disabled", lambda *_args, **_kwargs: None),
+                ("button", lambda *_args, **_kwargs: False),
+            ):
+                stack.enter_context(patch.object(imgui, name, value, create=True))
+            for name, value in (
+                ("_draw_helper_tooltip", lambda *_args, **_kwargs: None),
+                ("_draw_secondary_text", lambda *_args, **_kwargs: None),
+                ("_draw_subsection_label", lambda *_args, **_kwargs: None),
+                ("_draw_confirm_destructive_button", lambda *_args, **_kwargs: False),
+                ("_draw_after_purchase_action_combo", lambda _label, current, **_kwargs: current),
+                ("_get_model_text_color", lambda *_args, **_kwargs: (0.0, 0.0, 0.0, 1.0)),
+                ("_get_item_name_text_color", lambda *_args, **_kwargs: (0.0, 0.0, 0.0, 1.0)),
+                (
+                    "_get_cleanup_target_item_name_text_color",
+                    lambda *_args, **_kwargs: (0.0, 0.0, 0.0, 1.0),
+                ),
+                (
+                    "_format_model_label_with_exact_protection_status",
+                    lambda label, *_args, **_kwargs: str(label),
+                ),
+                (
+                    "_draw_colored_selectable",
+                    lambda label, _color, _item_id: captured.append(str(label)) or False,
+                ),
+            ):
+                stack.enter_context(patch.object(widget, name, value))
+            for name, value in (extra_patches or {}).items():
+                stack.enter_context(patch.object(widget, name, value))
+            result = call()
+        return result, captured
+
+    native_calls: list[tuple[str, tuple[object, ...], dict[str, object]]] = []
+
+    def reject_native_name(name: str):
+        def reject(*args: object, **kwargs: object) -> str:
+            native_calls.append((name, args, kwargs))
+            raise AssertionError(f"Contextual safe labels must not request native item names: {name}")
+
+        return reject
+
+    item_api = getattr(module.GLOBAL_CACHE, "Item", None)
+    if item_api is None:
+        item_api = SimpleNamespace()
+    with (
+        patch.object(module.GLOBAL_CACHE, "Item", item_api, create=True),
+        patch.object(item_api, "GetName", side_effect=reject_native_name("GetName"), create=True),
+        patch.object(item_api, "RequestName", side_effect=reject_native_name("RequestName"), create=True),
+    ):
+        _expect(
+            widget._format_model_label(946) == "Model 946",
+            "Generic model-ID collision formatter must remain intentionally ambiguous.",
+        )
+        for model_id, expected_label in (
+            (946, "Wood Plank (946)"),
+            (956, "Spiritwood Plank (956)"),
+            (922, "Lump of Charcoal (922)"),
+            (929, "Pile of Glittering Dust (929)"),
+            (949, "Steel Ingot (949)"),
+            (954, "Chitin Fragment (954)"),
+        ):
+            actual_label = widget._format_material_model_label(model_id)
+            _expect(
+                actual_label == expected_label,
+                f"Strict material label for {model_id} must be {expected_label!r}, got {actual_label!r}.",
+            )
+        for zcoin_model_id in (31202, 31203, 31204):
+            actual_label = widget._format_material_model_label(zcoin_model_id)
+            _expect(
+                actual_label == f"Model {zcoin_model_id}",
+                f"Non-crafting Zaishen row {zcoin_model_id} must stay generic, got {actual_label!r}.",
+            )
+        _expect(
+            widget._format_merchant_stock_model_label(34) == "Belt Pouch (34)",
+            "Curated merchant essential 34 should use its exact Bag row.",
+        )
+        _expect(
+            widget._format_merchant_stock_model_label(35) == "Bag (35)",
+            "Curated merchant essential 35 should use its exact Bag row.",
+        )
+        _expect(
+            widget._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)",
+            "Confirmed Scroll Trader stock 5594 should use its exact Scroll row.",
+        )
+        _expect(
+            widget._format_scroll_trader_stock_model_label(22279)
+            == widget._format_model_label(22279)
+            == "Passage Scroll to the Deep (22279)",
+            "Unambiguous Scroll Trader stock 22279 must remain unchanged.",
+        )
+        _expect(
+            widget._format_typed_model_label(946, int(module.ItemType.Materials_Zcoins)) == "Wood Plank (946)",
+            "Typed material label 946 must use the exact Materials_Zcoins row.",
+        )
+        _expect(
+            widget._format_typed_model_label(946, int(module.ItemType.Shield)) == "Emblazoned Defender (946)",
+            "Typed shield label 946 must remain independent.",
+        )
+        _expect(
+            widget._format_typed_model_label(34, int(module.ItemType.Salvage)) == "Savant's Robes (34)",
+            "Type-zero Salvage is a valid exact type.",
+        )
+        _expect(
+            widget._format_typed_model_label(946, 255) == "Model 946",
+            "Unknown exact type 255 must fall back to the model ID.",
+        )
+        _expect(
+            widget._format_typed_model_label(True, int(module.ItemType.Materials_Zcoins)) == "Model 0",
+            "Boolean model IDs must not coerce to model 1.",
+        )
+        _expect(
+            widget._format_typed_model_label(-5, int(module.ItemType.Materials_Zcoins)) == "Model 0",
+            "Negative model IDs must use the honest nonpositive fallback.",
+        )
+        _expect(
+            widget._format_material_model_label_short(946) == "Wood Plank (946)",
+            "Known crafting materials should use the strict short formatter.",
+        )
+        unknown_short = widget._format_material_model_label_short(900999)
+        _expect(
+            unknown_short == widget._format_model_label_short(900999),
+            "Unknown short labels must delegate to the existing short formatter.",
+        )
+        cp22_widget = _make_widget(module)
+        cp22_widget._format_model_label_short = lambda model_id: f"model-{model_id}"
+        _expect(
+            cp22_widget._format_material_model_label_short(933) == "model-933"
+            and cp22_widget._format_material_model_label_short(900999) == "model-900999",
+            "Instance-injected CP22 short formatter must remain authoritative.",
+        )
+        _expect(
+            (
+                dict(widget._equipment_model_label_cache),
+                dict(widget._model_item_name_category_cache),
+                dict(widget._equipment_search_result_cache),
+                dict(widget._selected_model_id_display_order_cache),
+            )
+            == cache_snapshot,
+            "Direct contextual label helpers must not mutate existing display caches.",
+        )
+
+        with (
+            patch.object(
+                widget,
+                "_get_typed_catalog_entries_for_model",
+                side_effect=AssertionError("typed scan helper must not run"),
+            ),
+            patch.object(
+                widget,
+                "_get_exact_catalog_entries_for_model",
+                side_effect=AssertionError("exact scan helper must not run"),
+            ),
+            patch.object(
+                widget._catalog_session,
+                "iter_exact_catalog_entries",
+                side_effect=AssertionError("exact iterator must not run"),
+            ),
+            patch.object(widget, "_get_exact_catalog_entry", wraps=widget._get_exact_catalog_entry) as exact_lookup,
+        ):
+            _expect(
+                widget._format_typed_model_label(946, int(module.ItemType.Materials_Zcoins)) == "Wood Plank (946)"
+                and exact_lookup.call_count == 1,
+                f"Typed label must use one direct exact lookup: calls={exact_lookup.call_count}",
+            )
+            exact_lookup.reset_mock()
+            _expect(
+                widget._format_material_model_label(946) == "Wood Plank (946)" and exact_lookup.call_count == 1,
+                f"Material label must use one direct exact lookup: calls={exact_lookup.call_count}",
+            )
+            exact_lookup.reset_mock()
+            _expect(
+                widget._format_merchant_stock_model_label(34) == "Belt Pouch (34)" and exact_lookup.call_count == 1,
+                f"Merchant stock label must use one direct exact lookup: calls={exact_lookup.call_count}",
+            )
+            exact_lookup.reset_mock()
+            _expect(
+                widget._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)"
+                and exact_lookup.call_count == 1,
+                f"Scroll stock label must use one direct exact lookup: calls={exact_lookup.call_count}",
+            )
+
+        reset_synthetic(
+            flat={},
+            exact={
+                (0, 500): {"item_type_id": 0, "model_id": 500, "name": "Type Zero Relic"},
+                (0, 502): {"item_type_id": 2, "model_id": 502, "name": "Mismatched Row"},
+                (0, 503): {"item_type_id": 0, "model_id": 503, "name": "{0} Template"},
+                (0, 504): {"item_type_id": 0, "model_id": 504, "name": "placeholder"},
+                (0, 505): {"item_type_id": 0, "model_id": 505, "name": "Unknown"},
+                (
+                    2,
+                    506,
+                ): {"item_type_id": 2, "model_id": 506, "name": "Wildcard Row", "exact_match_mode": "wildcard"},
+                (0, 507): {"item_type_id": 0, "model_id": True, "name": "Boolean Row Identity"},
+            },
+        )
+        for model_id, item_type_id, expected_label, reason in (
+            (500, 0, "Type Zero Relic (500)", "valid type zero"),
+            (501, 0, "Model 501", "missing exact row"),
+            (502, 0, "Model 502", "mismatched row key"),
+            (503, 0, "Model 503", "template name"),
+            (504, 0, "Model 504", "placeholder name"),
+            (505, 0, "Model 505", "Unknown name"),
+            (506, 2, "Model 506", "wildcard row mode"),
+            (507, 0, "Model 507", "boolean row identity"),
+        ):
+            actual_label = synthetic._format_typed_model_label(model_id, item_type_id)
+            _expect(
+                actual_label == expected_label,
+                f"Typed label {reason} must be {expected_label!r}, got {actual_label!r}.",
+            )
+
+        material_type_id = int(module.ItemType.Materials_Zcoins)
+        good_flat = {"model_id": 946, "name": "Wood Plank", "material_type": "common"}
+        good_exact = {
+            (material_type_id, 946): {
+                "item_type_id": material_type_id,
+                "model_id": 946,
+                "name": "Wood Plank",
+                "material_type": "common",
+            }
+        }
+        reset_synthetic(flat={946: good_flat}, exact=good_exact)
+        _expect(
+            synthetic._format_material_model_label(946) == "Wood Plank (946)",
+            "Consistent curated, MaterialMap and exact rows must resolve Wood Plank.",
+        )
+        reset_synthetic(
+            flat={946: {"model_id": 946, "name": "  wood   plank ", "material_type": "common"}},
+            exact={
+                (material_type_id, 946): {
+                    "item_type_id": material_type_id,
+                    "model_id": 946,
+                    "name": "Wood Plank",
+                    "material_type": "common",
+                }
+            },
+        )
+        _expect(
+            synthetic._format_material_model_label(946) == "Wood Plank (946)",
+            "Case and whitespace-only normalization must remain accepted.",
+        )
+        for label, flat_entry, exact_entry, reason in (
+            (
+                "plural contradiction",
+                {"model_id": 946, "name": "Wood Planks", "material_type": "common"},
+                good_exact[(material_type_id, 946)],
+                "singular/plural names must not be guessed",
+            ),
+            (
+                "flat material type contradiction",
+                {"model_id": 946, "name": "Wood Plank", "material_type": "rare"},
+                good_exact[(material_type_id, 946)],
+                "flat rarity must be trusted material metadata",
+            ),
+            (
+                "exact material type contradiction",
+                good_flat,
+                {
+                    "item_type_id": material_type_id,
+                    "model_id": 946,
+                    "name": "Wood Plank",
+                    "material_type": "rare",
+                },
+                "exact rarity disagreement must fail closed",
+            ),
+            (
+                "exact name contradiction",
+                good_flat,
+                {
+                    "item_type_id": material_type_id,
+                    "model_id": 946,
+                    "name": "Emblazoned Defender",
+                    "material_type": "common",
+                },
+                "cross-source name disagreement must fail closed",
+            ),
+            (
+                "flat model mismatch",
+                {"model_id": 999, "name": "Wood Plank", "material_type": "common"},
+                good_exact[(material_type_id, 946)],
+                "flat row identity must match the queried model",
+            ),
+            (
+                "flat Unknown name",
+                {"model_id": 946, "name": "Unknown", "material_type": "common"},
+                good_exact[(material_type_id, 946)],
+                "placeholder flat names must not be displayed",
+            ),
+        ):
+            reset_synthetic(flat={946: flat_entry}, exact={(material_type_id, 946): exact_entry})
+            actual_label = synthetic._format_material_model_label(946)
+            _expect(
+                actual_label == "Model 946",
+                f"Material {reason} must fall back to Model 946, got {actual_label!r}.",
+            )
+
+        reset_synthetic(flat={946: good_flat}, exact={})
+        with patch.object(synthetic, "_get_exact_catalog_entry", wraps=synthetic._get_exact_catalog_entry) as lookup:
+            _expect(
+                synthetic._format_material_model_label(946) == "Wood Plank (946)" and lookup.call_count == 0,
+                "Absent exact material row may use mutually consistent curated/MaterialMap names without scanning.",
+            )
+        reset_synthetic(flat={946: {"model_id": 946, "name": "Wood Planks", "material_type": "common"}}, exact={})
+        _expect(
+            synthetic._format_material_model_label(946) == "Model 946",
+            "Absent exact row must fail closed when curated and MaterialMap names disagree.",
+        )
+        reset_synthetic(flat={946: good_flat}, exact={(material_type_id, 946): None})
+        _expect(
+            synthetic._format_material_model_label(946) == "Model 946",
+            "An invalid present exact row must not be treated as absent.",
+        )
+        reset_synthetic(flat={}, exact=good_exact)
+        _expect(
+            synthetic._format_material_model_label(946) == "Model 946"
+            and synthetic._format_typed_model_label(946, material_type_id) == "Wood Plank (946)",
+            "Exact-only partial load must keep typed labels but withhold strict material context.",
+        )
+
+        salvage_type_id = int(module.ItemType.Salvage)
+        bag_type_id = int(module.ItemType.Bag)
+        essentials_34 = [{"model_id": 34, "name": "Belt Pouch", "item_type": "bag"}]
+        reset_synthetic(
+            flat={34: {"model_id": 34, "name": "Belt Pouch", "item_type": "bag"}},
+            exact={
+                (salvage_type_id, 34): {
+                    "item_type_id": salvage_type_id,
+                    "model_id": 34,
+                    "name": "Savant's Robes",
+                },
+                (bag_type_id, 34): {"item_type_id": bag_type_id, "model_id": 34, "name": "Belt Pouch"},
+            },
+            essentials=essentials_34,
+        )
+        _expect(
+            synthetic._format_merchant_stock_model_label(34) == "Belt Pouch (34)",
+            "Merchant Stock wrapper should use the proven curated Bag row.",
+        )
+        synthetic.catalog_by_model_id[34]["name"] = "Belt Pouches"
+        _expect(
+            synthetic._format_merchant_stock_model_label(34) == "Model 34",
+            "Contradictory flat Merchant Stock metadata must fall back to Model 34.",
+        )
+        reset_synthetic(
+            flat={34: {"model_id": 34, "name": "Belt Pouch", "item_type": "bag"}},
+            exact={
+                (salvage_type_id, 34): {
+                    "item_type_id": salvage_type_id,
+                    "model_id": 34,
+                    "name": "Savant's Robes",
+                }
+            },
+            essentials=essentials_34,
+        )
+        _expect(
+            synthetic._format_merchant_stock_model_label(34) == "Model 34",
+            "Missing exact Bag row must not fall through to the surviving Salvage sibling.",
+        )
+        _expect(
+            synthetic._format_merchant_stock_model_label(946) == "Model 946",
+            "Non-stock merchant wrapper inputs should keep generic model labels.",
+        )
+
+        scroll_type_id = int(module.ItemType.Scroll)
+        scroll_5594_flat = {"model_id": 5594, "name": "Scroll of Hero's Insight", "item_type": "Scroll"}
+        scroll_5594_exact = {
+            (salvage_type_id, 5594): {
+                "item_type_id": salvage_type_id,
+                "model_id": 5594,
+                "name": "Salvage Kit",
+            },
+            (scroll_type_id, 5594): {
+                "item_type_id": scroll_type_id,
+                "model_id": 5594,
+                "name": "Scroll of Hero's Insight",
+            },
+        }
+        reset_synthetic(flat={5594: scroll_5594_flat}, exact=scroll_5594_exact)
+        _expect(
+            synthetic._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)",
+            "Scroll Trader wrapper should use the exact Scroll row.",
+        )
+        reset_synthetic(
+            flat={5594: scroll_5594_flat},
+            exact={(salvage_type_id, 5594): scroll_5594_exact[(salvage_type_id, 5594)]},
+        )
+        _expect(
+            synthetic._format_scroll_trader_stock_model_label(5594) == "Model 5594",
+            "Missing exact Scroll row must not fall through to the surviving Salvage sibling.",
+        )
+        reset_synthetic(
+            flat={5594: {"model_id": 5594, "name": "Salvage Kit", "item_type": "Scroll"}},
+            exact=scroll_5594_exact,
+        )
+        _expect(
+            synthetic._format_scroll_trader_stock_model_label(5594) == "Model 5594",
+            "Contradictory flat Scroll metadata must fall back to Model 5594.",
+        )
+
+        def load_result(
+            *,
+            flat: dict[int, dict[str, object]],
+            exact: dict[tuple[int, int], object],
+            essentials: Sequence[dict[str, object]] = (),
+        ) -> object:
+            return module.CatalogLoadResult(
+                catalog_by_model_id=dict(flat),
+                exact_catalog_by_item_key=dict(exact),
+                exact_catalog_untyped_by_model_id={},
+                catalog_merchant_essentials=list(essentials),
+                catalog_common_material_ids=[946] if 946 in flat else [],
+            )
+
+        full_reload = load_result(
+            flat={
+                946: good_flat,
+                34: {"model_id": 34, "name": "Belt Pouch", "item_type": "bag"},
+                5594: scroll_5594_flat,
+            },
+            exact={
+                **good_exact,
+                (bag_type_id, 34): {
+                    "item_type_id": bag_type_id,
+                    "model_id": 34,
+                    "name": "Belt Pouch",
+                },
+                (scroll_type_id, 5594): scroll_5594_exact[(scroll_type_id, 5594)],
+            },
+            essentials=essentials_34,
+        )
+        generation_before_reload = synthetic._catalog_generation
+        synthetic._get_catalog_loader = lambda: SimpleNamespace(load=lambda: full_reload)
+        synthetic._load_catalog()
+        _expect(
+            synthetic._catalog_generation > generation_before_reload
+            and synthetic._format_material_model_label(946) == "Wood Plank (946)"
+            and synthetic._format_merchant_stock_model_label(34) == "Belt Pouch (34)"
+            and synthetic._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)",
+            "Full catalog reload must expose the fresh contextual labels immediately.",
+        )
+        partial_flat_reload = load_result(
+            flat={
+                946: good_flat,
+                34: {"model_id": 34, "name": "Belt Pouch", "item_type": "bag"},
+                5594: scroll_5594_flat,
+            },
+            exact={},
+            essentials=essentials_34,
+        )
+        synthetic._get_catalog_loader = lambda: SimpleNamespace(load=lambda: partial_flat_reload)
+        synthetic._load_catalog()
+        _expect(
+            synthetic._format_material_model_label(946) == "Wood Plank (946)"
+            and synthetic._format_typed_model_label(946, material_type_id) == "Model 946"
+            and synthetic._format_merchant_stock_model_label(34) == "Model 34"
+            and synthetic._format_scroll_trader_stock_model_label(5594) == "Model 5594",
+            "Partial flat-only reload must use only safe curated/MaterialMap labels and honest stock fallbacks.",
+        )
+        partial_exact_reload = load_result(
+            flat={},
+            exact={
+                **good_exact,
+                (scroll_type_id, 5594): scroll_5594_exact[(scroll_type_id, 5594)],
+            },
+            essentials=essentials_34,
+        )
+        synthetic._get_catalog_loader = lambda: SimpleNamespace(load=lambda: partial_exact_reload)
+        synthetic._load_catalog()
+        _expect(
+            synthetic._format_material_model_label(946) == "Model 946"
+            and synthetic._format_typed_model_label(946, material_type_id) == "Wood Plank (946)"
+            and synthetic._format_merchant_stock_model_label(34) == "Model 34"
+            and synthetic._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)",
+            "Partial exact-only reload must honor each surface's proven-context requirements.",
+        )
+        synthetic._get_catalog_loader = lambda: SimpleNamespace(load=lambda: full_reload)
+        synthetic._load_catalog()
+        _expect(
+            synthetic._format_material_model_label(946) == "Wood Plank (946)"
+            and synthetic._format_merchant_stock_model_label(34) == "Belt Pouch (34)"
+            and synthetic._format_scroll_trader_stock_model_label(5594) == "Scroll of Hero's Insight (5594)",
+            "Restored catalog data must become visible without stale-label caching.",
+        )
+
+        craft_recipe = module.ConsumableCrafterRecipe(
+            model_id=24859,
+            vendor_key="contextual-test",
+            vendor_name="Contextual Test",
+            coords=(0.0, 0.0),
+            title_id=0,
+            required_rank=0,
+            skill_points=0,
+            gold_cost=0,
+            ingredients=((946, 1), (956, 1)),
+        )
+        with (
+            patch.object(widget, "_get_consumable_material_available_count", return_value=0),
+            patch.object(module.Player, "GetSkillPointData", return_value=(99, 99)),
+            patch.object(
+                module.GLOBAL_CACHE,
+                "Inventory",
+                SimpleNamespace(GetGoldOnCharacter=lambda: 0, GetGoldInStorage=lambda: 0),
+                create=True,
+            ),
+        ):
+            craft_cap, craft_blockers = widget._get_consumable_craft_cap(
+                craft_recipe,
+                inventory_model_counts={},
+                storage_model_counts={},
+                storage_exact=True,
+            )
+        _expect(
+            craft_cap == 0
+            and craft_blockers
+            == ["Need 1 Wood Plank (946); found 0.", "Need 1 Spiritwood Plank (956); found 0."],
+            f"Widget craft blockers must use strict material labels: cap={craft_cap}, blockers={craft_blockers!r}",
+        )
+
+        shield_946 = _make_item(
+            module,
+            item_id=901,
+            model_id=946,
+            name="Emblazoned Defender (946)",
+            item_type_id=int(module.ItemType.Shield),
+            item_type_name="Shield",
+        )
+        wood_946 = _make_item(
+            module,
+            item_id=902,
+            model_id=946,
+            name="Wood Plank (946)",
+            is_material=True,
+            item_type_id=material_type_id,
+            item_type_name="Materials_Zcoins",
+        )
+        spiritwood_956 = _make_item(
+            module,
+            item_id=903,
+            model_id=956,
+            name="Spiritwood Plank (956)",
+            is_rare_material=True,
+            item_type_id=material_type_id,
+            item_type_name="Materials_Zcoins",
+        )
+        _expect(
+            widget._get_xunlai_sell_withdraw_label(shield_946) == "Emblazoned Defender (946)",
+            "Runtime Xunlai label must not call Shield/946 Wood Plank from the shared model ID.",
+        )
+        _expect(
+            widget._get_xunlai_sell_withdraw_label(wood_946) == "Wood Plank (946)"
+            and widget._get_xunlai_sell_withdraw_label(spiritwood_956) == "Spiritwood Plank (956)",
+            "Actual runtime material/rare-material flags should select strict material labels.",
+        )
+
+        broad_legacy = widget._format_exact_protection_target_label(module.ExactProtectionTarget(model_id=946))
+        typed_exact = widget._format_exact_protection_target_label(
+            module.ExactProtectionTarget(model_id=946, item_type_id=material_type_id)
+        )
+        _expect(
+            "Broad legacy protection" in broad_legacy
+            and "946" in broad_legacy
+            and "Wood Plank" not in broad_legacy,
+            f"Broad legacy protection must remain broad and unnamed: {broad_legacy!r}",
+        )
+        _expect(
+            "Wood Plank (946)" in typed_exact
+            and "Crafting Material" in typed_exact
+            and "Common" in typed_exact,
+            f"Typed Exact Items label must remain unchanged: {typed_exact!r}",
+        )
+        _expect(
+            widget._format_cleanup_target_label_short(
+                module.CleanupTarget(
+                    model_id=946,
+                    keep_on_character=0,
+                    scope=module.CLEANUP_TARGET_SCOPE_COMMON_MATERIAL,
+                )
+            )
+            == "Wood Plank (946) [Common material]"
+            and widget._format_cleanup_target_label_short(
+                module.CleanupTarget(
+                    model_id=922,
+                    keep_on_character=0,
+                    scope=module.CLEANUP_TARGET_SCOPE_RARE_MATERIAL,
+                )
+            )
+            == "Lump of Charcoal (922) [Rare material]"
+            and widget._format_cleanup_target_label_short(
+                module.CleanupTarget(
+                    model_id=946,
+                    keep_on_character=0,
+                    scope=module.CLEANUP_TARGET_SCOPE_EXACT,
+                )
+            )
+            == "Model 946 [Exact item]",
+            "Cleanup short labels must name only material scopes and keep exact scope generic.",
+        )
+
+        material_result, material_rendered = capture_labels(
+            lambda: widget._draw_material_search_results("ctx_material_search", "wood")
+        )
+        material_visible_ids = cast(list[int], material_result[1])
+        _expect(
+            "Wood Plank (946) [common]" in material_rendered
+            and "Spiritwood Plank (956) [rare]" in material_rendered
+            and {946, 956} <= set(material_visible_ids),
+            f"Material search must render names without changing visible IDs: "
+            f"labels={material_rendered!r}, ids={material_visible_ids!r}",
+        )
+        _common_result, common_rendered = capture_labels(
+            lambda: widget._draw_common_material_search_results("ctx_common_search", "wood")
+        )
+        _expect(
+            common_rendered == ["Wood Plank (946) [common]"],
+            f"Common-material salvage search must render Wood Plank: {common_rendered!r}",
+        )
+        _stock_result, stock_rendered = capture_labels(
+            lambda: widget._draw_merchant_stock_search_results("ctx_stock_search", "belt")
+        )
+        _expect(
+            stock_rendered == ["Belt Pouch (34) [bag]"],
+            f"Merchant Stock search must render Belt Pouch: {stock_rendered!r}",
+        )
+        _scroll_result, scroll_rendered = capture_labels(
+            lambda: widget._draw_scroll_trader_stock_search_results("ctx_scroll_search", "hero")
+        )
+        _expect(
+            scroll_rendered == ["Scroll of Hero's Insight (5594) [Scroll]"],
+            f"Scroll Trader search must render Scroll of Hero's Insight: {scroll_rendered!r}",
+        )
+        _scroll_passage_result, scroll_passage_rendered = capture_labels(
+            lambda: widget._draw_scroll_trader_stock_search_results("ctx_scroll_passage", "passage")
+        )
+        _expect(
+            "Passage Scroll to the Deep (22279) [Scroll]" in scroll_passage_rendered,
+            f"Unambiguous scroll 22279 must remain unchanged: {scroll_passage_rendered!r}",
+        )
+        cleanup_result, cleanup_rendered = capture_labels(
+            lambda: widget._draw_cleanup_deposit_search_results("ctx_cleanup_search", "wood")
+        )
+        cleanup_visible_targets = cast(list[object], cleanup_result[1])
+        cleanup_scope_by_model_id = {
+            int(getattr(target, "model_id", 0)): str(getattr(target, "scope", ""))
+            for target in cleanup_visible_targets
+        }
+        _expect(
+            "Wood Plank (946) [Common material]" in cleanup_rendered
+            and "Spiritwood Plank (956) [Rare material]" in cleanup_rendered
+            and any(label.endswith("[Exact item]") for label in cleanup_rendered)
+            and cleanup_scope_by_model_id.get(946) == module.CLEANUP_TARGET_SCOPE_COMMON_MATERIAL
+            and cleanup_scope_by_model_id.get(956) == module.CLEANUP_TARGET_SCOPE_RARE_MATERIAL
+            and any(scope == module.CLEANUP_TARGET_SCOPE_EXACT for scope in cleanup_scope_by_model_id.values()),
+            f"Cleanup search must render material-scope labels and preserve scopes: "
+            f"labels={cleanup_rendered!r}, targets={cleanup_visible_targets!r}",
+        )
+
+        selected_ids = [946, 956, 934]
+        selected_removed, selected_rendered = capture_labels(
+            lambda: widget._draw_selected_model_ids(
+                "ctx_selected",
+                0,
+                selected_ids,
+                display_model_ids={946, 956},
+                material_model_labels=True,
+            )
+        )
+        selected_cache_key = (widget._catalog_generation, tuple(selected_ids))
+        cache_size_after_first = len(widget._selected_model_id_display_order_cache)
+        _, selected_rendered_again = capture_labels(
+            lambda: widget._draw_selected_model_ids(
+                "ctx_selected",
+                0,
+                selected_ids,
+                display_model_ids={946, 956},
+                material_model_labels=True,
+            )
+        )
+        _expect(
+            selected_removed == 0
+            and selected_ids == [946, 956, 934]
+            and selected_rendered == selected_rendered_again == ["Wood Plank (946)", "Spiritwood Plank (956)"]
+            and selected_cache_key in widget._selected_model_id_display_order_cache
+            and len(widget._selected_model_id_display_order_cache) == cache_size_after_first,
+            f"Selected-material rows must preserve input, filter, order and cache: "
+            f"removed={selected_removed}, labels={selected_rendered!r}",
+        )
+        _, general_selected_rendered = capture_labels(
+            lambda: widget._draw_selected_model_ids("ctx_general_selected", 0, [946])
+        )
+        _expect(
+            general_selected_rendered == ["Model 946 [material]"],
+            f"General model-ID selected rows must remain generic: {general_selected_rendered!r}",
+        )
+
+        whitelist_targets = [
+            module.WhitelistTarget(model_id=946, keep_count=2),
+            module.WhitelistTarget(model_id=956, keep_count=1),
+        ]
+        whitelist_result, whitelist_rendered = capture_labels(
+            lambda: widget._draw_whitelist_targets(
+                section_name="ctx_whitelist",
+                index=0,
+                targets=whitelist_targets,
+                item_column_label="Material",
+                empty_text="",
+                material_model_labels=True,
+            )
+        )
+        whitelist_updated, whitelist_removed = cast(tuple[list[Any], int], whitelist_result)
+        _expect(
+            whitelist_removed == 0
+            and [(target.model_id, target.keep_count) for target in whitelist_updated] == [(946, 2), (956, 1)]
+            and [(target.model_id, target.keep_count) for target in whitelist_targets] == [(946, 2), (956, 1)]
+            and whitelist_rendered == ["Wood Plank (946)", "Spiritwood Plank (956)"],
+            f"Material whitelist rows must preserve targets and use strict names: "
+            f"labels={whitelist_rendered!r}, updated={whitelist_updated!r}",
+        )
+        _, general_whitelist_rendered = capture_labels(
+            lambda: widget._draw_whitelist_targets(
+                section_name="ctx_general_whitelist",
+                index=0,
+                targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+                item_column_label="Item",
+                empty_text="",
+            )
+        )
+        _expect(
+            general_whitelist_rendered == ["Model 946"],
+            f"General whitelist rows must remain generic: {general_whitelist_rendered!r}",
+        )
+
+        buy_material_rule = module._normalize_buy_rule(
+            module.BuyRule(
+                enabled=True,
+                kind=module.BUY_KIND_MATERIAL_TARGET,
+                material_targets=[module.MaterialTarget(model_id=946, target_count=10, max_per_run=0)],
+            )
+        )
+        _, buy_material_rendered = capture_labels(
+            lambda: widget._draw_buy_rule_material_targets_editor(0, buy_material_rule),
+            extra_patches={"_set_buy_rule_material_targets": lambda *_args, **_kwargs: False},
+        )
+        _expect(
+            buy_material_rendered == ["Wood Plank (946)"]
+            and buy_material_rule.material_targets[0].model_id == 946
+            and buy_material_rule.material_targets[0].target_count == 10,
+            f"Buy material selected row must render Wood Plank and preserve its target: "
+            f"labels={buy_material_rendered!r}, targets={buy_material_rule.material_targets!r}",
+        )
+        buy_stock_rule = module._normalize_buy_rule(
+            module.BuyRule(
+                enabled=True,
+                kind=module.BUY_KIND_MERCHANT_STOCK,
+                merchant_stock_targets=[module.MerchantStockTarget(model_id=34, target_count=2, max_per_run=0)],
+            )
+        )
+        _, buy_stock_rendered = capture_labels(
+            lambda: widget._draw_buy_rule_merchant_stock_editor(0, buy_stock_rule),
+            extra_patches={"_set_buy_rule_merchant_stock_targets": lambda *_args, **_kwargs: False},
+        )
+        _expect(
+            buy_stock_rendered == ["Belt Pouch (34)"]
+            and buy_stock_rule.merchant_stock_targets[0].model_id == 34
+            and buy_stock_rule.merchant_stock_targets[0].target_count == 2,
+            f"Buy Merchant Stock selected row must render Belt Pouch and preserve its target: "
+            f"labels={buy_stock_rendered!r}, targets={buy_stock_rule.merchant_stock_targets!r}",
+        )
+        buy_scroll_rule = module._normalize_buy_rule(
+            module.BuyRule(
+                enabled=True,
+                kind=module.BUY_KIND_SCROLL_TRADER_TARGET,
+                merchant_stock_targets=[module.MerchantStockTarget(model_id=5594, target_count=1, max_per_run=0)],
+            )
+        )
+        _, buy_scroll_rendered = capture_labels(
+            lambda: widget._draw_buy_rule_scroll_trader_targets_editor(0, buy_scroll_rule),
+            extra_patches={"_set_buy_rule_scroll_trader_targets": lambda *_args, **_kwargs: False},
+        )
+        _expect(
+            buy_scroll_rendered == ["Scroll of Hero's Insight (5594)"]
+            and buy_scroll_rule.merchant_stock_targets[0].model_id == 5594,
+            f"Buy Scroll Trader selected row must render Scroll of Hero's Insight: "
+            f"labels={buy_scroll_rendered!r}, targets={buy_scroll_rule.merchant_stock_targets!r}",
+        )
+
+        scroll_ids = {int(model_id) for model_id in module.SCROLL_TRADER_STOCK_MODEL_IDS}
+        buy_calls: list[tuple[str, int]] = []
+        buy_rules: list[object] = []
+        normalizer = module._rule_normalizer
+
+        def buy_label_callback(name: str, prefix: str) -> Callable[[int], str]:
+            def callback(model_id: int) -> str:
+                buy_calls.append((name, model_id))
+                return f"{prefix} {model_id}"
+
+            return callback
+
+        def make_buy_planner(*, contextual: bool):
+            contextual_callbacks: dict[str, object] = {}
+            if contextual:
+                contextual_callbacks = {
+                    "material_model_label": buy_label_callback("material", "MAT"),
+                    "material_model_label_short": buy_label_callback("material_short", "MATS"),
+                    "merchant_stock_model_label": buy_label_callback("merchant", "MERCH"),
+                    "scroll_model_label": buy_label_callback("scroll", "SCROLL"),
+                }
+            return module._planning.BuyPlanner(
+                rules=lambda: buy_rules,
+                normalize_rule=lambda rule: module._normalize_buy_rule(rule),
+                scroll_stock=lambda value: isinstance(value, int) and value in scroll_ids,
+                merchant_type=normalizer.get_buy_rule_merchant_type,
+                recipes=lambda: {},
+                catalog=lambda: widget._catalog_session,
+                dye_model=lambda: int(module.ModelID.Vial_Of_Dye.value),
+                title_rank=lambda _title_id: (3, "Test Rank", 0),
+                skill_points=lambda: (99, 99),
+                carried_gold=lambda: 10000,
+                stored_gold=lambda: 10000,
+                material_storage=lambda _model_id: (0, None, 0),
+                free_slots=lambda: 20,
+                model_label=lambda model_id: f"BASE {model_id}",
+                model_label_short=lambda model_id: f"BASE_SHORT {model_id}",
+                rune_label=lambda identifier: identifier,
+                rule_reference=lambda index, _rule: f"Rule {index}",
+                scroll_service_label=lambda: "Scroll Trader",
+                buy_kind_labels=lambda: module.BUY_KIND_LABELS,
+                merchant_type_labels=lambda: module.MERCHANT_TYPE_LABELS,
+                **contextual_callbacks,
+            )
+
+        def buy_plan_result():
+            return module.PlanResult(
+                supported_map=True,
+                coords={
+                    module.MERCHANT_TYPE_MATERIALS: (1.0, 1.0),
+                    module.MERCHANT_TYPE_RARE_MATERIALS: (1.0, 1.0),
+                    module.MERCHANT_TYPE_MERCHANT: (2.0, 2.0),
+                    module.MERCHANT_TYPE_SCROLL_TRADER: (3.0, 3.0),
+                    module.MERCHANT_TYPE_STORAGE: (4.0, 4.0),
+                },
+                storage_exact=False,
+            )
+
+        def buy_plan_semantics(plan: object) -> dict[str, object]:
+            return {
+                "entries": [
+                    (
+                        entry.action_type,
+                        entry.merchant_type,
+                        entry.quantity,
+                        entry.state,
+                        entry.reason,
+                        entry.model_id,
+                        entry.status_hint,
+                    )
+                    for entry in getattr(plan, "entries")
+                ],
+                "material_buys": [
+                    (buy.merchant_type, buy.model_id, buy.quantity, buy.batch_size, buy.cleanup)
+                    for buy in getattr(plan, "material_buys")
+                ],
+                "merchant_stock_buys": [
+                    (buy.model_id, buy.quantity, buy.cleanup, buy.check_xunlai_first)
+                    for buy in getattr(plan, "merchant_stock_buys")
+                ],
+                "scroll_trader_buys": [
+                    (buy.model_id, buy.quantity, buy.cleanup) for buy in getattr(plan, "scroll_trader_buys")
+                ],
+                "xunlai_first": dict(getattr(plan, "xunlai_first_merchant_stock_targets")),
+            }
+
+        legacy_buy_planner = make_buy_planner(contextual=False)
+        contextual_buy_planner = make_buy_planner(contextual=True)
+        _expect(
+            buy_calls == [],
+            "BuyPlanner optional label callbacks must not be invoked during construction.",
+        )
+
+        buy_rules[:] = [
+            module._normalize_buy_rule(
+                module.BuyRule(
+                    enabled=True,
+                    kind=module.BUY_KIND_MATERIAL_TARGET,
+                    material_targets=[module.MaterialTarget(model_id=946, target_count=10, max_per_run=0)],
+                )
+            )
+        ]
+        buy_calls.clear()
+        contextual_plan = buy_plan_result()
+        contextual_buy_planner.plan_buy_actions(contextual_plan, {})
+        legacy_plan = buy_plan_result()
+        legacy_buy_planner.plan_buy_actions(legacy_plan, {})
+        _expect(
+            buy_calls == [("material", 946)]
+            and [buy.label for buy in contextual_plan.material_buys] == ["MAT 946"]
+            and [buy.label for buy in legacy_plan.material_buys] == ["BASE 946"]
+            and buy_plan_semantics(contextual_plan) == buy_plan_semantics(legacy_plan),
+            f"Buy material labels must change only descriptive text: calls={buy_calls!r}, "
+            f"context={contextual_plan!r}, legacy={legacy_plan!r}",
+        )
+
+        buy_rules[:] = [
+            module._normalize_buy_rule(
+                module.BuyRule(
+                    enabled=True,
+                    kind=module.BUY_KIND_MERCHANT_STOCK,
+                    merchant_stock_targets=[module.MerchantStockTarget(model_id=34, target_count=1, max_per_run=0)],
+                )
+            )
+        ]
+        buy_calls.clear()
+        contextual_plan = buy_plan_result()
+        contextual_buy_planner.plan_buy_actions(contextual_plan, {})
+        legacy_plan = buy_plan_result()
+        legacy_buy_planner.plan_buy_actions(legacy_plan, {})
+        _expect(
+            buy_calls == [("merchant", 34)]
+            and [buy.label for buy in contextual_plan.merchant_stock_buys] == ["MERCH 34"]
+            and [buy.label for buy in legacy_plan.merchant_stock_buys] == ["BASE 34"]
+            and buy_plan_semantics(contextual_plan) == buy_plan_semantics(legacy_plan),
+            f"Buy Merchant Stock labels must change only descriptive text: calls={buy_calls!r}",
+        )
+
+        buy_rules[:] = [
+            module._normalize_buy_rule(
+                module.BuyRule(
+                    enabled=True,
+                    kind=module.BUY_KIND_SCROLL_TRADER_TARGET,
+                    merchant_stock_targets=[module.MerchantStockTarget(model_id=5594, target_count=1, max_per_run=0)],
+                )
+            )
+        ]
+        buy_calls.clear()
+        contextual_plan = buy_plan_result()
+        contextual_buy_planner.plan_buy_actions(contextual_plan, {})
+        legacy_plan = buy_plan_result()
+        legacy_buy_planner.plan_buy_actions(legacy_plan, {})
+        _expect(
+            buy_calls == [("scroll", 5594)]
+            and [buy.label for buy in contextual_plan.scroll_trader_buys] == ["SCROLL 5594"]
+            and [buy.label for buy in legacy_plan.scroll_trader_buys] == ["BASE 5594"]
+            and buy_plan_semantics(contextual_plan) == buy_plan_semantics(legacy_plan),
+            f"Buy Scroll Trader labels must change only descriptive text: calls={buy_calls!r}",
+        )
+
+        buy_rules[:] = [
+            module._normalize_buy_rule(
+                module.BuyRule(
+                    enabled=True,
+                    kind=module.BUY_KIND_MERCHANT_STOCK,
+                    merchant_stock_targets=[module.MerchantStockTarget(model_id=5594, target_count=1, max_per_run=0)],
+                )
+            )
+        ]
+        buy_calls.clear()
+        contextual_plan = buy_plan_result()
+        contextual_buy_planner.plan_buy_actions(contextual_plan, {})
+        _expect(
+            buy_calls == [("scroll", 5594)]
+            and "SCROLL 5594" in [entry.label for entry in contextual_plan.entries],
+            f"Merchant Stock branch must route proven scroll stock through the scroll label callback: {buy_calls!r}",
+        )
+
+        buy_calls.clear()
+        craft_cap_result, craft_blockers_result = (
+            contextual_buy_planner.get_consumable_craft_cap_from_reserved_resources(
+                SimpleNamespace(skill_points=0, gold_cost=0, ingredients=((946, 1), (956, 1))),
+                available_model_counts={},
+                skill_points_remaining=99,
+                gold_remaining=99,
+                requested_quantity=1,
+            )
+        )
+        _expect(
+            craft_cap_result == 0
+            and craft_blockers_result == ["Need 1 MATS 946; found 0.", "Need 1 MATS 956; found 0."]
+            and buy_calls == [("material_short", 946), ("material_short", 956)],
+            f"BuyPlanner craft blockers must use only the material-short callback: "
+            f"cap={craft_cap_result}, blockers={craft_blockers_result!r}, calls={buy_calls!r}",
+        )
+        legacy_craft_cap, legacy_craft_blockers = (
+            legacy_buy_planner.get_consumable_craft_cap_from_reserved_resources(
+                SimpleNamespace(skill_points=0, gold_cost=0, ingredients=((946, 1),)),
+                available_model_counts={},
+                skill_points_remaining=99,
+                gold_remaining=99,
+                requested_quantity=1,
+            )
+        )
+        _expect(
+            legacy_craft_cap == 0 and legacy_craft_blockers == ["Need 1 BASE_SHORT 946; found 0."],
+            f"Legacy BuyPlanner constructor must default to its existing short label callback: "
+            f"{legacy_craft_blockers!r}",
+        )
+
+        destroy_material_calls: list[str] = []
+
+        def make_destroy_planner(*, contextual: bool):
+            contextual_callbacks: dict[str, object] = {}
+            if contextual:
+                def get_material_label() -> Callable[[int], str]:
+                    destroy_material_calls.append("get")
+                    return lambda model_id: f"MAT_DESTROY {model_id}"
+
+                contextual_callbacks["get_material_model_label"] = get_material_label
+            return module._planning.DestroyPlanner(
+                normalizers=module._selector_normalizers,
+                read_rules=lambda: [],
+                read_include_protected=lambda: False,
+                read_kind_labels=lambda: module.DESTROY_KIND_LABELS,
+                read_salvage=lambda: SimpleNamespace(
+                    get_salvage_destroy_claim_reason=lambda _item, _rules: ""
+                ),
+                get_empty_slot=lambda: lambda _items: None,
+                get_hard_protection=lambda: lambda _item, _rules: None,
+                get_rarity_match=lambda: lambda _item, _rule: True,
+                get_model_label=lambda: lambda model_id: f"BASE_DESTROY {model_id}",
+                get_rule_reference=lambda: lambda index, _rule: f"Destroy {index}",
+                get_diagnostic=lambda: lambda _message: None,
+                get_choose_keep=lambda: lambda _items, _count: set(),
+                get_choose_keep_at_most=lambda: lambda _items, _count: (set(), 0),
+                get_action_factory=lambda: module.PlannedDestroyAction,
+                get_entry_factory=lambda: module.ExecutionPlanEntry,
+                **contextual_callbacks,
+            )
+
+        legacy_destroy_planner = make_destroy_planner(contextual=False)
+        contextual_destroy_planner = make_destroy_planner(contextual=True)
+        _expect(
+            destroy_material_calls == [],
+            "DestroyPlanner optional material label getter must remain lazy at construction.",
+        )
+        destroy_material_rule = module._normalize_destroy_rule(
+            module.DestroyRule(
+                enabled=True,
+                kind=module.DESTROY_KIND_MATERIALS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        destroy_explicit_rule = module._normalize_destroy_rule(
+            module.DestroyRule(
+                enabled=True,
+                kind=module.DESTROY_KIND_EXPLICIT_MODELS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        contextual_no_match = module.PlanResult()
+        contextual_destroy_planner.plan_destroy_rule(
+            contextual_no_match,
+            [],
+            destroy_material_rule,
+            0,
+            set(),
+            [],
+        )
+        legacy_no_match = module.PlanResult()
+        legacy_destroy_planner.plan_destroy_rule(
+            legacy_no_match,
+            [],
+            destroy_material_rule,
+            0,
+            set(),
+            [],
+        )
+        _expect(
+            destroy_material_calls == ["get"]
+            and contextual_no_match.entries[0].label == "MAT_DESTROY 946"
+            and legacy_no_match.entries[0].label == "BASE_DESTROY 946",
+            f"Destroy material no-match entry should use the lazy material getter: "
+            f"calls={destroy_material_calls!r}, context={contextual_no_match.entries!r}",
+        )
+        contextual_explicit = module.PlanResult()
+        contextual_destroy_planner.plan_destroy_rule(
+            contextual_explicit,
+            [],
+            destroy_explicit_rule,
+            0,
+            set(),
+            [],
+        )
+        _expect(
+            destroy_material_calls == ["get"] and contextual_explicit.entries[0].label == "BASE_DESTROY 946",
+            "Destroy explicit no-match entries must not invoke the material getter.",
+        )
+
+        destroy_items = [
+            _mr_with_fixture_identity_evidence(
+                module,
+                _make_item(
+                    module,
+                    item_id=801,
+                    model_id=946,
+                    name="Zeta Plank",
+                    is_material=True,
+                    item_type_id=material_type_id,
+                    item_type_name="Materials_Zcoins",
+                ),
+            ),
+            _mr_with_fixture_identity_evidence(
+                module,
+                _make_item(
+                    module,
+                    item_id=802,
+                    model_id=946,
+                    name="Alpha Plank",
+                    is_material=True,
+                    item_type_id=material_type_id,
+                    item_type_name="Materials_Zcoins",
+                ),
+            ),
+        ]
+        destroy_material_calls.clear()
+        contextual_actions_plan = module.PlanResult()
+        contextual_destroy_planner.plan_destroy_rule(
+            contextual_actions_plan,
+            destroy_items,
+            destroy_material_rule,
+            0,
+            set(),
+            [],
+        )
+        legacy_actions_plan = module.PlanResult()
+        legacy_destroy_planner.plan_destroy_rule(
+            legacy_actions_plan,
+            destroy_items,
+            destroy_material_rule,
+            0,
+            set(),
+            [],
+        )
+        _expect(
+            destroy_material_calls == []
+            and contextual_actions_plan.destroy_actions == legacy_actions_plan.destroy_actions
+            and [action.label for action in contextual_actions_plan.destroy_actions]
+            == ["Zeta Plank", "Alpha Plank"]
+            and contextual_actions_plan.destroy_item_ids == legacy_actions_plan.destroy_item_ids == [801, 802]
+            and contextual_actions_plan.entries == legacy_actions_plan.entries,
+            f"Actual Destroy action labels/order and plan semantics must remain unchanged: "
+            f"calls={destroy_material_calls!r}, actions={contextual_actions_plan.destroy_actions!r}",
+        )
+
+    _expect(
+        native_calls == [],
+        f"Contextual safe-label paths must make zero native item-name calls: {native_calls!r}",
+    )
+
+    imgui_backup = dict(vars(imgui))
+    try:
+        editor_widget = _prepare_sell_rule_editor_widget(module, "")
+        whitelist_kwargs: list[dict[str, object]] = []
+
+        def record_whitelist(**kwargs: object) -> tuple[list[object], int]:
+            whitelist_kwargs.append(dict(kwargs))
+            return list(cast(Sequence[object], kwargs["targets"])), 0
+
+        editor_widget._draw_whitelist_targets = record_whitelist
+        editor_widget._draw_rule_header_row = lambda *_args, **_kwargs: (True, False, False, "", False)
+        editor_widget._draw_subsection_label = lambda *_args, **_kwargs: None
+        editor_widget._draw_helper_tooltip = lambda *_args, **_kwargs: None
+        editor_widget._draw_confirm_destructive_button = lambda *_args, **_kwargs: False
+        imgui.separator = lambda *_args, **_kwargs: None
+        sell_material_rule = module._normalize_sell_rule(
+            module.SellRule(
+                enabled=False,
+                kind=module.SELL_KIND_COMMON_MATERIALS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        editor_widget.sell_rules = [sell_material_rule]
+        editor_widget._draw_sell_rule_editor(0, sell_material_rule)
+        _expect(
+            bool(whitelist_kwargs)
+            and whitelist_kwargs[-1].get("material_model_labels") is True
+            and "sell_material_model_labels_true",
+            f"Sell material editor must pass material_model_labels=True: {whitelist_kwargs!r}",
+        )
+        sell_explicit_rule = module._normalize_sell_rule(
+            module.SellRule(
+                enabled=False,
+                kind=module.SELL_KIND_EXPLICIT_MODELS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        editor_widget.sell_rules = [sell_explicit_rule]
+        editor_widget._draw_sell_rule_editor(0, sell_explicit_rule)
+        _expect(
+            bool(whitelist_kwargs)
+            and whitelist_kwargs[-1].get("material_model_labels") is False
+            and "sell_explicit_model_labels_false",
+            f"Sell explicit-item editor must pass material_model_labels=False: {whitelist_kwargs!r}",
+        )
+        whitelist_kwargs.clear()
+        destroy_material_rule = module._normalize_destroy_rule(
+            module.DestroyRule(
+                enabled=False,
+                kind=module.DESTROY_KIND_MATERIALS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        editor_widget.destroy_rules = [destroy_material_rule]
+        editor_widget._draw_destroy_rule_editor(0, destroy_material_rule)
+        _expect(
+            bool(whitelist_kwargs)
+            and whitelist_kwargs[-1].get("material_model_labels") is True
+            and "destroy_material_model_labels_true",
+            f"Destroy material editor must pass material_model_labels=True: {whitelist_kwargs!r}",
+        )
+        destroy_explicit_rule = module._normalize_destroy_rule(
+            module.DestroyRule(
+                enabled=False,
+                kind=module.DESTROY_KIND_EXPLICIT_MODELS,
+                whitelist_targets=[module.WhitelistTarget(model_id=946, keep_count=0)],
+            )
+        )
+        editor_widget.destroy_rules = [destroy_explicit_rule]
+        editor_widget._draw_destroy_rule_editor(0, destroy_explicit_rule)
+        _expect(
+            bool(whitelist_kwargs)
+            and whitelist_kwargs[-1].get("material_model_labels") is False
+            and "destroy_explicit_model_labels_false",
+            f"Destroy explicit-item editor must pass material_model_labels=False: {whitelist_kwargs!r}",
+        )
+    finally:
+        vars(imgui).clear()
+        vars(imgui).update(imgui_backup)
+
+    selected_model_spy = Mock(return_value=0)
+    search_results_spy = Mock(return_value=(0, []))
+    with (
+        patch.object(widget, "_draw_subsection_heading", Mock(return_value=None)),
+        patch.object(widget, "_draw_subsection_label", Mock(return_value=None)),
+        patch.object(widget, "_draw_helper_tooltip", Mock(return_value=None)),
+        patch.object(widget, "_draw_secondary_text", Mock(return_value=None)),
+        patch.object(widget, "_draw_confirm_destructive_button", Mock(return_value=False)),
+        patch.object(widget, "_draw_hover_tooltip", Mock(return_value=None)),
+        patch.object(widget, "_draw_add_all_matches_button", Mock(return_value=False)),
+        patch.object(widget, "_draw_selected_model_ids", selected_model_spy),
+        patch.object(widget, "_draw_common_material_search_results", search_results_spy),
+        patch.object(imgui, "input_text", lambda _label, value: value, create=True),
+    ):
+        widget._draw_salvage_common_material_target_editor(
+            0,
+            SimpleNamespace(target_common_material_model_ids=[946]),
+        )
+    _expect(
+        selected_model_spy.call_count == 1
+        and selected_model_spy.call_args.args[2] == [946]
+        and selected_model_spy.call_args.kwargs.get("material_model_labels") is True
+        and search_results_spy.call_count == 1,
+        f"Salvage common-material selected list must enable material labels: {selected_model_spy.call_args!r}",
     )
 
 
