@@ -4705,6 +4705,63 @@ _PROTECTION_PROJECTION_POLICY = _protection_projection.ProjectionPolicy(
 )
 
 
+@dataclass
+class OverviewDisplayObservation:
+    """Lazily memoize display-only Overview inputs for one draw."""
+
+    widget: "MerchantRulesWidget"
+    _identify_settings: IdentifySettings | None = None
+    _identify_selector_count: int | None = None
+    _id_kit_id: int | None = None
+    _salvage_settings: SalvageSettings | None = None
+    _salvage_ready_rule_count: int | None = None
+    _has_any_rules: bool | None = None
+
+    def identify_settings(self) -> IdentifySettings:
+        if self._identify_settings is None:
+            self._identify_settings = _normalize_identify_settings(self.widget.identify_settings)
+        return self._identify_settings
+
+    def identify_selector_count(self) -> int:
+        if self._identify_selector_count is None:
+            self._identify_selector_count = sum(
+                1 for value in self.identify_settings().rarities.values() if bool(value)
+            )
+        return self._identify_selector_count
+
+    def id_kit_id(self) -> int:
+        if self._id_kit_id is None:
+            self._id_kit_id = self.widget._get_id_kit_id()
+        return self._id_kit_id
+
+    def salvage_settings(self) -> SalvageSettings:
+        if self._salvage_settings is None:
+            self._salvage_settings = _normalize_salvage_settings(self.widget.salvage_settings)
+        return self._salvage_settings
+
+    def salvage_ready_rule_count(self) -> int:
+        if self._salvage_ready_rule_count is None:
+            self._salvage_ready_rule_count = sum(
+                1
+                for rule in self.salvage_settings().rules
+                if bool(rule.enabled) and _salvage_rule_has_selectors(rule)
+            )
+        return self._salvage_ready_rule_count
+
+    def has_any_rules(self) -> bool:
+        if self._has_any_rules is None:
+            widget = self.widget
+            self._has_any_rules = bool(
+                widget.buy_rules
+                or widget.sell_rules
+                or widget.destroy_rules
+                or self.identify_selector_count() > 0
+                or widget._has_cleanup_sources()
+                or self.salvage_ready_rule_count() > 0
+            )
+        return self._has_any_rules
+
+
 class MerchantRulesWidget:
 
     class _WorkRuntime:
@@ -6819,6 +6876,18 @@ class MerchantRulesWidget:
         ) = None
         self._equipment_model_label_cache: dict[tuple[int, str, int, bool, bool], str] = {}
         self._equipment_model_label_cache_generation = -1
+        self._model_item_name_category_cache: dict[int, tuple[dict[str, object], str]] = {}
+        self._model_item_name_category_cache_generation = -1
+        self._equipment_search_result_cache: dict[
+            tuple[int, str, str, bool, bool, int, str],
+            tuple[dict[str, object], ...],
+        ] = {}
+        self._equipment_search_result_cache_generation = -1
+        self._selected_model_id_display_order_cache: dict[
+            tuple[int, tuple[int, ...]],
+            tuple[int, ...],
+        ] = {}
+        self._selected_model_id_display_order_cache_generation = -1
         self.outpost_entries: list[dict[str, object]] = []
         self.shared_profile_refresh_timer = ThrottledTimer(SHARED_PROFILE_REFRESH_INTERVAL_MS)
         self._runtime_inventory_signature_provider: Callable[[], tuple[tuple[int, int], ...]] | None = None
@@ -11742,6 +11811,7 @@ class MerchantRulesWidget:
         priority: int = 100,
         extra: dict[str, object] | None = None,
     ) -> None:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.register_catalog_entry(
             model_id, name, item_type, material_type, source, priority, extra
         )
@@ -11754,6 +11824,7 @@ class MerchantRulesWidget:
         default_item_type: str = "",
         default_material_type: str = "",
     ) -> list[dict[str, object]]:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_catalog_group(
             entries,
             source,
@@ -11764,22 +11835,29 @@ class MerchantRulesWidget:
         )
 
     def _load_drop_data_catalog(self) -> int:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_drop_data_catalog(get_loader=lambda: self._get_catalog_loader())
 
     def _load_item_handling_catalog(self) -> int:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_item_handling_catalog(get_loader=lambda: self._get_catalog_loader())
 
     def _load_rune_model_catalog(self) -> int:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_rune_model_catalog(get_loader=lambda: self._get_catalog_loader())
 
     def _load_model_id_fallback_catalog(self) -> int:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_model_id_fallback_catalog(get_loader=lambda: self._get_catalog_loader())
 
     def _rebuild_catalog_alias_index(self) -> None:
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.rebuild_catalog_alias_index(get_loader=lambda: self._get_catalog_loader())
 
     def _load_catalog(self):
+        self._invalidate_protected_items_display_caches()
         self._invalidate_equipment_model_label_cache()
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.load_catalog(
             get_loader=lambda: self._get_catalog_loader(),
             invalidate_cleanup_filter_targets=lambda: self._invalidate_cleanup_deposit_filter_targets_cache(),
@@ -12635,7 +12713,9 @@ class MerchantRulesWidget:
         return self._append_model_attribute_suffix(label, model_id)
 
     def _rebuild_equipment_typed_entry_index(self) -> None:
+        self._invalidate_protected_items_display_caches()
         self._invalidate_equipment_model_label_cache()
+        self._invalidate_model_item_name_category_cache()
         return self._catalog_session.rebuild_equipment_typed_entry_index()
 
     def _get_equipment_typed_entries_for_model(self, model_id: object) -> list[dict[str, object]]:
@@ -12692,6 +12772,16 @@ class MerchantRulesWidget:
     def _invalidate_equipment_model_label_cache(self, generation: int = -1) -> None:
         self._equipment_model_label_cache.clear()
         self._equipment_model_label_cache_generation = generation
+
+    def _invalidate_model_item_name_category_cache(self, generation: int = -1) -> None:
+        self._model_item_name_category_cache.clear()
+        self._model_item_name_category_cache_generation = generation
+
+    def _invalidate_protected_items_display_caches(self, generation: int = -1) -> None:
+        self._equipment_search_result_cache.clear()
+        self._equipment_search_result_cache_generation = generation
+        self._selected_model_id_display_order_cache.clear()
+        self._selected_model_id_display_order_cache_generation = generation
 
     def _format_equipment_model_label(
         self,
@@ -13334,7 +13424,23 @@ class MerchantRulesWidget:
         include_standalone_weapon_mods: bool = False,
         include_standalone_runes: bool = False,
     ) -> bool:
-        query = _normalize_catalog_search_text(raw_query)
+        return self._model_id_matches_normalized_item_search_text(
+            model_id,
+            _normalize_catalog_search_text(raw_query),
+            equipment_rule_kind=equipment_rule_kind,
+            include_standalone_weapon_mods=include_standalone_weapon_mods,
+            include_standalone_runes=include_standalone_runes,
+        )
+
+    def _model_id_matches_normalized_item_search_text(
+        self,
+        model_id: object,
+        query: str,
+        *,
+        equipment_rule_kind: str = "",
+        include_standalone_weapon_mods: bool = False,
+        include_standalone_runes: bool = False,
+    ) -> bool:
         if not query:
             return True
 
@@ -13753,15 +13859,65 @@ class MerchantRulesWidget:
         include_standalone_runes: bool = False,
         entry_predicate: Callable[[dict[str, object]], bool] | None = None,
         limit: int = SEARCH_RESULT_LIMIT,
+        cache_scope: str = "",
     ) -> list[dict[str, object]]:
-        return self._catalog_session.search_equipment_catalog(
+        query = _normalize_catalog_search_text(raw_query)
+        if not query or rule_kind not in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR):
+            return []
+
+        resolved_cache_scope = ""
+        if entry_predicate is None:
+            resolved_cache_scope = "no_predicate"
+        elif cache_scope == "weapon_blacklist" and entry_predicate == self._catalog_entry_matches_weapon_blacklist:
+            resolved_cache_scope = "weapon_blacklist"
+        elif (
+            cache_scope == "armor_blacklist"
+            and isinstance(entry_predicate, partial)
+            and entry_predicate.func == self._catalog_entry_matches_armor_blacklist
+            and not entry_predicate.args
+            and entry_predicate.keywords == {"include_standalone_runes": bool(include_standalone_runes)}
+        ):
+            resolved_cache_scope = "armor_blacklist"
+
+        if type(rule_kind) is not str or not resolved_cache_scope:
+            return self._catalog_session.search_equipment_catalog(
+                raw_query,
+                rule_kind,
+                include_standalone_weapon_mods=include_standalone_weapon_mods,
+                include_standalone_runes=include_standalone_runes,
+                entry_predicate=entry_predicate,
+                limit=limit,
+            )
+
+        normalized_limit = max(1, int(limit))
+        generation = self._catalog_generation
+        if generation != self._equipment_search_result_cache_generation:
+            self._invalidate_protected_items_display_caches(generation)
+        cache_key = (
+            generation,
+            query,
+            rule_kind,
+            bool(include_standalone_weapon_mods),
+            bool(include_standalone_runes),
+            normalized_limit,
+            resolved_cache_scope,
+        )
+        cached_results = self._equipment_search_result_cache.get(cache_key)
+        if cached_results is not None:
+            return list(cached_results)
+
+        results = self._catalog_session.search_equipment_catalog(
             raw_query,
             rule_kind,
             include_standalone_weapon_mods=include_standalone_weapon_mods,
             include_standalone_runes=include_standalone_runes,
             entry_predicate=entry_predicate,
-            limit=limit,
+            limit=normalized_limit,
         )
+        if len(self._equipment_search_result_cache) >= 16:
+            self._equipment_search_result_cache.clear()
+        self._equipment_search_result_cache[cache_key] = tuple(results)
+        return results
 
     def _search_weapon_catalog(self, raw_query: str, limit: int = SEARCH_RESULT_LIMIT) -> list[dict[str, object]]:
         return self._search_equipment_catalog(
@@ -14821,9 +14977,11 @@ class MerchantRulesWidget:
         query: str,
         existing_model_ids: list[int],
         *,
+        existing_model_id_set: set[int] | None = None,
         entry_predicate: Callable[[dict[str, object]], bool] | None = None,
         equipment_rule_kind: str = "",
         include_standalone_runes: bool = False,
+        equipment_cache_scope: str = "",
     ) -> tuple[int, dict[str, object] | None, dict[str, int | bool | str], list[int]]:
         normalized_query = str(query or "").strip()
         if not normalized_query:
@@ -14834,9 +14992,18 @@ class MerchantRulesWidget:
                 "catalog_empty": len(self.catalog_by_model_id) <= 0,
             }, []
 
+        if existing_model_id_set is None:
+            membership_model_id_set: set[int] = set()
+            for model_id in existing_model_ids:
+                safe_model_id = max(0, _safe_int(model_id, 0))
+                if safe_model_id > 0:
+                    membership_model_id_set.add(safe_model_id)
+        else:
+            membership_model_id_set = existing_model_id_set
+
         alias_groups = self._search_catalog_alias_groups(
             normalized_query,
-            exclude_model_ids=existing_model_ids,
+            exclude_model_ids=list(membership_model_id_set),
             entry_predicate=entry_predicate,
         )
         if equipment_rule_kind in (SELL_KIND_WEAPONS, SELL_KIND_ARMOR):
@@ -14846,6 +15013,7 @@ class MerchantRulesWidget:
                 include_standalone_weapon_mods=equipment_rule_kind == SELL_KIND_WEAPONS,
                 include_standalone_runes=include_standalone_runes,
                 entry_predicate=entry_predicate,
+                cache_scope=equipment_cache_scope,
             )
         else:
             item_results = (
@@ -14854,7 +15022,6 @@ class MerchantRulesWidget:
                 else self._search_catalog(normalized_query)
             )
         visible_item_model_ids = _collect_model_ids_from_catalog_entries(item_results)
-        existing_model_id_set = set(_dedupe_model_ids(existing_model_ids))
         picked_model_id = 0
         picked_group_info: dict[str, object] | None = None
         child_height = 140 if len(alias_groups) + len(item_results) > 4 else 100
@@ -14890,7 +15057,7 @@ class MerchantRulesWidget:
                             )
                         else:
                             label = self._format_model_label_long(model_id)
-                        if model_id in existing_model_id_set:
+                        if model_id in membership_model_id_set:
                             PyImGui.text_colored(label, self._get_model_text_color(model_id))
                             PyImGui.same_line(0, 8)
                             self._draw_inline_badge("Already kept", UI_COLOR_MUTED)
@@ -15287,7 +15454,18 @@ class MerchantRulesWidget:
             self._draw_secondary_text("No items selected yet.", wrapped=False)
             return 0
 
-        display_ids = self._sort_model_ids_for_display(model_ids)
+        generation = self._catalog_generation
+        if generation != self._selected_model_id_display_order_cache_generation:
+            self._invalidate_protected_items_display_caches(generation)
+        order_cache_key = (generation, tuple(model_ids))
+        cached_display_ids = self._selected_model_id_display_order_cache.get(order_cache_key)
+        if cached_display_ids is None:
+            display_ids = self._sort_model_ids_for_display(model_ids)
+            if len(self._selected_model_id_display_order_cache) >= 16:
+                self._selected_model_id_display_order_cache.clear()
+            self._selected_model_id_display_order_cache[order_cache_key] = tuple(display_ids)
+        else:
+            display_ids = list(cached_display_ids)
         if display_model_ids is not None:
             visible_model_ids = {
                 max(0, _safe_int(model_id, 0))
@@ -15309,6 +15487,9 @@ class MerchantRulesWidget:
             if PyImGui.begin_table(f"{section_name}_selected_table_{index}", 2, self._get_dense_list_table_flags()):
                 PyImGui.table_setup_column("Remove", PyImGui.TableColumnFlags.WidthFixed, 34.0)
                 PyImGui.table_setup_column("Item", PyImGui.TableColumnFlags.WidthStretch)
+                protected_item_model_id_set = (
+                    self._get_protected_item_model_id_set() if show_exact_protection_badge else None
+                )
                 for model_id in display_ids:
                     PyImGui.table_next_row()
                     PyImGui.table_set_column_index(0)
@@ -15328,7 +15509,10 @@ class MerchantRulesWidget:
                         self._get_model_text_color(model_id),
                     )
                     if show_exact_protection_badge:
-                        self._draw_exact_protected_item_badge(model_id)
+                        self._draw_exact_protected_item_badge(
+                            model_id,
+                            protected_item_model_id_set=protected_item_model_id_set,
+                        )
                     if jump_anchor:
                         self._maybe_scroll_sell_jump_target_row(index, jump_anchor, f"model:{int(model_id)}")
                 PyImGui.end_table()
@@ -16195,16 +16379,35 @@ class MerchantRulesWidget:
             return safe_label
         return f"{safe_label} [Protected]"
 
-    def _draw_exact_protected_item_badge(self, model_id: int, item_type_id: int | None = None) -> None:
-        if not self._is_exact_protected_item_model_id(model_id, item_type_id):
+    def _draw_exact_protected_item_badge(
+        self,
+        model_id: int,
+        item_type_id: int | None = None,
+        *,
+        protected_item_model_id_set: set[int] | None = None,
+    ) -> None:
+        safe_model_id = max(0, _safe_int(model_id, 0))
+        if safe_model_id <= 0:
             return
+        if item_type_id is None:
+            protected_model_ids = (
+                protected_item_model_id_set
+                if protected_item_model_id_set is not None
+                else self._get_protected_item_model_id_set()
+            )
+            if safe_model_id not in protected_model_ids:
+                return
+            protection_scope = "this model across all item types"
+        else:
+            if not self._is_exact_protected_item_model_id(model_id, item_type_id):
+                return
+            protection_scope = (
+                "this model across all item types"
+                if safe_model_id in self._get_protected_item_model_id_set()
+                else "this item type and model"
+            )
         PyImGui.same_line(0, 8)
         self._draw_inline_badge("Protected", UI_COLOR_SUCCESS)
-        protection_scope = (
-            "this model across all item types"
-            if item_type_id is None and max(0, _safe_int(model_id, 0)) in self._get_protected_item_model_id_set()
-            else "this item type and model"
-        )
         self._draw_hover_tooltip(
             f"Exact Items protects every copy matching {protection_scope} from sell, salvage, destroy, "
             "and sell-from-storage. "
@@ -25243,7 +25446,17 @@ class MerchantRulesWidget:
         if not category or category == ITEM_NAME_CATEGORY_NEUTRAL:
             entry = self._get_model_entry(safe_model_id) if safe_model_id > 0 else None
             if entry is not None:
-                category = self._get_item_name_category_from_catalog_entry(entry)
+                generation = self._catalog_generation
+                if generation != self._model_item_name_category_cache_generation:
+                    self._invalidate_model_item_name_category_cache(generation)
+                cached_category = self._model_item_name_category_cache.get(safe_model_id)
+                if cached_category is not None and cached_category[0] is entry:
+                    category = cached_category[1]
+                else:
+                    if len(self._model_item_name_category_cache) >= 4096:
+                        self._invalidate_model_item_name_category_cache(generation)
+                    category = self._get_item_name_category_from_catalog_entry(entry)
+                    self._model_item_name_category_cache[safe_model_id] = (entry, category)
 
         if category == ITEM_NAME_CATEGORY_ARMOR_UPGRADE and not safe_identifier:
             label_identifier = self._get_exact_rune_identifier_for_display_label(display_label)
@@ -26140,7 +26353,9 @@ class MerchantRulesWidget:
             return ""
         return ""
 
-    def _has_any_rules(self) -> bool:
+    def _has_any_rules(self, *, overview_observation: OverviewDisplayObservation | None = None) -> bool:
+        if overview_observation is not None:
+            return overview_observation.has_any_rules()
         return bool(
             self.buy_rules
             or self.sell_rules
@@ -27164,7 +27379,16 @@ class MerchantRulesWidget:
             self._set_active_rules_workspace(RULES_WORKSPACE_CLEANUP)
             return
 
-    def _get_overview_attention_items(self) -> list[tuple[str, tuple[float, float, float, float]]]:
+    def _create_overview_display_observation(self) -> OverviewDisplayObservation:
+        return OverviewDisplayObservation(self)
+
+    def _get_overview_attention_items(
+        self,
+        *,
+        overview_observation: OverviewDisplayObservation | None = None,
+    ) -> list[tuple[str, tuple[float, float, float, float]]]:
+        if overview_observation is None:
+            overview_observation = self._create_overview_display_observation()
         attention_items: list[tuple[str, tuple[float, float, float, float]]] = []
         if self.last_error:
             attention_items.append((f"Last error: {self.last_error}", UI_COLOR_DANGER))
@@ -27195,12 +27419,11 @@ class MerchantRulesWidget:
         if self._is_destroy_auto_enabled():
             attention_items.append(("Auto Destroy is active.", UI_COLOR_DANGER))
 
-        identify_settings = _normalize_identify_settings(self.identify_settings)
-        identify_selector_count = sum(1 for value in identify_settings.rarities.values() if bool(value))
-        if identify_selector_count > 0 and self._get_id_kit_id() <= 0:
+        identify_selector_count = overview_observation.identify_selector_count()
+        if identify_selector_count > 0 and overview_observation.id_kit_id() <= 0:
             attention_items.append(("Identify has selected rarities, but no ID kit was found.", UI_COLOR_WARNING))
 
-        salvage_settings = _normalize_salvage_settings(self.salvage_settings)
+        salvage_settings = overview_observation.salvage_settings()
         if salvage_settings.on_inventory_change:
             attention_items.append(("Salvage on pickup is active.", UI_COLOR_WARNING))
         if (
@@ -27208,13 +27431,19 @@ class MerchantRulesWidget:
             and self._manual_vendor_any_merchant_lower_price_groups_enabled()
         ):
             attention_items.append(("Any-merchant selling is active; some items may sell for less than trader value.", UI_COLOR_WARNING))
-        if not self._has_any_rules():
+        if not self._has_any_rules(overview_observation=overview_observation):
             attention_items.append(("No merchant rules are configured yet.", UI_COLOR_INFO))
         return attention_items
 
-    def _draw_overview_attention_section(self):
+    def _draw_overview_attention_section(
+        self,
+        *,
+        overview_observation: OverviewDisplayObservation | None = None,
+    ):
+        if overview_observation is None:
+            overview_observation = self._create_overview_display_observation()
         self._draw_section_heading("Needs Attention")
-        attention_items = self._get_overview_attention_items()
+        attention_items = self._get_overview_attention_items(overview_observation=overview_observation)
         if not attention_items:
             PyImGui.text_colored("No attention items right now.", UI_COLOR_SUCCESS)
             return
@@ -27226,7 +27455,13 @@ class MerchantRulesWidget:
         if len(attention_items) > 8:
             self._draw_secondary_text(f"...and {len(attention_items) - 8} more item(s).", wrapped=False)
 
-    def _draw_status_section(self):
+    def _draw_status_section(
+        self,
+        *,
+        overview_observation: OverviewDisplayObservation | None = None,
+    ):
+        if overview_observation is None:
+            overview_observation = self._create_overview_display_observation()
         supported_map, supported_reason, coords = self._get_supported_context(passive=True)
         current_map_id = int(Map.GetMapID() or 0)
         current_map_name = Map.GetMapName(current_map_id) if current_map_id > 0 else "Unknown"
@@ -27315,8 +27550,8 @@ class MerchantRulesWidget:
         if self.manual_vendor_running:
             PyImGui.text_colored("Manual merchant automation is running.", UI_COLOR_INFO)
 
-        identify_settings = _normalize_identify_settings(self.identify_settings)
-        identify_selector_count = sum(1 for value in identify_settings.rarities.values() if bool(value))
+        identify_settings = overview_observation.identify_settings()
+        identify_selector_count = overview_observation.identify_selector_count()
         identify_modes = []
         if identify_settings.on_inventory_change:
             identify_modes.append("Pickup")
@@ -27332,15 +27567,11 @@ class MerchantRulesWidget:
         self._draw_secondary_text(f"{identify_selector_count} selected rarit{'y' if identify_selector_count == 1 else 'ies'}{identify_mode_text}", wrapped=False)
         if self.identify_running:
             PyImGui.text_colored("Identify is running.", UI_COLOR_INFO)
-        if identify_selector_count > 0 and self._get_id_kit_id() <= 0:
+        if identify_selector_count > 0 and overview_observation.id_kit_id() <= 0:
             self._draw_warning_text("No ID kit found for Identify.")
 
-        salvage_settings = _normalize_salvage_settings(self.salvage_settings)
-        salvage_ready_rule_count = sum(
-            1
-            for rule in salvage_settings.rules
-            if bool(rule.enabled) and _salvage_rule_has_selectors(rule)
-        )
+        salvage_settings = overview_observation.salvage_settings()
+        salvage_ready_rule_count = overview_observation.salvage_ready_rule_count()
         salvage_state_label = "On" if salvage_settings.on_inventory_change else "Off"
         salvage_state_color = UI_COLOR_SUCCESS if salvage_settings.on_inventory_change else UI_COLOR_MUTED
         self._draw_subsection_label("Salvage:")
@@ -27365,7 +27596,7 @@ class MerchantRulesWidget:
             if badge_index + 1 < len(npc_badges):
                 PyImGui.same_line(0, 6)
 
-        if not self._has_any_rules():
+        if not self._has_any_rules(overview_observation=overview_observation):
             self._draw_secondary_text("No merchant rules are configured yet.", wrapped=False)
             PyImGui.same_line(0, 8)
             if PyImGui.small_button("Open Rules##merchant_rules_open_rules"):
@@ -27375,7 +27606,7 @@ class MerchantRulesWidget:
             self._draw_warning_text("Inventory Plus will pause while Merchant Rules runs.")
         if self._is_destroy_auto_enabled():
             PyImGui.text_colored("Auto Destroy is active.", UI_COLOR_DANGER)
-        if _normalize_salvage_settings(self.salvage_settings).on_inventory_change:
+        if overview_observation.salvage_settings().on_inventory_change:
             self._draw_warning_text("Salvage on pickup is active.")
         if self.destroy_include_protected_items:
             PyImGui.text_colored("Destroy can include protected items this session.", UI_COLOR_DANGER)
@@ -30042,18 +30273,22 @@ class MerchantRulesWidget:
             self.sell_blacklist_list_search_cache[index] = updated_selected_search_text
             selected_search_text = updated_selected_search_text
 
-        selected_search_active = bool(_normalize_catalog_search_text(selected_search_text))
-        visible_blacklist_model_ids = [
-            int(model_id)
-            for model_id in rule.blacklist_model_ids
-            if self._model_id_matches_item_search_text(
-                model_id,
-                selected_search_text,
-                equipment_rule_kind=rule.kind,
-                include_standalone_weapon_mods=rule.kind == SELL_KIND_WEAPONS,
-                include_standalone_runes=bool(rule.include_standalone_runes),
-            )
-        ]
+        normalized_selected_search_text = _normalize_catalog_search_text(selected_search_text)
+        selected_search_active = bool(normalized_selected_search_text)
+        if selected_search_active:
+            visible_blacklist_model_ids = [
+                int(model_id)
+                for model_id in rule.blacklist_model_ids
+                if self._model_id_matches_normalized_item_search_text(
+                    model_id,
+                    normalized_selected_search_text,
+                    equipment_rule_kind=rule.kind,
+                    include_standalone_weapon_mods=rule.kind == SELL_KIND_WEAPONS,
+                    include_standalone_runes=bool(rule.include_standalone_runes),
+                )
+            ]
+        else:
+            visible_blacklist_model_ids = [int(model_id) for model_id in rule.blacklist_model_ids]
         removed_model_id = 0
         if selected_search_active and rule.blacklist_model_ids and not visible_blacklist_model_ids:
             self._draw_secondary_text("No kept models match this search.", wrapped=False)
@@ -30076,17 +30311,22 @@ class MerchantRulesWidget:
                 changed = True
 
         if selected_search_active:
-            visible_count = len([
-                int(model_id)
-                for model_id in rule.blacklist_model_ids
-                if self._model_id_matches_item_search_text(
-                    model_id,
-                    selected_search_text,
-                    equipment_rule_kind=rule.kind,
-                    include_standalone_weapon_mods=rule.kind == SELL_KIND_WEAPONS,
-                    include_standalone_runes=bool(rule.include_standalone_runes),
+            if removed_model_id > 0:
+                visible_count = len(
+                    [
+                        int(model_id)
+                        for model_id in rule.blacklist_model_ids
+                        if self._model_id_matches_normalized_item_search_text(
+                            model_id,
+                            normalized_selected_search_text,
+                            equipment_rule_kind=rule.kind,
+                            include_standalone_weapon_mods=rule.kind == SELL_KIND_WEAPONS,
+                            include_standalone_runes=bool(rule.include_standalone_runes),
+                        )
+                    ]
                 )
-            ])
+            else:
+                visible_count = len(visible_blacklist_model_ids)
             self._draw_secondary_text(
                 f"{visible_count} of {len(rule.blacklist_model_ids)} kept model(s) shown.",
                 wrapped=False,
@@ -30098,18 +30338,17 @@ class MerchantRulesWidget:
         self._draw_secondary_text("Import from clipboard expects model IDs only, not temporary in-game item IDs.")
 
         entry_predicate: Callable[[dict[str, object]], bool] | None = None
+        equipment_cache_scope = ""
         if rule.kind == SELL_KIND_WEAPONS:
             entry_predicate = self._catalog_entry_matches_weapon_blacklist
+            equipment_cache_scope = "weapon_blacklist"
         elif rule.kind == SELL_KIND_ARMOR:
             include_standalone_runes = bool(rule.include_standalone_runes)
-
-            def _armor_blacklist_entry_predicate(entry: dict[str, object]) -> bool:
-                return self._catalog_entry_matches_armor_blacklist(
-                    entry,
-                    include_standalone_runes=include_standalone_runes,
-                )
-
-            entry_predicate = _armor_blacklist_entry_predicate
+            entry_predicate = partial(
+                self._catalog_entry_matches_armor_blacklist,
+                include_standalone_runes=include_standalone_runes,
+            )
+            equipment_cache_scope = "armor_blacklist"
 
         PyImGui.separator()
         self._draw_subsection_heading("Add Models to Keep")
@@ -30126,6 +30365,7 @@ class MerchantRulesWidget:
             entry_predicate=entry_predicate,
             equipment_rule_kind=rule.kind,
             include_standalone_runes=bool(rule.include_standalone_runes),
+            equipment_cache_scope=equipment_cache_scope,
         )
         addable_blacklist_model_ids = [model_id for model_id in visible_item_model_ids if model_id not in rule.blacklist_model_ids]
         if self._draw_add_all_matches_button(
@@ -34260,9 +34500,10 @@ class MerchantRulesWidget:
         )
 
     def _draw_overview_section(self):
-        self._draw_overview_attention_section()
+        overview_observation = self._create_overview_display_observation()
+        self._draw_overview_attention_section(overview_observation=overview_observation)
         PyImGui.separator()
-        self._draw_status_section()
+        self._draw_status_section(overview_observation=overview_observation)
         PyImGui.separator()
         self._draw_travel_summary()
         PyImGui.separator()

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import OrderedDict
 from collections.abc import Callable
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -1727,6 +1728,8 @@ class CatalogSession:
         self._catalog_building: bool = False
         self.catalog_alias_to_model_ids: dict[str, list[int]] = {}
         self.catalog_alias_display_names: dict[str, str] = {}
+        self._catalog_alias_group_search_cache: OrderedDict[tuple[int, str], tuple[str, ...]] = OrderedDict()
+        self._catalog_alias_group_search_cache_state: tuple[int, dict[str, list[int]], int] | None = None
         self.common_salvage_model_ids_by_item_key: dict[tuple[int, int], tuple[int, ...]] = {}
         self.catalog_common_material_ids: list[int] = []
         self.catalog_merchant_essentials: list[dict[str, object]] = []
@@ -1800,6 +1803,37 @@ class CatalogSession:
 
     def clear_ranked_search_caches(self) -> None:
         self._ranked_catalog_search.clear()
+        self._clear_catalog_alias_group_search_cache()
+
+    def _clear_catalog_alias_group_search_cache(self) -> None:
+        self._catalog_alias_group_search_cache.clear()
+        self._catalog_alias_group_search_cache_state = None
+
+    def _get_catalog_alias_group_search_candidates(self, query: str) -> tuple[str, ...]:
+        generation = int(self._catalog_generation)
+        alias_map = self.catalog_alias_to_model_ids
+        cache_state = self._catalog_alias_group_search_cache_state
+        if (
+            cache_state is None
+            or cache_state[0] != generation
+            or cache_state[1] is not alias_map
+            or cache_state[2] != len(alias_map)
+        ):
+            self._clear_catalog_alias_group_search_cache()
+            self._catalog_alias_group_search_cache_state = (generation, alias_map, len(alias_map))
+
+        cache_key = (generation, query)
+        cached_candidates = self._catalog_alias_group_search_cache.get(cache_key)
+        if cached_candidates is not None:
+            self._catalog_alias_group_search_cache.move_to_end(cache_key)
+            return cached_candidates
+
+        candidates = tuple(normalized_alias for normalized_alias in alias_map if query in normalized_alias)
+        self._catalog_alias_group_search_cache[cache_key] = candidates
+        self._catalog_alias_group_search_cache.move_to_end(cache_key)
+        while len(self._catalog_alias_group_search_cache) > 32:
+            self._catalog_alias_group_search_cache.popitem(last=False)
+        return candidates
 
     @staticmethod
     def catalog_entry_search_signature(entry: dict[str, object]) -> tuple[object, ...]:
@@ -1940,6 +1974,7 @@ class CatalogSession:
             self.catalog_alias_to_model_ids = aliases
             self.catalog_alias_display_names = display_names
         finally:
+            self._clear_catalog_alias_group_search_cache()
             if self.catalog_search_state_changed(previous_state):
                 self.invalidate_ranked_search_caches_for_catalog_mutation()
 
@@ -2486,8 +2521,9 @@ class CatalogSession:
 
         excluded_ids = set(_session_dedupe_model_ids(exclude_model_ids or []))
         matches: list[tuple[tuple[int, int, int, int], dict[str, object]]] = []
-        for normalized_alias, model_ids in self.catalog_alias_to_model_ids.items():
-            if len(model_ids) < 2 or query not in normalized_alias:
+        for normalized_alias in self._get_catalog_alias_group_search_candidates(query):
+            model_ids = self.catalog_alias_to_model_ids.get(normalized_alias)
+            if model_ids is None or len(model_ids) < 2:
                 continue
 
             remaining_model_ids = [model_id for model_id in model_ids if model_id not in excluded_ids]

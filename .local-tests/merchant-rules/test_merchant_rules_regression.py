@@ -98443,6 +98443,18 @@ def main() -> int:
                     lambda: _test_mr_protections_display_performance(module),
                 ),
                 # MR-PROTECTIONS-DISPLAY-PERFORMANCE-TESTS-END
+                # MR-PROTECTED-ITEMS-DISPLAY-PERFORMANCE-TESTS-BEGIN
+                (
+                    "merchant_rules_protected_items_display_performance",
+                    lambda: _test_mr_protected_items_display_performance(module),
+                ),
+                # MR-PROTECTED-ITEMS-DISPLAY-PERFORMANCE-TESTS-END
+                # MR-COMBINED-DISPLAY-PERFORMANCE-TESTS-BEGIN
+                (
+                    "merchant_rules_combined_display_performance",
+                    lambda: _test_mr_combined_display_performance(module),
+                ),
+                # MR-COMBINED-DISPLAY-PERFORMANCE-TESTS-END
             ]
         )
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
@@ -101213,6 +101225,31 @@ _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4 = (
 )
 
 
+_MR_COMBINED_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
+    'c-rMyOOv8V5dJS-*F(K{)JDuf>;-LGr`2viCgwm<qPC#M_;zFe`(^>H;A1vocVjPmAj(c4pWm06^zXI!$1<(``VH$Qp_JEa1_~*Qr63|?jBtbm'
+    'qK2UvEF2@oBZ0XL8I27hVoaor&{#w!kBDGe93#nV-|MyYDqO5V={L+x9qDy~kV*A=4eouT2w{rqa1c|=MH)49MC$6$@u$c{Is=i32|bG#)s%>F'
+    'b{6ScCNl6vWE#2>ae7wIF~W6q=;$n>G!s#N5$PIIA_MV4Wav!22*>$F!!!t3G)&G4k&d{*^}3D`W8i(e*_h;)b&#HW91k13ZS$?5&zq5VSdCLR'
+    '9uXVC?_GfTDe&y$h)iSYxJ)*u$B{4N$aj-yF<(9PmtQgyhN(ks)WM6Obc0jK865g&HsH5mG9@yZUUnqE0)P4;TJAh>`9_dIB5b}2T3rtERYV6X'
+    'k;+(jd>(j*IP?ammj>!&YE5J?tzI1E_>!@coTQU%A&!em8)EYNlh>i8&ZQ6Xpylqb%q}09?F{F==HyErw@Cm7b#)l{Hlph*^hT45sy_V9CJ)TS'
+    '5pmJiNgg4_oGLKF$&kXsT?0;U3N>0l9kuoont+0JFw^1y6!|1Ufrn#}+8c=TW8_23gdfK)PotD?e4^g9*Mi76@H7OqT^8rL#+Wdq0hrYZfGeDE'
+    'K+(*KL&rY(#NL9!qx23*besZk4ryoD*u2iHnIL?9j)s_AGchOv@-kFalzYob;6Iblb15iA5Y-l{xDyFq!SBtL@^$F<kVgkNat?_{dnlUiClV?u'
+    '99IPCVK?&o>$Vd>bT)cvTB&gOR5tgM{N6zNF48YiatxeR&Jjc_skT-@?nnwz0(1r_^t45EyrmD+FA<BuDp(|09Ww~h?y@M!13dt%Ss5!89qYjB'
+    'A+Q0|<X9|n_(~5gyF&<wwkI;R*V22>F!jLxHcIVd=!4wvZu95eQ>Qu4a5+l(PBf<kV!**LD|-oANeb6oK_c`5&8NKtlKUYYegx?3B*@!OY|?F7'
+    'Q<3(sp*Q!*W+fG^nv+%gY0ukFjdH>XW@eUff-7yoI)O9bkW7?8*~&<AQrPy1wu@3c6;7f9p6@=_X(=a1+lWA*sl5oUlU;CF8P*xe954vEs`$);'
+    '%3dP6#rb4)!8HexBBh9CL!pA}*7H<izLTkYlxdQ{?<shil}QjymFXkH_^iP8+p_E-#YUDQXalt3VMPhlHW7X|Z*8FDCE*JQITkd4b{#<7Wek8v'
+    'c^&z-XbTDh6=N{%lre?~z8eMfRA8mw`zx=xhBBJN;G+L)Cgll%l|nO&x;k|o-2kl`41jAy2fHZYAA*9s+4u!$GZ}f>yj>vMCo+-wMEe2GsFAXS'
+    'o@l-f8~ZaT!I(iwX4Ev<e@L%V1xn8xVV#(Nvggt}U|dmm(}9V8J=VJYTUn6uW4rZ?g_Bq5z7JZ?(EaWEr7C65yrk}S<UIp2`m45MZ-b^4mwnEC'
+    'olYZMD$D{<xBxT_tFd<a=fo32vuYDy?>}fOpg?UG>g0^wD1xERkHWKI46am#rlJ*0q4VD3%l%3YwQRJCMWC<_ktM*5DRgp~oSlHx(E#Ic5*<~e'
+    '`AkWYZC1s$I0BM|evqir7OAc}TG}|kxoMR4mOkhhxBAOZk_P!2RKB<BRN!C{nEk6!s><`c2Ae;G+W73sCZ`B4D&wq39*}=oTE|v*p2-@*^~#o)'
+    'U7HEV{s_rIt#6eL@t!Rx)MraBZ=xG$#~-2No<29U>s;LG%CC}7>qpQ0B##f@349xezO_*!!l#O2(1Zzq=m{58*#KxBzYo;=T;kP~*algRH2|DU'
+    'M!uzhrs6-n`Wbz<neJwTLyg`B?}x6BHqUSKLF^*edjE}oeLwCi^s3Y^?Lp%mC@>?{7u6SwfT02P*+OIHRf;Fu5rKvb@j$%*+;BO3o6}nZ#?9}='
+    'RK<jiF4K)Ms%se`7^UQPC5It@3RO>W&kdZnVL^paDSnbX)N$|*oLsBDsdK0I<>NTmMKkLHB$bSrRRsEw2oDqaZ-X=U@e;>N<3SuhX(0LM=A+{O'
+    'J76t#+eg5l;LBd^Rf=rUsiJf8`i3U&$nCz_{AKvA{pMq7_g(AtE$RMUdpQtKIQv@av<iYeBoy3FVe1&~%b;Xb!x<<Uz4M9fm%d%Gu4$$YTcxh)'
+    'h_aiOuFx=tJ%|3}bL^zri`pbB8>CXG(@ZhG`j10ZvEr={-);DwqVM(EW|{rt$Iv)1t%f;|5sUS)6q2wQA&Dg(OQ{0^B^H>YkQifb;4wy#8dMsQ'
+    '#9(148RHR`weNrY3C*Lt%K'
+)
+
+
 _MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
     'c-pm8O>>(%6#Xx(z0fz@H`7Jz#Mrn_V;lrlrVBtoTnn42<Jh#*|6bwXHqN}6w|WcaGDr8`qoX6;pHBIGS3CbaVc}v#@W5e$17J=u'
     '^SqP+(S<0=Tzf3zS`a`kE)fPqbC-!SgG?hrKoG65$SI?#^L60tn{>OkO`iz3F7pO9073)Du03(ubs5+|ndl*x0HK2}xNw0uVm8a='
@@ -101227,6 +101264,24 @@ _MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
 )
 
 
+_MR_PROTECTED_ITEMS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD = (
+    'c-oa!S##nz5dJSb^PtN|Z`C}+WHHAq38vyJH4m1B%^`zpxB^rA-?xQ<kW99=_CeKFTT=J;^{3XaR`GLPwf=aewqt=M+ARuD5K-'
+    '7uB^46|A&M$GRmv8eD=I0Fj5$+q=#-M23c)O<m?N@G2?05%){k~;Q)jCU9{S3_0YcggTrQk;3;(@Z+;+IrHU{jA%i)4S+Zflqx-'
+    '6F%mrZTbxNIiO4m2)vZ!Xv7=&}J9xB8ujvKihnjRTrjqRd&iN#|CPur5iWw|z?Cl*Xe|7QycOYNV5Ru*kZg^Ej+?pK7@Z-'
+    'q#+>QK$U&tqJ8&VM007CHJA4A$`5g;xSz8=5f5fZ3Aky31VH6b}WK0(NKPchA;)LLIeEb0sw^R5MqP#0opQ)M+fP5t(fU$etdv_Z=|K4>|#FJ='
+    'a{~XV3|g5MHU68n5Fw%!)?#dr~A|oH_hJV4W2_NmI%W!LPV2+LpX7ai!=BF@#k?RI_(W+ih`c{-G%DHA+La>(FjLSWO1Nn2=gQgR_SE6l?>-'
+    'ysMF3}CPENE-'
+    '~#P6tRLuf?){&mPe?%Zz2m)ycwCoRWD)e$$`7|O53Jk|k)*NR_w`P7Jh%U+wU^aP`8@HSB(wBz^00lLH{VYs8QvA4#(Z{?k8iM%;3AD@vxEml-'
+    'W%*O#sbF@iN^fsT~WsCyYCIgKL1xeeMrMI74}s;h66^B3X3}IQWRmK*xMI#FN+%+M%gHZh2);@Kaz6zaG&{Qtb%nG|5Y}b9Lgjb9VH)~`hIsKF'
+    'AVj2XNFGw^7s8&l$007$u#z~krN_0T^URw3+Hq;?UV;(yvSL%GU(*$6Z*%8dN}cFIro~1X;|US{SOB5KMTpwh-'
+    'Ur?7fL&4FE@PW94Fp6N5r;EuZrmOKkOZj$<WY?SKM_8Yo9H@bQv=N%Qa3QRNS0E@x~a-@tU--XrJzchv_C|%(_QR{TQ>s25J6@9pZ%IHI3#t4U'
+    'LGyWfqNQ%70m>DA0VhL_r2M3Q6WXI3j)fq^dQ})kTnV$zb#JMOn_HH_)mV9`7h!Bylj4KCEIE?o@Apor7Y$(Ha|Jfemmg`JhOuw^_or8x%76QZ'
+    'nzjn%pOc-'
+    '|7D#5o;lP;S$S!QiggXExbrEA5d9^r{_rT681*18x@FiCaZIfJ6wNMk)`wFzn)(s*I$*s!N#%qN5~&G@pOXSu?w@jqNWSZu>&qL_EuxOqTyN_s'
+    'p-_$h9iBwc=)Vg^D{C)+q^&cs%_WJJ4p$n?Ut}D0BUiHZ&oINsi{3Ja^(tXDH}VcLkohBCC?pU7ZRi*jDgLRqIS*&&ssnJ{s$N`Ks5'
+)
+
+
 def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from base64 import b64decode
     from base64 import b85decode
@@ -101235,6 +101290,8 @@ def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from zlib import decompress
 
     payloads = (
+        _MR_COMBINED_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
+        _MR_PROTECTED_ITEMS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
         _MR_PROTECTIONS_DISPLAY_PERFORMANCE_WIDGET_PAYLOAD,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3,
@@ -101311,6 +101368,30 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
             data = (
                 data[:display_performance_at]
                 + data[display_performance_until + len(display_performance_end) :]
+            )
+        protected_items_start = b"                # MR-PROTECTED-ITEMS-DISPLAY-PERFORMANCE-TESTS-BEGIN\r\n"
+        protected_items_end = b"                # MR-PROTECTED-ITEMS-DISPLAY-PERFORMANCE-TESTS-END\r\n"
+        protected_items_at = data.find(protected_items_start)
+        protected_items_until = data.find(
+            protected_items_end,
+            protected_items_at + len(protected_items_start) if protected_items_at >= 0 else 0,
+        )
+        if protected_items_at >= 0 and protected_items_until >= 0:
+            data = (
+                data[:protected_items_at]
+                + data[protected_items_until + len(protected_items_end) :]
+            )
+        combined_display_start = b"                # MR-COMBINED-DISPLAY-PERFORMANCE-TESTS-BEGIN\r\n"
+        combined_display_end = b"                # MR-COMBINED-DISPLAY-PERFORMANCE-TESTS-END\r\n"
+        combined_display_at = data.find(combined_display_start)
+        combined_display_until = data.find(
+            combined_display_end,
+            combined_display_at + len(combined_display_start) if combined_display_at >= 0 else 0,
+        )
+        if combined_display_at >= 0 and combined_display_until >= 0:
+            data = (
+                data[:combined_display_at]
+                + data[combined_display_until + len(combined_display_end) :]
             )
         if [len(data), sha256(data).hexdigest()] != recipe["from_without_block"]:
             return raw
@@ -105796,6 +105877,2282 @@ def _test_mr_protections_display_performance(module: types.ModuleType) -> None:
     _expect(
         forbidden_names == [],
         f"Protections display cache must preserve native-name avoidance: {forbidden_names!r}",
+    )
+
+def _test_mr_protected_items_display_performance(module: types.ModuleType) -> None:
+    from contextlib import ExitStack
+    from contextlib import contextmanager
+    from functools import partial
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from unittest.mock import patch
+
+    item_type = module.ItemType
+    axe_type = int(item_type.Axe)
+    sword_type = int(item_type.Sword)
+    headpiece_type = int(item_type.Headpiece)
+    rune_mod_type = int(item_type.Rune_Mod)
+
+    def configure_catalog(widget: Any) -> None:
+        widget._catalog_generation = 0
+        widget.catalog_loaded = True
+        widget.catalog_by_model_id = {
+            9101: {"model_id": 9101, "name": "Order Sword", "item_type": "Sword"},
+            9102: {"model_id": 9102, "name": "Order Battle Axe", "item_type": "Axe"},
+            9103: {"model_id": 9103, "name": "Order Headpiece", "item_type": "Headpiece"},
+            9104: {"model_id": 9104, "name": "Rune of Major Vigor", "item_type": "Rune_Mod"},
+            9105: {"model_id": 9105, "name": "Unknown", "item_type": ""},
+        }
+        widget.exact_catalog_by_item_key = {
+            (sword_type, 9101): {
+                "model_id": 9101,
+                "item_type_id": sword_type,
+                "name": "Order Sword",
+                "item_type": "Sword",
+            },
+            (axe_type, 9101): {
+                "model_id": 9101,
+                "item_type_id": axe_type,
+                "name": "Order Kaineng Axe",
+                "item_type": "Axe",
+            },
+            (axe_type, 9102): {
+                "model_id": 9102,
+                "item_type_id": axe_type,
+                "name": "Order Battle Axe",
+                "item_type": "Axe",
+            },
+            (headpiece_type, 9103): {
+                "model_id": 9103,
+                "item_type_id": headpiece_type,
+                "name": "Order Headpiece",
+                "item_type": "Headpiece",
+            },
+            (rune_mod_type, 9104): {
+                "model_id": 9104,
+                "item_type_id": rune_mod_type,
+                "name": "Rune of Major Vigor",
+                "item_type": "Rune_Mod",
+            },
+        }
+        widget.exact_catalog_untyped_by_model_id = {}
+        widget.catalog_alias_to_model_ids = {}
+        widget.catalog_alias_display_names = {}
+        widget._rebuild_equipment_typed_entry_index()
+        widget._invalidate_protected_items_display_caches(widget._catalog_generation)
+
+    def model_ids(entries: list[dict[str, object]]) -> list[int]:
+        return [int(entry.get("model_id", 0)) for entry in entries]
+
+    @contextmanager
+    def selected_draw_ui():
+        events: list[tuple[str, str]] = []
+        imgui = module.PyImGui
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(imgui, "begin_child", lambda *_args, **_kwargs: True, create=True))
+            stack.enter_context(patch.object(imgui, "end_child", lambda *_args, **_kwargs: None, create=True))
+            stack.enter_context(patch.object(imgui, "begin_table", lambda *_args, **_kwargs: True, create=True))
+            stack.enter_context(patch.object(imgui, "end_table", lambda *_args, **_kwargs: None, create=True))
+            stack.enter_context(patch.object(imgui, "table_setup_column", lambda *_args, **_kwargs: None, create=True))
+            stack.enter_context(patch.object(imgui, "table_next_row", lambda *_args, **_kwargs: None, create=True))
+            stack.enter_context(
+                patch.object(imgui, "table_set_column_index", lambda *_args, **_kwargs: None, create=True)
+            )
+            stack.enter_context(
+                patch.object(
+                    imgui,
+                    "same_line",
+                    lambda *_args, **_kwargs: events.append(("same_line", "")),
+                    create=True,
+                )
+            )
+            stack.enter_context(patch.object(imgui, "small_button", lambda *_args, **_kwargs: False, create=True))
+            stack.enter_context(
+                patch.object(
+                    imgui,
+                    "text_colored",
+                    lambda text, _color: events.append(("text", str(text))),
+                    create=True,
+                )
+            )
+            yield events
+
+    # Cache guardrails and exact parity against the real CatalogSession path.
+    widget = _make_widget(module)
+    configure_catalog(widget)
+    direct_before = widget._catalog_session.search_equipment_catalog(
+        "order",
+        module.SELL_KIND_WEAPONS,
+        limit=module.SEARCH_RESULT_LIMIT,
+    )
+    expected_ids = model_ids(direct_before)
+    widget._invalidate_protected_items_display_caches(widget._catalog_generation)
+    with patch.object(
+        widget._catalog_session,
+        "search_equipment_catalog",
+        wraps=widget._catalog_session.search_equipment_catalog,
+    ) as session_search:
+        first = widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        after_first = session_search.call_count
+        second = widget._search_equipment_catalog("  ORDER  ", module.SELL_KIND_WEAPONS)
+        after_second = session_search.call_count
+        direct = widget._catalog_session.search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            limit=module.SEARCH_RESULT_LIMIT,
+        )
+        _expect(
+            after_first == 1 and after_second == 1,
+            f"Normalized repeated equipment search must hit the widget cache: "
+            f"first_calls={after_first}, second_calls={after_second}",
+        )
+        _expect(
+            first is not second
+            and first is not direct
+            and model_ids(first) == model_ids(second) == model_ids(direct) == expected_ids
+            and all(left is right for left, right in zip(first, direct, strict=True)),
+            f"Cached equipment search must preserve ranking, row identity and fresh lists: "
+            f"expected={expected_ids!r}, first={first!r}, second={second!r}",
+        )
+        _expect(
+            session_search.call_count == 2,
+            f"Only the explicit direct session call may follow the warm widget lookup: calls={session_search.call_count}",
+        )
+        first.append({"model_id": -1, "name": "caller mutation"})
+        third = widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        _expect(
+            model_ids(third) == expected_ids,
+            f"Mutating a returned search list must not mutate the cached tuple: {model_ids(third)!r}",
+        )
+
+    # Key isolation: query, kind, flags, normalized limit, explicit predicate scope and uncached bypasses.
+    isolated = _make_widget(module)
+    configure_catalog(isolated)
+    with patch.object(
+        isolated._catalog_session,
+        "search_equipment_catalog",
+        wraps=isolated._catalog_session.search_equipment_catalog,
+    ) as isolated_search:
+        isolated._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        calls = isolated_search.call_count
+        isolated._search_equipment_catalog(" ORDER ", module.SELL_KIND_WEAPONS)
+        _expect(
+            isolated_search.call_count == calls,
+            "Equivalent normalized queries must share one equipment search cache entry.",
+        )
+        isolated._search_equipment_catalog("order", module.SELL_KIND_ARMOR)
+        _expect(
+            isolated_search.call_count == calls + 1,
+            "Weapon and armor equipment searches must use distinct cache keys.",
+        )
+        calls = isolated_search.call_count
+        isolated._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            include_standalone_weapon_mods=True,
+        )
+        isolated._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            include_standalone_runes=True,
+        )
+        isolated._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            include_standalone_weapon_mods=True,
+            include_standalone_runes=True,
+        )
+        _expect(
+            isolated_search.call_count == calls + 3,
+            f"Each standalone include-flag combination must isolate its cache key: "
+            f"expected={calls + 3}, observed={isolated_search.call_count}",
+        )
+
+    limit_widget = _make_widget(module)
+    configure_catalog(limit_widget)
+    with patch.object(
+        limit_widget._catalog_session,
+        "search_equipment_catalog",
+        wraps=limit_widget._catalog_session.search_equipment_catalog,
+    ) as limit_search:
+        limit_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS, limit=0)
+        limit_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS, limit=1)
+        _expect(
+            limit_search.call_count == 1,
+            "Limits below one must normalize to the same max(1, int(limit)) cache key.",
+        )
+        limit_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS, limit=2)
+        _expect(
+            limit_search.call_count == 2,
+            "Distinct normalized limits must use distinct equipment search cache entries.",
+        )
+
+    scope_widget = _make_widget(module)
+    configure_catalog(scope_widget)
+
+    def arbitrary_predicate(_entry: dict[str, object]) -> bool:
+        return True
+
+    armor_blacklist_predicate = partial(
+        scope_widget._catalog_entry_matches_armor_blacklist,
+        include_standalone_runes=False,
+    )
+    with patch.object(
+        scope_widget._catalog_session,
+        "search_equipment_catalog",
+        wraps=scope_widget._catalog_session.search_equipment_catalog,
+    ) as scope_search:
+        scope_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=scope_widget._catalog_entry_matches_weapon_blacklist,
+            cache_scope="weapon_blacklist",
+        )
+        calls = scope_search.call_count
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=scope_widget._catalog_entry_matches_weapon_blacklist,
+            cache_scope="weapon_blacklist",
+        )
+        _expect(
+            scope_search.call_count == calls,
+            "Repeated weapon-blacklist searches must hit their explicit-scope cache entry.",
+        )
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=armor_blacklist_predicate,
+            cache_scope="armor_blacklist",
+        )
+        calls = scope_search.call_count
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=armor_blacklist_predicate,
+            cache_scope="armor_blacklist",
+        )
+        _expect(
+            scope_search.call_count == calls,
+            "The exact armor-blacklist partial must hit its explicit-scope cache entry.",
+        )
+        cache_size = len(scope_widget._equipment_search_result_cache)
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=arbitrary_predicate,
+        )
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=arbitrary_predicate,
+        )
+        scope_widget._search_equipment_catalog(
+            "order",
+            module.SELL_KIND_WEAPONS,
+            entry_predicate=arbitrary_predicate,
+            cache_scope="weapon_blacklist",
+        )
+        _expect(
+            scope_search.call_count == calls + 3 and len(scope_widget._equipment_search_result_cache) == cache_size,
+            "Arbitrary predicates must bypass the cache even when a scope label is supplied.",
+        )
+
+        class _KindText(str):
+            pass
+
+        before_subclass = scope_search.call_count
+        cache_before_subclass = len(scope_widget._equipment_search_result_cache)
+        scope_widget._search_equipment_catalog("order", _KindText(module.SELL_KIND_WEAPONS))
+        scope_widget._search_equipment_catalog("order", _KindText(module.SELL_KIND_WEAPONS))
+        _expect(
+            scope_search.call_count == before_subclass + 2
+            and len(scope_widget._equipment_search_result_cache) == cache_before_subclass,
+            "Only canonical accepted weapon/armor kinds may populate the cache; str subclasses must bypass it.",
+        )
+
+    class _ExplodingLimit:
+        def __int__(self) -> int:
+            raise AssertionError("limit must not be coerced for an empty query or invalid kind")
+
+    _expect(
+        widget._search_equipment_catalog("   ", module.SELL_KIND_WEAPONS, limit=_ExplodingLimit()) == [],
+        "An empty query must return [] before coercing limit.",
+    )
+    _expect(
+        widget._search_equipment_catalog(
+            "order",
+            "not-an-equipment-kind",
+            limit=_ExplodingLimit(),
+        )
+        == [],
+        "An invalid equipment kind must return [] before coercing limit.",
+    )
+
+    exception_widget = _make_widget(module)
+    configure_catalog(exception_widget)
+    search_failure = RuntimeError("protected items search sentinel")
+    with patch.object(
+        exception_widget._catalog_session,
+        "search_equipment_catalog",
+        side_effect=search_failure,
+    ):
+        try:
+            exception_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        except RuntimeError as exc:
+            _expect(exc is search_failure, "Equipment search must preserve delegate exception identity.")
+        else:
+            raise AssertionError("Equipment search exception was swallowed.")
+    _expect(
+        exception_widget._equipment_search_result_cache == {},
+        "A failed equipment search must not poison the result cache.",
+    )
+
+    # The 16-entry bound clears this cache only under capacity pressure.
+    capacity_widget = _make_widget(module)
+    configure_catalog(capacity_widget)
+    with patch.object(
+        capacity_widget._catalog_session,
+        "search_equipment_catalog",
+        wraps=capacity_widget._catalog_session.search_equipment_catalog,
+    ) as capacity_search:
+        for index in range(16):
+            _expect(
+                capacity_widget._search_equipment_catalog(f"no-match-{index}", module.SELL_KIND_WEAPONS) == [],
+                f"Capacity fixture query {index} must return an empty search result.",
+            )
+            _expect(
+                len(capacity_widget._equipment_search_result_cache) <= 16,
+                "Equipment search cache exceeded its 16-entry cap.",
+            )
+        _expect(
+            len(capacity_widget._equipment_search_result_cache) == 16 and capacity_search.call_count == 16,
+            f"Equipment search cache must fill to exactly 16 entries: "
+            f"size={len(capacity_widget._equipment_search_result_cache)}, calls={capacity_search.call_count}",
+        )
+        capacity_widget._search_equipment_catalog("no-match-16", module.SELL_KIND_WEAPONS)
+        _expect(
+            len(capacity_widget._equipment_search_result_cache) == 1 and capacity_search.call_count == 17,
+            "The 17th distinct search key must clear the bounded cache before insertion.",
+        )
+        capacity_widget._search_equipment_catalog("no-match-0", module.SELL_KIND_WEAPONS)
+        _expect(
+            capacity_search.call_count == 18,
+            "A key evicted by capacity pressure must recompute from the catalog session.",
+        )
+
+    # Supported catalog mutation rolls both new caches through generation mismatch.
+    generation_widget = _make_widget(module)
+    configure_catalog(generation_widget)
+    _ = generation_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    with patch.object(generation_widget, "_draw_secondary_text", Mock(return_value=None)):
+        generation_widget._draw_selected_model_ids(
+            "generation",
+            0,
+            [9103, 9101, 9102],
+            display_model_ids=set(),
+        )
+    _expect(
+        len(generation_widget._equipment_search_result_cache) == 1
+        and len(generation_widget._selected_model_id_display_order_cache) == 1,
+        "Generation fixture must warm both new display caches first.",
+    )
+    previous_generation = generation_widget._catalog_generation
+    generation_widget._register_catalog_entry(
+        9199,
+        "Late Addition",
+        item_type="Sword",
+        source="protected-items-performance-test",
+        priority=10,
+    )
+    _expect(
+        generation_widget._catalog_generation == previous_generation + 1,
+        "Catalog registration must advance the generation used by both display caches.",
+    )
+    late_results = generation_widget._search_equipment_catalog("late addition", module.SELL_KIND_WEAPONS)
+    _expect(
+        9199 in model_ids(late_results)
+        and generation_widget._selected_model_id_display_order_cache == {}
+        and all(
+            key[0] == generation_widget._catalog_generation for key in generation_widget._equipment_search_result_cache
+        ),
+        f"Generation rollover must clear both new caches and expose the late catalog entry: "
+        f"results={model_ids(late_results)!r}, selected_cache={generation_widget._selected_model_id_display_order_cache!r}",
+    )
+
+    order_generation_widget = _make_widget(module)
+    configure_catalog(order_generation_widget)
+    _ = order_generation_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    with patch.object(order_generation_widget, "_draw_secondary_text", Mock(return_value=None)):
+        order_generation_widget._draw_selected_model_ids(
+            "order-generation",
+            0,
+            [9102, 9101],
+            display_model_ids=set(),
+        )
+        order_generation_widget._catalog_generation += 1
+        order_generation_widget._draw_selected_model_ids(
+            "order-generation",
+            0,
+            [9102, 9101],
+            display_model_ids=set(),
+        )
+    _expect(
+        order_generation_widget._equipment_search_result_cache == {}
+        and len(order_generation_widget._selected_model_id_display_order_cache) == 1
+        and next(iter(order_generation_widget._selected_model_id_display_order_cache))[0]
+        == order_generation_widget._catalog_generation,
+        "Generation rollover reached through the selected-order cache must also clear cached search results.",
+    )
+
+    # Reload, failed/partial load and explicit rebuild clear both caches before delegation.
+    lifecycle_widget = _make_widget(module)
+    configure_catalog(lifecycle_widget)
+    _ = lifecycle_widget._format_equipment_model_label(9101, module.SELL_KIND_WEAPONS)
+    _ = lifecycle_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    with patch.object(lifecycle_widget, "_draw_secondary_text", Mock(return_value=None)):
+        lifecycle_widget._draw_selected_model_ids(
+            "reload",
+            0,
+            [9101, 9102],
+            display_model_ids=set(),
+        )
+    reload_result = module.CatalogLoadResult(
+        catalog_by_model_id={9200: {"model_id": 9200, "name": "Reloaded Sword", "item_type": "Sword"}},
+        exact_catalog_by_item_key={},
+        exact_catalog_untyped_by_model_id={},
+    )
+    lifecycle_widget._get_catalog_loader = lambda: SimpleNamespace(load=lambda: reload_result)
+    lifecycle_widget._reload_catalog()
+    _expect(
+        lifecycle_widget._equipment_search_result_cache == {}
+        and lifecycle_widget._equipment_search_result_cache_generation == -1
+        and lifecycle_widget._selected_model_id_display_order_cache == {}
+        and lifecycle_widget._selected_model_id_display_order_cache_generation == -1
+        and lifecycle_widget._equipment_model_label_cache == {}
+        and lifecycle_widget._equipment_model_label_cache_generation == -1,
+        "Successful catalog reload must clear all display caches before delegation.",
+    )
+    _expect(
+        9200 in model_ids(lifecycle_widget._search_equipment_catalog("reloaded", module.SELL_KIND_WEAPONS)),
+        "Reloaded equipment catalog must become searchable after cache invalidation.",
+    )
+
+    failed_load_widget = _make_widget(module)
+    configure_catalog(failed_load_widget)
+    _ = failed_load_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    load_failure = RuntimeError("protected items load failure")
+
+    def fail_load() -> Any:
+        raise load_failure
+
+    failed_load_widget._get_catalog_loader = lambda: SimpleNamespace(load=fail_load)
+    try:
+        failed_load_widget._load_catalog()
+    except RuntimeError as exc:
+        _expect(exc is load_failure, "Failed catalog load must preserve exception identity.")
+    else:
+        raise AssertionError("Failed catalog load did not raise.")
+    _expect(
+        failed_load_widget._equipment_search_result_cache == {}
+        and failed_load_widget._selected_model_id_display_order_cache == {}
+        and failed_load_widget._equipment_search_result_cache_generation == -1
+        and failed_load_widget._selected_model_id_display_order_cache_generation == -1,
+        "Failed catalog load must leave both new caches empty.",
+    )
+
+    partial_widget = _make_widget(module)
+    configure_catalog(partial_widget)
+    _ = partial_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    partial_result = module.CatalogLoadResult(
+        catalog_by_model_id={9201: {"model_id": 9201, "name": "Partial Sword", "item_type": "Sword"}},
+        exact_catalog_by_item_key={},
+        exact_catalog_untyped_by_model_id={},
+    )
+    partial_failure = RuntimeError("protected items partial publication failure")
+    partial_widget._get_catalog_loader = lambda: SimpleNamespace(load=lambda: partial_result)
+    with patch.object(
+        partial_widget._catalog_session,
+        "rebuild_equipment_typed_entry_index",
+        side_effect=partial_failure,
+    ):
+        try:
+            partial_widget._load_catalog()
+        except RuntimeError as exc:
+            _expect(exc is partial_failure, "Partial catalog load must preserve exception identity.")
+        else:
+            raise AssertionError("Partial catalog load did not raise.")
+    _expect(
+        partial_widget._equipment_search_result_cache == {}
+        and partial_widget._selected_model_id_display_order_cache == {}
+        and partial_widget._equipment_search_result_cache_generation == -1
+        and partial_widget._selected_model_id_display_order_cache_generation == -1
+        and 9201 in partial_widget.catalog_by_model_id,
+        "Partial catalog publication must clear new caches before delegation and retain partial state.",
+    )
+
+    rebuild_widget = _make_widget(module)
+    configure_catalog(rebuild_widget)
+    _ = rebuild_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    with patch.object(rebuild_widget, "_draw_secondary_text", Mock(return_value=None)):
+        rebuild_widget._draw_selected_model_ids(
+            "rebuild",
+            0,
+            [9101, 9102],
+            display_model_ids=set(),
+        )
+    rebuild_widget._rebuild_equipment_typed_entry_index()
+    _expect(
+        rebuild_widget._equipment_search_result_cache == {}
+        and rebuild_widget._selected_model_id_display_order_cache == {}
+        and rebuild_widget._equipment_search_result_cache_generation == -1
+        and rebuild_widget._selected_model_id_display_order_cache_generation == -1
+        and rebuild_widget._equipment_model_label_cache == {}
+        and rebuild_widget._equipment_model_label_cache_generation == -1,
+        "Explicit equipment-index rebuild must clear both new caches and the existing label cache.",
+    )
+    _ = rebuild_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+    rebuild_failure = RuntimeError("protected items rebuild failure")
+    with patch.object(
+        rebuild_widget._catalog_session,
+        "rebuild_equipment_typed_entry_index",
+        side_effect=rebuild_failure,
+    ):
+        try:
+            rebuild_widget._rebuild_equipment_typed_entry_index()
+        except RuntimeError as exc:
+            _expect(exc is rebuild_failure, "Failed equipment rebuild must preserve exception identity.")
+        else:
+            raise AssertionError("Failed equipment rebuild did not raise.")
+    _expect(
+        rebuild_widget._equipment_search_result_cache == {}
+        and rebuild_widget._selected_model_id_display_order_cache == {}
+        and rebuild_widget._equipment_search_result_cache_generation == -1,
+        "Failed equipment rebuild must leave both new caches empty.",
+    )
+
+    # Selected-ID order cache parity, fresh tuple changes, filtering and bounded capacity.
+    order_widget = _make_widget(module)
+    configure_catalog(order_widget)
+    input_ids = [9103, 9101, 9102, 9101]
+    expected_order = order_widget._sort_model_ids_for_display(input_ids)
+    expected_labels = [f"Display {model_id}" for model_id in expected_order]
+    secondary = Mock(return_value=None)
+    scroll_rows = Mock(return_value=None)
+    with (
+        selected_draw_ui() as events,
+        patch.object(order_widget, "_format_model_label_long", side_effect=lambda model_id: f"Display {model_id}"),
+        patch.object(order_widget, "_draw_secondary_text", secondary),
+        patch.object(order_widget, "_maybe_scroll_sell_jump_target_row", scroll_rows),
+        patch.object(
+            order_widget,
+            "_sort_model_ids_for_display",
+            wraps=order_widget._sort_model_ids_for_display,
+        ) as sorter,
+    ):
+        _expect(
+            order_widget._draw_selected_model_ids("orders", 0, input_ids) == 0,
+            "Selected-ID draw fixture must not simulate removal.",
+        )
+        first_labels = [text for kind, text in events if kind == "text"]
+        events.clear()
+        order_widget._draw_selected_model_ids("orders", 0, input_ids)
+        second_labels = [text for kind, text in events if kind == "text"]
+        _expect(
+            first_labels == second_labels == expected_labels and sorter.call_count == 1,
+            f"Repeated selected-ID draws must reuse the exact sorted order and avoid re-sorting: "
+            f"expected={expected_labels!r}, first={first_labels!r}, second={second_labels!r}, calls={sorter.call_count}",
+        )
+        events.clear()
+        order_widget._draw_selected_model_ids("orders", 0, list(reversed(input_ids)))
+        reordered_labels = [text for kind, text in events if kind == "text"]
+        _expect(
+            reordered_labels == expected_labels and sorter.call_count == 2,
+            "A changed ordered input tuple must miss the selected-order cache and preserve display sorting.",
+        )
+        events.clear()
+        expected_subset_labels = [
+            f"Display {model_id}" for model_id in sorted([9102, 9101], key=order_widget._get_model_display_sort_key)
+        ]
+        order_widget._draw_selected_model_ids("orders", 0, [9102, 9101])
+        added_removed_labels = [text for kind, text in events if kind == "text"]
+        _expect(
+            added_removed_labels == expected_subset_labels and sorter.call_count == 3,
+            "Additions/removals must produce a new selected-order cache key.",
+        )
+        events.clear()
+        order_widget._draw_selected_model_ids(
+            "orders",
+            0,
+            input_ids,
+            display_model_ids={9102},
+        )
+        filtered_labels = [text for kind, text in events if kind == "text"]
+        _expect(
+            filtered_labels == ["Display 9102"] and sorter.call_count == 3,
+            f"Display-ID filtering must run after the cached full sort: labels={filtered_labels!r}, calls={sorter.call_count}",
+        )
+        events.clear()
+        order_widget._draw_selected_model_ids(
+            "orders",
+            0,
+            input_ids,
+            display_model_ids=set(),
+            filtered_empty_text="No selected items match this search.",
+        )
+        _expect(
+            secondary.call_args is not None
+            and secondary.call_args.args == ("No selected items match this search.",)
+            and sorter.call_count == 3,
+            "An active search with no visible IDs must use the existing filtered-empty feedback without re-sorting.",
+        )
+
+    anchored_widget = _make_widget(module)
+    configure_catalog(anchored_widget)
+    anchored_scroll = Mock(return_value=None)
+    with (
+        selected_draw_ui(),
+        patch.object(anchored_widget, "_format_model_label_long", side_effect=lambda model_id: f"Display {model_id}"),
+        patch.object(anchored_widget, "_maybe_scroll_sell_jump_target_row", anchored_scroll),
+    ):
+        anchored_widget._draw_selected_model_ids(
+            "jump",
+            0,
+            [9101, 9102],
+            jump_anchor="anchor",
+        )
+    _expect(
+        anchored_scroll.call_count == 2
+        and {call.args[2] for call in anchored_scroll.call_args_list} == {"model:9101", "model:9102"},
+        "Omitted offscreen clipping must leave every existing jump scroll anchor call intact.",
+    )
+
+    order_capacity_widget = _make_widget(module)
+    configure_catalog(order_capacity_widget)
+    with (
+        patch.object(order_capacity_widget, "_draw_secondary_text", Mock(return_value=None)),
+        patch.object(
+            order_capacity_widget,
+            "_sort_model_ids_for_display",
+            wraps=order_capacity_widget._sort_model_ids_for_display,
+        ) as order_sorter,
+    ):
+        for index in range(16):
+            order_capacity_widget._draw_selected_model_ids(
+                "order-capacity",
+                0,
+                [9300 + index],
+                display_model_ids=set(),
+            )
+        _expect(
+            len(order_capacity_widget._selected_model_id_display_order_cache) == 16 and order_sorter.call_count == 16,
+            "Selected-order cache must fill to exactly 16 entries.",
+        )
+        order_capacity_widget._draw_selected_model_ids(
+            "order-capacity",
+            0,
+            [9316],
+            display_model_ids=set(),
+        )
+        _expect(
+            len(order_capacity_widget._selected_model_id_display_order_cache) == 1 and order_sorter.call_count == 17,
+            "The 17th selected-order key must clear the bounded cache before insertion.",
+        )
+        order_capacity_widget._draw_selected_model_ids(
+            "order-capacity",
+            0,
+            [9300],
+            display_model_ids=set(),
+        )
+        _expect(
+            order_sorter.call_count == 18,
+            "A selected-order key evicted by capacity pressure must sort again.",
+        )
+
+    # Blacklist editor keeps selected/Add All/alias state live while reusing cached equipment results.
+    editor_widget = _make_widget(module)
+    configure_catalog(editor_widget)
+    editor_widget.sell_blacklist_search_cache[0] = "order"
+    editor_widget.sell_blacklist_list_search_cache[0] = ""
+    sell_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Editor Cache Fixture",
+        blacklist_model_ids=[],
+    )
+    editor_widget.sell_rules = [sell_rule]
+    add_all_calls: list[tuple[int, int]] = []
+    confirm_labels: list[str] = []
+    selectable_calls: list[str] = []
+    inline_badges: list[tuple[str, object]] = []
+    text_outputs: list[str] = []
+    imgui = module.PyImGui
+    with (
+        patch.object(
+            editor_widget._catalog_session,
+            "search_equipment_catalog",
+            wraps=editor_widget._catalog_session.search_equipment_catalog,
+        ) as editor_search,
+        patch.object(editor_widget, "_begin_sell_jump_target_group", Mock(return_value=None)),
+        patch.object(editor_widget, "_end_sell_jump_target_group", Mock(return_value=None)),
+        patch.object(
+            editor_widget,
+            "_draw_confirm_destructive_button",
+            side_effect=lambda label, **_kwargs: confirm_labels.append(str(label)) or False,
+        ),
+        patch.object(
+            editor_widget,
+            "_draw_add_all_matches_button",
+            side_effect=lambda _button_id, visible, addable, **_kwargs: add_all_calls.append(
+                (int(visible), int(addable))
+            )
+            or False,
+        ),
+        patch.object(editor_widget, "_draw_subsection_label", Mock(return_value=None)),
+        patch.object(editor_widget, "_draw_subsection_heading", Mock(return_value=None)),
+        patch.object(editor_widget, "_draw_secondary_text", Mock(return_value=None)),
+        patch.object(editor_widget, "_draw_hover_tooltip", Mock(return_value=None)),
+        patch.object(editor_widget, "_draw_selected_model_ids", Mock(return_value=0)),
+        patch.object(
+            editor_widget,
+            "_draw_colored_selectable",
+            side_effect=lambda label, _color, item_id: selectable_calls.append(f"{label}|{item_id}") or False,
+        ),
+        patch.object(
+            editor_widget,
+            "_draw_inline_badge",
+            side_effect=lambda label, color: inline_badges.append((str(label), color)),
+        ),
+        patch.object(imgui, "begin_child", lambda *_args, **_kwargs: True, create=True),
+        patch.object(imgui, "end_child", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "input_text", lambda _label, value: value, create=True),
+        patch.object(imgui, "push_item_width", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "pop_item_width", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "separator", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "same_line", lambda *_args, **_kwargs: None, create=True),
+        patch.object(
+            imgui,
+            "text_colored",
+            lambda text, _color: text_outputs.append(str(text)),
+            create=True,
+        ),
+        patch.object(
+            module.GLOBAL_CACHE,
+            "Item",
+            SimpleNamespace(
+                GetName=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                    AssertionError("MR display cache must not request native item names")
+                ),
+                RequestName=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                    AssertionError("MR display cache must not request native item names")
+                ),
+            ),
+            create=True,
+        ),
+    ):
+        editor_widget._draw_sell_rule_blacklist_editor(0, sell_rule)
+        _expect(
+            editor_search.call_count == 1
+            and add_all_calls[-1] == (2, 2)
+            and len(selectable_calls) == 2
+            and inline_badges == [],
+            f"Initial weapon-blacklist draw must cache two equipment results with two addable IDs: "
+            f"search_calls={editor_search.call_count}, add_all={add_all_calls!r}, selectables={selectable_calls!r}, "
+            f"badges={inline_badges!r}",
+        )
+        selectable_calls.clear()
+        sell_rule.blacklist_model_ids.append(9102)
+        editor_widget._draw_sell_rule_blacklist_editor(0, sell_rule)
+        _expect(
+            editor_search.call_count == 1
+            and add_all_calls[-1] == (2, 1)
+            and any("Order" in text for text in text_outputs)
+            and ("Already kept", module.UI_COLOR_MUTED) in inline_badges
+            and len(selectable_calls) == 1,
+            f"Cached search results must keep selected/Already-kept and Add-All state live: "
+            f"search_calls={editor_search.call_count}, add_all={add_all_calls!r}, "
+            f"badges={inline_badges!r}, selectables={selectable_calls!r}",
+        )
+        confirm_labels.clear()
+        sell_rule.blacklist_model_ids.clear()
+        editor_widget.catalog_alias_to_model_ids = {"order": [9101, 9102]}
+        editor_widget.catalog_alias_display_names = {"order": "Order Variants"}
+        editor_widget._draw_sell_rule_blacklist_editor(0, sell_rule)
+        _expect(
+            editor_search.call_count == 1
+            and any(
+                label.startswith("Add all matching variants: Order Variants (2 models)") for label in confirm_labels
+            ),
+            f"Alias groups must remain live while equipment item results stay cached: "
+            f"search_calls={editor_search.call_count}, confirms={confirm_labels!r}",
+        )
+
+        armor_rule = module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_ARMOR,
+            name="Armor Cache Fixture",
+            blacklist_model_ids=[],
+            include_standalone_runes=False,
+        )
+        editor_widget.sell_rules = [armor_rule]
+        editor_widget.sell_blacklist_search_cache[0] = "order"
+        editor_widget._draw_sell_rule_blacklist_editor(0, armor_rule)
+        _expect(
+            editor_search.call_count == 2 and add_all_calls[-1] == (1, 1),
+            f"Changing the rule to armor must use an isolated armor-blacklist cache scope: "
+            f"search_calls={editor_search.call_count}, add_all={add_all_calls[-1]!r}",
+        )
+        armor_rule.include_standalone_runes = True
+        editor_widget.sell_blacklist_search_cache[0] = "rune of major"
+        editor_widget._draw_sell_rule_blacklist_editor(0, armor_rule)
+        _expect(
+            editor_search.call_count == 3 and add_all_calls[-1] == (1, 1),
+            f"Changing rune inclusion must isolate the armor-blacklist search key: "
+            f"search_calls={editor_search.call_count}, add_all={add_all_calls[-1]!r}",
+        )
+
+    # Broad protection reads happen once per selected-list draw; typed badge checks stay live.
+    badge_widget = _make_widget(module)
+    configure_catalog(badge_widget)
+    badge_widget.protected_item_model_ids = [9101]
+    badge_events: list[tuple[str, str]] = []
+    broad_set = Mock(wraps=badge_widget._get_protected_item_model_id_set)
+    with (
+        selected_draw_ui() as draw_events,
+        patch.object(badge_widget, "_format_model_label_long", side_effect=lambda model_id: f"Display {model_id}"),
+        patch.object(badge_widget, "_get_protected_item_model_id_set", broad_set),
+        patch.object(
+            badge_widget,
+            "_draw_inline_badge",
+            side_effect=lambda label, _color: badge_events.append(("badge", str(label))),
+        ),
+        patch.object(
+            badge_widget,
+            "_draw_hover_tooltip",
+            side_effect=lambda text: badge_events.append(("tooltip", str(text))),
+        ),
+    ):
+        badge_widget._draw_selected_model_ids(
+            "badges",
+            0,
+            [9101, 9102, 9103],
+            show_exact_protection_badge=True,
+        )
+        first_badge_events = list(badge_events)
+        first_same_line_indexes = [index for index, event in enumerate(draw_events) if event[0] == "same_line"]
+        _expect(
+            broad_set.call_count == 1
+            and [event for event in first_badge_events if event[0] == "badge"] == [("badge", "Protected")]
+            and any(
+                "this model across all item types" in text for kind, text in first_badge_events if kind == "tooltip"
+            )
+            and first_same_line_indexes == [1]
+            and draw_events[first_same_line_indexes[0] - 1] == ("text", "Display 9101"),
+            f"One selected-list draw must read the broad set once and badge only broad-protected rows: "
+            f"broad_calls={broad_set.call_count}, events={first_badge_events!r}, text={draw_events!r}",
+        )
+        badge_events.clear()
+        draw_events.clear()
+        badge_widget.protected_item_model_ids = [9102]
+        badge_widget._draw_selected_model_ids(
+            "badges",
+            0,
+            [9101, 9102, 9103],
+            show_exact_protection_badge=True,
+        )
+        second_same_line_indexes = [index for index, event in enumerate(draw_events) if event[0] == "same_line"]
+        _expect(
+            broad_set.call_count == 2
+            and [event for event in badge_events if event[0] == "badge"] == [("badge", "Protected")]
+            and len(second_same_line_indexes) == 1
+            and draw_events[second_same_line_indexes[0] - 1] == ("text", "Display 9102"),
+            f"Broad-protection badge state must reflect the live set on every draw: "
+            f"broad_calls={broad_set.call_count}, events={badge_events!r}",
+        )
+
+    no_badge_widget = _make_widget(module)
+    configure_catalog(no_badge_widget)
+    no_badge_broad = Mock(wraps=no_badge_widget._get_protected_item_model_id_set)
+    with (
+        selected_draw_ui(),
+        patch.object(no_badge_widget, "_format_model_label_long", side_effect=lambda model_id: f"Display {model_id}"),
+        patch.object(no_badge_widget, "_get_protected_item_model_id_set", no_badge_broad),
+    ):
+        no_badge_widget._draw_selected_model_ids("no-badges", 0, [9101, 9102])
+    _expect(
+        no_badge_broad.call_count == 0,
+        "Selected lists without badges must not read the broad-protection set.",
+    )
+
+    typed_widget = _make_widget(module)
+    configure_catalog(typed_widget)
+    typed_widget.protected_item_model_ids = []
+    typed_widget.protected_item_targets = [module.ExactProtectionTarget(model_id=9102, item_type_id=axe_type)]
+    typed_badges: list[str] = []
+    typed_tooltips: list[str] = []
+    with (
+        selected_draw_ui(),
+        patch.object(
+            typed_widget,
+            "_is_exact_protected_item_model_id",
+            wraps=typed_widget._is_exact_protected_item_model_id,
+        ) as typed_check,
+        patch.object(
+            typed_widget._protection_policy,
+            "get_protected_item_typed_target_set",
+            wraps=typed_widget._protection_policy.get_protected_item_typed_target_set,
+        ) as typed_set,
+        patch.object(
+            typed_widget,
+            "_draw_inline_badge",
+            side_effect=lambda label, _color: typed_badges.append(str(label)),
+        ),
+        patch.object(
+            typed_widget,
+            "_draw_hover_tooltip",
+            side_effect=lambda text: typed_tooltips.append(str(text)),
+        ),
+    ):
+        typed_widget._draw_exact_protected_item_badge(
+            9102,
+            axe_type,
+            protected_item_model_id_set=set(),
+        )
+        _expect(
+            typed_badges == ["Protected"]
+            and typed_check.call_count == 1
+            and typed_set.call_count >= 1
+            and any("this item type and model" in text for text in typed_tooltips),
+            f"Typed exact protection must be checked live even when a precomputed broad set is supplied: "
+            f"badges={typed_badges!r}, checks={typed_check.call_count}, typed_sets={typed_set.call_count}, "
+            f"tooltips={typed_tooltips!r}",
+        )
+        typed_badges.clear()
+        typed_tooltips.clear()
+        typed_widget.protected_item_targets = []
+        typed_widget._draw_exact_protected_item_badge(
+            9102,
+            axe_type,
+            protected_item_model_id_set=set(),
+        )
+        _expect(
+            typed_badges == [] and typed_check.call_count == 2 and typed_set.call_count >= 2,
+            "Removing the typed protection must immediately suppress the live badge without caching protection.",
+        )
+
+    # Safe labels, CP25 projection freshness, protection/preview/Destroy isolation and natural fallback.
+    integration_widget = _make_widget(module)
+    configure_catalog(integration_widget)
+    integration_widget.sell_rules = [
+        module.SellRule(
+            enabled=True,
+            kind=module.SELL_KIND_WEAPONS,
+            name="Projection",
+            blacklist_model_ids=[9101],
+        )
+    ]
+    integration_widget.protections_owner_filter = module.PROTECTION_FILTER_ALL
+    integration_widget.protections_type_filter = module.PROTECTION_FILTER_ALL
+    integration_widget.protections_search_text = ""
+    first_rows = integration_widget._build_protection_hub_entries()
+    second_rows = integration_widget._build_protection_hub_entries()
+    _expect(
+        first_rows == second_rows
+        and all(left is not right for left, right in zip(first_rows, second_rows, strict=True))
+        and integration_widget._format_equipment_model_label(9105, module.SELL_KIND_WEAPONS) == "Model 9105",
+        f"Protected Items caches must preserve CP25 fresh row identity and safe model-ID fallback labels: "
+        f"rows={first_rows!r}, fallback={integration_widget._format_equipment_model_label(9105, module.SELL_KIND_WEAPONS)!r}",
+    )
+
+    preview_before = integration_widget.preview_ready
+    destroy_before = list(integration_widget.destroy_rules)
+    assessment_probe = Mock(side_effect=AssertionError("display cache must not evaluate execution protection"))
+    with patch.object(integration_widget, "_get_hard_protection_assessment", assessment_probe):
+        _ = integration_widget._search_equipment_catalog("order", module.SELL_KIND_WEAPONS)
+        with patch.object(integration_widget, "_draw_secondary_text", Mock(return_value=None)):
+            integration_widget._draw_selected_model_ids(
+                "integration",
+                0,
+                [9101, 9102],
+                display_model_ids=set(),
+            )
+    _expect(
+        assessment_probe.call_count == 0
+        and integration_widget.preview_ready == preview_before
+        and integration_widget.destroy_rules == destroy_before,
+        "Display-only caches must not evaluate protection assessments or alter preview/Destroy state.",
+    )
+
+
+def _test_mr_combined_display_performance(module: types.ModuleType) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from unittest.mock import patch
+
+    imgui = module.PyImGui
+
+    @contextmanager
+    def overview_imgui_stubs():
+        with (
+            patch.object(imgui, "same_line", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "separator", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "text", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "text_colored", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "collapsing_header", lambda *_args, **_kwargs: False, create=True),
+            patch.object(imgui, "small_button", lambda *_args, **_kwargs: False, create=True),
+        ):
+            yield
+
+    def install_overview_stubs(widget: Any, events: list[tuple[object, ...]]) -> None:
+        coords = {
+            module.MERCHANT_TYPE_MERCHANT: None,
+            module.MERCHANT_TYPE_MATERIALS: None,
+            module.MERCHANT_TYPE_RUNE_TRADER: None,
+            module.MERCHANT_TYPE_SCROLL_TRADER: None,
+            module.MERCHANT_TYPE_RARE_MATERIALS: None,
+        }
+        widget._get_supported_context = lambda passive=False: (True, "supported", coords)
+        widget._get_preview_state = lambda: ("Not previewed", module.UI_COLOR_MUTED, "")
+        widget._get_inventory_plus_widget = lambda: None
+        widget._get_multibox_accounts = lambda: []
+        widget._draw_section_heading = lambda text: events.append(("heading", str(text)))
+        widget._draw_subsection_label = lambda text, **_kwargs: events.append(("label", str(text)))
+        widget._draw_inline_badge = lambda label, color: events.append(("badge", str(label), color))
+        widget._draw_colored_text = lambda text, color, **_kwargs: events.append(("colored", str(text), color))
+        widget._draw_secondary_text = lambda text, **_kwargs: events.append(("secondary", str(text)))
+        widget._draw_warning_text = lambda text, **_kwargs: events.append(("warning", str(text)))
+
+    # Overview: lazy per-draw observation, order/parity, count reductions, live cleanup and kit behavior.
+    overview_events: list[tuple[object, ...]] = []
+    overview_widget = _make_widget(module)
+    install_overview_stubs(overview_widget, overview_events)
+    identify_settings = module._normalize_identify_settings(overview_widget.identify_settings)
+    rarity_key = next(iter(identify_settings.rarities), "")
+    _expect(bool(rarity_key), "Overview Identify fixture requires normalized rarity keys.")
+    identify_settings.rarities[rarity_key] = True
+    identify_settings.on_inventory_change = True
+    overview_widget.identify_settings = identify_settings
+    overview_widget.salvage_settings = module.SalvageSettings(
+        on_inventory_change=True,
+        rules=[
+            module.SalvageRule(
+                enabled=True,
+                model_ids=[9201],
+                salvage_option=module.SALVAGE_OPTION_MATERIALS,
+            )
+        ],
+    )
+    overview_widget.cleanup_targets = [
+        module.CleanupTarget(model_id=9201, keep_on_character=0),
+    ]
+    overview_widget.last_error = "Probe error"
+    overview_widget.profile_warning = "Probe warning"
+    overview_widget.destroy_include_protected_items = True
+
+    kit_state = {"value": 555, "calls": 0}
+
+    def read_first_id_kit() -> int:
+        kit_state["calls"] += 1
+        return int(kit_state["value"])
+
+    inventory_api = SimpleNamespace(GetFirstIDKit=read_first_id_kit)
+    original_identify_normalizer = module._normalize_identify_settings
+    original_salvage_normalizer = module._normalize_salvage_settings
+    original_cleanup_target_normalizer = module._normalize_cleanup_targets
+    with (
+        patch.object(module.GLOBAL_CACHE, "Inventory", inventory_api, create=True),
+        patch.object(module, "_normalize_identify_settings", wraps=original_identify_normalizer) as identify_norm,
+        patch.object(module, "_normalize_salvage_settings", wraps=original_salvage_normalizer) as salvage_norm,
+        patch.object(
+            module,
+            "_normalize_cleanup_targets",
+            wraps=original_cleanup_target_normalizer,
+        ) as cleanup_norm,
+        overview_imgui_stubs(),
+    ):
+        observation = overview_widget._create_overview_display_observation()
+        _expect(
+            identify_norm.call_count == 0
+            and salvage_norm.call_count == 0
+            and cleanup_norm.call_count == 0
+            and kit_state["calls"] == 0,
+            "OverviewDisplayObservation construction must be side-effect free.",
+        )
+        expected_attention = [
+            ("Last error: Probe error", module.UI_COLOR_DANGER),
+            ("Live config needs attention: Probe warning", module.UI_COLOR_WARNING),
+            ("Destroy can include protected items for this session.", module.UI_COLOR_DANGER),
+            ("Salvage on pickup is active.", module.UI_COLOR_WARNING),
+        ]
+        attention = overview_widget._get_overview_attention_items(overview_observation=observation)
+        _expect(
+            attention == expected_attention,
+            f"Overview attention order/content changed: expected={expected_attention!r}, observed={attention!r}",
+        )
+        _expect(
+            identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and cleanup_norm.call_count == 0
+            and kit_state["calls"] == 1,
+            f"Initial lazy Overview observation counts wrong: identify={identify_norm.call_count}, "
+            f"salvage={salvage_norm.call_count}, cleanup={cleanup_norm.call_count}, kit={kit_state['calls']}",
+        )
+        overview_widget._draw_overview_attention_section(overview_observation=observation)
+        overview_widget._draw_status_section(overview_observation=observation)
+        _expect(
+            identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and cleanup_norm.call_count == 1
+            and kit_state["calls"] == 1,
+            f"Attention/status must share one observation while cleanup stays live: identify={identify_norm.call_count}, "
+            f"salvage={salvage_norm.call_count}, cleanup={cleanup_norm.call_count}, kit={kit_state['calls']}",
+        )
+
+        overview_events.clear()
+        overview_widget._draw_status_section(overview_observation=observation)
+        _expect(
+            identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and cleanup_norm.call_count == 2
+            and kit_state["calls"] == 1,
+            "Cleanup target normalization must remain live across status draws, with no cleanup-count cache.",
+        )
+        labels = [str(event[1]) for event in overview_events if event[0] == "label"]
+        _expect(
+            labels
+            == [
+                "Map:",
+                "Preview:",
+                "Deposits:",
+                "Manual merchant:",
+                "Identify:",
+                "Salvage:",
+                "NPCs:",
+            ],
+            f"Overview status label order changed: {labels!r}",
+        )
+        secondary_texts = [str(event[1]) for event in overview_events if event[0] == "secondary"]
+        _expect(
+            "1 explicit target(s) | 0 keep-out item(s) | 0 linked protection rule(s)" in secondary_texts
+            and "1 selected rarity | Pickup" in secondary_texts
+            and "1 active salvage rule(s)" in secondary_texts,
+            f"Overview status normalized values changed: {secondary_texts!r}",
+        )
+        npc_index = next(index for index, event in enumerate(overview_events) if event[:2] == ("label", "NPCs:"))
+        salvage_warning_index = next(
+            index for index, event in enumerate(overview_events) if event == ("warning", "Salvage on pickup is active.")
+        )
+        _expect(
+            salvage_warning_index > npc_index,
+            f"Salvage warning order changed: NPCs={npc_index}, warning={salvage_warning_index}",
+        )
+
+        overview_widget.cleanup_targets.append(module.CleanupTarget(model_id=9202, keep_on_character=1))
+        overview_events.clear()
+        overview_widget._draw_status_section(overview_observation=observation)
+        _expect(
+            cleanup_norm.call_count == 3
+            and any("2 explicit target(s)" in str(event[1]) for event in overview_events if event[0] == "secondary"),
+            "Cleanup target edits must be reflected immediately without cached counts.",
+        )
+
+        identify_norm.reset_mock()
+        salvage_norm.reset_mock()
+        cleanup_norm.reset_mock()
+        kit_state["calls"] = 0
+        standalone_attention = overview_widget._get_overview_attention_items()
+        _expect(
+            standalone_attention == expected_attention
+            and identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and kit_state["calls"] == 1,
+            "Standalone Overview attention helper must retain behavior through its own observation.",
+        )
+        identify_norm.reset_mock()
+        salvage_norm.reset_mock()
+        cleanup_norm.reset_mock()
+        kit_state["calls"] = 0
+        overview_widget._draw_status_section()
+        _expect(
+            identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and cleanup_norm.call_count == 1
+            and kit_state["calls"] == 1,
+            "Standalone Overview status helper must retain behavior through its own observation.",
+        )
+
+        identify_off = module._normalize_identify_settings(overview_widget.identify_settings)
+        identify_off.rarities = {key: False for key in identify_off.rarities}
+        overview_widget.identify_settings = identify_off
+        identify_norm.reset_mock()
+        salvage_norm.reset_mock()
+        kit_state["calls"] = 0
+        no_selector_observation = overview_widget._create_overview_display_observation()
+        no_selector_items = overview_widget._get_overview_attention_items(
+            overview_observation=no_selector_observation,
+        )
+        _expect(
+            not any("no ID kit" in message for message, _color in no_selector_items)
+            and identify_norm.call_count == 1
+            and salvage_norm.call_count == 1
+            and kit_state["calls"] == 0,
+            f"No-selector Overview must perform zero ID-kit reads: {no_selector_items!r}",
+        )
+
+    short_widget = _make_widget(module)
+    short_widget.buy_rules = [cast(Any, SimpleNamespace())]
+    short_calls = {"identify": 0, "salvage": 0}
+
+    def unexpected_identify_normalization(*_args: object, **_kwargs: object) -> object:
+        short_calls["identify"] += 1
+        raise AssertionError("Short-circuited Overview rule check normalized Identify settings.")
+
+    def unexpected_salvage_normalization(*_args: object, **_kwargs: object) -> object:
+        short_calls["salvage"] += 1
+        raise AssertionError("Short-circuited Overview rule check normalized Salvage settings.")
+
+    with (
+        patch.object(module, "_normalize_identify_settings", side_effect=unexpected_identify_normalization),
+        patch.object(module, "_normalize_salvage_settings", side_effect=unexpected_salvage_normalization),
+    ):
+        short_observation = short_widget._create_overview_display_observation()
+        _expect(
+            short_calls == {"identify": 0, "salvage": 0}
+            and short_widget._has_any_rules(overview_observation=short_observation) is True,
+            "Overview has_any_rules must preserve buy/sell/destroy short-circuit truth.",
+        )
+
+    fault_widget = _make_widget(module)
+    fault_error = RuntimeError("identify normalize fault")
+    with patch.object(module, "_normalize_identify_settings", side_effect=fault_error) as fault_normalizer:
+        fault_observation = fault_widget._create_overview_display_observation()
+        _expect_raises(
+            RuntimeError,
+            lambda: fault_widget._get_overview_attention_items(overview_observation=fault_observation),
+            "Overview normalization exceptions must propagate.",
+        )
+        _expect_raises(
+            RuntimeError,
+            lambda: fault_widget._get_overview_attention_items(overview_observation=fault_observation),
+            "Overview normalization exceptions must not be memoized.",
+        )
+        _expect(
+            fault_normalizer.call_count == 2,
+            f"Overview exception boundary should be reached once per call: {fault_normalizer.call_count}",
+        )
+
+    live_widget = _make_widget(module)
+    live_identify = module._normalize_identify_settings(live_widget.identify_settings)
+    live_rarity_key = next(iter(live_identify.rarities), "")
+    live_identify.rarities[live_rarity_key] = True
+    live_widget.identify_settings = live_identify
+    live_kit = {"value": 555, "calls": 0}
+
+    def read_live_kit() -> int:
+        live_kit["calls"] += 1
+        return int(live_kit["value"])
+
+    with patch.object(
+        module.GLOBAL_CACHE,
+        "Inventory",
+        SimpleNamespace(GetFirstIDKit=read_live_kit),
+        create=True,
+    ):
+        live_observation = live_widget._create_overview_display_observation()
+        _expect(
+            live_observation.identify_selector_count() == 1
+            and live_observation.id_kit_id() == 555
+            and live_observation.id_kit_id() == 555
+            and live_kit["calls"] == 1,
+            "Overview observation must reuse one live kit read within the draw.",
+        )
+        live_identify.rarities[live_rarity_key] = False
+        live_widget.identify_settings = live_identify
+        live_kit["value"] = 777
+        _expect(
+            live_observation.identify_selector_count() == 1
+            and live_observation.id_kit_id() == 555
+            and live_widget._get_id_kit_id() == 777,
+            "Overview observation must not leak across frames or alter live execution kit reads.",
+        )
+        fresh_observation = live_widget._create_overview_display_observation()
+        _expect(
+            fresh_observation.identify_selector_count() == 0
+            and fresh_observation.id_kit_id() == 777
+            and not hasattr(live_widget, "_overview_display_observation"),
+            "A fresh Overview draw must see updated settings and live kit state without widget-owned storage.",
+        )
+
+    # Category cache: precedence, exact parity, capacity, replacement and all supported mutation wrappers.
+    category_entries: dict[int, dict[str, object]] = {
+        9301: {"model_id": 9301, "name": "Order Sword", "item_type": "Sword"},
+        9302: {"model_id": 9302, "name": "Order Armor", "item_type": "Chestpiece"},
+        9303: {"model_id": 9303, "name": "Order Scroll", "item_type": "Scroll"},
+        9304: {
+            "model_id": 9304,
+            "name": "Order Bones",
+            "item_type": "Materials_Zcoins",
+            "material_type": "common",
+            "sub_category": "CommonMaterial",
+        },
+        9305: {"model_id": 9305, "name": "Order Trophy", "item_type": "Trophy"},
+        9306: {"model_id": 9306, "name": "Rune of Superior Vigor", "item_type": "Rune_Mod"},
+        9307: {"model_id": 9307, "name": "Radiant Insignia", "item_type": "Rune_Mod"},
+    }
+    category_widget = _make_widget(module)
+    category_widget._catalog_generation = 0
+    category_widget.catalog_by_model_id = dict(category_entries)
+    direct_category = category_widget._get_item_name_category_from_catalog_entry
+    expected_categories = {model_id: direct_category(entry) for model_id, entry in category_entries.items()}
+    native_name_failure = SimpleNamespace(
+        GetName=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Display category cache must not request native item names.")
+        ),
+        RequestName=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Display category cache must not request native item names.")
+        ),
+    )
+    with (
+        patch.object(module.GLOBAL_CACHE, "Item", native_name_failure, create=True),
+        patch.object(
+            category_widget,
+            "_get_item_name_category_from_catalog_entry",
+            wraps=direct_category,
+        ) as category_spy,
+        patch.object(
+            category_widget,
+            "_get_hard_protection_assessment",
+            side_effect=AssertionError("Display color cache must not evaluate protection policy."),
+        ),
+    ):
+        for model_id, category in expected_categories.items():
+            color = category_widget._get_model_text_color(model_id)
+            _expect(
+                color == module.ITEM_NAME_CATEGORY_COLORS[category],
+                f"Cold category color parity failed for model {model_id}: expected={category!r}, observed={color!r}",
+            )
+        cold_category_calls = category_spy.call_count
+        for model_id in category_entries:
+            category_widget._get_model_text_color(model_id)
+        _expect(
+            cold_category_calls == len(category_entries)
+            and category_spy.call_count == cold_category_calls
+            and len(category_widget._model_item_name_category_cache) == len(category_entries),
+            f"Warm category cache must avoid classifier calls: cold={cold_category_calls}, "
+            f"warm_total={category_spy.call_count}, entries={len(category_widget._model_item_name_category_cache)}",
+        )
+        cached_categories = {
+            cached_entry[1] for cached_entry in category_widget._model_item_name_category_cache.values()
+        }
+        _expect(
+            cached_categories <= set(module.ITEM_NAME_CATEGORY_COLORS),
+            f"Category cache must store category keys, not colors: {cached_categories!r}",
+        )
+
+        calls_before_precedence = category_spy.call_count
+        _expect(
+            category_widget._get_item_name_text_color(9301, muted=True) == module.UI_COLOR_ITEM_MUTED
+            and category_widget._get_item_name_text_color(9301, unavailable=True) == module.UI_COLOR_ITEM_MUTED,
+            "Muted/unavailable precedence changed.",
+        )
+        exact_color = (0.11, 0.22, 0.33, 1.0)
+        with patch.object(
+            category_widget,
+            "_get_exact_rune_item_name_text_color",
+            return_value=exact_color,
+        ) as exact_spy:
+            _expect(
+                category_widget._get_item_name_text_color(
+                    9301,
+                    exact_upgrade_identifier="Rune of Superior Vigor",
+                )
+                == exact_color
+                and exact_spy.call_count == 1,
+                "Exact upgrade color must precede catalog category fallback.",
+            )
+        inventory_item = SimpleNamespace(
+            model_id=9301,
+            standalone_kind="",
+            rune_identifiers=(),
+        )
+        with patch.object(
+            category_widget,
+            "_get_item_name_category_from_inventory_item",
+            return_value=module.ITEM_NAME_CATEGORY_ARMOR,
+        ) as inventory_category:
+            _expect(
+                category_widget._get_item_name_text_color(model_id=0, item=inventory_item)
+                == module.ITEM_NAME_CATEGORY_COLORS[module.ITEM_NAME_CATEGORY_ARMOR]
+                and inventory_category.call_count == 1,
+                "Live inventory category precedence changed.",
+            )
+        _expect(
+            category_widget._get_item_name_text_color(
+                9301,
+                category_hint=module.ITEM_NAME_CATEGORY_ARMOR,
+            )
+            == module.ITEM_NAME_CATEGORY_COLORS[module.ITEM_NAME_CATEGORY_ARMOR],
+            "Category hint precedence changed.",
+        )
+        display_label_color = (0.44, 0.55, 0.66, 1.0)
+        with (
+            patch.object(
+                category_widget,
+                "_get_exact_rune_identifier_for_display_label",
+                return_value="probe-rune",
+            ) as display_identifier,
+            patch.object(
+                category_widget,
+                "_get_exact_rune_item_name_text_color",
+                return_value=display_label_color,
+            ) as display_color,
+        ):
+            _expect(
+                category_widget._get_item_name_text_color(
+                    9306,
+                    display_label="Rune of Superior Vigor",
+                )
+                == display_label_color
+                and display_identifier.call_count == 1
+                and display_color.call_count == 1,
+                "Armor-upgrade display-label exact color precedence changed.",
+            )
+        _expect(
+            category_spy.call_count == calls_before_precedence,
+            "Precedence branches must not reach cached catalog category fallback.",
+        )
+
+        missing_default = (0.01, 0.02, 0.03, 1.0)
+        _expect(
+            category_widget._get_model_text_color(999999, default=missing_default) == missing_default
+            and 999999 not in category_widget._model_item_name_category_cache,
+            "Missing catalog entries must preserve the caller default without caching a category.",
+        )
+
+        replacement_entry = {"model_id": 9301, "name": "Replacement Scroll", "item_type": "Scroll"}
+        category_widget.catalog_by_model_id[9301] = replacement_entry
+        _expect(
+            category_widget._get_model_text_color(9301)
+            == module.ITEM_NAME_CATEGORY_COLORS[direct_category(replacement_entry)]
+            and category_widget._model_item_name_category_cache[9301][0] is replacement_entry,
+            "Whole-entry replacement must invalidate the cached live-entry identity without a generation bump.",
+        )
+
+        previous_generation = category_widget._catalog_generation
+        category_widget._catalog_generation = previous_generation + 1
+        _ = category_widget._get_model_text_color(9301)
+        _expect(
+            category_widget._model_item_name_category_cache_generation == previous_generation + 1
+            and list(category_widget._model_item_name_category_cache) == [9301],
+            "Catalog generation rollover must clear and re-key the category cache.",
+        )
+
+        category_widget._model_item_name_category_cache = {
+            index: ({}, module.ITEM_NAME_CATEGORY_WEAPON) for index in range(4096)
+        }
+        category_widget._model_item_name_category_cache_generation = category_widget._catalog_generation
+        _ = category_widget._get_model_text_color(9301)
+        _expect(
+            len(category_widget._model_item_name_category_cache) == 1
+            and 9301 in category_widget._model_item_name_category_cache,
+            "Category cache capacity pressure must clear and bound the cache at 4096 entries.",
+        )
+
+    metadata_widget = _make_widget(module)
+    metadata_widget._catalog_generation = 7
+    metadata_base = {
+        "model_id": 9400,
+        "name": "Mystery",
+        "item_type": "Rune_Mod",
+        "material_type": "",
+        "category": "",
+        "sub_category": "",
+        "skin": "",
+        "wiki_url": "",
+        "attributes": [],
+        "enum_names": [],
+        "rune_model_names": [],
+        "alias_labels": {},
+    }
+    metadata_variants: tuple[dict[str, object], ...] = (
+        {**metadata_base, "name": "Rune of Superior Vigor"},
+        {**metadata_base, "item_type": "", "material_type": "common", "sub_category": "CommonMaterial"},
+        {**metadata_base, "category": "scroll"},
+        {**metadata_base, "skin": "inscription"},
+        {**metadata_base, "wiki_url": "https://wiki.example/inscription"},
+        {**metadata_base, "attributes": ["Inscription"]},
+        {**metadata_base, "enum_names": ["Inscription"]},
+        {**metadata_base, "rune_model_names": ["Rune"]},
+        {**metadata_base, "alias_labels": {"inscription": "Inscription"}},
+        {**metadata_base, "item_type": "Sword"},
+    )
+    observed_metadata_categories: set[str] = set()
+    direct_metadata_category = metadata_widget._get_item_name_category_from_catalog_entry
+    for variant in metadata_variants:
+        metadata_widget.catalog_by_model_id = {9400: dict(metadata_base)}
+        _ = metadata_widget._get_model_text_color(9400)
+
+        def replace_metadata_entry(
+            *_args: object,
+            _variant: dict[str, object] = variant,
+            **_kwargs: object,
+        ) -> None:
+            _expect(
+                metadata_widget._model_item_name_category_cache == {},
+                "Metadata mutation wrapper must clear the category cache before delegating.",
+            )
+            metadata_widget.catalog_by_model_id[9400] = _variant
+
+        with patch.object(
+            metadata_widget._catalog_session,
+            "register_catalog_entry",
+            side_effect=replace_metadata_entry,
+        ):
+            metadata_widget._register_catalog_entry(9400, str(variant.get("name", "")))
+        expected_category = direct_metadata_category(variant)
+        observed_metadata_categories.add(expected_category)
+        _expect(
+            metadata_widget._get_model_text_color(9400) == module.ITEM_NAME_CATEGORY_COLORS[expected_category]
+            and metadata_widget._model_item_name_category_cache[9400][0] is variant,
+            f"Metadata-dependent category parity failed for {variant!r}: expected={expected_category!r}",
+        )
+    _expect(
+        len(observed_metadata_categories) >= 3,
+        f"Metadata category variants must cover distinct derived categories: {observed_metadata_categories!r}",
+    )
+
+    route_widget = _make_widget(module)
+    route_widget._catalog_generation = 3
+    route_entry = {"model_id": 9500, "name": "Route Sword", "item_type": "Sword"}
+    route_widget.catalog_by_model_id = {9500: route_entry}
+    route_failure = RuntimeError("catalog wrapper failure")
+    routes: tuple[tuple[str, str, Callable[[Any], object]], ...] = (
+        ("_register_catalog_entry", "register_catalog_entry", lambda widget: widget._register_catalog_entry(9500, "x")),
+        (
+            "_load_catalog_group",
+            "load_catalog_group",
+            lambda widget: widget._load_catalog_group([], "source", 100),
+        ),
+        ("_load_drop_data_catalog", "load_drop_data_catalog", lambda widget: widget._load_drop_data_catalog()),
+        (
+            "_load_item_handling_catalog",
+            "load_item_handling_catalog",
+            lambda widget: widget._load_item_handling_catalog(),
+        ),
+        ("_load_rune_model_catalog", "load_rune_model_catalog", lambda widget: widget._load_rune_model_catalog()),
+        (
+            "_load_model_id_fallback_catalog",
+            "load_model_id_fallback_catalog",
+            lambda widget: widget._load_model_id_fallback_catalog(),
+        ),
+        (
+            "_rebuild_catalog_alias_index",
+            "rebuild_catalog_alias_index",
+            lambda widget: widget._rebuild_catalog_alias_index(),
+        ),
+        ("_load_catalog", "load_catalog", lambda widget: widget._load_catalog()),
+        (
+            "_rebuild_equipment_typed_entry_index",
+            "rebuild_equipment_typed_entry_index",
+            lambda widget: widget._rebuild_equipment_typed_entry_index(),
+        ),
+    )
+    for wrapper_name, delegate_name, invoke_wrapper in routes:
+        _ = route_widget._get_model_text_color(9500)
+        _expect(bool(route_widget._model_item_name_category_cache), f"{wrapper_name} warm fixture missing.")
+
+        def reject_delegate(*_args: object, **_kwargs: object) -> object:
+            _expect(
+                route_widget._model_item_name_category_cache == {},
+                f"{wrapper_name} must invalidate the category cache before delegation.",
+            )
+            raise route_failure
+
+        with patch.object(
+            route_widget._catalog_session,
+            delegate_name,
+            side_effect=reject_delegate,
+        ):
+            _expect_raises(
+                RuntimeError,
+                lambda: invoke_wrapper(route_widget),
+                f"{wrapper_name} failure must propagate.",
+            )
+        _expect(
+            route_widget._model_item_name_category_cache == {}
+            and route_widget._model_item_name_category_cache_generation == -1,
+            f"{wrapper_name} must leave the category cache invalidated on failure.",
+        )
+
+    # Selected query: normalized matcher split, empty bypass, one traversal, exact count and editor behavior.
+    def configure_query_catalog(widget: Any) -> None:
+        axe_type = int(module.ItemType.Axe)
+        row_data: tuple[tuple[int, str], ...] = (
+            (9201, "Order Axe"),
+            (9202, "Order Cleaver"),
+            (9203, "Quiet Axe"),
+        )
+        widget._catalog_generation = 0
+        widget.catalog_by_model_id = {
+            model_id: {"model_id": model_id, "name": name, "item_type": "Axe"} for model_id, name in row_data
+        }
+        widget.exact_catalog_by_item_key = {
+            (axe_type, model_id): {
+                "item_type_id": axe_type,
+                "model_id": model_id,
+                "name": name,
+                "item_type": "Axe",
+                "attributes": [],
+            }
+            for model_id, name in row_data
+        }
+        widget.exact_catalog_untyped_by_model_id = {}
+        widget.catalog_alias_to_model_ids = {}
+        widget.catalog_alias_display_names = {}
+        widget._rebuild_equipment_typed_entry_index()
+        for model_id, _name in row_data:
+            _ = widget._get_equipment_model_search_entry(model_id, module.SELL_KIND_WEAPONS)
+
+    query_widget = _make_widget(module)
+    configure_query_catalog(query_widget)
+
+    def run_editor(
+        rule: Any,
+        *,
+        list_query: str = "",
+        add_query: str = "",
+        selected_return: int = 0,
+        selected_capture: list[list[int]] | None = None,
+        confirm_result: Callable[[str], bool] | None = None,
+        clipboard_text: str = "",
+        search_results: tuple[int, dict[str, object] | None, dict[str, Any], list[int]] | None = None,
+        add_all_clicked: bool = False,
+        add_all_calls: list[tuple[int, int]] | None = None,
+    ) -> tuple[bool, list[str]]:
+        text_outputs: list[str] = []
+        debug_payload: dict[str, Any] = {
+            "query": "",
+            "item_results": 0,
+            "alias_groups": 0,
+            "catalog_empty": False,
+        }
+        dispatched_results = search_results or (0, None, debug_payload, [])
+        confirmer = confirm_result or (lambda _label: False)
+
+        def input_text(label: str, value: str) -> str:
+            return list_query if "list_search" in str(label) else add_query
+
+        def selected_draw(*args: Any, **_kwargs: Any) -> int:
+            if selected_capture is not None:
+                selected_capture.append(list(args[2]))
+            return int(selected_return)
+
+        def draw_add_all(button_id: object, visible: object, addable: object) -> bool:
+            if add_all_calls is not None:
+                add_all_calls.append((int(cast(Any, visible)), int(cast(Any, addable))))
+            return bool(add_all_clicked)
+
+        with (
+            patch.object(query_widget, "_begin_sell_jump_target_group", Mock(return_value=None)),
+            patch.object(query_widget, "_end_sell_jump_target_group", Mock(return_value=None)),
+            patch.object(
+                query_widget,
+                "_draw_confirm_destructive_button",
+                side_effect=lambda label, **_kwargs: confirmer(str(label)),
+            ),
+            patch.object(query_widget, "_draw_add_all_matches_button", side_effect=draw_add_all),
+            patch.object(query_widget, "_draw_subsection_label", Mock(return_value=None)),
+            patch.object(query_widget, "_draw_subsection_heading", Mock(return_value=None)),
+            patch.object(
+                query_widget,
+                "_draw_secondary_text",
+                side_effect=lambda text, **_kwargs: text_outputs.append(str(text)),
+            ),
+            patch.object(query_widget, "_draw_hover_tooltip", Mock(return_value=None)),
+            patch.object(query_widget, "_draw_selected_model_ids", side_effect=selected_draw),
+            patch.object(query_widget, "_draw_blacklist_search_results", return_value=dispatched_results),
+            patch.object(imgui, "input_text", side_effect=input_text, create=True),
+            patch.object(imgui, "push_item_width", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "pop_item_width", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "separator", lambda *_args, **_kwargs: None, create=True),
+            patch.object(imgui, "same_line", lambda *_args, **_kwargs: None, create=True),
+            patch.object(
+                imgui,
+                "text_colored",
+                lambda text, _color: text_outputs.append(str(text)),
+                create=True,
+            ),
+            patch.object(
+                imgui,
+                "get_clipboard_text",
+                lambda *_args, **_kwargs: clipboard_text,
+                create=True,
+            ),
+            patch.object(module.GLOBAL_CACHE, "Item", native_name_failure, create=True),
+        ):
+            changed = query_widget._draw_sell_rule_blacklist_editor(0, rule)
+        return bool(changed), text_outputs
+
+    normalized_query_original = module._normalize_catalog_search_text
+    empty_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Empty Query",
+        blacklist_model_ids=[3, -1, 0, 3, 2],
+    )
+    query_widget.sell_blacklist_list_search_cache[0] = ""
+    empty_capture: list[list[int]] = []
+    with (
+        patch.object(
+            query_widget,
+            "_model_id_matches_normalized_item_search_text",
+            side_effect=AssertionError("Empty selected query must bypass row matching."),
+        ) as empty_matcher,
+        patch.object(module, "_normalize_catalog_search_text", wraps=normalized_query_original) as empty_norm,
+    ):
+        _changed, empty_texts = run_editor(
+            empty_rule,
+            list_query="",
+            selected_capture=empty_capture,
+        )
+    _expect(
+        empty_capture == [[3, -1, 0, 3, 2]] and empty_matcher.call_count == 0 and empty_norm.call_count == 1,
+        f"Empty selected query must preserve raw order/duplicates/invalid IDs with zero matcher calls: "
+        f"captured={empty_capture!r}, matcher={empty_matcher.call_count}, normalize={empty_norm.call_count}, "
+        f"texts={empty_texts!r}",
+    )
+
+    active_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Active Query",
+        blacklist_model_ids=[9201, 9202, 9201, -5, 0],
+    )
+    query_widget.sell_blacklist_list_search_cache[0] = "order"
+    active_capture: list[list[int]] = []
+    with (
+        patch.object(
+            query_widget,
+            "_model_id_matches_normalized_item_search_text",
+            wraps=query_widget._model_id_matches_normalized_item_search_text,
+        ) as active_matcher,
+        patch.object(module, "_normalize_catalog_search_text", wraps=normalized_query_original) as active_norm,
+    ):
+        _changed, active_texts = run_editor(
+            active_rule,
+            list_query="order",
+            selected_capture=active_capture,
+        )
+    _expect(
+        active_capture == [[9201, 9202, 9201]]
+        and active_matcher.call_count == 5
+        and active_norm.call_count == 1
+        and any("3 of 5 kept model(s) shown." in text for text in active_texts),
+        f"Active selected query must normalize once, traverse once and reuse the visible count: "
+        f"captured={active_capture!r}, matcher={active_matcher.call_count}, normalize={active_norm.call_count}, "
+        f"texts={active_texts!r}",
+    )
+
+    removal_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Removal Query",
+        blacklist_model_ids=[9201, 9202, 9201],
+    )
+    query_widget.sell_blacklist_list_search_cache[0] = "order"
+    removal_capture: list[list[int]] = []
+    with patch.object(
+        query_widget,
+        "_model_id_matches_normalized_item_search_text",
+        wraps=query_widget._model_id_matches_normalized_item_search_text,
+    ) as removal_matcher:
+        _changed, removal_texts = run_editor(
+            removal_rule,
+            list_query="order",
+            selected_return=9201,
+            selected_capture=removal_capture,
+        )
+    _expect(
+        removal_capture == [[9201, 9202, 9201]]
+        and removal_rule.blacklist_model_ids == [9202]
+        and any("1 of 1 kept model(s) shown." in text for text in removal_texts)
+        and removal_matcher.call_count == 4,
+        f"Same-frame removal must recompute count from the updated rule list: "
+        f"rule={removal_rule.blacklist_model_ids!r}, captured={removal_capture!r}, "
+        f"matcher={removal_matcher.call_count}, texts={removal_texts!r}",
+    )
+
+    clear_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Clear Query",
+        blacklist_model_ids=[9201, 9202],
+    )
+    query_widget.sell_blacklist_list_search_cache[0] = ""
+    clear_capture: list[list[int]] = []
+    _changed, clear_texts = run_editor(
+        clear_rule,
+        list_query="",
+        selected_capture=clear_capture,
+        confirm_result=lambda label: label.startswith("Clear Kept Models"),
+    )
+    _expect(
+        clear_rule.blacklist_model_ids == []
+        and clear_capture == [[]]
+        and any("Cleared all kept models." in text for text in clear_texts),
+        f"Same-frame Clear must remain immediate: rule={clear_rule.blacklist_model_ids!r}, "
+        f"captured={clear_capture!r}, texts={clear_texts!r}",
+    )
+
+    import_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Import Query",
+        blacklist_model_ids=[9201],
+    )
+    import_capture: list[list[int]] = []
+    _changed, import_texts = run_editor(
+        import_rule,
+        list_query="",
+        clipboard_text="9202, bad, 9203, 9202",
+        selected_capture=import_capture,
+        confirm_result=lambda label: label.startswith("Import From Clipboard"),
+    )
+    _expect(
+        import_rule.blacklist_model_ids == [9201, 9202, 9203]
+        and import_capture == [[9201, 9202, 9203]]
+        and any("Imported 2 model ID(s)." in text for text in import_texts)
+        and any("Ignored 1 invalid token(s)." in text for text in import_texts),
+        f"Same-frame clipboard Import must remain immediate and informative: "
+        f"rule={import_rule.blacklist_model_ids!r}, captured={import_capture!r}, texts={import_texts!r}",
+    )
+
+    add_all_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Add All Query",
+        blacklist_model_ids=[9201],
+    )
+    add_all_rule_calls: list[tuple[int, int]] = []
+    _changed, _add_all_texts = run_editor(
+        add_all_rule,
+        add_query="order",
+        search_results=(
+            0,
+            None,
+            {"query": "order", "item_results": 2, "alias_groups": 0, "catalog_empty": False},
+            [9203, 9202],
+        ),
+        add_all_clicked=True,
+        add_all_calls=add_all_rule_calls,
+    )
+    _expect(
+        add_all_rule.blacklist_model_ids == [9201, 9203, 9202] and add_all_rule_calls[-1] == (2, 2),
+        f"Add All must remain live and immediate: rule={add_all_rule.blacklist_model_ids!r}, "
+        f"calls={add_all_rule_calls!r}",
+    )
+
+    single_add_rule = module.SellRule(
+        enabled=True,
+        kind=module.SELL_KIND_WEAPONS,
+        name="Single Add Query",
+        blacklist_model_ids=[9201],
+    )
+    _changed, _single_add_texts = run_editor(
+        single_add_rule,
+        add_query="order",
+        search_results=(
+            9202,
+            None,
+            {"query": "order", "item_results": 2, "alias_groups": 0, "catalog_empty": False},
+            [],
+        ),
+    )
+    _expect(
+        single_add_rule.blacklist_model_ids == [9201, 9202],
+        f"Single add must remain live and immediate: {single_add_rule.blacklist_model_ids!r}",
+    )
+
+    query_widget.catalog_alias_to_model_ids = {"order variants": [9201, 9202, 9203]}
+    query_widget.catalog_alias_display_names = {"order variants": "Order Variants"}
+    confirm_labels: list[str] = []
+    selectable_calls: list[str] = []
+    kept_badges: list[tuple[str, object]] = []
+    kept_text: list[str] = []
+    with (
+        patch.object(
+            query_widget,
+            "_draw_confirm_destructive_button",
+            side_effect=lambda label, **_kwargs: confirm_labels.append(str(label)) or False,
+        ),
+        patch.object(
+            query_widget,
+            "_draw_colored_selectable",
+            side_effect=lambda label, _color, item_id: selectable_calls.append(f"{label}|{item_id}") or False,
+        ),
+        patch.object(
+            query_widget,
+            "_draw_inline_badge",
+            side_effect=lambda label, color: kept_badges.append((str(label), color)),
+        ),
+        patch.object(imgui, "begin_child", lambda *_args, **_kwargs: True, create=True),
+        patch.object(imgui, "end_child", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "separator", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "same_line", lambda *_args, **_kwargs: None, create=True),
+        patch.object(imgui, "text_colored", lambda text, _color: kept_text.append(str(text)), create=True),
+        patch.object(imgui, "text_wrapped", lambda *_args, **_kwargs: None, create=True),
+        patch.object(module.GLOBAL_CACHE, "Item", native_name_failure, create=True),
+    ):
+        picked, picked_group, search_debug, visible_ids = query_widget._draw_blacklist_search_results(
+            "combined_alias",
+            "order",
+            [cast(Any, "ignored-when-precomputed")],
+            existing_model_id_set={9201},
+            entry_predicate=query_widget._catalog_entry_matches_weapon_blacklist,
+            equipment_rule_kind=module.SELL_KIND_WEAPONS,
+            equipment_cache_scope="weapon_blacklist",
+        )
+    _expect(
+        picked == 0
+        and picked_group is None
+        and visible_ids == [9201, 9202]
+        and any(label.startswith("Add all matching variants: Order Variants (2 models)") for label in confirm_labels)
+        and kept_badges == [("Already kept", module.UI_COLOR_MUTED)]
+        and len(selectable_calls) == 1
+        and selectable_calls[0].endswith("|combined_alias_9202")
+        and len(kept_text) == 1
+        and bool(query_widget._equipment_search_result_cache),
+        f"Precomputed membership, alias groups, Already-kept and R1 search cache parity failed: "
+        f"picked={picked}, group={picked_group!r}, debug={search_debug!r}, visible={visible_ids!r}, "
+        f"confirms={confirm_labels!r}, badges={kept_badges!r}, selects={selectable_calls!r}, kept={kept_text!r}",
+    )
+
+    # Alias candidate cache: bounded LRU, live resolution, invalidation and failure finally behavior.
+    class CountingAliasMap(dict[str, list[int]]):
+        def __init__(self, values: dict[str, list[int]]) -> None:
+            super().__init__(values)
+            self.iterations = 0
+
+        def __iter__(self):
+            self.iterations += 1
+            return super().__iter__()
+
+    alias_widget = _make_widget(module)
+    alias_widget.catalog_by_model_id = {
+        model_id: {"model_id": model_id, "name": f"Model {model_id}"} for model_id in range(1, 7)
+    }
+    alias_map = CountingAliasMap(
+        {
+            "shared": [1, 2, 3],
+            "shared blade": [1, 2, 3, 4],
+            "shared solo": [5],
+            "my shared": [1, 2],
+        }
+    )
+    alias_widget.catalog_alias_to_model_ids = alias_map
+    alias_widget.catalog_alias_display_names = {
+        "shared": "Shared",
+        "shared blade": "Shared Blade",
+        "shared solo": "Shared Solo",
+        "my shared": "My Shared",
+    }
+    accepted_predicate_calls: list[int] = []
+
+    def accept_alias_row(row: dict[str, object]) -> bool:
+        accepted_predicate_calls.append(int(cast(Any, row["model_id"])))
+        return True
+
+    first_alias_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[4],
+        entry_predicate=accept_alias_row,
+        limit=10,
+    )
+    _expect(
+        alias_map.iterations == 1
+        and [entry["alias"] for entry in first_alias_results] == ["shared", "shared blade", "my shared"]
+        and accepted_predicate_calls == [1, 2, 3, 1, 2, 3, 1, 2],
+        f"Alias cold search scan/order/predicate contract changed: iterations={alias_map.iterations}, "
+        f"results={first_alias_results!r}, predicates={accepted_predicate_calls!r}",
+    )
+    accepted_predicate_calls.clear()
+    alias_widget.catalog_alias_display_names["shared"] = "Renamed Shared"
+    second_alias_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[3, 4],
+        entry_predicate=accept_alias_row,
+        limit=10,
+    )
+    _expect(
+        alias_map.iterations == 1
+        and [entry["alias"] for entry in second_alias_results] == ["shared", "shared blade", "my shared"]
+        and second_alias_results[0]["display_name"] == "Renamed Shared"
+        and second_alias_results[0]["model_ids"] == [1, 2],
+        f"Alias warm cache must keep exclusions, membership and names live: iterations={alias_map.iterations}, "
+        f"results={second_alias_results!r}",
+    )
+    second_alias_results[0]["model_ids"].append(99)
+    third_alias_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[3, 4],
+        entry_predicate=accept_alias_row,
+        limit=10,
+    )
+    _expect(
+        third_alias_results[0]["model_ids"] == [1, 2] and third_alias_results[0] is not second_alias_results[0],
+        f"Alias search must return fresh model lists and result dictionaries: {third_alias_results!r}",
+    )
+
+    alias_map["shared"] = [2, 3, 5]
+    replaced_list_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[],
+        entry_predicate=accept_alias_row,
+        limit=10,
+    )
+    _expect(
+        alias_map.iterations == 1
+        and replaced_list_results[0]
+        == {
+            "alias": "shared",
+            "display_name": "Renamed Shared",
+            "model_ids": [2, 3, 5],
+        },
+        f"Alias warm hit must resolve a replaced current model list: {replaced_list_results!r}",
+    )
+
+    alias_map["shared solo"].append(6)
+    grown_list_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[],
+        entry_predicate=accept_alias_row,
+        limit=10,
+    )
+    solo_groups = [entry for entry in grown_list_results if entry["alias"] == "shared solo"]
+    _expect(
+        solo_groups
+        == [
+            {
+                "alias": "shared solo",
+                "display_name": "Shared Solo",
+                "model_ids": [5, 6],
+            }
+        ],
+        f"Alias list-length checks must remain live for a warm candidate: {grown_list_results!r}",
+    )
+
+    predicate_fault = ValueError("alias predicate fault")
+
+    def faulty_alias_predicate(_row: dict[str, object]) -> bool:
+        raise predicate_fault
+
+    try:
+        alias_widget._search_catalog_alias_groups(
+            "shared",
+            exclude_model_ids=[],
+            entry_predicate=faulty_alias_predicate,
+            limit=10,
+        )
+    except ValueError as exc:
+        _expect(exc is predicate_fault, "Alias predicate must propagate the original exception object.")
+    else:
+        raise AssertionError("Alias predicate exception was swallowed.")
+
+    class _UncoercibleLimit:
+        def __int__(self) -> int:
+            raise AssertionError("Alias search coerced its limit unexpectedly.")
+
+    _expect(
+        alias_widget._search_catalog_alias_groups(
+            " ",
+            exclude_model_ids=[1, 2],
+            entry_predicate=faulty_alias_predicate,
+            limit=cast(Any, _UncoercibleLimit()),
+        )
+        == [],
+        "Alias empty query must stop before dedupe, predicate and limit coercion.",
+    )
+    limited_alias_results = alias_widget._search_catalog_alias_groups(
+        "shared",
+        exclude_model_ids=[],
+        entry_predicate=accept_alias_row,
+        limit=1,
+    )
+    _expect(len(limited_alias_results) == 1, "Alias result limit contract changed.")
+    try:
+        alias_widget._search_catalog_alias_groups(
+            "shared",
+            exclude_model_ids=[],
+            entry_predicate=accept_alias_row,
+            limit=cast(Any, _UncoercibleLimit()),
+        )
+    except AssertionError as exc:
+        _expect("limit" in str(exc), f"Unexpected nonempty limit diagnostic: {exc}")
+    else:
+        raise AssertionError("Non-empty alias search must coerce/preserve its result limit behavior.")
+    cached_alias_values = list(alias_widget._catalog_session._catalog_alias_group_search_cache.values())
+    _expect(
+        cached_alias_values
+        and all(
+            isinstance(candidates, tuple) and all(isinstance(alias, str) for alias in candidates)
+            for candidates in cached_alias_values
+        ),
+        "Alias candidate cache must store alias-key strings only.",
+    )
+
+    lru_widget = _make_widget(module)
+    lru_widget.catalog_by_model_id = {
+        1: {"model_id": 1, "name": "One"},
+        2: {"model_id": 2, "name": "Two"},
+    }
+    lru_map = CountingAliasMap({f"token{index:02d}": [1, 2] for index in range(40)})
+    lru_widget.catalog_alias_to_model_ids = lru_map
+    lru_widget.catalog_alias_display_names = {}
+    lru_session = lru_widget._catalog_session
+    for index in range(32):
+        lru_widget._search_catalog_alias_groups(f"token{index:02d}", exclude_model_ids=[])
+    _expect(
+        len(lru_session._catalog_alias_group_search_cache) == 32,
+        f"Alias cache capacity must be exactly 32: {len(lru_session._catalog_alias_group_search_cache)}",
+    )
+    lru_widget._search_catalog_alias_groups("token01", exclude_model_ids=[])
+    lru_widget._search_catalog_alias_groups("token32", exclude_model_ids=[])
+    lru_keys = tuple(key[1] for key in lru_session._catalog_alias_group_search_cache)
+    _expect(
+        len(lru_keys) == 32
+        and "token00" not in lru_keys
+        and "token01" in lru_keys
+        and lru_keys[-2:] == ("token01", "token32"),
+        f"Alias candidate LRU eviction order changed: {lru_keys!r}",
+    )
+
+    alias_session = alias_widget._catalog_session
+    alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    alias_session.clear_ranked_search_caches()
+    _expect(
+        alias_session._catalog_alias_group_search_cache == {},
+        "clear_ranked_search_caches must also clear alias candidates.",
+    )
+    alias_widget.catalog_loaded = True
+    alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    generation_before_mutation = alias_widget._catalog_generation
+    alias_session.invalidate_ranked_search_caches_for_catalog_mutation()
+    _expect(
+        alias_widget._catalog_generation == generation_before_mutation + 1
+        and alias_session._catalog_alias_group_search_cache == {},
+        "Catalog mutation invalidation must clear alias candidates and preserve generation semantics.",
+    )
+
+    alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    replacement_alias_map = CountingAliasMap({"shared replacement": [2, 3]})
+    alias_widget.catalog_alias_to_model_ids = replacement_alias_map
+    alias_widget.catalog_alias_display_names = {"shared replacement": "Shared Replacement"}
+    replaced_map_results = alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    _expect(
+        replaced_map_results
+        == [
+            {
+                "alias": "shared replacement",
+                "display_name": "Shared Replacement",
+                "model_ids": [2, 3],
+            }
+        ]
+        and replacement_alias_map.iterations == 1,
+        f"Alias-map identity replacement must clear candidate state: {replaced_map_results!r}",
+    )
+    replacement_alias_map["shared extra"] = [2, 3]
+    length_change_results = alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    _expect(
+        {entry["alias"] for entry in length_change_results} == {"shared replacement", "shared extra"},
+        f"Alias-map length changes must clear candidates: {length_change_results!r}",
+    )
+    generation_before_alias_cache = alias_widget._catalog_generation
+    alias_widget._catalog_generation = generation_before_alias_cache + 1
+    alias_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    _expect(
+        alias_session._catalog_alias_group_search_cache
+        and all(key[0] == generation_before_alias_cache + 1 for key in alias_session._catalog_alias_group_search_cache),
+        "Generation rollover must clear alias candidates before re-keying.",
+    )
+
+    rebuild_widget = _make_widget(module)
+    rebuild_widget.catalog_by_model_id = {
+        1: {"model_id": 1, "name": "One"},
+        2: {"model_id": 2, "name": "Two"},
+    }
+    rebuild_widget.catalog_alias_to_model_ids = {"shared": [1, 2]}
+    rebuild_widget.catalog_alias_display_names = {"shared": "Shared"}
+    rebuild_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    rebuild_failure = RuntimeError("alias rebuild failed")
+    rebuild_widget._get_catalog_loader = lambda: SimpleNamespace(
+        rebuild_catalog_alias_index=lambda _target: (_ for _ in ()).throw(rebuild_failure)
+    )
+    _expect_raises(
+        RuntimeError,
+        lambda: rebuild_widget._rebuild_catalog_alias_index(),
+        "Alias rebuild failure must propagate.",
+    )
+    _expect(
+        rebuild_widget._catalog_session._catalog_alias_group_search_cache == {},
+        "Alias rebuild failure must still clear alias candidates in finally.",
+    )
+
+    rebuild_widget.catalog_alias_to_model_ids = {"shared": [1, 2]}
+    rebuild_widget.catalog_alias_display_names = {"shared": "Shared"}
+    rebuild_widget._search_catalog_alias_groups("shared", exclude_model_ids=[])
+    generation_before_alias_rebuild = rebuild_widget._catalog_generation
+    same_signature_aliases = {"renamed shared": [1, 2]}
+    rebuild_widget._get_catalog_loader = lambda: SimpleNamespace(
+        rebuild_catalog_alias_index=lambda _target: (
+            same_signature_aliases,
+            {"renamed shared": "Renamed Shared"},
+        )
+    )
+    rebuild_widget._rebuild_catalog_alias_index()
+    _expect(
+        rebuild_widget._catalog_generation == generation_before_alias_rebuild
+        and rebuild_widget._catalog_session._catalog_alias_group_search_cache == {}
+        and rebuild_widget.catalog_alias_to_model_ids is same_signature_aliases,
+        "Unchanged-signature alias rebuild must still clear candidates without churning generation.",
+    )
+    _expect(
+        rebuild_widget._search_catalog_alias_groups("renamed shared", exclude_model_ids=[])
+        == [
+            {
+                "alias": "renamed shared",
+                "display_name": "Renamed Shared",
+                "model_ids": [1, 2],
+            }
+        ],
+        "New alias keys must be searchable immediately after alias-index rebuild.",
+    )
+
+    load_widget = _make_widget(module)
+    load_widget.catalog_by_model_id = {1: {"model_id": 1, "name": "One"}, 2: {"model_id": 2, "name": "Two"}}
+    load_widget.catalog_alias_to_model_ids = {"old loaded": [1, 2]}
+    load_widget.catalog_alias_display_names = {"old loaded": "Old Loaded"}
+    load_widget._search_catalog_alias_groups("old loaded", exclude_model_ids=[])
+    load_result = module.CatalogLoadResult(
+        catalog_by_model_id={1: {"model_id": 1, "name": "One"}, 2: {"model_id": 2, "name": "Two"}},
+        exact_catalog_by_item_key={},
+        exact_catalog_untyped_by_model_id={},
+        catalog_alias_to_model_ids={"loaded alias": [1, 2]},
+        catalog_alias_display_names={"loaded alias": "Loaded Alias"},
+    )
+    load_widget._get_catalog_loader = lambda: SimpleNamespace(load=lambda: load_result)
+    load_widget._load_catalog()
+    _expect(
+        load_widget._catalog_session._catalog_alias_group_search_cache == {}
+        and load_widget._search_catalog_alias_groups("loaded alias", exclude_model_ids=[])
+        == [
+            {
+                "alias": "loaded alias",
+                "display_name": "Loaded Alias",
+                "model_ids": [1, 2],
+            }
+        ],
+        "Full catalog load must clear alias candidates before publishing new searchable alias keys.",
     )
 
 
