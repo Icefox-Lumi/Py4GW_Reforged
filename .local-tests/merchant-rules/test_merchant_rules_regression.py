@@ -101162,6 +101162,45 @@ _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3 = (
 )
 
 
+_MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4 = (
+    'c-rM!TX&*L7XB}Joqpirjd_bEAlk8`Cfv^I2e}ADP}Wgn^sM>s^HmifD5%Lw&&xcpx&uYkzJB}L8~?eR|GkRu{{0u<YDv7%`El3r'
+    '_@?M_Euk$qJm+z3*KP7VKX-Yt<+?3ia@+HU#B~}C$KyLQuHEEBPMV9h*XXnxeDm)2kGpj;TduL`UmdIyr5_!>&9z%U?uOI*&2!l0'
+    'T%)_Tv`uIW()wqwyO`-CP8XuB+uQkWU)$M=X3z8{hi8es9IsUc&t%@k-v_rpaDVySQ0?9O?CK^~*xlOV*q<3AtRHcv-h8vB!QM37'
+    '`OKI^w(+!9d%+sd$)4=|=^`ob!!9S*@O-dUAFaUdk0PvZ&!;=z3I_`d??bM@Ribx0?1rZ9_?|EbEM7{iK9|31>0{s4<+T+{dt28Q'
+    'YJapQ@>z<^nNxMt3y<e9`9^bd8O<Hx<K2B&VO{j*${VJ8f5JP;N0iy;XqSm=Oz$PNzmXostD_Ez_3nh-2+#N46zjrn(GIQB+N1sQ'
+    '_0GQg%NCkZm2K$NA4Krc9{Vb${&BEi8&BlmBQvxV?Eu?sO=FVSLc=#>c?tPoC!DWOr2O3&Hc=j7qv+s3FKgdD*owrdinfJ+n`)I`'
+    'h;4e%H(m2Hb|bgvhwQ$ZAVy+b2iONP$Xio*U0JY|vs^&7Nn(m)tkKqv@akKF#z98T34>Jcov$vbk3!g%>OUNx%Rp_Y!PgaX9G`uI'
+    'EOEqHIuDy&mdDnmg{6Oxb^h}-^I>yo8RL~2^Y8G-+7P0J8ZHnw=4pQ9=h1lUEqsgmvy1m9f!m+#hnbGO`>=4<MVTB!3$SnE_7~?e'
+    'EoB~ObFfwOJ7g-Hb=hw?XLw&1&y%L3yslUrK_=tLw__5E$hW$86ltI3^mFficb-$Je?&El+ke3pG!GE(Eo*#fUnb8no<1RylE;nz'
+    '{J{B7_t(!U_?5)%K~<WNm*Q>-rwVvM@MU8QkWZ$$(0QI-wt?G^cJS?otIJ#91LsXYW9LH5JnSU(;l4tyMXT=oKZ57f&YW)<R)QQO'
+    '`5o5aYKm*oHucTH5C%;{q_OkIWoEJ0ZPS1848GnYm$(@)3AU}3+f}rU!%Ly3NmPEF$~$pY#MJN@W5BW_#z4lRe@i~f^^qrgSAShs'
+    '*aG!gC9<UNbrF-MZ-|4))F*Sx2m(`_%t<{-*CSuGwH5AYjUng%3RAAY^0Gza3c2(1rIB+AGnU@%QVmVH1@1ZGWN*Bz%C#9Xq_LaU'
+    'u(KQ~#y7RqkkwGeM{o|y%hW$<uAJh>Z9L?DSGcNcE&OWrvY6v}2m71xtM4e%0r``-_&<@!(%r~eK9zkBZ1qm`XE_*c@cth9j=fjd'
+    'DhB@IZx0w&5j!*<fpz7z(`FC%SDCM1`&eC2o3yig^QoFt>_>2aZVD3i(HgA&quzo?xqX%HM{F@c4ISre)V2E9e7ED*q$Ve+Z%jd6'
+    '+ln08z(7)i4Po?-S`vBvaq=1N^VB<Dx8&zhmu_GRqsS3Q1W!rK@OCT<rXH<LeE@!{R`>$C%hDU_9EY6XhP_3_8VQ_8+r#z?L&)Q<'
+    '(r(vkIr9y*O8}iBCz2>O5F9A*7NR5acR=NW{9DTyFupmx=!;`LBs`Yn$iCT!zh7oX5>@L)^`|lrxm=Q8)v}O%24o%Lf=8ZS<p-=5'
+    'jRITw2+a5+8djV&tjZ6j%O2<PPTcS(u}pZ~8g=S;-NKDoP1%@CUf<M5Z-}J>!5301T@q8VoTM>Zi`%DmL2gmJPWN3^`kB}+jzSkc'
+    'J6TV1xxl@Mk8*x`$j<@}zr@nknpXI%KL}i&+0ogT{5)Xy{Bmp{H%vj>AwOhKL4Nd8d%*^X`M1wwC9o!*AkVN*EF(9iEt8>Jz@F}#'
+    'Eux<EQfwfY8Eb)sUd$69kI0qnP56D!uh2E+RKnnZ91tu$tywtZv@TTmkKn+&xrEM3E3#xMt2w^<!sT_Y<~`0cy3vr;nTkBT&bLUM'
+    ')#v-}luIUm$PbiHF%D6MiHv&!dt+N1Y`}5O{gV11<qC-h?5V2Rh3Awjr@ePo{C*bmS^X{K_OIoJ-kVRa<9uDOl5&hP9^DpGX>1Ve'
+    'A0*~d<19`3%04Ifva9SbsBJId$yvWt#ofORPknao1pb!^_q`lDN?BH#clEkll)JXy%yOgdIrOXR3lMKL^#}P?w_g=b6|P%23*lE&'
+    'f+MeKyz~~5SF#1M_at!yc?k@N5KAI(X9Z4w?d+`AAo#m=ANY2?y>UhzFY7I;Y?fT}?{iq-ATOWK{o$wMaO|Jkjn=!!>OZCLGE7SC'
+    'e;{1wj2i>XoR|k!f!wqYtLUeSYc%wIx_lt=p`IVm@5etQX-o0|df_}Rt5Z}qI;)B!_|d;o&nx0F>vbOZtbVO8a=#b8zyr(smAT51'
+    'yW6x6m)FEL))z3l_&)714b;5yOqtE0v@|X$fBuN<FgWXtD`Y&u$%fBnf6@OPZZPiArE_;ygOMkKv?23sS9xt+&5i5$5fP3Eo^?RZ'
+    'm3?+H3pvJg?Vd@MErzFkE_6W7@37y3><K@wEPeF1#b&T9-pVn-dRUU%<zD5aM<%?Q_8i2HHT?>WuQ!~La)%(_yRtW_>*-55*bJQh'
+    'Xhmlc)1$1zd}dMAhkc%--^iuF4Z#t?0Vxkm=Ltm_$qcTHuNJuKM^wwzFMlICwLw0g|DWp6cLUVSdTzpWIDj|q93gmj<*cV?H6p*?'
+    '%Vz&{=3fyHBh;zxVFujFx$pEW4z?slhrI!<Jy-WB_6y-9nJW5<8}`n6*_5y6&r082$oI3f&#(L@k?S_ezJp!TJFRVM&HU(oRfn_r'
+    '9I)i4PkmD;=nfzD9;LjV-Z0BA>dETq7tc;(Bkw!e-<Q4zupXl}F1~7mQfvj8&)5u2MxJSV##y*e%XVAeQ~Zu|v~96JNWastnp0Ij'
+    'zB)7N1?ZQ{wI=PC3%S*eiEPE1YoX4<M&NrIYNCr+_Wd!P4d?UCuzCiDGhiozU064_h4uQp)-j$*XXizXlfRK)R$yH%*DTaA@JuP6'
+    'FW1J`kyAhG$N$&W{rWlKsa>SMzgjO&?M~)S4&u9}hMn3yo2!xBIOC>YmFcFw=J9-vmwtaZatQkUHuH6Nf!Z5b;M-R9tp8NEx0#~7'
+    '%>->h@L%f>c<UP1rg+J|59jxoOj(YXY;6ibWD1)rJw!d;XL<Xry!!%=uk8((J#Lz>(YmXow&`z5_QUg|kI2j!`8w-$+vWb{Ixkn3'
+    '#ou{Qe<Wl-aIOXEOHcEs0@nyGUzvBOHknr07`)=7pL4;9EW-Ja8?J7}Gs6c~-G{1wt$*9y(!bU051+iP^Zv%x!Tt3K`lUzMRz6hN'
+    'KgIKM472(4U~dZp^z<@!sh>%IXX01k0pm<TUEg}sZ-DX{Z*70reRY=FH}|Qvb-zAWDljbj9-imJOOk&ZC;SApX-9syGSh)~#O4A|'
+    'z8iDalyUfMuFv*swvXTcwYei|u@y%RGOM}!{rkt=X2pJ1*OprRk2_xCMBeMnnqsp(^BSVdiye0+%;!>*@621C+h}nT{o$SHwq|y_'
+    '=}GfOv%`C?*Abjf=kE7^{tE%k0Ui'
+)
+
+
 def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from base64 import b64decode
     from base64 import b85decode
@@ -101170,6 +101209,7 @@ def _mr_storage_transfer_confirmation_widget_inverse(raw: bytes) -> bytes:
     from zlib import decompress
 
     payloads = (
+        _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V4,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V3,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD_V2,
         _MR_STORAGE_TRANSFER_CONFIRMATION_R2_WIDGET_PAYLOAD,
@@ -103001,12 +103041,18 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
         def get_bag_snapshot(self, bag_id: int) -> Any:
             if self.disable_get_bag:
                 return None
+
+            def entry_value(entry: Any, name: str) -> Any:
+                if isinstance(entry, dict):
+                    return entry.get(name)
+                return getattr(entry, name, None)
+
             items = [
                 {
-                    "item_id": int(entry.item_id),
-                    "slot": int(entry.slot),
-                    "model_id": int(entry.model_id),
-                    "quantity": int(entry.quantity),
+                    "item_id": entry_value(entry, "item_id"),
+                    "slot": entry_value(entry, "slot"),
+                    "model_id": entry_value(entry, "model_id"),
+                    "quantity": entry_value(entry, "quantity"),
                 }
                 for entry in self.bags.get(bag_id, {}).values()
             ]
@@ -103276,6 +103322,7 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
                 self._world.events.append("unrelated")
 
         with observer_environment(apply_move=True) as env:
+            env.world.add(1, 5, 0, 0, 0)
             env.manager.AddAction("ACTION", _UnnamedAction(env.world))
             generator = env.widget._execute_storage_transfers(
                 [withdrawal_transfer()],
@@ -103527,6 +103574,24 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
             )
 
         with observer_environment(apply_move=False) as env:
+            original_get_bag = env.pyinventory.get_bag
+
+            def install_bag_apis(first_items: list[Any], snapshot_items: list[Any]) -> None:
+                first_objects = [
+                    types.SimpleNamespace(**entry) if isinstance(entry, dict) else entry for entry in first_items
+                ]
+                env.world.pending_get_items[1] = [first_objects]
+                env.world.bag_count_overrides[1] = (len(first_items), len(first_items))
+                env.pyinventory.get_bag = lambda bag_id, items=snapshot_items: {
+                    **original_get_bag(bag_id),
+                    "items": items,
+                }
+
+            def clear_bag_apis() -> None:
+                env.world.pending_get_items.pop(1, None)
+                env.world.bag_count_overrides.pop(1, None)
+                env.pyinventory.get_bag = original_get_bag
+
             snapshot = env.widget._snapshot_storage_action_queue()
             _expect(
                 snapshot is not None and snapshot.observed and snapshot.empty and snapshot.names == (),
@@ -103588,24 +103653,150 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
             env.manager.ResetQueue("ACTION")
             snapshot = env.widget._snapshot_storage_action_queue()
             env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
-            valid_probe = env.world.get_items(1)[0]
-            env.world.pending_get_items[1] = [
-                [
-                    valid_probe,
-                    types.SimpleNamespace(slot=1, item_id=0, model_id=0, quantity=0),
-                ]
-            ]
-            malformed_observation = env.widget._capture_pending_storage_destination(
+            env.world.add(1, 1, 0, 0, 0)
+            opaque_assignment = env.widget._capture_pending_storage_destination(
                 snapshot,
                 900,
                 222,
                 5,
                 module.STORAGE_TRANSFER_WITHDRAW,
             )
+            opaque_target_observed, _model_id, _quantity, _container_item, opaque_target_reason = (
+                env.widget._read_exact_bag_slot(1, 1)
+            )
+            env.world.bags[1].pop(1, None)
             _expect(
-                not malformed_observation.observed
-                and "malformed item evidence" in malformed_observation.reason,
-                f"Malformed entries anywhere in a bag observation must fail closed: {malformed_observation!r}",
+                opaque_assignment.observed
+                and opaque_assignment.before_quantities == (245,)
+                and not opaque_target_observed
+                and "target slot 1" in opaque_target_reason
+                and "malformed item identity" in opaque_target_reason
+                and "is empty" not in opaque_target_reason,
+                f"A non-target opaque entry must establish occupancy without breaking the target read, "
+                f"and the same opaque entry must not read as empty when targeted: "
+                f"assignment={opaque_assignment!r}, target_reason={opaque_target_reason!r}",
+            )
+
+            install_bag_apis(
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"slot": 1, "item_id": 901, "model_id": 333, "quantity": 7},
+                ],
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"slot": 1, "item_id": None, "model_id": None, "quantity": None},
+                ],
+            )
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            independent_opaque_assignment = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            clear_bag_apis()
+            _expect(
+                independent_opaque_assignment.observed and independent_opaque_assignment.before_quantities == (245,),
+                f"Independent APIs must corroborate occupied slots without requiring non-target identity: "
+                f"{independent_opaque_assignment!r}",
+            )
+
+            for field_name, invalid_value in (
+                ("item_id", 0),
+                ("model_id", None),
+                ("quantity", 0),
+            ):
+                install_bag_apis(
+                    [
+                        {
+                            "slot": 0,
+                            "item_id": 900,
+                            "model_id": 222,
+                            "quantity": 245,
+                            field_name: invalid_value,
+                        }
+                    ],
+                    [
+                        {
+                            "slot": 0,
+                            "item_id": 900,
+                            "model_id": 222,
+                            "quantity": 245,
+                            field_name: invalid_value,
+                        }
+                    ],
+                )
+                env.manager.ResetQueue("ACTION")
+                snapshot = env.widget._snapshot_storage_action_queue()
+                env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+                invalid_target = env.widget._capture_pending_storage_destination(
+                    snapshot,
+                    900,
+                    222,
+                    5,
+                    module.STORAGE_TRANSFER_WITHDRAW,
+                )
+                clear_bag_apis()
+                _expect(
+                    not invalid_target.observed
+                    and "target slot 0" in invalid_target.reason
+                    and "malformed item identity" in invalid_target.reason,
+                    f"An occupied target slot must reject invalid {field_name}: {invalid_target!r}",
+                )
+
+            install_bag_apis(
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"item_id": 901, "model_id": 333, "quantity": 7},
+                ],
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"item_id": 901, "model_id": 333, "quantity": 7},
+                ],
+            )
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            missing_slot_observation = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            clear_bag_apis()
+            _expect(
+                not missing_slot_observation.observed and "malformed slot index" in missing_slot_observation.reason,
+                f"A returned entry without a slot index must fail closed: {missing_slot_observation!r}",
+            )
+
+            install_bag_apis(
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"slot": 20, "item_id": 901, "model_id": 333, "quantity": 7},
+                ],
+                [
+                    {"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245},
+                    {"slot": 20, "item_id": 901, "model_id": 333, "quantity": 7},
+                ],
+            )
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            out_of_range_observation = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            clear_bag_apis()
+            _expect(
+                not out_of_range_observation.observed and "malformed slot index" in out_of_range_observation.reason,
+                f"An out-of-range returned slot must fail closed: {out_of_range_observation!r}",
             )
 
             env.manager.ResetQueue("ACTION")
@@ -103629,7 +103820,6 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
             env.manager.ResetQueue("ACTION")
             snapshot = env.widget._snapshot_storage_action_queue()
             env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
-            original_get_bag = env.pyinventory.get_bag
             env.pyinventory.get_bag = lambda bag_id: {
                 **original_get_bag(bag_id),
                 "items": [],
@@ -103646,6 +103836,47 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
                 not inconsistent_observation.observed
                 and "Bag.GetItems() and get_bag() entries disagree" in inconsistent_observation.reason,
                 f"Independent bag list disagreement must fail closed: {inconsistent_observation!r}",
+            )
+
+            install_bag_apis(
+                [{"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245}],
+                [{"slot": 1, "item_id": 901, "model_id": 222, "quantity": 5}],
+            )
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            slot_set_disagreement = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            clear_bag_apis()
+            _expect(
+                not slot_set_disagreement.observed
+                and "Bag.GetItems() and get_bag() entries disagree" in slot_set_disagreement.reason,
+                f"Independent APIs with different occupied slot sets must fail closed: {slot_set_disagreement!r}",
+            )
+
+            install_bag_apis(
+                [{"slot": 0, "item_id": 900, "model_id": 222, "quantity": 245}],
+                [{"slot": 0, "item_id": 900, "model_id": 223, "quantity": 245}],
+            )
+            env.manager.ResetQueue("ACTION")
+            snapshot = env.widget._snapshot_storage_action_queue()
+            env.manager.AddAction("ACTION", env.native_inventory.MoveItem, 900, 1, 0, 5)
+            target_disagreement = env.widget._capture_pending_storage_destination(
+                snapshot,
+                900,
+                222,
+                5,
+                module.STORAGE_TRANSFER_WITHDRAW,
+            )
+            clear_bag_apis()
+            _expect(
+                not target_disagreement.observed and "target slot 0 identity disagrees" in target_disagreement.reason,
+                f"Independent APIs with different target identity must fail closed: {target_disagreement!r}",
             )
 
             env.manager.ResetQueue("ACTION")
@@ -103720,6 +103951,8 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
             )
 
         with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bag_sizes[8] = 3
+            env.world.add(8, 2, 0, 0, 0)
             env.widget._is_live_material_item = lambda *_args, **_kwargs: False
             deposit = module.PlannedStorageTransfer(
                 direction=module.STORAGE_TRANSFER_DEPOSIT,
@@ -103753,6 +103986,8 @@ def _test_mr_storage_transfer_confirmation_observers(module: types.ModuleType) -
             )
 
         with observer_environment(apply_move=True, mode="deposit") as env:
+            env.world.bag_sizes[8] = 3
+            env.world.add(8, 2, 0, 0, 0)
             env.world.bags[6][0].quantity = 250
             deposit = module.PlannedStorageTransfer(
                 direction=module.STORAGE_TRANSFER_DEPOSIT,

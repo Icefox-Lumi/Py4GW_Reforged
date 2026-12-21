@@ -17782,33 +17782,41 @@ class MerchantRulesWidget:
         *,
         bag_id: int,
         bag_size: int,
-    ) -> tuple[bool, dict[int, tuple[int, int, int]], str]:
+        target_slot: int,
+    ) -> tuple[bool, dict[int, tuple[int, int, int] | None], str]:
         if not isinstance(raw_items, (list, tuple)):
             return False, {}, f"destination bag {bag_id} returned malformed slot data"
-        items_by_slot: dict[int, tuple[int, int, int]] = {}
+        entries_by_slot: dict[int, tuple[int, int, int] | None] = {}
         for entry in raw_items:
             if entry is None:
                 return False, {}, f"destination bag {bag_id} returned a missing slot entry"
             slot = entry.get("slot") if isinstance(entry, dict) else getattr(entry, "slot", None)
+            if type(slot) is not int or slot < 0 or slot >= bag_size:
+                return False, {}, f"destination bag {bag_id} returned malformed slot index"
+            if slot in entries_by_slot:
+                return False, {}, f"destination bag {bag_id} returned slot {slot} more than once"
+            if slot != target_slot:
+                # Keep occupancy only: unrelated identity and quantity cannot establish target safety.
+                entries_by_slot[slot] = None
+                continue
             item_id = entry.get("item_id") if isinstance(entry, dict) else getattr(entry, "item_id", None)
             model_id = entry.get("model_id") if isinstance(entry, dict) else getattr(entry, "model_id", None)
             quantity = entry.get("quantity") if isinstance(entry, dict) else getattr(entry, "quantity", None)
             if (
-                type(slot) is not int
-                or slot < 0
-                or slot >= bag_size
-                or type(item_id) is not int
+                type(item_id) is not int
                 or item_id <= 0
                 or type(model_id) is not int
                 or model_id <= 0
                 or type(quantity) is not int
                 or quantity <= 0
             ):
-                return False, {}, f"destination bag {bag_id} returned malformed item evidence"
-            if slot in items_by_slot:
-                return False, {}, f"destination bag {bag_id} returned slot {slot} more than once"
-            items_by_slot[slot] = (item_id, model_id, quantity)
-        return True, items_by_slot, ""
+                return (
+                    False,
+                    {},
+                    f"destination bag {bag_id} target slot {slot} returned malformed item identity",
+                )
+            entries_by_slot[slot] = (item_id, model_id, quantity)
+        return True, entries_by_slot, ""
 
     def _read_exact_bag_slot(self, bag_id: int, slot: int) -> tuple[bool, int, int, int, str]:
         if type(bag_id) is not int or type(slot) is not int or bag_id <= 0 or slot < 0:
@@ -17865,6 +17873,7 @@ class MerchantRulesWidget:
             raw_items,
             bag_id=bag_id,
             bag_size=bag_size,
+            target_slot=slot,
         )
         if not normalized:
             return False, 0, 0, 0, normalize_reason
@@ -17910,11 +17919,23 @@ class MerchantRulesWidget:
                 snapshot_items,
                 bag_id=bag_id,
                 bag_size=bag_size,
+                target_slot=slot,
             )
             if not independent_ok:
                 return False, 0, 0, 0, independent_reason
-            if independent_items != items_by_slot:
+            if independent_items.keys() != items_by_slot.keys():
                 return False, 0, 0, 0, (f"destination bag {bag_id} Bag.GetItems() and get_bag() entries disagree")
+            if independent_items.get(slot) != items_by_slot.get(slot):
+                return (
+                    False,
+                    0,
+                    0,
+                    0,
+                    (
+                        f"destination bag {bag_id} target slot {slot} identity disagrees between "
+                        "Bag.GetItems() and get_bag()"
+                    ),
+                )
             independent_checked = True
         if item_count != entry_count and not independent_checked:
             return (
@@ -17931,14 +17952,22 @@ class MerchantRulesWidget:
         evidence_suffix = ""
         if item_count < entry_count:
             evidence_suffix = f"; count metadata was {item_count} for {entry_count} corroborated entries"
-        entry = items_by_slot.get(slot)
-        if entry is None:
+        if slot not in items_by_slot:
             return (
                 True,
                 0,
                 0,
                 bag_container_item,
                 (f"destination slot {bag_id}:{slot} is empty in a complete bag observation{evidence_suffix}"),
+            )
+        entry = items_by_slot[slot]
+        if entry is None:
+            return (
+                False,
+                0,
+                0,
+                0,
+                f"destination bag {bag_id} target slot {slot} identity is unavailable",
             )
         _item_id, model_id, quantity = entry
         return (
