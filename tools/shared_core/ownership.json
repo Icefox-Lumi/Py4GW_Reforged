@@ -56,7 +56,8 @@
       "merchant_rules_protections_display_performance",
       "merchant_rules_protected_items_display_performance",
       "merchant_rules_combined_display_performance",
-      "merchant_rules_contextual_safe_labels"
+      "merchant_rules_contextual_safe_labels",
+      "merchant_rules_mr02_mr03_salvage_category_and_defaults"
     ],
     "release_status": "NOT_INTEGRATED_OR_VALIDATED",
     "meaning": "User approval applies only to approved_entries within their exact authority scopes; no whole-file, parent-group or unrelated authority is implied. For merchant_rules_feature, the CP10 approval covers only the selected profiles.py saved-session responsibility; the seven other listed paths and unrelated responsibilities remain UNAPPROVED. For CP28 only, entry 27 grants a narrow exception to the earlier CP10/CP13 limits for the specified pure salvage_options.py suitability decision. The other excluded paths and responsibilities retain their prior dispositions. CP29 extends entry 27 only for the classified profiles.py and weapon_mod_normalization.py slices and exact preview_text.py EDITS retirement, plus bounded coordinated scopes in entries 28, 36, 37, 38, 39, 41 and new merchant_rules_multibox_batch. All earlier limitations stand outside the exact CP29 slices. UPSTREAM-MAIN-2026-12-18-R1 separately approves only the exact pinned upstream adoption and conflict-resolution scopes in approval.upstream_main_adoption; all earlier limitations, all original PROPOSED/UNRESOLVED responsibilities, and all unrelated paths remain in force. Authority classification and operational approval remain separate. FULL-ALIGNMENT-2026-12-19-R1-DRAFT is a proposal pending independent review and explicit owner approval. It adds only the two missing messaging dependencies, the Restock producer/UI group, the narrow SharedMemory wrapper scope, the exact CORE reconciliation scopes, and deployment eligibility recorded in approval.full_alignment_20261219. merchant_rules_storage_transfer_confirmation separately approves only the exact four-path storage-transfer confirmation correction and its four narrow supersessions; all earlier clauses and all unrelated paths remain in force. All historical R1 clauses, original PROPOSED/UNRESOLVED responsibilities and unrelated paths remain in force except where a new exact scope is expressly stated. merchant_rules_catalog_exact_lookup_performance separately approves only the model-indexed exact lookup, its raw-row index lifecycle in catalog.py, and additive focused private regression coverage; all earlier clauses and all unrelated paths remain in force. merchant_rules_protections_display_performance separately approves only the display-string cache and Summary-only hub build gating in MerchantRules.py plus additive focused private regression coverage; all earlier clauses and all unrelated paths remain in force. merchant_rules_protected_items_display_performance separately approves only the bounded equipment-search and selected-ID display-order caches plus one-read broad protection badge set in MerchantRules.py and additive focused private regression coverage; offscreen clipping, Catalog/policy changes, TESTS, DLL/shared runtime, other widgets, settings, commits, pushes, deployment and live actions remain outside the grant. merchant_rules_combined_display_performance separately approves only the display-only Overview observation, bounded model-category cache, normalized selected-query matcher and bounded CatalogSession alias-candidate reuse in MerchantRules.py and catalog.py, plus one additive focused private-harness registration; all prior approvals, R1/R2/R3 contracts and unrelated exclusions remain in force.",
@@ -179,6 +180,17 @@
       "base_manifest_bytes": 516910,
       "base_manifest_sha256": "2c29144eda9a643e7478c5e3475589cf7bbb3658d6aa4c130b75a3118e1cd214",
       "base_manifest_blob": "dd822f0bb1cc33d8c73b964bd6e0722bfbe6217b",
+      "release_status": "NOT_INTEGRATED_OR_VALIDATED"
+    },
+    "merchant_rules_mr02_mr03_salvage_category_and_defaults": {
+      "record": "MR-02-MR-03-SALVAGE-CATEGORY-DEFAULTS-2026-12-21-R1",
+      "approved_by_user": true,
+      "authorization_source": "Explicit user approval in the active thread of CORE entry merchant_rules_mr02_mr03_salvage_category_and_defaults for the four-path MR-02/MR-03 scope in MR_03_02_OWNERSHIP_GATE_REPORT.md, bound to base manifest SHA-256 570e9c7b665d7aaadc781c71da4d36ca80581749a5bd98715216ee33f1981d36, and the focused implementation brief MR_03_02_APPROVED_FIX.txt (raw bytes 6938, SHA-256 a8db5a6d65fcef6c40fc6648291b144a0cd4c399bf5f1383c67f807d4ccd2f8f). The owner approved the focused MR-02/MR-03 safety behavior and the directly necessary minimum additive CORE ownership entry. This approval authorizes only the listed EDITS implementation, focused private regression coverage, and this CORE governance record; TESTS, staging, commits, pushes, deployment, and live actions remain excluded.",
+      "base_core_head": "5ccd70cf4011f2890e781ac949f1053749b50057",
+      "base_edits_head": "38edb3520decac53cc103abc68f08bc9a0ac8c67",
+      "base_manifest_bytes": 528011,
+      "base_manifest_sha256": "570e9c7b665d7aaadc781c71da4d36ca80581749a5bd98715216ee33f1981d36",
+      "base_manifest_blob": "57f5adaf12ad7cd2754a691d641d0540dd177b92",
       "release_status": "NOT_INTEGRATED_OR_VALIDATED"
     },
     "merchant_rules_inventory_evidence_cp1_cp2": {
@@ -2899,6 +2911,32 @@
         "Prove zero native item-name calls and retain the existing safe-label crash workaround. Keep CP9 and CP22 passing as baseline and verify no protection, keep, MR-05, transfer, crafting, purchase, timing, automatic-action or Destroy behavioral change.",
         "Add exactly one additive private-harness registration merchant_rules_contextual_safe_labels plus directly necessary successor inverse/lineage maintenance. Run the new case and related safe-label, catalog, protection, Destroy, CP9, CP22, MR-05, transfer, performance and inverse checks. Compare the full private harness against the identical clean baseline in the same isolated environment if feasible, report actual inherited failure names and confirm no new failures without claiming green.",
         "Run AST parsing, git diff --check, targeted strict typing/lint/format checks only without unrelated whole-file reformatting, and verify historical inverse recovers exact predecessor bytes without weakening assertions. Report final identities, exact dirty scope, call paths, before/after labels, limitations and no-behavior-change evidence, then stop ready for independent implementation review; owner performs live TESTS copy and non-destructive label check before manual commits."
+      ]
+    },
+    {
+      "id": "merchant_rules_mr02_mr03_salvage_category_and_defaults",
+      "paths": [
+        "Sources/icefox/MerchantRules/configuration.py",
+        "Sources/icefox/MerchantRules/planning.py",
+        "Widgets/Guild Wars/Items & Loot/MerchantRules.py",
+        ".local-tests/merchant-rules/test_merchant_rules_regression.py"
+      ],
+      "status": "APPROVED",
+      "category": "WIDGET_OWNED",
+      "proposed_owner": "Merchant Rules (Personal/Merchant-Rules)",
+      "authority_scope": "MR-02-MR-03-SALVAGE-CATEGORY-DEFAULTS-2026-12-21-R1, explicitly approved by the owner in the active thread for CORE entry merchant_rules_mr02_mr03_salvage_category_and_defaults using the four-path scope in MR_03_02_OWNERSHIP_GATE_REPORT.md. Bound to CORE Personal/Shared-Core HEAD 5ccd70cf4011f2890e781ac949f1053749b50057, EDITS Personal/Merchant-Rules HEAD 38edb3520decac53cc103abc68f08bc9a0ac8c67, base ownership.json 528011 bytes, SHA-256 570e9c7b665d7aaadc781c71da4d36ca80581749a5bd98715216ee33f1981d36, and Git blob 57f5adaf12ad7cd2754a691d641d0540dd177b92. Applies only in EDITS on Personal/Merchant-Rules and its privately tracked regression harness. In Sources/icefox/MerchantRules/configuration.py change only the fresh SalvageRule.enabled dataclass default from True to False while preserving explicit saved True/False, RuleNormalizer dictionary missing-key True compatibility, explicit enabled=True legacy migration when old selectors were active, disabled inventory-shortcut creation, empty default-profile salvage rules, and the transient explicitly enabled right-click request rule. In Sources/icefox/MerchantRules/planning.py make selected-and-matching category authorization mandatory in salvage_rule_has_selectors and SalvagePlanner.get_salvage_rule_filter_reason before rarity, exact-model, common-material-target, or Specific Upgrade target matching; preserve Materials and Specific Upgrade semantics after category authorization, rule order, kit/protection/slot/stack/execution policy, and reject categoryless or wrong-category configured rules. In Widgets/Guild Wars/Items & Loot/MerchantRules.py update only _build_explicit_salvage_request_rule so the separate user-confirmed right-click route carries explicit all-category authorization while preserving selected rarity, enabled explicit request, Materials mode, kit targeting, confirmations, protections, and execution safeguards; update _get_salvage_rule_summary so categoryless configured rules report not ready. Do not add any exception that lets an ordinary configured categoryless rule bypass configured-rule gating. In .local-tests/merchant-rules/test_merchant_rules_regression.py add focused MR-02/MR-03 regression coverage and only directly necessary intent-preserving fixture/expectation updates for existing cases that use categoryless configured rules as setup, preserving historical inverse/lineage coverage. Preserve rare-material classification unchanged pending conclusive native evidence. Do not modify automatic_triggers.py, salvage_execution.py, inventory_evidence.py, TESTS, shared runtime/DLL, other widgets, profiles/settings, commits, pushes, deployment, or live actions. This grant authorizes implementation and directly necessary offline verification only.",
+      "purpose": "Implement the approved MR-02 fresh salvage-rule default and MR-03 configured salvage category authorization while preserving historical profile semantics and the separate confirmed right-click salvage route.",
+      "dependent_widgets": [
+        "merchant_rules"
+      ],
+      "dependency_group": "merchant_rules_bundle",
+      "verification_requirements": [
+        "Verify fresh SalvageRule construction and the Add Salvage Rule UI path are disabled; preserve disabled inventory-shortcut creation; verify explicit saved True/False, omitted enabled compatibility, active legacy-selector migration, and roundtrip persistence without mass-rewriting profiles.",
+        "Verify categoryless configured rules match nothing in both Materials and Specific Upgrade modes across rarity-only, exact-model, common-material-target, and targeted-upgrade cases; verify selected categories constrain exact-model and targeted-upgrade matches and wrong categories do not match.",
+        "Verify Preview, manual execution, Execute planning/revalidation, claims/reservations, automatic trigger eligibility, UI readiness, and early-kit gating cannot use categoryless configured rules. Preserve all existing kit, confirmation, protection, unsalvageable, customized, unidentified, exact-slot, backend, stack-drain, and Specific Upgrade safeguards.",
+        "Verify the explicit two-click right-click route retains selected-rarity, Materials-mode, kit, confirmation, protection, and execution behavior through explicit all-category authorization, and prove a normal configured empty-category rule cannot acquire that route or bypass configured-rule gating.",
+        "Preserve current is_material versus is_rare_material classification unless conclusive evidence is available; document the unresolved native flag contract without broadening or excluding candidates.",
+        "Run focused offline private-harness cases plus directly necessary typing, lint, formatting, AST, and diff checks. Do not edit TESTS, deploy, stage, commit, push, or run live actions."
       ]
     }
   ]
