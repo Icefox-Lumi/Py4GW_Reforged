@@ -5013,6 +5013,9 @@ def salvage_rule_has_upgrade_targets(rule: object, *, normalizers: SelectorNorma
 
 
 def salvage_rule_has_selectors(rule: SalvageRule, *, normalizers: SelectorNormalizers) -> bool:
+    category_flags = normalizers.get_category_flags()(getattr(rule, "categories", {}))
+    if not any(bool(value) for value in category_flags.values()):
+        return False
     return bool(
         normalizers.get_dedupe_model_ids()(getattr(rule, "model_ids", []))
         or (
@@ -5021,7 +5024,7 @@ def salvage_rule_has_selectors(rule: SalvageRule, *, normalizers: SelectorNormal
             and normalizers.get_common_materials()(getattr(rule, "target_common_material_model_ids", []))
         )
         or any(bool(value) for value in normalizers.get_rarity_flags()(getattr(rule, "rarities", {})).values())
-        or any(bool(value) for value in normalizers.get_category_flags()(getattr(rule, "categories", {})).values())
+        or any(bool(value) for value in category_flags.values())
         or salvage_rule_has_upgrade_targets(rule, normalizers=normalizers)
     )
 
@@ -5568,6 +5571,11 @@ class SalvagePlanner[C: SalvageCandidateView, M: SalvageUpgradeMatchView, S: Sal
         if normalized_rule is None or not bool(normalized_rule.enabled):
             return ""
 
+        category_key = self.get_salvage_category_key_for_item(item)
+        category_matches = bool(normalized_rule.categories.get(category_key, False))
+        if not category_matches:
+            return ""
+
         is_targeted_specific_upgrade = _is_auto_exact_upgrade_salvage_option(
             normalized_rule.salvage_option
         ) and salvage_rule_has_upgrade_targets(normalized_rule, normalizers=self._normalizers)
@@ -5593,12 +5601,8 @@ class SalvagePlanner[C: SalvageCandidateView, M: SalvageUpgradeMatchView, S: Sal
                 base_reason = upgrade_target_reason
             else:
                 rarity_key = self._normalizers.get_rarity_key()(str(item.rarity or ""))
-                category_key = self.get_salvage_category_key_for_item(item)
                 rarity_matches = bool(normalized_rule.rarities.get(rarity_key, False))
-                category_matches = bool(normalized_rule.categories.get(category_key, False))
                 if rarity_filter_active and not rarity_matches:
-                    return ""
-                if category_filter_active and not category_matches:
                     return ""
                 if rarity_filter_active or category_filter_active:
                     reason_parts: list[str] = []

@@ -374,7 +374,7 @@ class DestroyRule:
 class SalvageRule:
     """Configure material or exact-upgrade salvage candidates and their required selectors."""
 
-    enabled: bool = True
+    enabled: bool = False
     model_ids: list[int] = field(default_factory=list)
     target_common_material_model_ids: list[int] = field(default_factory=list)
     rarities: dict[str, bool] = field(default_factory=dict)

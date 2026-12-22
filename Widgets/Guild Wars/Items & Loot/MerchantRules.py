@@ -9012,6 +9012,7 @@ class MerchantRulesWidget:
         return SalvageRule(
             enabled=True,
             rarities={key: key in safe_rarity_keys for key, _label in RARITY_OPTION_ORDER},
+            categories={key: True for key, _label in SALVAGE_CATEGORY_ORDER},
             salvage_option=SALVAGE_OPTION_MATERIALS,
             name="Right-click salvage",
         )
@@ -31990,6 +31991,8 @@ class MerchantRulesWidget:
         selected_option = _resolve_salvage_operation(normalized_rule.salvage_option)
         is_auto_upgrade_option = _is_auto_exact_upgrade_salvage_option(normalized_rule.salvage_option)
         upgrade_target_count = _get_salvage_rule_upgrade_target_count(normalized_rule)
+        if not category_labels:
+            return f"{option_label} | Choose at least one category.", False
         if selected_option == SALVAGE_OPTION_MATERIALS and not is_auto_upgrade_option:
             selector_parts = []
             if normalized_rule.model_ids:

@@ -1279,10 +1279,25 @@ def _salvage_settings(
     return module.SalvageSettings(
         model_ids=list(model_ids or []),
         rarities={key: key in rarity_keys for key, _label in module.RARITY_OPTION_ORDER},
-        categories={key: key in category_keys for key, _label in module.SALVAGE_CATEGORY_ORDER},
+        categories=_salvage_category_flags(module, *category_keys),
         on_inventory_change=on_inventory_change,
         rules=list(rules or []),
     )
+
+
+def _salvage_category_flags(module, *category_keys: str):
+    enabled_keys = {str(value or "").strip().lower() for value in category_keys}
+    return {key: key in enabled_keys for key, _label in module.SALVAGE_CATEGORY_ORDER}
+
+
+def _salvage_item_category_key(module, item) -> str:
+    if bool(getattr(item, "is_weapon_like", False)):
+        return module.SALVAGE_CATEGORY_WEAPONS
+    if bool(getattr(item, "is_armor_piece", False)):
+        return module.SALVAGE_CATEGORY_ARMOR
+    if bool(getattr(item, "is_material", False)):
+        return module.SALVAGE_CATEGORY_MATERIALS
+    return module.SALVAGE_CATEGORY_OTHER
 
 
 def _identify_settings(
@@ -1901,6 +1916,105 @@ def _test_salvage_default_option_normalizes_to_materials(module, temp_root: Path
     _expect(
         saved_payload["salvage_settings"]["rules"][0]["salvage_option"] == module.SALVAGE_OPTION_MATERIALS,
         "Rewritten profiles should save old default salvage options as Materials.",
+    )
+
+
+def _test_mr02_new_salvage_rules_default_disabled(module, temp_root: Path) -> None:
+    fresh_rule = module.SalvageRule()
+    normalized_fresh = module._normalize_salvage_rule(fresh_rule)
+    _expect(not fresh_rule.enabled, "Fresh salvage rules must default disabled.")
+    _expect(
+        normalized_fresh is not None and not normalized_fresh.enabled,
+        "Normalizing a fresh salvage rule must preserve its disabled default.",
+    )
+
+    widget = _make_widget(module)
+    widget.salvage_settings = module.SalvageSettings()
+    widget.rule_ui_structure_changed = False
+    saved_imgui = dict(vars(module.PyImGui))
+    try:
+        module.PyImGui.button = lambda label, *_args, **_kwargs: str(label).startswith("Add Salvage Rule")
+        module.PyImGui.checkbox = lambda _label, value, *_args, **_kwargs: value
+        for name in ("separator", "same_line", "spacing", "begin_disabled", "end_disabled"):
+            setattr(module.PyImGui, name, lambda *_args, **_kwargs: None)
+        widget._draw_section_heading = lambda *_args, **_kwargs: None
+        widget._draw_secondary_text = lambda *_args, **_kwargs: None
+        widget._draw_warning_text = lambda *_args, **_kwargs: None
+        widget._draw_helper_tooltip = lambda *_args, **_kwargs: None
+        widget._draw_hover_tooltip = lambda *_args, **_kwargs: None
+        widget._get_action_block_reason = lambda *_args, **_kwargs: ""
+        widget._draw_salvage_status_badges = lambda *_args, **_kwargs: 0
+        widget._format_salvage_filter_summary = lambda *_args, **_kwargs: ""
+        widget._draw_salvage_rule_editor = lambda *_args, **_kwargs: False
+        widget._refresh_rule_ui_caches = lambda: None
+        widget._save_profile = lambda: True
+        widget._request_salvage_rescan = lambda: None
+        widget._is_destroy_auto_enabled = lambda: False
+        widget._mark_preview_dirty = lambda *_args, **_kwargs: None
+        widget._draw_salvage_workspace()
+    finally:
+        vars(module.PyImGui).clear()
+        vars(module.PyImGui).update(saved_imgui)
+
+    _expect(len(widget.salvage_settings.rules) == 1, "Add Salvage Rule should append exactly one rule.")
+    _expect(
+        not widget.salvage_settings.rules[0].enabled,
+        "The Add Salvage Rule UI path must append a disabled rule.",
+    )
+    default_payload = widget._build_default_profile_payload(include_rule_templates=True)
+    _expect(
+        default_payload["salvage_settings"]["rules"] == [],
+        "Default profile construction must not create an enabled salvage rule.",
+    )
+
+    explicit_path = temp_root / "mr02_explicit_rule_defaults_profile.json"
+    explicit_payload = {
+        "version": module.PROFILE_VERSION - 1,
+        "salvage_settings": {
+            "rules": [
+                {
+                    "enabled": True,
+                    "categories": {module.SALVAGE_CATEGORY_WEAPONS: True},
+                },
+                {
+                    "enabled": False,
+                    "categories": {module.SALVAGE_CATEGORY_WEAPONS: True},
+                },
+                {
+                    "categories": {module.SALVAGE_CATEGORY_WEAPONS: True},
+                },
+            ],
+        },
+    }
+    explicit_path.write_text(json.dumps(explicit_payload, indent=2), encoding="utf-8")
+    widget = _make_widget(module)
+    widget.config_path = str(explicit_path)
+    widget._load_profile()
+    _expect(
+        [bool(rule.enabled) for rule in widget.salvage_settings.rules] == [True, False, True],
+        "Profile loading must preserve explicit enabled/disabled values and historical omitted-enabled behavior.",
+    )
+    saved_payload = json.loads(explicit_path.read_text(encoding="utf-8"))
+    _expect(
+        [bool(rule["enabled"]) for rule in saved_payload["salvage_settings"]["rules"]] == [True, False, True],
+        "Profile saving must not rewrite the explicit or historical enabled states.",
+    )
+
+    legacy_path = temp_root / "mr02_legacy_enabled_migration_profile.json"
+    legacy_payload = {
+        "version": module.PROFILE_VERSION - 1,
+        "salvage_settings": {
+            "model_ids": [100],
+            "categories": {module.SALVAGE_CATEGORY_WEAPONS: True},
+        },
+    }
+    legacy_path.write_text(json.dumps(legacy_payload, indent=2), encoding="utf-8")
+    widget = _make_widget(module)
+    widget.config_path = str(legacy_path)
+    widget._load_profile()
+    _expect(
+        len(widget.salvage_settings.rules) == 1 and widget.salvage_settings.rules[0].enabled,
+        "Active legacy single-rule salvage settings must retain their historical enabled behavior.",
     )
 
 
@@ -8774,7 +8888,11 @@ def _test_manual_vendor_exact_rune_sell_runs_at_rune_trader(module) -> None:
 
 def _test_salvage_candidate_evaluation_precedence(module) -> None:
     widget = _make_widget(module)
-    widget.salvage_settings = _salvage_settings(module, model_ids=[100])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        model_ids=[100],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+    )
     enabled_sell_rules = []
     selected_item = _mr_with_fixture_identity_evidence(
         module,
@@ -8847,7 +8965,7 @@ def _test_salvage_candidate_evaluation_precedence(module) -> None:
     _expect(unidentified_reason.startswith("unidentified non-white:"), "Unidentified non-white items should block salvage.")
 
     not_selected_reason = widget._get_salvage_candidate_block_reason(
-        replace(selected_item, model_id=101),
+        replace(selected_item, model_id=101, is_weapon_like=True),
         enabled_sell_rules,
         require_salvage_kit=True,
         salvage_kit_id=1,
@@ -8873,7 +8991,11 @@ def _test_salvage_candidate_evaluation_precedence(module) -> None:
 
 def _test_manual_salvage_request_ignores_plain_sell_priority(module) -> None:
     widget = _make_widget(module)
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget.sell_rules = [
         module.SellRule(
             enabled=True,
@@ -8951,7 +9073,11 @@ def _test_manual_salvage_request_ignores_plain_sell_priority(module) -> None:
     )
     _expect(blocked_counts.get("protected") == 1, "Manual salvage should still block explicit protected items.")
 
-    widget.salvage_settings = _salvage_settings(module, rarities=["purple"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["purple"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     settings_candidates, suppressed_counts = widget._collect_salvage_candidates(
         [plain_sell_item],
         manual_protection_rules,
@@ -9041,7 +9167,11 @@ def _test_manual_salvage_request_ignores_plain_sell_priority(module) -> None:
         "Explicit right-click salvage should build a manual selection rule even with no Salvage settings.",
     )
 
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     _drain_generator_return(widget._run_salvage_pass(running_already_marked=True))
     _expect(captured_rule_indices[-1] == [0, 1], "Normal salvage passes should keep the full sell rule set.")
     _expect(not captured_include_not_selected[-1], "Normal salvage passes should keep unselected skips quiet.")
@@ -9079,6 +9209,7 @@ def _make_salvage_priority_rule(module, item, *, salvage_option: str, name: str,
         enabled=True,
         model_ids=[int(item.model_id)],
         target_common_material_model_ids=[925] if target_common_material else [],
+        categories=_salvage_category_flags(module, _salvage_item_category_key(module, item)),
         salvage_option=salvage_option,
         name=name,
     )
@@ -9274,6 +9405,7 @@ def _test_common_material_targeting_known_possible_any_and_empty(module) -> None
         enabled=True,
         model_ids=[item.model_id],
         target_common_material_model_ids=[946, 925],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
 
@@ -9308,11 +9440,13 @@ def _test_common_material_targeting_unknown_and_later_rule_fallthrough(module) -
         enabled=True,
         model_ids=[item.model_id],
         target_common_material_model_ids=[925],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     later_rule = module.SalvageRule(
         enabled=True,
         model_ids=[item.model_id],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
 
@@ -9609,6 +9743,7 @@ def _test_literal_kama_iron_salvage_plan_with_normal_kit(module) -> None:
     rule = module.SalvageRule(
         enabled=True,
         target_common_material_model_ids=[948],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
         name="Kama to Iron",
     )
@@ -9669,6 +9804,7 @@ def _test_stackable_salvage_rule_drains_same_stack(module) -> None:
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3100],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     quantity_by_item_id = {501: 3}
@@ -9725,6 +9861,7 @@ def _test_stackable_salvage_rule_stops_without_quantity_progress(module) -> None
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3101],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     live_item = _make_item(
@@ -9764,6 +9901,7 @@ def _test_stackable_salvage_rule_counts_item_left_inventory_success(module) -> N
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3105],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     stale_item = _make_item(
@@ -9803,6 +9941,7 @@ def _test_stackable_salvage_rule_stops_when_kit_becomes_unavailable(module) -> N
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3102],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     quantity_by_item_id = {503: 2}
@@ -9858,6 +9997,7 @@ def _capture_normal_material_salvage_popup_timeout(
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3106],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     live_item = _make_item(
@@ -10070,6 +10210,7 @@ def _run_normal_materials_warning_case(
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[state.model_id],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     widget.salvage_settings = _salvage_settings(module, rules=[rule])
@@ -10302,6 +10443,7 @@ def _test_advanced_kit_materials_path_remains_separate(module) -> None:
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3106],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
         salvage_option=module.SALVAGE_OPTION_MATERIALS,
     )
     live_item = _make_item(
@@ -10355,6 +10497,7 @@ def _test_specific_upgrade_salvage_does_not_drain_stack(module) -> None:
     rule = module.SalvageRule(
         enabled=True,
         model_ids=[3103],
+        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
         salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
     )
     quantity_by_item_id = {504: 4}
@@ -10401,6 +10544,7 @@ def _test_build_plan_includes_stackable_salvage_rule_matches(module) -> None:
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10453,6 +10597,7 @@ def _test_build_plan_shows_no_kit_salvage_match_as_skipped(module) -> None:
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10496,6 +10641,7 @@ def _test_build_plan_excludes_protected_salvage_rule_match(module) -> None:
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10551,6 +10697,7 @@ def _test_build_plan_claims_salvage_match_before_overlapping_sell(module) -> Non
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10601,6 +10748,7 @@ def _test_scoped_salvage_pass_ignores_unplanned_live_rule_matches(module) -> Non
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835, 836],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10661,6 +10809,7 @@ def _test_scoped_salvage_pass_drains_planned_stackable_item(module) -> None:
             module.SalvageRule(
                 enabled=True,
                 model_ids=[835, 836],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
             )
         ]
@@ -10896,7 +11045,11 @@ def _test_execute_now_stops_when_planned_salvage_fails(module) -> None:
 
 def _test_salvage_broad_rarity_selection(module) -> None:
     widget = _make_widget(module)
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+    )
     gold_item = _make_item(module, item_id=10, model_id=1000, name="Gold Drop", rarity="Gold", identified=True, salvageable=True)
     purple_item = _make_item(module, item_id=11, model_id=1001, name="Purple Drop", rarity="Purple", identified=True, salvageable=True)
 
@@ -10943,6 +11096,291 @@ def _test_salvage_category_selection(module) -> None:
         widget._get_salvage_candidate_block_reason(armor_item, [], require_salvage_kit=True, salvage_kit_id=1)
         == "not selected by salvage settings",
         "Disabled category selectors should not select other categories.",
+    )
+
+
+def _test_mr03_salvage_category_authorization_and_explicit_click(module) -> None:
+    widget = _make_widget(module)
+    weapon = _make_item(
+        module,
+        item_id=301,
+        model_id=9301,
+        name="Gold Weapon",
+        rarity="Gold",
+        identified=True,
+        salvageable=True,
+        is_weapon_like=True,
+    )
+    armor = _make_item(
+        module,
+        item_id=302,
+        model_id=9302,
+        name="Gold Armor",
+        rarity="Gold",
+        identified=True,
+        salvageable=True,
+        is_armor_piece=True,
+    )
+    material = _make_item(
+        module,
+        item_id=303,
+        model_id=9303,
+        name="Gold Material",
+        rarity="Gold",
+        identified=True,
+        salvageable=True,
+        is_material=True,
+    )
+    other = _make_item(
+        module,
+        item_id=304,
+        model_id=9304,
+        name="Gold Other",
+        rarity="Gold",
+        identified=True,
+        salvageable=True,
+    )
+    empty_categories = _salvage_category_flags(module)
+    weapon_categories = _salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS)
+    armor_categories = _salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR)
+
+    for key, item in (
+        (module.SALVAGE_CATEGORY_WEAPONS, weapon),
+        (module.SALVAGE_CATEGORY_ARMOR, armor),
+        (module.SALVAGE_CATEGORY_MATERIALS, material),
+        (module.SALVAGE_CATEGORY_OTHER, other),
+    ):
+        selected_rule = module._normalize_salvage_rule(
+            module.SalvageRule(
+                enabled=True,
+                categories=_salvage_category_flags(module, key),
+            )
+        )
+        _expect(
+            widget._get_salvage_rule_filter_reason(selected_rule, item),
+            f"Selected category {key} should authorize its matching item.",
+        )
+
+    categoryless_rarity_rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            rarities=_rarity_flags("gold"),
+            categories=empty_categories,
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    categoryless_model_rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[weapon.model_id],
+            categories=empty_categories,
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    wrong_category_model_rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[weapon.model_id],
+            categories=armor_categories,
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    matching_category_model_rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[weapon.model_id],
+            categories=weapon_categories,
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    _expect(
+        not widget._get_salvage_rule_filter_reason(categoryless_rarity_rule, weapon),
+        "Rarity alone must not authorize a categoryless Materials rule.",
+    )
+    _expect(
+        not widget._get_salvage_rule_filter_reason(categoryless_model_rule, weapon),
+        "An exact model must not authorize a categoryless Materials rule.",
+    )
+    _expect(
+        not widget._get_salvage_rule_filter_reason(wrong_category_model_rule, weapon),
+        "A selected category must constrain exact-model matches.",
+    )
+    _expect(
+        widget._get_salvage_rule_filter_reason(matching_category_model_rule, weapon),
+        "An exact model inside its selected category should remain authorized.",
+    )
+
+    material_widget = _make_widget(module)
+    common_item = _common_material_target_fixture(module, material_widget, outputs=(925,))
+    common_categoryless_rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            target_common_material_model_ids=[925],
+            categories=empty_categories,
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    common_authorized_rule = replace(
+        common_categoryless_rule,
+        categories=weapon_categories,
+    )
+    _expect(
+        not material_widget._get_salvage_rule_filter_reason(common_categoryless_rule, common_item),
+        "Common-material targeting alone must not authorize a categoryless Materials rule.",
+    )
+    _expect(
+        material_widget._get_salvage_rule_filter_reason(common_authorized_rule, common_item),
+        "Common-material targeting should work once its category is authorized.",
+    )
+
+    original_db = _install_weapon_mod_catalog_fixture(module)
+    try:
+        specific_item = _make_specific_suffix_item(module)
+        specific_rule = _make_specific_suffix_salvage_rule(module, module.SALVAGE_OPTION_AUTO_UPGRADE)
+        categoryless_specific_rule = replace(specific_rule, categories=empty_categories)
+        wrong_category_specific_rule = module._normalize_salvage_rule(
+            module.SalvageRule(
+                enabled=True,
+                model_ids=[int(specific_item.model_id)],
+                rarities=_rarity_flags("purple"),
+                categories=armor_categories,
+                target_weapon_mod_variant_thresholds=specific_rule.target_weapon_mod_variant_thresholds,
+                salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
+            )
+        )
+        matching_category_specific_rule = replace(
+            wrong_category_specific_rule,
+            categories=weapon_categories,
+        )
+        _expect(
+            not widget._get_salvage_rule_filter_reason(categoryless_specific_rule, specific_item),
+            "Specific Upgrade targeting must not authorize a categoryless rule.",
+        )
+        _expect(
+            not widget._get_salvage_rule_filter_reason(wrong_category_specific_rule, specific_item),
+            "Specific Upgrade exact-model matching must not bypass a wrong category.",
+        )
+        _expect(
+            widget._get_salvage_rule_filter_reason(matching_category_specific_rule, specific_item),
+            "A matching Specific Upgrade should remain authorized when its category matches.",
+        )
+    finally:
+        module.MOD_DB = original_db
+
+    categoryless_inventory_change = _salvage_settings(
+        module,
+        rules=[categoryless_rarity_rule],
+        on_inventory_change=True,
+    )
+    route_widget = _make_widget(module)
+    route_widget.salvage_settings = categoryless_inventory_change
+    preview_plan = module.PlanResult()
+    route_widget._plan_salvage_actions(preview_plan, [weapon], [], set())
+    _expect(
+        not preview_plan.salvage_item_ids,
+        "Preview planning must not select an item for a categoryless configured rule.",
+    )
+    preview_candidates, _preview_blocks = route_widget._collect_salvage_candidates(
+        [weapon],
+        [],
+        require_salvage_kit=False,
+    )
+    _expect(not preview_candidates, "Categoryless configured rules must produce no salvage candidates.")
+    summary, ready = route_widget._get_salvage_rule_summary(categoryless_rarity_rule)
+    _expect(not ready and "Choose at least one category" in summary, "Categoryless rules must display not ready.")
+
+    dispatched: list[int] = []
+
+    def _fake_drain(candidate, *_args, **_kwargs):
+        dispatched.append(int(candidate.item.item_id))
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(label="MR Salvage", measure_label="items")
+
+    route_widget._collect_inventory_items = lambda: [weapon]
+    route_widget._get_inventory_signature = lambda _items=None: ()
+    route_widget._collect_enabled_sell_rules = lambda: []
+    route_widget._pause_inventory_plus = lambda: None
+    route_widget._get_salvage_kit_id_for_option = lambda *_args, **_kwargs: 1
+    route_widget._salvage_candidate_with_stack_drain = _fake_drain
+    _drain_generator_return(route_widget._run_salvage_pass(running_already_marked=True))
+    _expect(not dispatched, "Categoryless configured rules must not dispatch salvage execution.")
+
+    class _AutoRuntime:
+        def __init__(self) -> None:
+            self.current_triggers = None
+            self.execution_running = False
+            self.travel_preview_running = False
+            self.identify_running = False
+            self.instant_destroy_running = False
+            self.salvage_running = False
+            self.storage_scan_running = False
+            self.auto_cleanup_running = False
+            self.gold_balance_running = False
+            self.manual_vendor_running = False
+            self.submitted = 0
+
+        def salvage_settings(self):
+            return categoryless_inventory_change
+
+        def salvage_rule_has_selectors(self, rule):
+            return module._salvage_rule_has_selectors(rule)
+
+        def salvage_poll_expired(self):
+            return True
+
+        def refresh_lifecycle(self):
+            return None
+
+        def lifecycle_block_reason(self):
+            return ""
+
+        def has_pending_work(self):
+            return False
+
+        def inventory_signature(self):
+            return ((1, 1),)
+
+        def reset_salvage_poll(self):
+            return None
+
+        def submit_salvage(self):
+            self.submitted += 1
+
+    auto_runtime = _AutoRuntime()
+    auto_triggers = module._automatic_triggers.AutomaticTriggers(auto_runtime)
+    auto_runtime.current_triggers = auto_triggers
+    auto_triggers.update_salvage_runtime()
+    _expect(
+        auto_runtime.submitted == 0,
+        "Automatic salvage must not submit for a categoryless configured rule.",
+    )
+
+    explicit_rule = route_widget._build_explicit_salvage_request_rule({"gold"})
+    _expect(explicit_rule.enabled, "The right-click request rule must remain explicitly enabled.")
+    _expect(
+        all(explicit_rule.categories.get(key, False) for key, _label in module.SALVAGE_CATEGORY_ORDER),
+        "The right-click request rule must explicitly authorize all four categories.",
+    )
+    explicit_candidates, _explicit_blocks = route_widget._collect_salvage_candidates(
+        [weapon],
+        [],
+        require_salvage_kit=False,
+        manual_salvage_rule=explicit_rule,
+    )
+    _expect(
+        [candidate.item.item_id for candidate in explicit_candidates] == [weapon.item_id],
+        "The confirmed right-click route must remain able to select by menu rarity.",
+    )
+    configured_via_manual, _manual_blocks = route_widget._collect_salvage_candidates(
+        [weapon],
+        [],
+        require_salvage_kit=False,
+        manual_salvage_rule=categoryless_rarity_rule,
+    )
+    _expect(
+        not configured_via_manual,
+        "An ordinary configured empty-category rule must not acquire the right-click route authorization.",
     )
 
 
@@ -11230,7 +11668,11 @@ def _test_rule_summary_renderer_colors_rarity_category_labels(module) -> None:
 
 def _test_salvage_selected_items_block_destroy(module) -> None:
     widget = _make_widget(module)
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget.destroy_rules = [
         module._normalize_destroy_rule(
             module.DestroyRule(
@@ -11271,6 +11713,7 @@ def _make_specific_suffix_salvage_rule(module, salvage_option: str):
     return module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=salvage_option,
             target_weapon_mod_variant_thresholds=[
                 module.WeaponModVariantThresholdRule(
@@ -11364,10 +11807,24 @@ def _test_specific_upgrade_target_gate_preserves_normal_selector_semantics(modul
             rarities=_rarity_flags("purple"),
             categories=armor_categories,
         )
-        exact_model_reason = widget._get_salvage_rule_filter_reason(exact_model_rule, item)
+        _expect(
+            not widget._get_salvage_rule_filter_reason(exact_model_rule, item),
+            "A present Specific target and exact model must not bypass a failed category selector.",
+        )
+        exact_model_matching_category_rule = replace(
+            target_only_rule,
+            model_ids=[int(item.model_id)],
+            rarities=_rarity_flags("purple"),
+            categories=weapon_categories,
+        )
+        exact_model_reason = widget._get_salvage_rule_filter_reason(
+            exact_model_matching_category_rule,
+            item,
+        )
         _expect(
             exact_model_reason.startswith("selected model "),
-            "A present Specific target must preserve exact model precedence over rejecting rarity/category filters.",
+            "A present Specific target must preserve exact model precedence over rejecting rarity "
+            "once its category matches.",
         )
     finally:
         module.MOD_DB = original_db
@@ -11380,6 +11837,7 @@ def _test_specific_upgrade_target_absent_allows_later_targeted_materials(module)
         module.SalvageRule(
             enabled=True,
             model_ids=[int(item.model_id)],
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
             target_weapon_mod_identifiers=["of Defense"],
             name="Absent Specific target",
@@ -11416,6 +11874,7 @@ def _test_specific_upgrade_match_owns_blocked_preview_and_execute(module) -> Non
             module.SalvageRule(
                 enabled=True,
                 model_ids=[int(item.model_id)],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
                 name="Later Materials",
             )
@@ -11534,6 +11993,7 @@ def _make_final_live_specific_owner_fixture(module, *, item_id: int = 40, includ
             module.SalvageRule(
                 enabled=True,
                 model_ids=[int(item.model_id)],
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
                 salvage_option=module.SALVAGE_OPTION_MATERIALS,
                 name="Later Materials",
             )
@@ -11709,6 +12169,7 @@ def _test_final_live_specific_owner_rejects_rule_identity_drift(module) -> None:
                 widget.salvage_settings.rules[0] = module._normalize_salvage_rule(
                     module.SalvageRule(
                         enabled=True,
+                        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
                         salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                         target_weapon_mod_identifiers=["of Defense"],
                         name=specific_rule.name,
@@ -11803,6 +12264,7 @@ def _make_specific_prefix_salvage_rule(module, salvage_option: str):
     return module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=salvage_option,
             target_weapon_mod_variants=[
                 module.WeaponModVariantRule(
@@ -11845,6 +12307,7 @@ def _make_specific_inscription_salvage_rule(module, salvage_option: str):
     return module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=salvage_option,
             target_weapon_mod_thresholds=[
                 module.WeaponModThresholdRule(identifier='"Forget Me Not"', min_value=17)
@@ -11883,6 +12346,7 @@ def _make_unknown_specific_upgrade_salvage_rule(module, salvage_option: str):
     return module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=salvage_option,
             target_weapon_mod_identifiers=["Unknown Upgrade"],
         )
@@ -11912,6 +12376,7 @@ def _make_ambiguous_specific_upgrade_salvage_rule(module, salvage_option: str):
     return module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=salvage_option,
             target_weapon_mod_identifiers=["Cruel", "of Defense"],
         )
@@ -12150,6 +12615,7 @@ def _test_auto_specific_upgrade_salvage_no_target_match_skips(module) -> None:
     rule = module._normalize_salvage_rule(
         module.SalvageRule(
             enabled=True,
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
             salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
             rarities=_rarity_flags("gold"),
         )
@@ -13204,6 +13670,7 @@ def _test_standard_rune_generic_carrier_identity_and_planning(module: types.Modu
         air_rule = module._normalize_salvage_rule(
             module.SalvageRule(
                 enabled=True,
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR),
                 salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                 target_armor_upgrade_identifiers=[air.identifier],
             )
@@ -13241,6 +13708,7 @@ def _test_standard_rune_generic_carrier_identity_and_planning(module: types.Modu
         wrong_target_rule = module._normalize_salvage_rule(
             module.SalvageRule(
                 enabled=True,
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR),
                 salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                 target_armor_upgrade_identifiers=[fixture["Elementalist Rune of Superior Fire Magic"].identifier],
             )
@@ -13254,6 +13722,7 @@ def _test_standard_rune_generic_carrier_identity_and_planning(module: types.Modu
                 module._normalize_salvage_rule(
                     module.SalvageRule(
                         enabled=True,
+                        categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR),
                         salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                         target_armor_upgrade_identifiers=["Warrior Rune of Superior Strength"],
                     )
@@ -13323,6 +13792,7 @@ def _test_standard_rune_generic_carrier_identity_and_planning(module: types.Modu
         insignia_rule = module._normalize_salvage_rule(
             module.SalvageRule(
                 enabled=True,
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR),
                 salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                 target_armor_upgrade_identifiers=[insignia.identifier],
             )
@@ -13457,6 +13927,7 @@ def _test_jade_armor_tooltip_multiplicity_and_linked_rune_parse(module: types.Mo
             widget = _make_widget(module)
             rule = module.SalvageRule(
                 enabled=True,
+                categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_ARMOR),
                 salvage_option=module.SALVAGE_OPTION_AUTO_UPGRADE,
                 target_armor_upgrade_identifiers=[target_identifier],
             )
@@ -15704,7 +16175,11 @@ def _test_early_kit_xunlai_only_does_not_trigger_gold_balance(module) -> None:
     widget = _make_widget(module)
     gold_balance_calls = _install_gold_balance_trigger_spy(widget)
     normal_model = int(module.NORMAL_SALVAGE_KIT_MODEL_IDS[0])
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget._collect_inventory_items = lambda: [
         _make_item(
             module,
@@ -15962,7 +16437,11 @@ def _test_normal_execution_gold_balance_is_not_double_triggered(module) -> None:
 def _test_early_kit_salvage_rebuilds_when_kit_appears(module) -> None:
     widget = _make_widget(module)
     normal_model = int(module.NORMAL_SALVAGE_KIT_MODEL_IDS[0])
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget._collect_inventory_items = lambda: [
         _make_item(
             module,
@@ -16069,7 +16548,11 @@ def _test_early_kit_salvage_execute_gate_and_cleanup(module) -> None:
     widget = _make_widget(module)
     gold_balance_calls = _install_gold_balance_trigger_spy(widget)
     normal_model = int(module.NORMAL_SALVAGE_KIT_MODEL_IDS[0])
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget.buy_rules = [
         module.BuyRule(
             enabled=True,
@@ -16264,7 +16747,11 @@ def _test_early_kit_deferred_cleanup_and_xunlai_budget(module) -> None:
 def _test_early_kit_deferred_cleanup_on_no_action_return(module) -> None:
     widget = _make_widget(module)
     normal_model = int(module.NORMAL_SALVAGE_KIT_MODEL_IDS[0])
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget._collect_inventory_items = lambda: [
         _make_item(
             module,
@@ -16438,7 +16925,12 @@ def _test_due_inventory_monitors_share_one_tick_signature(module) -> None:
     widget = _make_widget(module)
     expected_signature = ((10, 2), (20, 1))
     widget.identify_settings = _identify_settings(module, rarities=["blue"], on_inventory_change=True)
-    widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["blue"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+        on_inventory_change=True,
+    )
     widget.destroy_auto_enabled = True
     widget.identify_last_signature = expected_signature
     widget.salvage_last_signature = expected_signature
@@ -16516,7 +17008,12 @@ def _test_inventory_monitor_polling_and_forced_rescan(module) -> None:
             widget.identify_last_signature = expected_signature
             widget._queue_identify_now = lambda **_kwargs: queued.append("identify")
         elif monitor_name == "salvage":
-            widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+            widget.salvage_settings = _salvage_settings(
+                module,
+                rarities=["blue"],
+                categories=[module.SALVAGE_CATEGORY_OTHER],
+                on_inventory_change=True,
+            )
             widget.salvage_last_signature = expected_signature
             widget._queue_salvage_now = lambda **_kwargs: queued.append("salvage")
         else:
@@ -16698,7 +17195,12 @@ def _test_active_inventory_monitor_pass_preserves_new_forced_rescan(module, moni
 
         request_rescan = widget._request_identify_rescan
     elif monitor_name == "salvage":
-        widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+        widget.salvage_settings = _salvage_settings(
+            module,
+            rarities=["blue"],
+            categories=[module.SALVAGE_CATEGORY_OTHER],
+            on_inventory_change=True,
+        )
         widget._has_enabled_salvage_settings = lambda: True
         widget._collect_enabled_sell_rules = lambda: []
         widget._collect_salvage_candidates = lambda *_args, **_kwargs: (
@@ -17030,7 +17532,12 @@ def _test_inventory_monitor_tick_signature_is_shared_but_not_cached_across_ticks
     first_signature = ((10, 2),)
     second_signature = ((10, 2), (20, 1))
     widget.identify_settings = _identify_settings(module, rarities=["blue"], on_inventory_change=True)
-    widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["blue"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+        on_inventory_change=True,
+    )
     widget.destroy_auto_enabled = True
     widget.identify_last_signature = first_signature
     widget.salvage_last_signature = first_signature
@@ -17104,7 +17611,12 @@ def _test_forced_inventory_monitor_rescan_respects_shared_work_ownership(module)
     expected_signature = ((10, 2),)
     widget = _make_widget(module)
     widget.identify_settings = _identify_settings(module, rarities=["blue"], on_inventory_change=True)
-    widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["blue"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+        on_inventory_change=True,
+    )
     widget.identify_last_signature = expected_signature
     widget.salvage_last_signature = expected_signature
     identify_timer = ControlledTimer(expired=True)
@@ -17132,7 +17644,12 @@ def _test_forced_inventory_monitor_rescan_respects_shared_work_ownership(module)
 
     widget = _make_widget(module)
     widget.identify_settings = _identify_settings(module, rarities=["blue"], on_inventory_change=True)
-    widget.salvage_settings = _salvage_settings(module, rarities=["blue"], on_inventory_change=True)
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["blue"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+        on_inventory_change=True,
+    )
     widget.identify_rescan_requested = True
     widget.salvage_rescan_requested = True
     identify_timer = ControlledTimer()
@@ -17361,7 +17878,11 @@ def _test_inventory_signature_failure_retries_without_consuming_monitor_state(mo
 
 def _test_protected_salvage_destroy_overlap_blocks_both(module) -> None:
     widget = _make_widget(module)
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget.sell_rules = [
         module._normalize_sell_rule(
             module.SellRule(
@@ -17604,7 +18125,11 @@ def _test_protected_items_skip_exact_rune_trader_sell(module) -> None:
 def _test_protected_items_block_salvage_candidate(module) -> None:
     widget = _make_widget(module)
     widget.protected_item_model_ids = [222]
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_OTHER],
+    )
     item = _make_item(
         module,
         item_id=502,
@@ -17800,7 +18325,11 @@ def _test_auto_destroy_summary_does_not_label_salvage_blocks_as_protected(module
             )
         )
     ]
-    widget.salvage_settings = _salvage_settings(module, rarities=["gold"])
+    widget.salvage_settings = _salvage_settings(
+        module,
+        rarities=["gold"],
+        categories=[module.SALVAGE_CATEGORY_WEAPONS],
+    )
     widget._collect_inventory_items = lambda: [
         _mr_with_fixture_identity_evidence(
             module,
@@ -44935,7 +45464,10 @@ def _salvage_options_plan_observations(module: Any) -> dict[str, Any]:
                     ),
                 )
                 rule = module.SalvageRule(
-                    model_ids=[835], salvage_option="default" if case == "default" else "materials"
+                    enabled=True,
+                    model_ids=[835],
+                    categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_OTHER),
+                    salvage_option="default" if case == "default" else "materials",
                 )
             else:
                 item_builder = cast(
@@ -44961,7 +45493,12 @@ def _salvage_options_plan_observations(module: Any) -> dict[str, Any]:
                 item = item_builder(module)
                 rule = rule_builder(module, "auto_upgrade")
             if case == "no_target":
-                rule = module.SalvageRule(model_ids=[item.model_id], salvage_option="auto_upgrade")
+                rule = module.SalvageRule(
+                    enabled=True,
+                    model_ids=[item.model_id],
+                    categories=_salvage_category_flags(module, _salvage_item_category_key(module, item)),
+                    salvage_option="auto_upgrade",
+                )
             if case.startswith("nonmatch") or case == "keep_floor":
                 item.weapon_mod_identifiers = []
                 item.weapon_mod_matches = []
@@ -44969,7 +45506,15 @@ def _salvage_options_plan_observations(module: Any) -> dict[str, Any]:
                 item = _mr_with_fixture_identity_evidence(module, item)
             if case == "customized":
                 item.is_customized = True
-            rules = [rule, module.SalvageRule(model_ids=[item.model_id], salvage_option="materials")]
+            rules = [
+                rule,
+                module.SalvageRule(
+                    enabled=True,
+                    model_ids=[item.model_id],
+                    categories=_salvage_category_flags(module, _salvage_item_category_key(module, item)),
+                    salvage_option="materials",
+                ),
+            ]
             if case.startswith("nonmatch") or case == "keep_floor":
                 rules = [rule]
             widget.salvage_settings = module.SalvageSettings(rules=rules)
@@ -48305,7 +48850,7 @@ def _test_configuration_records_and_binding(module: Any) -> None:
     _expect_raises(
         TypeError, configuration.ExactProtectionTarget, "CP3 ExactProtectionTarget retains required model ID"
     )
-    _cp3_expect(configuration.SalvageRule().enabled, True, "existing per-rule salvage enabled default")
+    _cp3_expect(configuration.SalvageRule().enabled, False, "fresh per-rule salvage enabled default")
     _cp3_expect(configuration.SalvageSettings().on_inventory_change, False, "salvage automation default")
     normalizer = module._rule_normalizer
     _expect(type(normalizer) is configuration.RuleNormalizer, "CP3 one configuration-owned module normalizer")
@@ -48398,7 +48943,7 @@ assert not attempts, attempts
 assert all(name in allowed for name in sys.modules if name.startswith("Sources"))
 assert not any(name.startswith(("Py4GW", "PyImGui", "PySystem", "PySkill", "Widgets")) for name in sys.modules)
 assert configuration.SalvageRule.__module__ == configuration.__name__
-assert configuration.SalvageRule().enabled is True
+assert configuration.SalvageRule().enabled is False
 print("PASS: actual configuration cold import; forbidden imports rejected; canonical record owner")
 '''
     environment = dict(os.environ)
@@ -63190,7 +63735,12 @@ def _test_cp11_salvage_materials(module: types.ModuleType) -> None:
     from Sources.icefox.MerchantRules.planning import PlanResult
 
     f = _CP11LocalFixture(module)
-    rule = SalvageRule(enabled=True, model_ids=[501], salvage_option="materials")
+    rule = SalvageRule(
+        enabled=True,
+        model_ids=[501],
+        categories={"weapons": True},
+        salvage_option="materials",
+    )
     f.salvage_settings = SalvageSettings(rules=[rule])
     item = _cp8_item(
         module,
@@ -63245,7 +63795,11 @@ def _test_cp11_salvage_prefix(module: types.ModuleType, boundary: str) -> None:
 
     f = _CP11LocalFixture(module)
     rule = SalvageRule(
-        enabled=True, model_ids=[501], salvage_option="auto_upgrade", target_weapon_mod_identifiers=["of Defense"]
+        enabled=True,
+        model_ids=[501],
+        categories={"weapons": True},
+        salvage_option="auto_upgrade",
+        target_weapon_mod_identifiers=["of Defense"],
     )
     f.salvage_settings = SalvageSettings(rules=[rule])
     item = _cp8_item(
@@ -63337,7 +63891,7 @@ def _cp11_normalized_owned_rule() -> dict[str, object]:
         "model_ids": [501],
         "target_common_material_model_ids": [],
         "rarities": {"white": False, "blue": False, "purple": False, "gold": False, "green": False},
-        "categories": {"weapons": False, "armor": False, "materials": False, "other": False},
+        "categories": {"weapons": True, "armor": False, "materials": False, "other": False},
         "target_weapon_mod_identifiers": ["of Defense"],
         "target_weapon_mod_thresholds": [],
         "target_weapon_mod_variants": [],
@@ -63439,7 +63993,12 @@ def _test_cp11_salvage_rejection_reads(module: types.ModuleType, case: str) -> N
     from Sources.icefox.MerchantRules.configuration import SalvageSettings
 
     f = _CP11LocalFixture(module)
-    rule = SalvageRule(model_ids=[501], salvage_option="materials")
+    rule = SalvageRule(
+        enabled=True,
+        model_ids=[501],
+        categories={"weapons": True},
+        salvage_option="materials",
+    )
     f.salvage_settings = SalvageSettings(rules=[rule])
     item = _cp8_item(
         module, item_id=11, model_id=501, name="Item", rarity="White", quantity=1, identified=True, salvageable=True
@@ -63447,7 +64006,7 @@ def _test_cp11_salvage_rejection_reads(module: types.ModuleType, case: str) -> N
     if case == "disabled":
         rule.enabled = False
     elif case == "unselected":
-        item = replace(item, model_id=999)
+        item = replace(item, model_id=999, is_weapon_like=False)
     elif case == "protected":
         f.protection = ("fixture", "Fixture protection")
     elif case == "unsalvageable":
@@ -63670,15 +64229,31 @@ def _test_cp11_selector_helpers(module: types.ModuleType) -> None:
     cases = (
         (SalvageRule(), (0, False, False, False, False)),
         (
+            SalvageRule(target_common_material_model_ids=[925]),
+            (0, False, False, False, False),
+        ),
+        (
             SalvageRule(
-                target_armor_upgrade_identifiers=["Rune", "Rune"], target_weapon_mod_identifiers=["of Defense"]
+                categories={"weapons": True},
+                target_armor_upgrade_identifiers=["Rune", "Rune"],
+                target_weapon_mod_identifiers=["of Defense"],
             ),
             (2, True, True, True, True),
         ),
-        (SalvageRule(target_common_material_model_ids=[925]), (0, False, False, False, True)),
         (
-            SalvageRule(target_common_material_model_ids=[925], salvage_option="auto_upgrade"),
-            (0, False, False, False, False),
+            SalvageRule(
+                categories={"materials": True},
+                target_common_material_model_ids=[925],
+            ),
+            (0, False, False, False, True),
+        ),
+        (
+            SalvageRule(
+                categories={"materials": True},
+                target_common_material_model_ids=[925],
+                salvage_option="auto_upgrade",
+            ),
+            (0, False, False, False, True),
         ),
     )
     functions = (
@@ -64130,7 +64705,12 @@ def _test_cp11_current_policy_replacement(module: types.ModuleType, route: str) 
     replacement_models = [501]
     original_targets: list[ExactProtectionTarget] = []
     replacement_targets: list[ExactProtectionTarget] = []
-    selected_rule = SalvageRule(enabled=True, model_ids=[501], salvage_option="materials")
+    selected_rule = SalvageRule(
+        enabled=True,
+        model_ids=[501],
+        categories={"weapons": True},
+        salvage_option="materials",
+    )
     settings = SalvageSettings(rules=[selected_rule] if route == "salvage" else [])
     destroy_rule = DestroyRule(enabled=True, whitelist_targets=[WhitelistTarget(501, 0)], name="Policy probe")
     item = _cp8_item(
@@ -64437,7 +65017,12 @@ def _test_cp11_mod_db_replacement(module: types.ModuleType) -> None:
 
     identifier = "CP11 Shared Upgrade"
     label = "CP11 target"
-    rule = SalvageRule(enabled=True, salvage_option="auto_upgrade", target_weapon_mod_identifiers=[identifier])
+    rule = SalvageRule(
+        enabled=True,
+        categories={"weapons": True},
+        salvage_option="auto_upgrade",
+        target_weapon_mod_identifiers=[identifier],
+    )
     item = _cp8_item(
         module,
         item_id=511,
@@ -72011,7 +72596,16 @@ class _CP14ATimer:
 
 def _cp14a_enable(widget: object, module: types.ModuleType) -> None:
     setattr(widget, "identify_settings", _identify_settings(module, rarities=["blue"], on_inventory_change=True))
-    setattr(widget, "salvage_settings", _salvage_settings(module, rarities=["blue"], on_inventory_change=True))
+    setattr(
+        widget,
+        "salvage_settings",
+        _salvage_settings(
+            module,
+            rarities=["blue"],
+            categories=[module.SALVAGE_CATEGORY_OTHER],
+            on_inventory_change=True,
+        ),
+    )
     setattr(widget, "destroy_auto_enabled", True)
     setattr(widget, "auto_cleanup_on_outpost_entry", True)
     setattr(widget, "gold_balance_enabled", True)
@@ -86476,7 +87070,12 @@ def _cp24_early_kit_trace(module: types.ModuleType, group: str, root: Path) -> l
                 if not remote:
                     widget.salvage_settings = api.SalvageSettings(
                         rules=[
-                            api.SalvageRule(enabled=True, model_ids=[700], salvage_option=api.SALVAGE_OPTION_MATERIALS)
+                            api.SalvageRule(
+                                enabled=True,
+                                model_ids=[700],
+                                categories={key: True for key, _label in api.SALVAGE_CATEGORY_ORDER},
+                                salvage_option=api.SALVAGE_OPTION_MATERIALS,
+                            )
                         ]
                     )
                     widget.buy_rules = [
@@ -96555,6 +97154,10 @@ def main() -> int:
                 lambda: _test_legacy_nonsalvageable_gold_sell_rule_is_removed_safely(module, temp_root),
             ),
             ("salvage_profile_defaults_are_off", lambda: _test_salvage_profile_defaults_are_off(module, temp_root)),
+            (
+                "mr02_new_salvage_rules_default_disabled",
+                lambda: _test_mr02_new_salvage_rules_default_disabled(module, temp_root),
+            ),
             ("destroy_auto_profile_roundtrip", lambda: _test_destroy_auto_profile_roundtrip(module, temp_root)),
             ("destroy_auto_effective_flag_and_runtime_queue", lambda: _test_destroy_auto_effective_flag_and_runtime_queue(module)),
             (
@@ -97063,6 +97666,10 @@ def main() -> int:
             ),
             ("salvage_broad_rarity_selection", lambda: _test_salvage_broad_rarity_selection(module)),
             ("salvage_category_selection", lambda: _test_salvage_category_selection(module)),
+            (
+                "mr03_salvage_category_authorization_and_explicit_click",
+                lambda: _test_mr03_salvage_category_authorization_and_explicit_click(module),
+            ),
             ("salvage_rarity_and_category_filters_combine", lambda: _test_salvage_rarity_and_category_filters_combine(module)),
             ("salvage_filter_summary_describes_combined_filters", lambda: _test_salvage_filter_summary_describes_combined_filters(module)),
             (
