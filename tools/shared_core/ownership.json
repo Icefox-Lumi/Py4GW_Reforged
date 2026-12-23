@@ -58,7 +58,8 @@
       "merchant_rules_combined_display_performance",
       "merchant_rules_contextual_safe_labels",
       "merchant_rules_mr02_mr03_salvage_category_and_defaults",
-      "merchant_rules_mr07_infinite_superior_materials"
+      "merchant_rules_mr07_infinite_superior_materials",
+      "merchant_rules_mr01_multibox_tab"
     ],
     "release_status": "NOT_INTEGRATED_OR_VALIDATED",
     "meaning": "User approval applies only to approved_entries within their exact authority scopes; no whole-file, parent-group or unrelated authority is implied. For merchant_rules_feature, the CP10 approval covers only the selected profiles.py saved-session responsibility; the seven other listed paths and unrelated responsibilities remain UNAPPROVED. For CP28 only, entry 27 grants a narrow exception to the earlier CP10/CP13 limits for the specified pure salvage_options.py suitability decision. The other excluded paths and responsibilities retain their prior dispositions. CP29 extends entry 27 only for the classified profiles.py and weapon_mod_normalization.py slices and exact preview_text.py EDITS retirement, plus bounded coordinated scopes in entries 28, 36, 37, 38, 39, 41 and new merchant_rules_multibox_batch. All earlier limitations stand outside the exact CP29 slices. UPSTREAM-MAIN-2026-12-18-R1 separately approves only the exact pinned upstream adoption and conflict-resolution scopes in approval.upstream_main_adoption; all earlier limitations, all original PROPOSED/UNRESOLVED responsibilities, and all unrelated paths remain in force. Authority classification and operational approval remain separate. FULL-ALIGNMENT-2026-12-19-R1-DRAFT is a proposal pending independent review and explicit owner approval. It adds only the two missing messaging dependencies, the Restock producer/UI group, the narrow SharedMemory wrapper scope, the exact CORE reconciliation scopes, and deployment eligibility recorded in approval.full_alignment_20261219. merchant_rules_storage_transfer_confirmation separately approves only the exact four-path storage-transfer confirmation correction and its four narrow supersessions; all earlier clauses and all unrelated paths remain in force. All historical R1 clauses, original PROPOSED/UNRESOLVED responsibilities and unrelated paths remain in force except where a new exact scope is expressly stated. merchant_rules_catalog_exact_lookup_performance separately approves only the model-indexed exact lookup, its raw-row index lifecycle in catalog.py, and additive focused private regression coverage; all earlier clauses and all unrelated paths remain in force. merchant_rules_protections_display_performance separately approves only the display-string cache and Summary-only hub build gating in MerchantRules.py plus additive focused private regression coverage; all earlier clauses and all unrelated paths remain in force. merchant_rules_protected_items_display_performance separately approves only the bounded equipment-search and selected-ID display-order caches plus one-read broad protection badge set in MerchantRules.py and additive focused private regression coverage; offscreen clipping, Catalog/policy changes, TESTS, DLL/shared runtime, other widgets, settings, commits, pushes, deployment and live actions remain outside the grant. merchant_rules_combined_display_performance separately approves only the display-only Overview observation, bounded model-category cache, normalized selected-query matcher and bounded CatalogSession alias-candidate reuse in MerchantRules.py and catalog.py, plus one additive focused private-harness registration; all prior approvals, R1/R2/R3 contracts and unrelated exclusions remain in force.",
@@ -225,6 +226,17 @@
       "base_manifest_bytes": 544766,
       "base_manifest_sha256": "7800018543e834c8df7c68cc1291ae8d730e2f02fb307530f752fb9e824d36d3",
       "base_manifest_blob": "ad48448803eba04ce2120831fb151b66dced7a0d",
+      "release_status": "NOT_INTEGRATED_OR_VALIDATED"
+    },
+    "merchant_rules_mr01_multibox_tab": {
+      "record": "MR-01-PHASE-1-MULTIBOX-TAB-2026-12-23-R1",
+      "approved_by_user": true,
+      "authorization_source": "Explicit user approval in the verified MR-01 Phase 1 brief MR_01_PHASE_1_MULTIBOX_TAB.txt (raw bytes 3296, SHA-256 3fc3e842fa1bec75df989bf151e7e0c5697c478036d05526dab25c0a8091be40). The owner approved moving the existing Multibox UI into its own top-level tab without changing functionality. This approval authorizes only the listed EDITS implementation, the directly necessary update to the existing private regression test, and this narrow CORE governance record; TESTS writes, live actions, profile changes, staging, commits, pushes, deployment, and unrelated fixes remain excluded.",
+      "base_core_head": "8598592b8caca5b7c6938ce112f7574f1952a3cf",
+      "base_edits_head": "47388d0a0e1651f50aea789186a63ff8cfb1ce2c",
+      "base_manifest_bytes": 550847,
+      "base_manifest_sha256": "b5d2aca589d1bc7e2c96fe6af590b14fe8e8b161aefbf3217ccc227c3ea78979",
+      "base_manifest_blob": "9c387bd1391e20aa7f826e5f14f9452e56c95547",
       "release_status": "NOT_INTEGRATED_OR_VALIDATED"
     },
     "merchant_rules_inventory_evidence_cp1_cp2": {
@@ -2996,6 +3008,29 @@
         "Verify both clicked Superior-kit Materials and automatic Infinite-kit Materials use the guarded routing while preserving existing confirmation, timing, close-wait, single-shot, protection and failure behavior.",
         "Run focused offline private-harness cases plus directly necessary typing, lint, formatting, AST, and diff checks; compare the full private harness with the identical baseline and report inherited failures accurately without claiming green. Do not edit TESTS, shared CoreLib, deploy, stage, commit, push, or run live actions.",
         "MR-07-MATERIALS-ONLY-OPTION4 AMENDMENT: Verify the observed zero-upgrade Materials-only layout resolves named Option4 itself only after direct offset-3 row, template_type 1 in both the visible map and named frame, non-empty instance-token, visibility and actionability checks. Verify the captured one-, two-, and three-upgrade layouts still require and choose actionable Options-subtree descendants. Verify missing, hidden, duplicate, non-direct, container-only, non-actionable, or ambiguous Option4 and callback-time Option4 structure or token changes fail closed without duplicate clicks, while all transaction, item, rule, protection, confirmation, timing, single-click, warning, revalidation and historical inverse-lineage safeguards remain preserved."
+      ]
+    },
+    {
+      "id": "merchant_rules_mr01_multibox_tab",
+      "paths": [
+        "Widgets/Guild Wars/Items & Loot/MerchantRules.py",
+        ".local-tests/merchant-rules/test_merchant_rules_regression.py"
+      ],
+      "status": "APPROVED",
+      "category": "WIDGET_OWNED",
+      "proposed_owner": "Merchant Rules (Personal/Merchant-Rules)",
+      "authority_scope": "MR-01-PHASE-1-MULTIBOX-TAB-2026-12-23-R1, explicitly approved by the owner in the verified MR-01 Phase 1 brief MR_01_PHASE_1_MULTIBOX_TAB.txt (raw bytes 3296, SHA-256 3fc3e842fa1bec75df989bf151e7e0c5697c478036d05526dab25c0a8091be40). Bound to CORE Personal/Shared-Core HEAD 8598592b8caca5b7c6938ce112f7574f1952a3cf, EDITS Personal/Merchant-Rules HEAD 47388d0a0e1651f50aea789186a63ff8cfb1ce2c, base ownership.json 550847 bytes, SHA-256 b5d2aca589d1bc7e2c96fe6af590b14fe8e8b161aefbf3217ccc227c3ea78979, and Git blob 9c387bd1391e20aa7f826e5f14f9452e56c95547. Applies only in EDITS on Personal/Merchant-Rules. In Widgets/Guild Wars/Items & Loot/MerchantRules.py add WORKSPACE_MULTIBOX and a fifth top-level Multibox workspace tab alongside Overview, Preview Plan, Rules, and Profiles; route that workspace to the existing _draw_multibox_section renderer; remove the existing Multibox section/collapsing placement from _draw_overview_section so controls are not duplicated; update only the directly related workspace helper text and widget tooltip list. Preserve account selection, current-account exclusion, local action behavior, remote dispatch behavior, existing help content and settings, ongoing batch state/progress while switching tabs, and unconditional _tick_runtime background polling independent of visible workspace. Do not add an execution-mode selector, random order/delays, Execute Here Selected, Run Deposits Now Selected, persisted settings, new messaging, or changes to execution ordering/concurrency; do not fix unrelated issues. In .local-tests/merchant-rules/test_merchant_rules_regression.py update only _test_persistent_tab_order_and_selected_colors and directly necessary focused assertions for the new tab order, removal from Overview, renderer routing, and state preservation, plus directly necessary MR-01 successor-inverse lineage composition preserving the historical successor and MR-07 preimage identities. No TESTS writes, live actions, profile changes, staging, commits, pushes, or deployment are authorized.",
+      "purpose": "Move the existing Merchant Rules Multibox UI into a dedicated top-level tab with no functional change.",
+      "dependent_widgets": [
+        "merchant_rules"
+      ],
+      "dependency_group": "merchant_rules_bundle",
+      "verification_requirements": [
+        "Verify Multibox is registered as the fifth top-level tab and routes to the existing _draw_multibox_section renderer.",
+        "Verify no Multibox controls remain in Overview and no controls are duplicated.",
+        "Verify current-account exclusion, selected-account handling, local actions, and remote dispatch behavior are unchanged.",
+        "Verify switching tabs preserves account selection, statuses, active request identity, and ongoing preview/execute batch state or progress, while background polling remains independent of the visible workspace.",
+        "Run focused offline checks plus applicable strict typing, formatting, lint, AST, and diff checks without unrelated whole-file reformatting. Verify the narrow MR-01 source inverse composes with and preserves the existing successor and MR-07 inverse preimages. Do not edit TESTS, deployment, profiles, indices, staging, commits, pushes, or live actions."
       ]
     }
   ]
