@@ -22,6 +22,7 @@ from copy import deepcopy
 from functools import partial
 from hashlib import md5
 from dataclasses import asdict, dataclass, field, replace
+from typing import Any
 from typing import Literal
 from typing import cast
 
@@ -579,8 +580,12 @@ NORMAL_SALVAGE_KIT_MODEL_IDS: tuple[int, ...] = (
     int(ModelID.Salvage_Kit.value),
     int(ModelID.Salvage_Kit_preSearing.value),
 )
+INFINITE_SALVAGE_KIT_MODEL_IDS: tuple[int, ...] = (
+    int(ModelID.Infinite_Superior_Salvage_Kit.value),
+)
 UPGRADE_SALVAGE_KIT_MODEL_IDS: tuple[int, ...] = (
     int(ModelID.Perfect_Salvage_Kit.value),
+    *INFINITE_SALVAGE_KIT_MODEL_IDS,
     int(ModelID.Expert_Salvage_Kit.value),
     int(ModelID.Superior_Salvage_Kit.value),
 )
@@ -593,6 +598,7 @@ SALVAGE_KIT_MODEL_LABELS: dict[int, str] = {
     int(ModelID.Salvage_Kit_preSearing.value): "Salvage Kit",
     int(ModelID.Expert_Salvage_Kit.value): "Expert Salvage Kit",
     int(ModelID.Superior_Salvage_Kit.value): "Superior Salvage Kit",
+    int(ModelID.Infinite_Superior_Salvage_Kit.value): "Infinite Superior Salvage Kit",
     int(ModelID.Perfect_Salvage_Kit.value): "Perfect Salvage Kit",
 }
 EMBARK_BEACH_MAP_ID = 857
@@ -2367,6 +2373,163 @@ class _MerchantRulesSalvageFrameGuard:
             and all(cls.is_frame_effectively_visible(frame) for frame in required_visible_frames)
             and all(cls.is_frame_actionable(frame) for frame in required_actionable_frames)
         )
+
+    @classmethod
+    def resolve_upgrade_kit_materials_option_control(cls) -> tuple[object | None, str]:
+        """Resolve Option4 as a sole interactive Materials row or an owned actionable descendant."""
+
+        try:
+            from Py4GWCoreLib.Inventory import Inventory
+        except Exception as exc:
+            return None, f"guarded Materials option discovery is unavailable: {exc}"
+
+        try:
+            option_container = Frame(FrameId.SalvageWindow.Options)
+            option4 = Frame(FrameId.SalvageWindow.Options.Option4)
+            if not cls.is_frame_effectively_visible(option_container):
+                return None, "Options container is not effectively visible"
+            if not cls.is_frame_effectively_visible(option4):
+                return None, "named Option4 Materials frame is not effectively visible"
+
+            try:
+                container_id = int(getattr(option_container, "frame_id", 0) or 0)
+                option4_id = int(getattr(option4, "frame_id", 0) or 0)
+                option4_parent_id = int(getattr(option4, "parent_id", 0) or 0)
+            except Exception as exc:
+                return None, f"Option4 frame identity could not be read: {exc}"
+            if container_id <= 0 or option4_id <= 0:
+                return None, "Options or Option4 frame identity is unavailable"
+            if option4_parent_id != container_id:
+                return None, "Option4 is not a direct child of the Options container"
+
+            visible_entries = Inventory._build_visible_frame_entry_map()
+            if not isinstance(visible_entries, dict):
+                return None, "visible frame map is malformed"
+            raw_direct_entries = visible_entries.get(container_id)
+            if not isinstance(raw_direct_entries, list) or not raw_direct_entries:
+                return None, "Options container has no visible direct rows"
+
+            option4_row_count = 0
+            option4_top: float | None = None
+            option4_template_type: int | None = None
+            other_row_tops: list[float] = []
+            seen_offsets: set[int] = set()
+            for raw_entry in raw_direct_entries:
+                if not isinstance(raw_entry, dict):
+                    return None, "visible Options direct row is malformed"
+                try:
+                    entry_frame_id = int(raw_entry.get("frame_id", 0))
+                    entry_parent_id = int(raw_entry.get("parent_id", 0))
+                    entry_offset = int(raw_entry.get("offset", -1))
+                    entry_top = float(raw_entry.get("top", 0.0))
+                    entry_height = float(raw_entry.get("height", 0.0))
+                    entry_template_type = int(raw_entry.get("template_type", -1))
+                except Exception:
+                    return None, "visible Options direct row identity or geometry is malformed"
+                if (
+                    entry_frame_id <= 0
+                    or entry_parent_id != container_id
+                    or entry_offset not in {0, 1, 2, 3}
+                    or entry_height <= 0
+                ):
+                    return None, "visible Options direct row structure is unexpected"
+                if entry_offset in seen_offsets:
+                    return None, "visible Options contains duplicate direct row offsets"
+                seen_offsets.add(entry_offset)
+                if entry_offset == 3:
+                    if entry_frame_id != option4_id:
+                        return None, "Options offset 3 does not resolve to the named Option4 Materials frame"
+                    option4_row_count += 1
+                    option4_top = entry_top
+                    option4_template_type = entry_template_type
+                else:
+                    other_row_tops.append(entry_top)
+
+            if option4_row_count != 1 or option4_top is None:
+                return None, "named Option4 Materials row is missing from the visible direct rows"
+            if not other_row_tops:
+                if option4_template_type != 1:
+                    return None, "Materials-only Option4 is not an interactive row"
+                try:
+                    option4_frame_template_type = int(getattr(option4, "template_type", -1))
+                except Exception as exc:
+                    return None, f"Materials-only Option4 template could not be read: {exc}"
+                if option4_frame_template_type != 1:
+                    return None, "named Option4 frame template does not match the interactive Materials row"
+                if not cls.get_frame_instance_token(option4):
+                    return None, "Materials-only Option4 instance token is unavailable"
+                if not cls.is_frame_actionable(option4):
+                    return None, "Materials-only Option4 is not actionable"
+                return option4, ""
+            for other_top in other_row_tops:
+                if option4_top <= other_top:
+                    return None, "Option4 is not the bottommost visible direct option row"
+
+            subtree_entries = Inventory._collect_visible_frame_subtree_entries(
+                [option4_id],
+                visible_entries,
+                max_depth=2,
+            )
+            if not isinstance(subtree_entries, list):
+                return None, "Option4 subtree discovery returned malformed data"
+
+            descendants: list[Any] = []
+            subtree_ids = {option4_id}
+            for raw_entry in subtree_entries:
+                if not isinstance(raw_entry, dict):
+                    return None, "Option4 subtree entry is malformed"
+                try:
+                    entry_frame_id = int(raw_entry.get("frame_id", 0))
+                    entry_parent_id = int(raw_entry.get("parent_id", 0))
+                    entry_depth = int(raw_entry.get("subtree_depth", -1))
+                except Exception:
+                    return None, "Option4 subtree entry identity is malformed"
+                if entry_frame_id <= 0 or entry_depth < 0:
+                    return None, "Option4 subtree entry identity is invalid"
+                if entry_frame_id == option4_id:
+                    if entry_depth != 0 or entry_parent_id != container_id:
+                        return None, "Option4 subtree root does not match the named Materials row"
+                    continue
+                if entry_depth <= 0:
+                    return None, "Option4 subtree returned a non-descendant root"
+                descendants.append(raw_entry)
+                subtree_ids.add(entry_frame_id)
+
+            if not descendants:
+                return None, "Option4 has no visible descendant control"
+            for descendant_entry in descendants:
+                if int(descendant_entry.get("parent_id", 0)) not in subtree_ids:
+                    return None, "Option4 descendant is outside the Materials subtree"
+
+            selected_entry = Inventory._pick_salvage_choice_click_entry(descendants)
+            if not isinstance(selected_entry, dict):
+                return None, "Option4 has no selectable descendant control"
+            try:
+                click_frame_id = int(selected_entry.get("frame_id", 0))
+                click_parent_id = int(selected_entry.get("parent_id", 0))
+                click_depth = int(selected_entry.get("subtree_depth", 0))
+            except Exception:
+                return None, "Option4 selected descendant identity is malformed"
+            if (
+                click_frame_id <= 0
+                or click_frame_id == option4_id
+                or click_depth <= 0
+                or click_parent_id not in subtree_ids
+            ):
+                return None, "Option4 selected descendant is not inside the Materials subtree"
+
+            click_frame = Frame.from_id(click_frame_id)
+            if int(getattr(click_frame, "frame_id", 0) or 0) != click_frame_id:
+                return None, "Option4 selected descendant frame changed"
+            if int(getattr(click_frame, "parent_id", 0) or 0) != click_parent_id:
+                return None, "Option4 selected descendant parent changed"
+            if not cls.get_frame_instance_token(click_frame):
+                return None, "Option4 selected descendant instance token is unavailable"
+            if not cls.is_frame_actionable(click_frame):
+                return None, "Option4 selected descendant is not actionable"
+            return click_frame, ""
+        except Exception as exc:
+            return None, f"guarded Option4 Materials selection failed: {exc}"
 
     @classmethod
     def get_active_current_normal_materials_warning(
@@ -16794,12 +16957,23 @@ class MerchantRulesWidget:
             io=MerchantRulesWidget._cp28_carried_kit_io(self),
         )
 
+    def _get_infinite_salvage_kit_id(self) -> int:
+        return _inventory_evidence.get_infinite_salvage_kit_id(
+            io=MerchantRulesWidget._cp28_carried_kit_io(self),
+        )
+
+    def _get_materials_salvage_kit_id(self) -> int:
+        return _inventory_evidence.get_materials_salvage_kit_id(
+            io=MerchantRulesWidget._cp28_carried_kit_io(self),
+        )
+
     def _cp28_carried_kit_io(self) -> _inventory_evidence.CarriedKitIO:
         return _inventory_evidence.CarriedKitIO(
             get_inventory_item_ids=lambda: self._get_inventory_item_ids,
             item_api=lambda: getattr(GLOBAL_CACHE, "Item", None),
             normal_salvage_kit_model_ids=lambda: NORMAL_SALVAGE_KIT_MODEL_IDS,
             upgrade_salvage_kit_model_ids=lambda: UPGRADE_SALVAGE_KIT_MODEL_IDS,
+            infinite_salvage_kit_model_ids=lambda: INFINITE_SALVAGE_KIT_MODEL_IDS,
         )
 
     def _get_salvage_kit_model_id(self, kit_id: int) -> int:
@@ -16844,6 +17018,7 @@ class MerchantRulesWidget:
                 is_auto_exact=lambda: _is_auto_exact_upgrade_salvage_option,
                 resolve_salvage_operation=lambda: _resolve_salvage_operation,
                 safe_int=lambda: _safe_int,
+                get_materials_salvage_kit_id=lambda: self._get_materials_salvage_kit_id,
             ),
         )
 
@@ -17197,7 +17372,8 @@ class MerchantRulesWidget:
         return _early_kit_authorization.early_kit_is_usable(
             category,
             identification_kit=lambda: self._get_id_kit_id,
-            normal_kit=lambda: self._get_normal_salvage_kit_id,
+            # The normal_salvage prerequisite category represents Materials salvage.
+            normal_kit=lambda: self._get_materials_salvage_kit_id,
             upgrade_kit=lambda: self._get_upgrade_salvage_kit_id,
         )
 
@@ -22432,7 +22608,7 @@ class MerchantRulesWidget:
                     for category in early_salvage_categories
                     if (
                         category == "normal_salvage"
-                        and self._get_normal_salvage_kit_id() <= 0
+                        and self._get_materials_salvage_kit_id() <= 0
                     )
                     or (
                         category == "upgrade_salvage"
@@ -23743,6 +23919,104 @@ class MerchantRulesWidget:
         except Exception:
             return None
 
+    def _get_terminal_salvage_absence_error(self, item_id: int) -> str:
+        if type(item_id) is not int or item_id <= 0:
+            return "terminal absence proof received a malformed expected item id"
+        try:
+            import PyInventory
+        except Exception as exc:
+            return f"terminal absence proof could not import PyInventory: {exc}"
+        bag_factory = getattr(PyInventory, "Bag", None)
+        if not callable(bag_factory):
+            return "terminal absence proof unavailable: PyInventory.Bag is not callable"
+        observed_item_ids: set[int] = set()
+        for bag_id in INVENTORY_BAG_IDS:
+            try:
+                bag = bag_factory(bag_id, f"Bag_{bag_id}")
+                get_context = getattr(bag, "GetContext", None)
+                get_size = getattr(bag, "GetSize", None)
+                get_item_count = getattr(bag, "GetItemCount", None)
+                get_items = getattr(bag, "GetItems", None)
+                if not callable(get_context):
+                    return f"terminal absence proof unavailable: bag {bag_id} GetContext is not callable"
+                if not callable(get_size) or not callable(get_item_count) or not callable(get_items):
+                    return f"terminal absence proof unavailable: bag {bag_id} readers are incomplete"
+                get_context()
+                observed_bag_id = getattr(bag, "id", None)
+                bag_container_item = getattr(bag, "container_item", None)
+                bag_size = get_size()
+                item_count = get_item_count()
+                attribute_item_count = getattr(bag, "items_count", None)
+                raw_items = get_items()
+            except Exception as exc:
+                return f"terminal absence proof could not read bag {bag_id}: {exc}"
+            if type(observed_bag_id) is not int or observed_bag_id != bag_id:
+                return f"terminal absence proof bag {bag_id} identity is unavailable or malformed"
+            if type(bag_container_item) is not int or bag_container_item < 0:
+                return f"terminal absence proof bag {bag_id} container identity is malformed"
+            if type(bag_size) is not int or bag_size < 0:
+                return f"terminal absence proof bag {bag_id} size is malformed"
+            if (
+                type(item_count) is not int
+                or type(attribute_item_count) is not int
+                or item_count < 0
+                or attribute_item_count < 0
+            ):
+                return f"terminal absence proof bag {bag_id} item counts are malformed"
+            if item_count != attribute_item_count:
+                return (
+                    f"terminal absence proof bag {bag_id} GetItemCount()={item_count} "
+                    f"disagrees with items_count={attribute_item_count}"
+                )
+            if item_count > bag_size:
+                return f"terminal absence proof bag {bag_id} item count {item_count} exceeds bag size {bag_size}"
+            if not isinstance(raw_items, (list, tuple)):
+                return f"terminal absence proof bag {bag_id} returned malformed item entries"
+            if len(raw_items) != item_count:
+                return (
+                    f"terminal absence proof bag {bag_id} returned {len(raw_items)} entries "
+                    f"for item count {item_count}"
+                )
+            bag_slots: set[int] = set()
+            for entry in raw_items:
+                if entry is None:
+                    return f"terminal absence proof bag {bag_id} contains a missing item entry"
+                slot = entry.get("slot") if isinstance(entry, dict) else getattr(entry, "slot", None)
+                raw_item_id = entry.get("item_id") if isinstance(entry, dict) else getattr(entry, "item_id", None)
+                if type(slot) is not int or slot < 0 or slot >= bag_size:
+                    return f"terminal absence proof bag {bag_id} contains a malformed slot"
+                if slot in bag_slots:
+                    return f"terminal absence proof bag {bag_id} contains slot {slot} more than once"
+                bag_slots.add(slot)
+                if type(raw_item_id) is not int or raw_item_id <= 0:
+                    return f"terminal absence proof bag {bag_id} slot {slot} contains a malformed item id"
+                if raw_item_id == item_id:
+                    return f"terminal absence proof failed: item {item_id} remains in bag {bag_id} slot {slot}"
+                if raw_item_id in observed_item_ids:
+                    return f"terminal absence proof found duplicate carried item id {raw_item_id}"
+                observed_item_ids.add(raw_item_id)
+        try:
+            import PyItem as py_item_module
+
+            py_item_factory = getattr(py_item_module, "PyItem", None)
+            if not callable(py_item_factory):
+                return "terminal absence proof unavailable: direct PyItem binding is not callable"
+            direct_item = py_item_factory(item_id)
+            if direct_item is None:
+                return "terminal absence proof failed: direct PyItem probe returned no object"
+            direct_item_id = getattr(direct_item, "item_id", None)
+            direct_inventory = getattr(direct_item, "is_inventory_item", None)
+            direct_storage = getattr(direct_item, "is_storage_item", None)
+        except Exception as exc:
+            return f"terminal absence proof direct PyItem probe failed: {exc}"
+        if type(direct_item_id) is not int or direct_item_id not in {0, item_id}:
+            return "terminal absence proof failed: direct PyItem item_id is unrelated or malformed"
+        if type(direct_inventory) is not bool or direct_inventory is not False:
+            return "terminal absence proof failed: direct PyItem inventory state contradicts absence"
+        if type(direct_storage) is not bool or direct_storage is not False:
+            return "terminal absence proof failed: direct PyItem storage state contradicts absence"
+        return ""
+
     def _get_salvage_action_check(
         self,
         authorization: _salvage_execution.SalvageActionAuthorization,
@@ -23812,6 +24086,32 @@ class MerchantRulesWidget:
             membership.add(raw_item_id)
 
         if item_id not in membership:
+            if observe_quantity and allow_missing:
+                try:
+                    terminal_absence_error = self._get_terminal_salvage_absence_error(item_id)
+                except Exception as exc:
+                    return blocked(
+                        f"inventory membership omits item but terminal absence proof raised: {exc}",
+                        failure_kind="uncertain",
+                    )
+                if not isinstance(terminal_absence_error, str):
+                    return blocked(
+                        "inventory membership omits item but terminal absence proof returned a malformed result",
+                        failure_kind="uncertain",
+                    )
+                if terminal_absence_error:
+                    return blocked(
+                        f"inventory membership omits item but terminal absence proof failed: {terminal_absence_error}",
+                        failure_kind="uncertain",
+                    )
+                return check_cls(
+                    status="missing_item",
+                    item=None,
+                    quantity=None,
+                    salvageable=None,
+                    reason="terminal location-based absence proof passed",
+                    failure_kind="",
+                )
             try:
                 item_api = getattr(GLOBAL_CACHE, "Item", None)
                 get_model_id = getattr(item_api, "GetModelID", None)
@@ -24403,25 +24703,17 @@ class MerchantRulesWidget:
                 raise RuntimeError("captured salvage control is not actionable")
 
             if click_kind == "option":
-                from Py4GWCoreLib.Inventory import Inventory
-
-                visible_entries = Inventory._build_visible_frame_entry_map()
-                _parent_id, _direct_children, option_entries = Inventory._get_salvage_choice_dialog_options(
-                    visible_entries
+                current_frame, failure_reason = (
+                    _MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
                 )
-                selected_entry, _description = Inventory._choose_salvage_choice_dialog_option(option_entries, 0)
-                if not isinstance(selected_entry, dict):
-                    raise RuntimeError("strategy-zero Materials option is no longer selectable")
-                selected_frame_id = selected_entry.get("frame_id")
-                if type(selected_frame_id) is not int or selected_frame_id <= 0:
-                    raise RuntimeError("strategy-zero Materials option frame id is malformed")
-                current_frame = Frame.from_id(selected_frame_id)
+                if current_frame is None:
+                    raise RuntimeError(failure_reason or "guarded Option4 Materials control is unavailable")
                 if int(getattr(current_frame, "frame_id", -1)) != int(getattr(control_frame, "frame_id", -2)):
-                    raise RuntimeError("strategy-zero Materials option frame changed")
+                    raise RuntimeError("guarded Option4 Materials control frame changed")
                 if _MerchantRulesSalvageFrameGuard.get_frame_instance_token(current_frame) != expected_control_token:
-                    raise RuntimeError("strategy-zero Materials option instance token changed")
+                    raise RuntimeError("guarded Option4 Materials control token changed")
                 if not _MerchantRulesSalvageFrameGuard.is_frame_actionable(current_frame):
-                    raise RuntimeError("strategy-zero Materials option is not actionable")
+                    raise RuntimeError("guarded Option4 Materials control is not actionable")
                 control_frame = current_frame
             elif click_kind == "confirm":
                 from Py4GWCoreLib.Inventory import Inventory
@@ -24446,9 +24738,9 @@ class MerchantRulesWidget:
                 screen_confirm = Frame(FrameId.ScreenFrame.C6.SalvageMaterialsDialog.YesButton)
                 options_root = Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow)
                 options_confirm = Frame(FrameId.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Confirm)
-                if root_frame_id == screen_root.frame_id:
+                if screen_root.exists and root_frame_id == screen_root.frame_id:
                     expected_confirm = screen_confirm
-                elif root_frame_id == options_root.frame_id:
+                elif options_root.exists and root_frame_id == options_root.frame_id:
                     expected_confirm = options_confirm
                 else:
                     raise RuntimeError("captured popup is not a supported Materials warning")
@@ -24718,20 +25010,14 @@ class MerchantRulesWidget:
             if denied_status:
                 return denied_status
             try:
-                visible_entries = Inventory._build_visible_frame_entry_map()
-                _parent_id, _direct_children, option_entries = Inventory._get_salvage_choice_dialog_options(
-                    visible_entries
+                option_frame, failure_reason = (
+                    _MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
                 )
-                selected_entry, _description = Inventory._choose_salvage_choice_dialog_option(option_entries, 0)
-                if not isinstance(selected_entry, dict):
-                    raise RuntimeError("no strategy-zero Materials option was selected")
-                selected_frame_id = selected_entry.get("frame_id")
-                if type(selected_frame_id) is not int or selected_frame_id <= 0:
-                    raise RuntimeError("selected Materials option frame id is malformed")
-                option_frame = Frame.from_id(selected_frame_id)
+                if option_frame is None:
+                    raise RuntimeError(failure_reason or "guarded Option4 Materials control is unavailable")
                 option_token = _MerchantRulesSalvageFrameGuard.get_frame_instance_token(option_frame)
                 if not option_token or not _MerchantRulesSalvageFrameGuard.is_frame_actionable(option_frame):
-                    raise RuntimeError("selected Materials option is not actionable")
+                    raise RuntimeError("guarded Option4 Materials control is not actionable")
             except Exception as exc:
                 cancel_owned(owned_primary)
                 self._debug_log(f"MR Salvage Materials option discovery failed: {exc}")
@@ -32441,7 +32727,9 @@ class MerchantRulesWidget:
                     "Matching items stay protected, but Run Salvage skips them safely."
                 )
         else:
-            self._draw_secondary_text("Materials use normal Salvage Kits.")
+            self._draw_secondary_text(
+                "Materials use the Infinite Superior Salvage Kit when available, otherwise normal Salvage Kits."
+            )
 
         PyImGui.spacing()
         self._draw_subsection_heading("Rarities")

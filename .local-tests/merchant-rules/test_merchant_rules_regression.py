@@ -15758,6 +15758,9 @@ def _test_early_kit_source_compatibility_and_xunlai_failure(module) -> None:
     successful_widget = _make_widget(module)
     kit_available = {"value": False}
     successful_widget._get_normal_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-BEGIN
+    successful_widget._get_materials_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-END
 
     def _successful_transfer(_transfers, *, phase_label="Storage transfers"):
         kit_available["value"] = True
@@ -16457,6 +16460,9 @@ def _test_early_kit_salvage_rebuilds_when_kit_appears(module) -> None:
     widget._get_early_salvage_kit_categories = lambda *_args, **_kwargs: {"normal_salvage"}
     kit_available = {"value": False}
     widget._get_normal_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-BEGIN
+    widget._get_materials_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-END
     widget._get_preview_here_availability = lambda: {
         module.MERCHANT_TYPE_MERCHANT: True,
         module.MERCHANT_TYPE_STORAGE: True,
@@ -16566,6 +16572,9 @@ def _test_early_kit_salvage_execute_gate_and_cleanup(module) -> None:
     widget._get_early_salvage_kit_categories = lambda *_args, **_kwargs: {"normal_salvage"}
     kit_available = {"value": False}
     widget._get_normal_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-BEGIN
+    widget._get_materials_salvage_kit_id = lambda: normal_model if kit_available["value"] else 0
+    # MR-07-HARNESS-FIXTURE-END
     widget._get_preview_here_availability = lambda: {
         module.MERCHANT_TYPE_MERCHANT: True,
         module.MERCHANT_TYPE_STORAGE: True,
@@ -86571,6 +86580,9 @@ def _cp24_early_kit_trace(module: types.ModuleType, group: str, root: Path) -> l
                     return module.ExecutionPhaseOutcome(label="buy", dispatched=1, completed=1)
 
                 widget._get_normal_salvage_kit_id = lambda: 91 if usable else 0
+                # MR-07-HARNESS-FIXTURE-BEGIN
+                widget._get_materials_salvage_kit_id = widget._get_normal_salvage_kit_id
+                # MR-07-HARNESS-FIXTURE-END
                 widget._execute_storage_transfers = withdraw
                 widget._open_merchant = open_merchant
                 widget._buy_merchant_model = purchase
@@ -99070,6 +99082,46 @@ def main() -> int:
                 # MR-CONTEXTUAL-SAFE-LABELS-TESTS-END
             ]
         )
+        # MR-07-TESTS-BEGIN
+        tests.extend(
+            [
+                (
+                    "merchant_rules_mr07_infinite_kit_priority_and_early_sourcing",
+                    lambda: _test_merchant_rules_mr07_infinite_kit_priority_and_early_sourcing(module),
+                ),
+                (
+                    "merchant_rules_mr07_option4_layout_guard",
+                    lambda: _test_merchant_rules_mr07_option4_layout_guard(module),
+                ),
+                (
+                    "merchant_rules_mr07_guarded_materials_dialog",
+                    lambda: _test_merchant_rules_mr07_guarded_materials_dialog(module),
+                ),
+                (
+                    "merchant_rules_mr07_materials_kit_routing",
+                    lambda: _test_merchant_rules_mr07_materials_kit_routing(module),
+                ),
+                (
+                    "merchant_rules_mr07_terminal_absence_proof",
+                    lambda: _test_merchant_rules_mr07_terminal_absence_proof(module),
+                ),
+                (
+                    "merchant_rules_mr07_terminal_completion_routes",
+                    lambda: _test_merchant_rules_mr07_terminal_completion_routes(module),
+                ),
+                (
+                    "merchant_rules_mr07_terminal_stack_and_retry_guards",
+                    lambda: _test_merchant_rules_mr07_terminal_stack_and_retry_guards(module),
+                ),
+                (
+                    "merchant_rules_mr07_source_inverse",
+                    lambda: _test_merchant_rules_mr07_source_inverse(module),
+                ),
+            ]
+        )
+        if os.environ.get("MERCHANT_RULES_MR07_ONLY") == "1":
+            tests = [test for test in tests if test[0].startswith("merchant_rules_mr07_")]
+        # MR-07-TESTS-END
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
             salvage_kit_contract_names = {
                 "salvage_kit_model_contract_and_normal_boundary",
@@ -110160,6 +110212,2627 @@ def _test_mr_contextual_safe_labels(module: types.ModuleType) -> None:
     )
 
 
+# MR-07-TESTS-BEGIN
+_MR07_LAYOUT_SPECS = {
+    "three": {
+        "option4_id": 128,
+        "descendant_ids": (317,),
+        "option4_top": 536.0,
+        "option4_template_type": 0,
+        "other_rows": ((6101, 0, 440.0), (6102, 1, 472.0), (6103, 2, 504.0)),
+    },
+    "two": {
+        "option4_id": 319,
+        "descendant_ids": (493,),
+        "option4_top": 512.0,
+        "option4_template_type": 0,
+        "other_rows": ((6102, 1, 448.0), (6103, 2, 480.0)),
+    },
+    "one": {
+        "option4_id": 909,
+        "descendant_ids": (492,),
+        "option4_top": 476.0,
+        "option4_template_type": 0,
+        "other_rows": ((6102, 1, 444.0),),
+    },
+    "zero": {
+        "option4_id": 34,
+        "descendant_ids": (335, 334),
+        "option4_top": 446.0,
+        "option4_template_type": 1,
+        "other_rows": (),
+    },
+}
+
+
+@contextmanager
+def _mr07_kit_item_api(module, kit_data: dict[int, tuple[int, int | BaseException]]):
+    had_item = hasattr(module.GLOBAL_CACHE, "Item")
+    original_item = getattr(module.GLOBAL_CACHE, "Item", None)
+
+    class FakeUsage:
+        @staticmethod
+        def GetUses(item_id: int) -> int:
+            uses = kit_data.get(int(item_id), (0, 0))[1]
+            if isinstance(uses, BaseException):
+                raise uses
+            return int(uses)
+
+        @staticmethod
+        def IsSalvageKit(item_id: int) -> bool:
+            return int(item_id) in kit_data
+
+    class FakeItemApi:
+        Usage = FakeUsage()
+
+        @staticmethod
+        def GetModelID(item_id: int) -> int:
+            return int(kit_data.get(int(item_id), (0, 0))[0])
+
+    module.GLOBAL_CACHE.Item = FakeItemApi()
+    try:
+        yield kit_data
+    finally:
+        if had_item:
+            module.GLOBAL_CACHE.Item = original_item
+        else:
+            delattr(module.GLOBAL_CACHE, "Item")
+
+
+class _MR07FrameRecord:
+    def __init__(
+        self,
+        frame_id: int,
+        parent_id: int,
+        *,
+        key_path: str = "",
+        exists=True,
+        created=True,
+        visible=True,
+        coords=(10, 10, 110, 30),
+        widget_id="",
+        template_type=0,
+        on_click=None,
+        on_mouse_click=None,
+    ) -> None:
+        self.frame_id = int(frame_id)
+        self.parent_id = int(parent_id)
+        self.key_path = str(key_path)
+        self.exists = exists
+        self.created = created
+        self.visible = visible
+        self.coords = coords
+        self.widget_id = widget_id
+        self.template_type = template_type
+        self.on_click = on_click
+        self.on_mouse_click = on_mouse_click
+
+    @staticmethod
+    def read(value):
+        return value() if callable(value) else value
+
+
+class _MR07Frame:
+    _records_by_key: dict[str, _MR07FrameRecord] = {}
+    _records_by_id: dict[int, _MR07FrameRecord] = {}
+
+    def __init__(self, key, _frame_id: int | None = None) -> None:
+        self._key_path = "" if _frame_id is not None else str(getattr(key, "path", key))
+        self._frame_id = None if _frame_id is None else int(_frame_id)
+
+    @classmethod
+    def install(cls, records: list[_MR07FrameRecord]) -> None:
+        cls._records_by_key = {record.key_path: record for record in records if record.key_path}
+        cls._records_by_id = {record.frame_id: record for record in records}
+
+    @classmethod
+    def from_id(cls, frame_id: int) -> "_MR07Frame":
+        return cls(None, _frame_id=int(frame_id))
+
+    def _record(self) -> _MR07FrameRecord | None:
+        if self._frame_id is not None:
+            return self._records_by_id.get(self._frame_id)
+        return self._records_by_key.get(self._key_path)
+
+    @property
+    def exists(self) -> bool:
+        record = self._record()
+        return bool(record is not None and _MR07FrameRecord.read(record.exists))
+
+    @property
+    def is_created(self) -> bool:
+        record = self._record()
+        return bool(self.exists and record is not None and _MR07FrameRecord.read(record.created))
+
+    @property
+    def is_visible(self) -> bool:
+        record = self._record()
+        return bool(self.exists and record is not None and _MR07FrameRecord.read(record.visible))
+
+    @property
+    def is_usable(self) -> bool:
+        return self.is_created and self.is_visible
+
+    @property
+    def frame_id(self) -> int:
+        if not self.exists:
+            identity = self._key_path or "<frame id>"
+            raise RuntimeError(f"{identity!r} did not resolve")
+        record = self._record()
+        assert record is not None
+        return int(record.frame_id)
+
+    @property
+    def parent_id(self) -> int:
+        record = self._record()
+        return int(record.parent_id) if record is not None else 0
+
+    @property
+    def widget_id(self) -> str:
+        record = self._record()
+        if not self.exists or record is None:
+            return ""
+        return str(_MR07FrameRecord.read(record.widget_id) or "")
+
+    @property
+    def template_type(self) -> int:
+        record = self._record()
+        if not self.exists or record is None:
+            return 0
+        return int(_MR07FrameRecord.read(record.template_type) or 0)
+
+    def coords(self) -> tuple[int, int, int, int]:
+        record = self._record()
+        if not self.exists or record is None:
+            return (0, 0, 0, 0)
+        raw = _MR07FrameRecord.read(record.coords)
+        return tuple(int(value) for value in raw)  # type: ignore[return-value]
+
+    def parent(self) -> "_MR07Frame":
+        parent_id = self.parent_id
+        if parent_id <= 0:
+            raise RuntimeError("root frame has no parent")
+        return type(self).from_id(parent_id)
+
+    def click(self) -> None:
+        record = self._record()
+        if self.is_usable and record is not None and callable(record.on_click):
+            record.on_click()
+
+    def mouse_click_action(self, *_args, **_kwargs) -> None:
+        record = self._record()
+        if self.is_usable and record is not None and callable(record.on_mouse_click):
+            record.on_mouse_click()
+
+    def mouse_action(self, *_args, **_kwargs) -> None:
+        record = self._record()
+        if self.is_usable and record is not None and callable(record.on_mouse_click):
+            record.on_mouse_click()
+
+
+class _MR07OptionWindowState:
+    def __init__(self, layout: str) -> None:
+        spec = _MR07_LAYOUT_SPECS[layout]
+        self.layout = layout
+        self.primary_open = True
+        self.option4_exists = True
+        self.option4_visible = True
+        self.option4_in_direct_rows = True
+        self.option4_direct = True
+        self.option4_top = float(spec["option4_top"])
+        self.option4_template_type = int(spec["option4_template_type"])
+        self.option4_actionable = True
+        self.shuffle_direct_rows = False
+        self.include_unknown_direct_row = False
+        self.duplicate_option4_direct_row = False
+        self.descendant_exists = True
+        self.descendant_actionable = True
+        self.descendant_in_subtree_map = True
+        self.descendant_outside_parent = False
+        self.confirm_exists = True
+        self.confirm_actionable = True
+        self.option_click_effect = "stay"
+        self.unexpected_popup = False
+        self.warning_on_option_click = ""
+        self.embedded_warning_open = False
+        self.embedded_confirm_exists = True
+        self.embedded_confirm_actionable = True
+        self.embedded_warning_generation = 0
+        self.embedded_confirm_generation = 0
+        self.embedded_confirm_clicks = 0
+        self.embedded_cancel_clicks = 0
+        self.screen_warning_open = False
+        self.screen_confirm_exists = True
+        self.screen_confirm_actionable = True
+        self.screen_warning_generation = 0
+        self.screen_confirm_generation = 0
+        self.screen_confirm_clicks = 0
+        self.screen_cancel_clicks = 0
+        self.item_present = True
+        self.protection_blocked = False
+        self.rule_changed = False
+        self.queue_change: tuple[int, str] | None = None
+        self.frame_generation = 0
+        self.option4_generation = 0
+        self.descendant_generation = 0
+        self.confirm_generation = 0
+        self.option_clicks = 0
+        self.option_clicked_frame_ids: list[int] = []
+        self.confirm_clicks = 0
+        self.cancel_clicks = 0
+        self.action_queue_calls = 0
+        self.events: list[tuple[object, ...]] = []
+
+    @property
+    def option4_id(self) -> int:
+        return int(_MR07_LAYOUT_SPECS[self.layout]["option4_id"])
+
+    @property
+    def container_id(self) -> int:
+        return 501
+
+    @property
+    def descendant_ids(self) -> tuple[int, ...]:
+        return tuple(int(frame_id) for frame_id in _MR07_LAYOUT_SPECS[self.layout]["descendant_ids"])
+
+    @property
+    def other_rows(self) -> tuple[tuple[int, int, float], ...]:
+        return tuple(_MR07_LAYOUT_SPECS[self.layout]["other_rows"])
+
+
+def _mr07_visible_entry(
+    frame_id: int,
+    parent_id: int,
+    offset: int,
+    top: float,
+    *,
+    template_type: int = 1,
+) -> dict[str, object]:
+    width = 220.0
+    height = 28.0
+    return {
+        "frame_id": int(frame_id),
+        "parent_id": int(parent_id),
+        "offset": int(offset),
+        "left": 10.0,
+        "top": float(top),
+        "width": width,
+        "height": height,
+        "area": width * height,
+        "template_type": int(template_type),
+        "text": "",
+    }
+
+
+def _mr07_visible_map(state: _MR07OptionWindowState) -> dict[int, list[dict[str, object]]]:
+    root_id = 500
+    container_id = 501
+    direct_entries: list[dict[str, object]] = []
+    for frame_id, offset, top in state.other_rows:
+        direct_entries.append(_mr07_visible_entry(frame_id, container_id, offset, top))
+    if state.option4_exists and state.option4_visible and state.option4_in_direct_rows:
+        option4_parent = container_id if state.option4_direct else root_id
+        direct_entries.append(
+            _mr07_visible_entry(
+                state.option4_id,
+                option4_parent,
+                3,
+                state.option4_top,
+                template_type=state.option4_template_type,
+            )
+        )
+    if state.duplicate_option4_direct_row:
+        direct_entries.append(
+            _mr07_visible_entry(
+                state.option4_id,
+                container_id,
+                3,
+                state.option4_top,
+                template_type=state.option4_template_type,
+            )
+        )
+    if state.include_unknown_direct_row:
+        direct_entries.append(_mr07_visible_entry(6199, container_id, 4, state.option4_top + 30.0))
+    if state.shuffle_direct_rows:
+        direct_entries.reverse()
+
+    visible: dict[int, list[dict[str, object]]] = {container_id: direct_entries}
+    if state.descendant_exists and state.descendant_in_subtree_map:
+        child_parent = container_id if state.descendant_outside_parent else state.option4_id
+        visible[state.option4_id] = [
+            _mr07_visible_entry(
+                descendant_id,
+                child_parent,
+                1 + index,
+                state.option4_top + 6.0 + (index * 20.0),
+                template_type=1,
+            )
+            for index, descendant_id in enumerate(state.descendant_ids)
+        ]
+    return visible
+
+
+def _mr07_build_frame_records(module, state: _MR07OptionWindowState) -> list[_MR07FrameRecord]:
+    frame_id = module.FrameId
+    root_id = 500
+    container_id = 501
+    cancel_id = 502
+    confirm_id = 503
+    option4_parent_id = container_id if state.option4_direct else root_id
+    expert_root_id = 700
+    expert_cancel_id = 701
+    embedded_warning_id = 720
+    embedded_warning_cancel_id = 721
+    embedded_warning_confirm_id = 722
+    screen_warning_id = 730
+    screen_warning_cancel_id = 731
+    screen_warning_confirm_id = 732
+
+    def close_primary() -> None:
+        state.primary_open = False
+
+    def cancel_primary() -> None:
+        state.cancel_clicks += 1
+        close_primary()
+
+    def confirm_primary() -> None:
+        state.confirm_clicks += 1
+        close_primary()
+
+    def cancel_embedded_warning() -> None:
+        state.embedded_cancel_clicks += 1
+        state.events.append(("embedded_warning_cancel",))
+        state.embedded_warning_open = False
+
+    def confirm_embedded_warning() -> None:
+        state.embedded_confirm_clicks += 1
+        state.events.append(("embedded_warning_confirm",))
+        state.embedded_warning_open = False
+        state.screen_warning_open = False
+        close_primary()
+
+    def cancel_screen_warning() -> None:
+        state.screen_cancel_clicks += 1
+        state.events.append(("screen_warning_cancel",))
+        state.screen_warning_open = False
+
+    def confirm_screen_warning() -> None:
+        state.screen_confirm_clicks += 1
+        state.events.append(("screen_warning_confirm",))
+        state.screen_warning_open = False
+        state.embedded_warning_open = False
+        close_primary()
+
+    def click_option_materials(frame_id: int) -> None:
+        state.option_clicks += 1
+        state.option_clicked_frame_ids.append(int(frame_id))
+        state.events.append(("option_click", int(frame_id)))
+        if state.warning_on_option_click == "embedded":
+            state.embedded_warning_open = True
+        elif state.warning_on_option_click == "screen":
+            state.screen_warning_open = True
+        if state.option_click_effect == "unexpected":
+            close_primary()
+            state.unexpected_popup = True
+
+    records = [
+        _MR07FrameRecord(
+            root_id,
+            0,
+            key_path=frame_id.SalvageWindow.path,
+            visible=lambda: state.primary_open,
+            widget_id=lambda: f"salvage-root@{state.frame_generation}",
+        ),
+        _MR07FrameRecord(
+            container_id,
+            root_id,
+            key_path=frame_id.SalvageWindow.Options.path,
+            visible=lambda: state.primary_open,
+            widget_id=lambda: f"salvage-options@{state.frame_generation}",
+        ),
+        _MR07FrameRecord(
+            cancel_id,
+            root_id,
+            key_path=frame_id.SalvageWindow.CancelButton.path,
+            visible=lambda: state.primary_open,
+            widget_id=lambda: f"salvage-cancel@{state.frame_generation}",
+            on_click=cancel_primary,
+        ),
+        _MR07FrameRecord(
+            confirm_id,
+            root_id,
+            key_path=frame_id.SalvageWindow.Button.path,
+            exists=lambda: state.confirm_exists,
+            created=lambda: state.confirm_exists,
+            visible=lambda: state.primary_open and state.confirm_exists,
+            coords=lambda: (10, 10, 110, 30) if state.confirm_actionable else (10, 10, 10, 10),
+            widget_id=lambda: f"salvage-confirm@{state.confirm_generation}",
+            on_click=confirm_primary,
+        ),
+        _MR07FrameRecord(
+            state.option4_id,
+            option4_parent_id,
+            key_path=frame_id.SalvageWindow.Options.Option4.path,
+            exists=lambda: state.option4_exists,
+            created=lambda: state.option4_exists,
+            visible=lambda: state.primary_open and state.option4_visible,
+            coords=lambda: (10, 10, 230, 30) if state.option4_actionable else (10, 10, 10, 10),
+            widget_id=lambda: f"option4@{state.option4_generation}",
+            template_type=lambda: state.option4_template_type,
+            on_mouse_click=lambda: click_option_materials(state.option4_id),
+        ),
+        _MR07FrameRecord(
+            embedded_warning_id,
+            root_id,
+            key_path=frame_id.SalvageWindow.OptionsWindowConfirmMaterialsWindow.path,
+            exists=lambda: state.embedded_warning_open,
+            created=lambda: state.embedded_warning_open,
+            visible=lambda: state.embedded_warning_open,
+            coords=(10, 40, 230, 70),
+            widget_id=lambda: f"embedded-warning-root@{state.embedded_warning_generation}",
+        ),
+        _MR07FrameRecord(
+            embedded_warning_cancel_id,
+            embedded_warning_id,
+            key_path=frame_id.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Cancel.path,
+            exists=lambda: state.embedded_warning_open,
+            created=lambda: state.embedded_warning_open,
+            visible=lambda: state.embedded_warning_open,
+            coords=(10, 70, 100, 100),
+            widget_id=lambda: f"embedded-warning-cancel@{state.embedded_warning_generation}",
+            on_click=cancel_embedded_warning,
+        ),
+        _MR07FrameRecord(
+            embedded_warning_confirm_id,
+            embedded_warning_id,
+            key_path=frame_id.SalvageWindow.OptionsWindowConfirmMaterialsWindow.Confirm.path,
+            exists=lambda: state.embedded_warning_open and state.embedded_confirm_exists,
+            created=lambda: state.embedded_warning_open and state.embedded_confirm_exists,
+            visible=lambda: state.embedded_warning_open and state.embedded_confirm_exists,
+            coords=lambda: (10, 70, 100, 100) if state.embedded_confirm_actionable else (10, 70, 70, 70),
+            widget_id=lambda: f"embedded-warning-confirm@{state.embedded_confirm_generation}",
+            on_click=confirm_embedded_warning,
+        ),
+        _MR07FrameRecord(
+            screen_warning_id,
+            0,
+            key_path=frame_id.ScreenFrame.C6.SalvageMaterialsDialog.path,
+            exists=lambda: state.screen_warning_open,
+            created=lambda: state.screen_warning_open,
+            visible=lambda: state.screen_warning_open,
+            coords=(10, 40, 230, 70),
+            widget_id=lambda: f"screen-warning-root@{state.screen_warning_generation}",
+        ),
+        _MR07FrameRecord(
+            screen_warning_cancel_id,
+            screen_warning_id,
+            key_path=frame_id.ScreenFrame.C6.SalvageMaterialsDialog.NoButton.path,
+            exists=lambda: state.screen_warning_open,
+            created=lambda: state.screen_warning_open,
+            visible=lambda: state.screen_warning_open,
+            coords=(10, 70, 100, 100),
+            widget_id=lambda: f"screen-warning-cancel@{state.screen_warning_generation}",
+            on_click=cancel_screen_warning,
+        ),
+        _MR07FrameRecord(
+            screen_warning_confirm_id,
+            screen_warning_id,
+            key_path=frame_id.ScreenFrame.C6.SalvageMaterialsDialog.YesButton.path,
+            exists=lambda: state.screen_warning_open and state.screen_confirm_exists,
+            created=lambda: state.screen_warning_open and state.screen_confirm_exists,
+            visible=lambda: state.screen_warning_open and state.screen_confirm_exists,
+            coords=lambda: (10, 70, 100, 100) if state.screen_confirm_actionable else (10, 70, 70, 70),
+            widget_id=lambda: f"screen-warning-confirm@{state.screen_confirm_generation}",
+            on_click=confirm_screen_warning,
+        ),
+        _MR07FrameRecord(
+            expert_root_id,
+            0,
+            key_path=frame_id.ScreenFrame.C6.ExpertSalvageUnidentifiedItem.path,
+            exists=lambda: state.unexpected_popup,
+            created=lambda: state.unexpected_popup,
+            visible=lambda: state.unexpected_popup,
+            widget_id=lambda: f"expert-root@{state.frame_generation}",
+        ),
+        _MR07FrameRecord(
+            expert_cancel_id,
+            expert_root_id,
+            key_path=frame_id.ScreenFrame.C6.ExpertSalvageUnidentifiedItem.Cancel.path,
+            exists=lambda: state.unexpected_popup,
+            created=lambda: state.unexpected_popup,
+            visible=lambda: state.unexpected_popup,
+            widget_id=lambda: f"expert-cancel@{state.frame_generation}",
+            on_click=lambda: setattr(state, "unexpected_popup", False),
+        ),
+    ]
+    if state.descendant_exists:
+        descendant_parent_id = container_id if state.descendant_outside_parent else state.option4_id
+        for index, descendant_id in enumerate(state.descendant_ids):
+            records.append(
+                _MR07FrameRecord(
+                    descendant_id,
+                    descendant_parent_id,
+                    visible=lambda: state.primary_open,
+                    coords=lambda current_index=index: (
+                        (10, 16 + (current_index * 20), 210, 36 + (current_index * 20))
+                        if state.descendant_actionable
+                        else (10, 10, 10, 10)
+                    ),
+                    widget_id=lambda: f"option4-descendant@{state.descendant_generation}",
+                    template_type=1,
+                    on_mouse_click=lambda current_id=descendant_id: click_option_materials(current_id),
+                )
+            )
+    return records
+
+
+@contextmanager
+def _mr07_install_option_runtime(module, state: _MR07OptionWindowState):
+    original_frame = module.Frame
+    original_action_queue = module.ActionQueueManager
+    original_wait = module.Routines.Yield.wait
+    missing_inventory = object()
+    original_inventory = sys.modules.get("Py4GWCoreLib.Inventory", missing_inventory)
+
+    class FakeInventory:
+        @staticmethod
+        def _build_visible_frame_entry_map():
+            return _mr07_visible_map(state)
+
+        @staticmethod
+        def _collect_visible_frame_subtree_entries(root_frame_ids, visible_entries, max_depth=2):
+            from collections import deque
+
+            entries_by_id = {
+                int(entry["frame_id"]): dict(entry)
+                for child_entries in visible_entries.values()
+                for entry in child_entries
+            }
+            collected: list[dict[str, object]] = []
+            visited: set[int] = set()
+            queued = deque((int(frame_id), 0) for frame_id in root_frame_ids)
+            while queued:
+                frame_id, depth = queued.popleft()
+                if frame_id in visited:
+                    continue
+                visited.add(frame_id)
+                current = entries_by_id.get(frame_id)
+                if current is None:
+                    continue
+                current = dict(current)
+                current["subtree_depth"] = depth
+                collected.append(current)
+                if depth >= max_depth:
+                    continue
+                for child in visible_entries.get(frame_id, []):
+                    queued.append((int(child["frame_id"]), depth + 1))
+            return collected
+
+        @staticmethod
+        def _pick_salvage_choice_click_entry(candidate_entries):
+            if not candidate_entries:
+                return None
+
+            def priority(entry):
+                template_type = int(entry.get("template_type", -1))
+                subtree_depth = int(entry.get("subtree_depth", 0))
+                bucket = (
+                    0
+                    if template_type == 1 and subtree_depth > 0
+                    else 1 if template_type == 1 else 2 if subtree_depth > 0 else 3
+                )
+                return (
+                    bucket,
+                    -float(entry.get("area", 0.0)),
+                    subtree_depth,
+                    float(entry.get("top", 0.0)),
+                    int(entry.get("offset", -1)),
+                    int(entry.get("frame_id", 0)),
+                )
+
+            return dict(sorted(candidate_entries, key=priority)[0])
+
+        @staticmethod
+        def _get_salvage_choice_dialog_options(*_args, **_kwargs):
+            raise AssertionError("MR-07 must not use the global last-row option aggregation.")
+
+        @staticmethod
+        def _salvage_confirm():
+            if not state.primary_open or not state.confirm_exists:
+                return None
+            return module.Frame.from_id(503)
+
+        @staticmethod
+        def IsSalvageChoiceMaterialConfirmVisible() -> bool:
+            return False
+
+    def apply_queue_change(change: str) -> None:
+        state.events.append(("queue_change", change))
+        if change == "replace_descendant":
+            state.descendant_generation += 1
+        elif change == "replace_option4":
+            state.option4_generation += 1
+        elif change == "option4_type_changed":
+            state.option4_template_type = 0
+        elif change == "open_screen_warning":
+            state.screen_warning_open = True
+        elif change == "open_embedded_warning":
+            state.embedded_warning_open = True
+        elif change == "close_embedded_warning":
+            state.embedded_warning_open = False
+        elif change == "close_screen_warning":
+            state.screen_warning_open = False
+        elif change == "replace_embedded_warning":
+            state.embedded_warning_generation += 1
+        elif change == "replace_screen_warning":
+            state.screen_warning_generation += 1
+        elif change == "hide_embedded_confirm":
+            state.embedded_confirm_exists = False
+        elif change == "hide_screen_confirm":
+            state.screen_confirm_exists = False
+        elif change == "replace_embedded_confirm":
+            state.embedded_confirm_generation += 1
+        elif change == "replace_screen_confirm":
+            state.screen_confirm_generation += 1
+        elif change == "non_actionable_embedded_confirm":
+            state.embedded_confirm_actionable = False
+        elif change == "non_actionable_screen_confirm":
+            state.screen_confirm_actionable = False
+        elif change == "replace_confirm":
+            state.confirm_generation += 1
+        elif change == "reorder_option4":
+            if state.other_rows:
+                state.option4_top = min(float(top) for _frame_id, _offset, top in state.other_rows) - 10.0
+        elif change == "item_gone":
+            state.item_present = False
+        elif change == "protection":
+            state.protection_blocked = True
+        elif change == "rule_changed":
+            state.rule_changed = True
+
+    class ImmediateActionQueue:
+        def AddAction(self, queue_name: str, action, *args, **kwargs) -> None:
+            state.action_queue_calls += 1
+            state.events.append(
+                ("queue", str(queue_name), state.action_queue_calls, getattr(action, "__name__", str(action)))
+            )
+            if state.queue_change is not None and state.queue_change[0] == state.action_queue_calls:
+                change = state.queue_change[1]
+                state.queue_change = None
+                apply_queue_change(change)
+            action(*args, **kwargs)
+
+        @staticmethod
+        def IsEmpty(_queue_name: str) -> bool:
+            return True
+
+    def wait(milliseconds: int):
+        state.events.append(("wait", int(milliseconds)))
+        if False:
+            yield None
+
+    inventory_module = types.ModuleType("Py4GWCoreLib.Inventory")
+    inventory_module.Inventory = FakeInventory
+    _MR07Frame.install(_mr07_build_frame_records(module, state))
+    module.Frame = _MR07Frame
+    sys.modules["Py4GWCoreLib.Inventory"] = inventory_module
+    module.ActionQueueManager = lambda: ImmediateActionQueue()
+    module.Routines.Yield.wait = wait
+    try:
+        yield
+    finally:
+        module.Frame = original_frame
+        module.ActionQueueManager = original_action_queue
+        module.Routines.Yield.wait = original_wait
+        if original_inventory is missing_inventory:
+            sys.modules.pop("Py4GWCoreLib.Inventory", None)
+        else:
+            sys.modules["Py4GWCoreLib.Inventory"] = original_inventory
+
+
+def _mr07_action_check(module, item, state: _MR07OptionWindowState):
+    check_cls = module._salvage_execution.SalvageActionCheck
+    if state.protection_blocked:
+        return check_cls(
+            status="blocked",
+            reason="current protection blocks salvage",
+            failure_kind="policy",
+        )
+    if not state.item_present:
+        return check_cls(
+            status="blocked",
+            reason="target item is no longer available",
+            failure_kind="uncertain",
+        )
+    return check_cls(
+        status="allowed",
+        item=item,
+        quantity=int(item.quantity),
+        salvageable=True,
+        reason="",
+        failure_kind="",
+    )
+
+
+def _mr07_make_transaction(module, item, rule, *, kit_model_id: int):
+    authorization = module._salvage_execution.SalvageActionAuthorization(
+        clicked=False,
+        original_protection_rules=(),
+        expected_item_id=int(item.item_id),
+        expected_model_id=int(item.model_id),
+        expected_item_type_id=int(item.item_type_id),
+        expected_quantity=int(item.quantity),
+    )
+    return module._MerchantRulesMaterialsSalvageTransaction(
+        item_id=int(item.item_id),
+        model_id=int(item.model_id),
+        item_type_id=int(item.item_type_id),
+        starting_quantity=int(item.quantity),
+        kit_id=77,
+        kit_model_id=int(kit_model_id),
+        selected_option=module.SALVAGE_OPTION_MATERIALS,
+        rule_index=0,
+        rule=rule,
+        mode="manual",
+        original_protection_rules=(),
+        authorization=authorization,
+        started=True,
+        materials_authorized=True,
+    )
+
+
+def _mr07_run_guarded_dialog_case(module, layout: str, *, kit_model_id: int, configure=None):
+    state = _MR07OptionWindowState(layout)
+    if callable(configure):
+        configure(state)
+    item = _make_item(
+        module,
+        item_id=7001,
+        model_id=910,
+        name="MR-07 Materials Route Target",
+        quantity=1,
+        rarity="Blue",
+        identified=True,
+        salvageable=True,
+        is_weapon_like=True,
+        item_type_id=int(module.ItemType.Hammer),
+        item_type_name="Hammer",
+    )
+    rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[910],
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    transaction = _mr07_make_transaction(module, item, rule, kit_model_id=kit_model_id)
+    with _mr07_install_option_runtime(module, state):
+        widget = _make_widget(module)
+        widget.salvage_settings = _salvage_settings(module, rules=[rule])
+        widget._get_salvage_action_check = lambda *_args, **_kwargs: _mr07_action_check(module, item, state)
+        widget._get_matching_salvage_rule = lambda _live_item: (
+            0,
+            replace(rule, name="Changed Materials Rule") if state.rule_changed else rule,
+            "selected model",
+        )
+        status = _drain_generator_return(widget._handle_material_salvage_choice_dialog(transaction, timeout_ms=0))
+        return status, state
+
+
+def _test_merchant_rules_mr07_infinite_kit_priority_and_early_sourcing(module) -> None:
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+    normal_model = int(module.ModelID.Salvage_Kit.value)
+    expert_model = int(module.ModelID.Expert_Salvage_Kit.value)
+    superior_model = int(module.ModelID.Superior_Salvage_Kit.value)
+    perfect_model = int(module.ModelID.Perfect_Salvage_Kit.value)
+
+    _expect(infinite_model == 38621, "Infinite Superior Salvage Kit model identity must remain 38621.")
+    _expect(module.INFINITE_SALVAGE_KIT_MODEL_IDS == (infinite_model,), "Infinite kit tuple must contain model 38621.")
+    _expect(module.NORMAL_SALVAGE_KIT_MODEL_IDS == (2992, 2993), "Normal salvage kit tuple must remain unchanged.")
+    _expect(
+        module.UPGRADE_SALVAGE_KIT_MODEL_IDS == (perfect_model, infinite_model, expert_model, superior_model),
+        "Upgrade kit priority must be Perfect, Infinite, Expert, Superior.",
+    )
+    _expect(
+        infinite_model in module.SUPPORTED_SALVAGE_KIT_MODEL_IDS
+        and infinite_model not in module.NORMAL_SALVAGE_KIT_MODEL_IDS,
+        "Infinite kit must be supported as an upgrade kit without becoming a normal kit.",
+    )
+    _expect(
+        module.SALVAGE_KIT_MODEL_LABELS[infinite_model] == "Infinite Superior Salvage Kit",
+        "Infinite kit must have its explicit display label.",
+    )
+
+    kit_data: dict[int, tuple[int, int | BaseException]] = {}
+    kit_items: dict[int, object] = {}
+    with _mr07_kit_item_api(module, kit_data):
+        widget = _make_widget(module)
+
+        def set_kits(kits: dict[int, tuple[int, int | BaseException]]) -> None:
+            kit_data.clear()
+            kit_data.update(kits)
+            kit_items.clear()
+            for kit_id, (model_id, _uses) in kits.items():
+                kit_items[int(kit_id)] = _make_item(
+                    module,
+                    item_id=int(kit_id),
+                    model_id=int(model_id),
+                    name=f"MR-07 Kit {int(kit_id)}",
+                    quantity=1,
+                    salvageable=False,
+                    is_salvage_kit=True,
+                    item_type_id=int(module.ItemType.Kit),
+                    item_type_name="Kit",
+                )
+
+        widget._get_inventory_item_ids = lambda: list(kit_data.keys())
+        widget._build_inventory_item_info = lambda item_id, *, include_runtime_name=True: kit_items.get(int(item_id))
+
+        set_kits({10: (infinite_model, 255), 11: (normal_model, 10)})
+        _expect(widget._get_materials_salvage_kit_id() == 10, "Automatic Materials must prefer Infinite over normal.")
+        _expect(
+            widget._get_salvage_kit_id_for_option(module.SALVAGE_OPTION_MATERIALS) == 10,
+            "Materials selector must return Infinite.",
+        )
+        _expect(
+            widget._get_salvage_kit_id_for_option(module.SALVAGE_OPTION_AUTO_UPGRADE) == 10,
+            "Upgrade selector must recognize Infinite.",
+        )
+
+        set_kits({11: (normal_model, 10)})
+        _expect(widget._get_materials_salvage_kit_id() == 11, "Automatic Materials must fall back to a normal kit.")
+
+        set_kits({12: (superior_model, 10)})
+        _expect(
+            widget._get_materials_salvage_kit_id() == 0,
+            "Finite upgrade kits must not replace common Materials sourcing.",
+        )
+        _expect(
+            widget._get_upgrade_salvage_kit_id() == 12,
+            "Finite upgrade fallback must remain available for Specific Upgrade.",
+        )
+
+        for uses in (0, -1, RuntimeError("uses read failed")):
+            set_kits({20: (infinite_model, uses), 21: (normal_model, 10)})
+            _expect(
+                widget._get_infinite_salvage_kit_id() == 0,
+                f"Infinite kit must reject nonpositive or unreadable uses {uses!r}.",
+            )
+            _expect(
+                widget._get_salvage_kit_id_for_option(module.SALVAGE_OPTION_MATERIALS) == 21,
+                "Unavailable Infinite must fall back to normal for automatic Materials.",
+            )
+            _expect(
+                widget._get_salvage_kit_id_for_option(
+                    module.SALVAGE_OPTION_MATERIALS,
+                    preferred_kit_id=20,
+                    preferred_kit_model_id=infinite_model,
+                )
+                == 0,
+                "Invalid clicked Infinite must not silently fall back to another kit.",
+            )
+
+        for uses in (1, 255):
+            set_kits({22: (infinite_model, uses)})
+            _expect(
+                widget._get_infinite_salvage_kit_id() == 22,
+                f"Any positive use count must pass without special-casing 255 (observed {uses}).",
+            )
+
+        set_kits(
+            {
+                30: (perfect_model, 5),
+                31: (infinite_model, 5),
+                32: (expert_model, 5),
+                33: (superior_model, 5),
+            }
+        )
+        _expect(widget._get_upgrade_salvage_kit_id() == 30, "Specific Upgrade must prefer Perfect first.")
+        kit_data.pop(30)
+        _expect(widget._get_upgrade_salvage_kit_id() == 31, "Specific Upgrade must prefer Infinite after Perfect.")
+        kit_data.pop(31)
+        _expect(widget._get_upgrade_salvage_kit_id() == 32, "Specific Upgrade must preserve Expert before Superior.")
+        kit_data.pop(32)
+        _expect(widget._get_upgrade_salvage_kit_id() == 33, "Specific Upgrade must retain Superior fallback.")
+
+        set_kits(
+            {
+                40: (infinite_model, 255),
+                41: (normal_model, 10),
+                42: (superior_model, 10),
+            }
+        )
+        _expect(
+            widget._get_salvage_kit_id_for_option(
+                module.SALVAGE_OPTION_MATERIALS,
+                preferred_kit_id=42,
+                preferred_kit_model_id=superior_model,
+            )
+            == 42,
+            "A valid explicitly clicked Superior kit must outrank automatic Infinite.",
+        )
+        _expect(
+            widget._get_salvage_kit_id_for_option(
+                module.SALVAGE_OPTION_MATERIALS,
+                preferred_kit_id=41,
+                preferred_kit_model_id=normal_model,
+            )
+            == 41,
+            "A valid explicitly clicked normal kit must retain priority.",
+        )
+        _expect(
+            widget._get_salvage_kit_id_for_option(
+                module.SALVAGE_OPTION_AUTO_UPGRADE,
+                preferred_kit_id=41,
+                preferred_kit_model_id=normal_model,
+            )
+            == 0,
+            "An incompatible clicked kit must not fall back to an automatic upgrade kit.",
+        )
+
+        set_kits({50: (infinite_model, 255)})
+        _expect(
+            widget._early_kit_is_usable("normal_salvage"),
+            "Held Infinite must satisfy automatic Materials early availability.",
+        )
+        _expect(
+            widget._early_kit_is_usable("upgrade_salvage"), "Held Infinite must satisfy upgrade early availability."
+        )
+        _expect(
+            widget._early_kit_model_ids("normal_salvage") == (2992, 2993),
+            "Normal-kit sourcing models must remain normal-only.",
+        )
+        _expect(
+            widget._early_kit_model_ids("upgrade_salvage") == (infinite_model, expert_model, superior_model),
+            "Upgrade early sourcing must include Infinite while preserving Perfect exclusion.",
+        )
+
+        source_calls: list[str] = []
+
+        def bomb(name: str):
+            def _raise(*_args, **_kwargs):
+                source_calls.append(name)
+                raise AssertionError(f"early sourcing callback {name} should not run when Infinite is usable")
+
+            return _raise
+
+        acquisition_io = module._early_kit_authorization.EarlyKitAcquisitionIO(
+            usable=lambda: widget._early_kit_is_usable,
+            outcome=lambda: lambda **kwargs: kwargs,
+            storage_source=lambda: bomb("storage_source"),
+            replace_transfer=lambda: bomb("replace_transfer"),
+            execute_transfers=lambda: bomb("execute_transfers"),
+            label=lambda: lambda _model_id: "",
+            merchant_source=lambda: bomb("merchant_source"),
+            merchant_type="merchant",
+            open_merchant=lambda: bomb("open_merchant"),
+            buy_one=lambda: bomb("buy_one"),
+            quarantine=lambda: bomb("quarantine"),
+            consume=lambda: bomb("consume"),
+            defer=lambda: bomb("defer"),
+        )
+        outcome = _drain_generator_return(
+            module._early_kit_authorization.execute_early_kit_prerequisite(
+                object(),
+                "normal_salvage",
+                object(),
+                set(),
+                io=acquisition_io,
+            )
+        )
+        _expect(
+            outcome == {"category": "normal_salvage"} and source_calls == [],
+            "Early Materials prerequisite must complete without sourcing a normal kit when Infinite is already held.",
+        )
+
+        set_kits({51: (superior_model, 10)})
+        _expect(
+            not widget._early_kit_is_usable("normal_salvage"),
+            "Finite Superior must not satisfy automatic Materials early availability.",
+        )
+        _expect(
+            widget._early_kit_is_usable("upgrade_salvage"), "Finite Superior must still satisfy upgrade availability."
+        )
+
+        set_kits({})
+        _expect(not widget._early_kit_is_usable("normal_salvage"), "No kit must not satisfy Materials availability.")
+        _expect(not widget._early_kit_is_usable("upgrade_salvage"), "No kit must not satisfy upgrade availability.")
+
+    source = MERCHANT_RULES_PATH.read_text(encoding="utf-8")
+    _expect(
+        "Materials use the Infinite Superior Salvage Kit when available, otherwise normal Salvage Kits." in source,
+        "Materials helper text must describe Infinite-first behavior with normal fallback.",
+    )
+    _expect(
+        "and self._get_materials_salvage_kit_id() <= 0" in source,
+        "Early Materials missing-kit gating must use the Materials selector.",
+    )
+
+
+def _test_merchant_rules_mr07_option4_layout_guard(module) -> None:
+    expected_targets = {"three": 317, "two": 493, "one": 492, "zero": 34}
+    for layout, expected_target_id in expected_targets.items():
+        state = _MR07OptionWindowState(layout)
+        with _mr07_install_option_runtime(module, state):
+            frame, reason = module._MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
+            _expect(
+                frame is not None and reason == "", f"{layout}-upgrade Option4 layout should resolve safely: {reason!r}"
+            )
+            _expect(
+                frame.frame_id == expected_target_id,
+                f"{layout}-upgrade layout should choose target {expected_target_id}, got {frame.frame_id}.",
+            )
+            if layout == "zero":
+                _expect(
+                    frame.frame_id == state.option4_id and frame.parent_id == state.container_id,
+                    "Zero-upgrade Materials-only layout must target the actionable Option4 row itself.",
+                )
+            else:
+                _expect(
+                    frame.frame_id != state.option4_id and frame.parent_id == state.option4_id,
+                    "Multi-option layout must choose an actionable descendant from Option4's own subtree.",
+                )
+            _expect(
+                state.option_clicks == 0 and state.confirm_clicks == 0,
+                "Read-only Option4 resolution must not click any control.",
+            )
+
+    no_descendant_zero = _MR07OptionWindowState("zero")
+    no_descendant_zero.descendant_exists = False
+    no_descendant_zero.descendant_in_subtree_map = False
+    with _mr07_install_option_runtime(module, no_descendant_zero):
+        frame, reason = module._MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
+        _expect(
+            frame is not None and frame.frame_id == no_descendant_zero.option4_id and reason == "",
+            "Materials-only Option4 must remain selectable without requiring a descendant control.",
+        )
+
+    shuffled = _MR07OptionWindowState("three")
+    shuffled.shuffle_direct_rows = True
+    with _mr07_install_option_runtime(module, shuffled):
+        frame, reason = module._MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
+        _expect(
+            frame is not None and frame.frame_id == 317 and reason == "",
+            "Guard must use offsets and geometry instead of raw child-list order.",
+        )
+
+    def reorder_option4(current: _MR07OptionWindowState) -> None:
+        current.option4_top = 430.0
+
+    cases = (
+        ("missing_option4", "three", lambda s: setattr(s, "option4_exists", False), "not effectively visible"),
+        ("hidden_option4", "two", lambda s: setattr(s, "option4_visible", False), "not effectively visible"),
+        (
+            "zero_option4_container",
+            "zero",
+            lambda s: setattr(s, "option4_template_type", 0),
+            "Materials-only Option4 is not an interactive row",
+        ),
+        (
+            "zero_option4_non_actionable",
+            "zero",
+            lambda s: setattr(s, "option4_actionable", False),
+            "Materials-only Option4 is not actionable",
+        ),
+        (
+            "option4_missing_from_direct_rows",
+            "one",
+            lambda s: setattr(s, "option4_in_direct_rows", False),
+            "missing from the visible direct rows",
+        ),
+        ("option4_not_direct", "three", lambda s: setattr(s, "option4_direct", False), "not a direct child"),
+        ("reordered_option4", "three", reorder_option4, "bottommost"),
+        (
+            "unknown_direct_row",
+            "two",
+            lambda s: setattr(s, "include_unknown_direct_row", True),
+            "structure is unexpected",
+        ),
+        (
+            "duplicate_direct_row",
+            "two",
+            lambda s: setattr(s, "duplicate_option4_direct_row", True),
+            "duplicate direct row offsets",
+        ),
+        (
+            "missing_descendant",
+            "three",
+            lambda s: (setattr(s, "descendant_exists", False), setattr(s, "descendant_in_subtree_map", False)),
+            "no visible descendant control",
+        ),
+        (
+            "non_actionable_descendant",
+            "three",
+            lambda s: setattr(s, "descendant_actionable", False),
+            "not actionable",
+        ),
+        (
+            "descendant_outside_subtree",
+            "two",
+            lambda s: setattr(s, "descendant_outside_parent", True),
+            "outside the Materials subtree",
+        ),
+    )
+    for label, layout, configure, expected_reason in cases:
+        state = _MR07OptionWindowState(layout)
+        if configure is not None:
+            configure(state)
+        with _mr07_install_option_runtime(module, state):
+            frame, reason = module._MerchantRulesSalvageFrameGuard.resolve_upgrade_kit_materials_option_control()
+            _expect(frame is None, f"{label} must fail closed without returning a click target.")
+            _expect(
+                expected_reason in reason,
+                f"{label} failure reason must mention {expected_reason!r}, got {reason!r}.",
+            )
+            _expect(
+                state.option_clicks == 0 and state.confirm_clicks == 0 and state.cancel_clicks == 0,
+                f"{label} resolution must be non-destructive.",
+            )
+
+
+def _test_merchant_rules_mr07_guarded_materials_dialog(module) -> None:
+    superior_model = int(module.ModelID.Superior_Salvage_Kit.value)
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+    expected_targets = {"three": 317, "two": 493, "one": 492, "zero": 34}
+    for layout, kit_model_id in (
+        ("three", superior_model),
+        ("two", infinite_model),
+        ("one", infinite_model),
+        ("zero", infinite_model),
+    ):
+        status, state = _mr07_run_guarded_dialog_case(module, layout, kit_model_id=kit_model_id)
+        _expect(status == "handled", f"{layout}-upgrade guarded Materials dialog should complete: {state.events!r}")
+        _expect(
+            state.option_clicks == 1 and state.confirm_clicks == 1 and state.cancel_clicks == 0,
+            f"{layout}-upgrade dialog must click Option4 Materials control once and Salvage once.",
+        )
+        _expect(
+            state.option_clicked_frame_ids == [expected_targets[layout]],
+            f"{layout}-upgrade dialog clicked the wrong Materials target: {state.option_clicked_frame_ids!r}.",
+        )
+        _expect(
+            state.action_queue_calls == 2, "Successful guarded dialog should queue exactly option then confirmation."
+        )
+
+    warning_success_cases = (
+        ("embedded_warning_live_layout", "three", "embedded"),
+        ("screen_warning_reverse_layout", "zero", "screen"),
+    )
+    for label, layout, warning_kind in warning_success_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            layout,
+            kit_model_id=infinite_model,
+            configure=lambda current, kind=warning_kind: setattr(current, "warning_on_option_click", kind),
+        )
+        _expect(
+            status == "handled",
+            f"{label} must complete through the warning confirmation: {state.events!r}",
+        )
+        _expect(
+            state.option_clicks == 1 and state.option_clicked_frame_ids == [expected_targets[layout]],
+            f"{label} must make the one guarded Option4/Materials click.",
+        )
+        _expect(
+            state.confirm_clicks == 0,
+            f"{label} must not also click the primary confirmation after capturing a warning.",
+        )
+        if warning_kind == "embedded":
+            _expect(
+                state.embedded_confirm_clicks == 1 and state.screen_confirm_clicks == 0,
+                f"{label} must click only OptionsWindowConfirmMaterialsWindow.Confirm.",
+            )
+        else:
+            _expect(
+                state.screen_confirm_clicks == 1 and state.embedded_confirm_clicks == 0,
+                f"{label} must click only ScreenFrame.C6.SalvageMaterialsDialog.YesButton.",
+            )
+        _expect(
+            state.action_queue_calls == 2,
+            f"{label} must queue exactly one Option4 click and one warning confirmation.",
+        )
+
+    both_roots_cases = (
+        ("captured_embedded_both_present", "embedded", "open_screen_warning"),
+        ("captured_screen_both_present", "screen", "open_embedded_warning"),
+    )
+    for label, captured_warning, opening_change in both_roots_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            "three",
+            kit_model_id=infinite_model,
+            configure=lambda current, warning_kind=captured_warning, change=opening_change: (
+                setattr(current, "warning_on_option_click", warning_kind),
+                setattr(current, "queue_change", (2, change)),
+            ),
+        )
+        _expect(
+            status == "handled",
+            f"{label} must finish after confirming the captured warning root: {state.events!r}",
+        )
+        _expect(state.option_clicks == 1 and state.confirm_clicks == 0, f"{label} clicked an unexpected control.")
+        if captured_warning == "embedded":
+            _expect(
+                state.embedded_confirm_clicks == 1 and state.screen_confirm_clicks == 0,
+                f"{label} must keep the captured embedded warning root identity.",
+            )
+        else:
+            _expect(
+                state.screen_confirm_clicks == 1 and state.embedded_confirm_clicks == 0,
+                f"{label} must keep the captured ScreenFrame warning root identity.",
+            )
+
+    warning_failure_cases = (
+        ("embedded_warning_disappears", "embedded", (2, "close_embedded_warning"), 0),
+        ("embedded_warning_replaced", "embedded", (2, "replace_embedded_warning"), 0),
+        ("embedded_confirm_disappears", "embedded", (2, "hide_embedded_confirm"), 1),
+        ("embedded_confirm_replaced", "embedded", (2, "replace_embedded_confirm"), 1),
+        ("embedded_confirm_non_actionable", "embedded", (2, "non_actionable_embedded_confirm"), 1),
+        ("screen_warning_disappears", "screen", (2, "close_screen_warning"), 0),
+        ("screen_confirm_replaced", "screen", (2, "replace_screen_confirm"), 1),
+    )
+    for label, warning_kind, queue_change, expected_warning_cancels in warning_failure_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            "three",
+            kit_model_id=infinite_model,
+            configure=lambda current, kind=warning_kind, change=queue_change: (
+                setattr(current, "warning_on_option_click", kind),
+                setattr(current, "queue_change", change),
+            ),
+        )
+        _expect(status == "failed", f"{label} must fail closed, got {status!r}: {state.events!r}")
+        _expect(
+            state.option_clicks == 1 and state.confirm_clicks == 0,
+            f"{label} must not duplicate or fall back to a primary confirmation click.",
+        )
+        _expect(
+            state.embedded_confirm_clicks == 0 and state.screen_confirm_clicks == 0,
+            f"{label} must not click a missing or replaced warning confirmation.",
+        )
+        if warning_kind == "embedded":
+            _expect(
+                state.embedded_cancel_clicks == expected_warning_cancels,
+                f"{label} cancelled the embedded warning {state.embedded_cancel_clicks} times.",
+            )
+        else:
+            _expect(
+                state.screen_cancel_clicks == expected_warning_cancels,
+                f"{label} cancelled the ScreenFrame warning {state.screen_cancel_clicks} times.",
+            )
+
+    warning_revalidation_cases = (
+        ("item_gone_before_embedded_confirm", "embedded", (2, "item_gone"), "failed"),
+        ("protection_before_screen_confirm", "screen", (2, "protection"), "blocked"),
+        ("rule_changed_before_embedded_confirm", "embedded", (2, "rule_changed"), "blocked"),
+    )
+    for label, warning_kind, queue_change, expected_status in warning_revalidation_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            "three",
+            kit_model_id=infinite_model,
+            configure=lambda current, kind=warning_kind, change=queue_change: (
+                setattr(current, "warning_on_option_click", kind),
+                setattr(current, "queue_change", change),
+            ),
+        )
+        _expect(
+            status == expected_status,
+            f"{label} must return {expected_status}, got {status!r}: {state.events!r}",
+        )
+        _expect(
+            state.option_clicks == 1 and state.confirm_clicks == 0,
+            f"{label} must not click a primary confirmation after revalidation fails.",
+        )
+        _expect(
+            state.embedded_confirm_clicks == 0 and state.screen_confirm_clicks == 0,
+            f"{label} must not click a warning confirmation after revalidation fails.",
+        )
+        if warning_kind == "embedded":
+            _expect(state.embedded_cancel_clicks == 1, f"{label} should cancel the embedded warning once.")
+        else:
+            _expect(state.screen_cancel_clicks == 1, f"{label} should cancel the ScreenFrame warning once.")
+
+    queue_failure_cases = (
+        ("item_gone_on_queue", "three", (1, "item_gone"), "failed", 0, 1),
+        ("protection_on_queue", "three", (1, "protection"), "blocked", 0, 1),
+        ("option4_reordered_on_queue", "three", (1, "reorder_option4"), "failed", 0, 1),
+        ("descendant_replaced_on_queue", "three", (1, "replace_descendant"), "failed", 0, 1),
+        ("confirm_replaced_on_queue", "three", (2, "replace_confirm"), "failed", 1, 1),
+        ("zero_option4_type_changed_on_queue", "zero", (1, "option4_type_changed"), "failed", 0, 1),
+        ("zero_option4_replaced_on_queue", "zero", (1, "replace_option4"), "failed", 0, 1),
+    )
+    for (
+        label,
+        layout,
+        queue_change,
+        expected_status,
+        expected_option_clicks,
+        expected_cancel_clicks,
+    ) in queue_failure_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            layout,
+            kit_model_id=infinite_model,
+            configure=lambda current, change=queue_change: setattr(current, "queue_change", change),
+        )
+        _expect(status == expected_status, f"{label} must return {expected_status}, got {status!r}.")
+        _expect(
+            state.option_clicks == expected_option_clicks and state.confirm_clicks == 0,
+            f"{label} must not click after queued validation fails.",
+        )
+        if expected_option_clicks == 0:
+            _expect(state.option_clicked_frame_ids == [], f"{label} must not record an option click.")
+        _expect(state.cancel_clicks == expected_cancel_clicks, f"{label} should cancel the owned primary popup once.")
+
+    missing_control_cases = (
+        ("missing_option4", "three", lambda s: setattr(s, "option4_exists", False), 0, 0, 1),
+        ("hidden_option4", "three", lambda s: setattr(s, "option4_visible", False), 0, 0, 1),
+        ("zero_container_option4", "zero", lambda s: setattr(s, "option4_template_type", 0), 0, 0, 1),
+        ("zero_non_actionable_option4", "zero", lambda s: setattr(s, "option4_actionable", False), 0, 0, 1),
+        ("missing_descendant", "three", lambda s: setattr(s, "descendant_exists", False), 0, 0, 1),
+        ("non_actionable_descendant", "three", lambda s: setattr(s, "descendant_actionable", False), 0, 0, 1),
+        ("missing_confirm", "three", lambda s: setattr(s, "confirm_exists", False), 1, 0, 1),
+        ("non_actionable_confirm", "three", lambda s: setattr(s, "confirm_actionable", False), 1, 0, 1),
+    )
+    for label, layout, configure, option_clicks, confirm_clicks, cancel_clicks in missing_control_cases:
+        status, state = _mr07_run_guarded_dialog_case(
+            module,
+            layout,
+            kit_model_id=superior_model,
+            configure=configure,
+        )
+        _expect(status == "failed", f"{label} must fail closed.")
+        _expect(
+            state.option_clicks == option_clicks and state.confirm_clicks == confirm_clicks,
+            f"{label} clicked the wrong number of option/confirm controls.",
+        )
+        _expect(state.cancel_clicks == cancel_clicks, f"{label} should cancel the owned popup once.")
+
+    status, state = _mr07_run_guarded_dialog_case(
+        module,
+        "two",
+        kit_model_id=infinite_model,
+        configure=lambda current: setattr(current, "option_click_effect", "unexpected"),
+    )
+    _expect(status == "failed", "An unexpected known salvage dialog after option click must stop safely.")
+    _expect(
+        state.option_clicks == 1 and state.confirm_clicks == 0,
+        "Unexpected dialog must prevent confirmation and duplicate option clicks.",
+    )
+
+    status, state = _mr07_run_guarded_dialog_case(
+        module,
+        "one",
+        kit_model_id=infinite_model,
+        configure=lambda current: (
+            setattr(current, "primary_open", False),
+            setattr(current, "unexpected_popup", True),
+        ),
+    )
+    _expect(
+        status == "failed" and state.option_clicks == 0 and state.confirm_clicks == 0,
+        "An unexpected dialog before selection must block all clicks.",
+    )
+
+
+def _mr07_run_materials_route(
+    module, *, kits: dict[int, int], preferred_kit_id: int = 0, preferred_kit_model_id: int = 0
+):
+    item_id = 7001
+    item = _make_item(
+        module,
+        item_id=item_id,
+        model_id=910,
+        name="MR-07 Materials Route Target",
+        quantity=1,
+        rarity="Blue",
+        identified=True,
+        salvageable=True,
+        is_weapon_like=True,
+        item_type_id=int(module.ItemType.Hammer),
+        item_type_name="Hammer",
+    )
+    rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[910],
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    authorization = module._salvage_execution.SalvageActionAuthorization(
+        clicked=False,
+        original_protection_rules=(),
+        expected_item_id=int(item.item_id),
+        expected_model_id=int(item.model_id),
+        expected_item_type_id=int(item.item_type_id),
+        expected_quantity=int(item.quantity),
+    )
+    kit_data = {int(kit_id): (int(model_id), 10) for kit_id, model_id in kits.items()}
+    kit_items = {
+        int(kit_id): _make_item(
+            module,
+            item_id=int(kit_id),
+            model_id=int(model_id),
+            name=f"MR-07 Route Kit {int(kit_id)}",
+            quantity=1,
+            salvageable=False,
+            is_salvage_kit=True,
+            item_type_id=int(module.ItemType.Kit),
+            item_type_name="Kit",
+        )
+        for kit_id, model_id in kits.items()
+    }
+    item_present = {"value": True}
+    handler_calls: list[tuple[int, int, int]] = []
+    start_calls: list[tuple[int, int, int]] = []
+
+    with _mr07_kit_item_api(module, kit_data):
+        widget = _make_widget(module)
+        widget.salvage_settings = _salvage_settings(module, rules=[rule])
+        widget._get_inventory_item_ids = lambda: (
+            [*kit_data.keys(), item_id] if item_present["value"] else list(kit_data.keys())
+        )
+        widget._inventory_evidence.build_inventory_item_info = lambda current_id, *, include_runtime_name=True: (
+            kit_items.get(int(current_id))
+            if int(current_id) in kit_items
+            else item if int(current_id) == item_id and item_present["value"] else None
+        )
+        widget._get_salvage_candidate_block_reason = lambda *_args, **_kwargs: ""
+        widget._get_active_salvage_popup = lambda: None
+        widget._salvage_flow_log = lambda *_args, **_kwargs: None
+        widget._get_matching_salvage_rule = lambda _live_item: (0, rule, "selected model")
+
+        def action_check(_authorization, *, observe_quantity=False, allow_missing=False):
+            if not item_present["value"]:
+                return module._salvage_execution.SalvageActionCheck(
+                    status="missing_item" if observe_quantity and allow_missing else "blocked",
+                    item=None,
+                    quantity=None,
+                    salvageable=None,
+                    reason="strict absence proof passed" if observe_quantity and allow_missing else "item absent",
+                    failure_kind="",
+                )
+            return module._salvage_execution.SalvageActionCheck(
+                status="allowed",
+                item=item,
+                quantity=1,
+                salvageable=True,
+                reason="",
+                failure_kind="",
+            )
+
+        def queue_start(current_item_id: int, kit_id: int, attempt: int, *, authorization):
+            start_calls.append((int(current_item_id), int(kit_id), int(attempt)))
+            if False:
+                yield None
+            return "started"
+
+        def handle_materials(transaction, *, timeout_ms: int = 0):
+            handler_calls.append((int(transaction.kit_id), int(transaction.kit_model_id), int(timeout_ms)))
+            item_present["value"] = False
+            if False:
+                yield None
+            return "handled"
+
+        def forbidden_normal_warning(*_args, **_kwargs):
+            raise AssertionError("Upgrade-kit Materials must not enter the normal confirmation helper.")
+
+        widget._get_salvage_action_check = action_check
+        widget._queue_salvage_start = queue_start
+        widget._handle_material_salvage_choice_dialog = handle_materials
+        widget._wait_and_confirm_materials_popup = forbidden_normal_warning
+
+        candidate = module.SalvageCandidate(
+            item=item,
+            rule_index=0,
+            rule=rule,
+            reason="focused MR-07 routing",
+        )
+        status = _drain_generator_return(
+            widget._salvage_one_item_with_rule(
+                candidate,
+                [],
+                preferred_salvage_kit_id=preferred_kit_id,
+                preferred_salvage_kit_model_id=preferred_kit_model_id,
+                authorization=authorization,
+                prechecked_item=item,
+            )
+        )
+        return status, handler_calls, start_calls
+
+
+def _test_merchant_rules_mr07_materials_kit_routing(module) -> None:
+    normal_model = int(module.ModelID.Salvage_Kit.value)
+    superior_model = int(module.ModelID.Superior_Salvage_Kit.value)
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+
+    status, handler_calls, start_calls = _mr07_run_materials_route(
+        module,
+        kits={80: normal_model, 81: superior_model, 82: infinite_model},
+        preferred_kit_id=81,
+        preferred_kit_model_id=superior_model,
+    )
+    _expect(status == "salvaged_item_gone", f"Clicked Superior Materials routing should complete: {status!r}.")
+    _expect(start_calls == [(7001, 81, 1)], f"Clicked Superior kit must be passed to salvage start: {start_calls!r}.")
+    _expect(
+        handler_calls == [(81, superior_model, 1900)],
+        f"Clicked Superior kit must enter guarded upgrade-kit Materials routing: {handler_calls!r}.",
+    )
+
+    status, handler_calls, start_calls = _mr07_run_materials_route(
+        module,
+        kits={90: normal_model, 91: superior_model, 92: infinite_model},
+    )
+    _expect(status == "salvaged_item_gone", f"Automatic Infinite Materials routing should complete: {status!r}.")
+    _expect(
+        start_calls == [(7001, 92, 1)],
+        f"Automatic Materials must choose Infinite over normal/Superior: {start_calls!r}.",
+    )
+    _expect(
+        handler_calls == [(92, infinite_model, 1900)],
+        f"Automatic Infinite kit must enter guarded upgrade-kit Materials routing: {handler_calls!r}.",
+    )
+
+
+_MR07_UNSET = object()
+
+
+class _MR07TerminalBag:
+    def __init__(
+        self,
+        bag_id: int,
+        *,
+        entries: list[object] | None = None,
+        bag_id_value: object = _MR07_UNSET,
+        container_item: object = 0,
+        size: object = 20,
+        item_count: object = _MR07_UNSET,
+        items_count: object = _MR07_UNSET,
+        get_context_error: BaseException | None = None,
+        get_items_error: BaseException | None = None,
+        raw_items: object = _MR07_UNSET,
+    ) -> None:
+        normalized_entries = list(entries or [])
+        self._bag_id = int(bag_id)
+        self.id = self._bag_id if bag_id_value is _MR07_UNSET else bag_id_value
+        self.container_item = container_item
+        self._size = size
+        self._item_count = len(normalized_entries) if item_count is _MR07_UNSET else item_count
+        self._items_count = len(normalized_entries) if items_count is _MR07_UNSET else items_count
+        self.items_count = self._items_count
+        self._raw_items = normalized_entries if raw_items is _MR07_UNSET else raw_items
+        self._get_context_error = get_context_error
+        self._get_items_error = get_items_error
+
+    def GetContext(self) -> None:
+        if self._get_context_error is not None:
+            raise self._get_context_error
+
+    def GetSize(self) -> object:
+        return self._size
+
+    def GetItemCount(self) -> object:
+        return self._item_count
+
+    def GetItems(self) -> object:
+        if self._get_items_error is not None:
+            raise self._get_items_error
+        return self._raw_items
+
+
+class _MR07TerminalDirectItem:
+    def __init__(
+        self,
+        item_id: object,
+        *,
+        inventory: object = False,
+        storage: object = False,
+        valid: bool = True,
+    ) -> None:
+        self.item_id = item_id
+        self.is_inventory_item = inventory
+        self.is_storage_item = storage
+        self.model_id = 910
+        self.quantity = 1
+        self.item_type = types.SimpleNamespace(ToInt=lambda: 1, GetName=lambda: "Hammer")
+        self._valid = valid
+        self.validity_calls = 0
+
+    def IsItemValid(self, _item_id: int) -> bool:
+        self.validity_calls += 1
+        return self._valid
+
+
+class _MR07RawItemApi:
+    def __init__(self, *, model_id: int, item_type: tuple[int, str], quantity: int) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self._model_id = model_id
+        self._item_type = item_type
+        self._quantity = quantity
+        self.Properties = types.SimpleNamespace(GetQuantity=self._get_quantity)
+
+    def _get_quantity(self, item_id: int) -> int:
+        self.calls.append(("GetQuantity", int(item_id)))
+        return self._quantity
+
+    def GetModelID(self, item_id: int) -> int:
+        self.calls.append(("GetModelID", int(item_id)))
+        return self._model_id
+
+    def GetItemType(self, item_id: int) -> tuple[int, str]:
+        self.calls.append(("GetItemType", int(item_id)))
+        return self._item_type
+
+
+class _MR07FailingItemApi:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, int]] = []
+        self.Properties = types.SimpleNamespace(GetQuantity=self._get_quantity)
+
+    def _record_and_fail(self, name: str, item_id: int) -> None:
+        self.calls.append((name, int(item_id)))
+        raise AssertionError(f"cache-backed {name} must not be consulted during terminal absence proof")
+
+    def _get_quantity(self, item_id: int) -> int:
+        self._record_and_fail("GetQuantity", item_id)
+        raise AssertionError("unreachable")
+
+    def GetModelID(self, item_id: int) -> int:
+        self._record_and_fail("GetModelID", item_id)
+        raise AssertionError("unreachable")
+
+    def GetItemType(self, item_id: int) -> tuple[int, str]:
+        self._record_and_fail("GetItemType", item_id)
+        raise AssertionError("unreachable")
+
+
+@contextmanager
+def _mr07_terminal_runtime(
+    module,
+    *,
+    bags: dict[int, object] | None = None,
+    py_item_factory: object = _MR07_UNSET,
+    item_api: object = _MR07_UNSET,
+):
+    inventory_module = types.ModuleType("PyInventory")
+    normalized_bags: dict[int, object] = {}
+    supplied_bags = bags or {}
+    for bag_id in module.INVENTORY_BAG_IDS:
+        normalized_bags[int(bag_id)] = supplied_bags.get(int(bag_id), _MR07TerminalBag(int(bag_id)))
+
+    def bag_factory(bag_id: int, _name: str = ""):
+        spec = normalized_bags.get(int(bag_id))
+        if isinstance(spec, BaseException):
+            raise spec
+        if spec is None:
+            raise RuntimeError(f"terminal proof bag {bag_id} is unavailable")
+        return spec
+
+    inventory_module.Bag = bag_factory
+    item_module = types.ModuleType("PyItem")
+    item_module.PyItem = (
+        (lambda item_id: _MR07TerminalDirectItem(item_id)) if py_item_factory is _MR07_UNSET else py_item_factory
+    )
+
+    had_inventory = "PyInventory" in sys.modules
+    original_inventory = sys.modules.get("PyInventory")
+    had_item_module = "PyItem" in sys.modules
+    original_item_module = sys.modules.get("PyItem")
+    had_item_api = hasattr(module.GLOBAL_CACHE, "Item")
+    original_item_api = getattr(module.GLOBAL_CACHE, "Item", None)
+    sys.modules["PyInventory"] = inventory_module
+    sys.modules["PyItem"] = item_module
+    if item_api is not _MR07_UNSET:
+        module.GLOBAL_CACHE.Item = item_api
+    try:
+        yield normalized_bags
+    finally:
+        if had_inventory:
+            sys.modules["PyInventory"] = original_inventory
+        else:
+            sys.modules.pop("PyInventory", None)
+        if had_item_module:
+            sys.modules["PyItem"] = original_item_module
+        else:
+            sys.modules.pop("PyItem", None)
+        if had_item_api:
+            module.GLOBAL_CACHE.Item = original_item_api
+        else:
+            delattr(module.GLOBAL_CACHE, "Item")
+
+
+def _mr07_make_salvage_authorization(module, *, item_id: int = 7001, quantity: int = 1):
+    return module._salvage_execution.SalvageActionAuthorization(
+        clicked=False,
+        original_protection_rules=(),
+        expected_item_id=int(item_id),
+        expected_model_id=910,
+        expected_item_type_id=int(module.ItemType.Hammer),
+        expected_quantity=int(quantity),
+    )
+
+
+def _test_merchant_rules_mr07_terminal_absence_proof(module) -> None:
+    item_id = 7001
+    authorization = _mr07_make_salvage_authorization(module, item_id=item_id)
+    widget = _make_widget(module)
+    original_provider = widget._get_inventory_item_ids
+    original_helper = widget._get_terminal_salvage_absence_error
+    terminal_calls: list[int] = []
+
+    def tracked_helper(current_item_id: int) -> str:
+        terminal_calls.append(int(current_item_id))
+        return original_helper(current_item_id)
+
+    widget._get_inventory_item_ids = lambda: [8000]
+    widget._get_terminal_salvage_absence_error = tracked_helper
+    try:
+        for direct_item_id in (0, item_id):
+            terminal_calls.clear()
+            direct_item = _MR07TerminalDirectItem(direct_item_id, inventory=False, storage=False, valid=True)
+            failing_api = _MR07FailingItemApi()
+            with _mr07_terminal_runtime(
+                module,
+                bags={1: _MR07TerminalBag(1, entries=[{"item_id": 8000, "slot": 0}])},
+                py_item_factory=lambda _current_id, current=direct_item: current,
+                item_api=failing_api,
+            ):
+                check = widget._get_salvage_action_check(
+                    authorization,
+                    observe_quantity=True,
+                    allow_missing=True,
+                )
+            _expect(
+                check.status == "missing_item",
+                f"Terminal proof with direct id {direct_item_id!r} must return missing_item: {check!r}.",
+            )
+            _expect(
+                check.item is None and check.quantity is None and check.salvageable is None,
+                f"Terminal missing_item result must carry no live item evidence: {check!r}.",
+            )
+            _expect(
+                check.failure_kind == "" and "location-based" in check.reason,
+                f"Terminal missing_item result must record the location-based proof: {check!r}.",
+            )
+            _expect(
+                terminal_calls == [item_id],
+                f"Terminal proof helper must run exactly once for item {item_id}: {terminal_calls!r}.",
+            )
+            _expect(
+                failing_api.calls == [],
+                f"Terminal proof must not consult cache-backed item providers: {failing_api.calls!r}.",
+            )
+            _expect(
+                direct_item.validity_calls == 0 and direct_item.model_id == 910 and direct_item.quantity == 1,
+                "Terminal proof must retain stale direct fields without consulting validity or identity sentinels.",
+            )
+
+        stale_api = _MR07RawItemApi(
+            model_id=910,
+            item_type=(int(module.ItemType.Hammer), "Hammer"),
+            quantity=1,
+        )
+        for observe_quantity, allow_missing in ((False, True), (False, False), (True, False)):
+            terminal_calls.clear()
+            direct_item = _MR07TerminalDirectItem(item_id, inventory=False, storage=False, valid=True)
+            with _mr07_terminal_runtime(
+                module,
+                bags={1: _MR07TerminalBag(1, entries=[{"item_id": 8000, "slot": 0}])},
+                py_item_factory=lambda _current_id, current=direct_item: current,
+                item_api=stale_api,
+            ):
+                check = widget._get_salvage_action_check(
+                    authorization,
+                    observe_quantity=observe_quantity,
+                    allow_missing=allow_missing,
+                )
+            _expect(
+                check.status == "blocked" and check.failure_kind == "uncertain",
+                (
+                    "Non-terminal action mode must keep the strict raw/direct proof for "
+                    f"observe_quantity={observe_quantity}, allow_missing={allow_missing}: {check!r}."
+                ),
+            )
+            _expect(
+                terminal_calls == [],
+                "Terminal location-based proof must never run outside observe_quantity=True and allow_missing=True.",
+            )
+
+        strict_api = _MR07RawItemApi(model_id=0, item_type=(0, ""), quantity=0)
+        strict_direct = _MR07TerminalDirectItem(0, inventory=False, storage=False, valid=False)
+        terminal_calls.clear()
+        with _mr07_terminal_runtime(
+            module,
+            bags={1: _MR07TerminalBag(1)},
+            py_item_factory=lambda _current_id: strict_direct,
+            item_api=strict_api,
+        ):
+            check = widget._get_salvage_action_check(
+                authorization,
+                observe_quantity=True,
+                allow_missing=False,
+            )
+        _expect(
+            check.status == "blocked" and "non-terminal" in check.reason,
+            f"allow_missing=False must reject even the strict old absence proof: {check!r}.",
+        )
+        _expect(
+            terminal_calls == [] and strict_api.calls,
+            "allow_missing=False must use only the unchanged strict branch and not the terminal helper.",
+        )
+
+        def raising_membership():
+            raise RuntimeError("membership unavailable")
+
+        for label, provider in (
+            ("membership exception", raising_membership),
+            ("membership noncollection", lambda: None),
+            ("membership malformed id", lambda: ["7001"]),
+        ):
+            widget._get_inventory_item_ids = provider
+            terminal_calls.clear()
+            direct_item = _MR07TerminalDirectItem(item_id, inventory=False, storage=False, valid=True)
+            with _mr07_terminal_runtime(
+                module,
+                py_item_factory=lambda _current_id, current=direct_item: current,
+                item_api=_MR07FailingItemApi(),
+            ):
+                check = widget._get_salvage_action_check(
+                    authorization,
+                    observe_quantity=True,
+                    allow_missing=True,
+                )
+            _expect(
+                check.status == "blocked" and check.failure_kind == "uncertain",
+                f"{label} must fail closed before terminal observation: {check!r}.",
+            )
+            _expect(
+                terminal_calls == [],
+                f"{label} must not enter the terminal proof helper.",
+            )
+        widget._get_inventory_item_ids = lambda: [8000]
+
+        def run_blocked_case(
+            label: str,
+            *,
+            bags: dict[int, object] | None = None,
+            py_item_factory: object = _MR07_UNSET,
+            expected_reason: str = "terminal absence proof",
+        ):
+            terminal_calls.clear()
+            with _mr07_terminal_runtime(
+                module,
+                bags=bags if bags is not None else {1: _MR07TerminalBag(1)},
+                py_item_factory=py_item_factory,
+                item_api=_MR07FailingItemApi(),
+            ):
+                check = widget._get_salvage_action_check(
+                    authorization,
+                    observe_quantity=True,
+                    allow_missing=True,
+                )
+            _expect(
+                check.status == "blocked" and check.failure_kind == "uncertain",
+                f"{label} must fail closed as uncertain: {check!r}.",
+            )
+            _expect(
+                check.item is None and check.quantity is None and check.salvageable is None,
+                f"{label} must not return verified item evidence: {check!r}.",
+            )
+            _expect(
+                expected_reason in check.reason,
+                f"{label} reason must mention {expected_reason!r}: {check.reason!r}.",
+            )
+            _expect(
+                terminal_calls == [item_id],
+                f"{label} must attempt the terminal proof exactly once: {terminal_calls!r}.",
+            )
+
+        bag_cases = (
+            ("bag context failure", {1: _MR07TerminalBag(1, get_context_error=RuntimeError("context"))}),
+            ("bag read failure", {1: _MR07TerminalBag(1, get_items_error=RuntimeError("read"))}),
+            ("bag factory failure", {2: RuntimeError("factory")}),
+            ("bag id mismatch", {1: _MR07TerminalBag(1, bag_id_value=99)}),
+            ("bag container malformed", {1: _MR07TerminalBag(1, container_item=-1)}),
+            ("bag size malformed", {1: _MR07TerminalBag(1, size=-1)}),
+            ("bag counts malformed", {1: _MR07TerminalBag(1, item_count=-1, items_count=0)}),
+            (
+                "bag count disagreement",
+                {1: _MR07TerminalBag(1, entries=[], item_count=0, items_count=1)},
+            ),
+            (
+                "bag list length disagreement",
+                {1: _MR07TerminalBag(1, entries=[], item_count=1, items_count=1)},
+            ),
+            (
+                "bag raw list malformed",
+                {1: _MR07TerminalBag(1, raw_items={"item_id": 8000}, item_count=1, items_count=1)},
+            ),
+            ("bag missing entry", {1: _MR07TerminalBag(1, entries=[None])}),
+            ("bag malformed slot", {1: _MR07TerminalBag(1, entries=[{"item_id": 8000, "slot": -1}])}),
+            (
+                "bag duplicate slot",
+                {
+                    1: _MR07TerminalBag(
+                        1,
+                        entries=[
+                            {"item_id": 8000, "slot": 0},
+                            {"item_id": 8001, "slot": 0},
+                        ],
+                    )
+                },
+            ),
+            ("bag malformed item id", {1: _MR07TerminalBag(1, entries=[{"item_id": 0, "slot": 0}])}),
+            (
+                "duplicate carried item id",
+                {
+                    1: _MR07TerminalBag(1, entries=[{"item_id": 8000, "slot": 0}]),
+                    2: _MR07TerminalBag(2, entries=[{"item_id": 8000, "slot": 0}]),
+                },
+            ),
+            ("target still present", {1: _MR07TerminalBag(1, entries=[{"item_id": item_id, "slot": 0}])}),
+        )
+        for label, bags in bag_cases:
+            run_blocked_case(label, bags=bags)
+
+        def failing_direct_factory(_item_id: int):
+            raise RuntimeError("direct probe failed")
+
+        direct_cases = (
+            ("direct factory failure", failing_direct_factory, "direct PyItem probe failed"),
+            ("direct factory none", lambda _item_id: None, "returned no object"),
+            (
+                "direct unrelated id",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id=7002,
+                    is_inventory_item=False,
+                    is_storage_item=False,
+                ),
+                "item_id is unrelated",
+            ),
+            (
+                "direct malformed id",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id="7001",
+                    is_inventory_item=False,
+                    is_storage_item=False,
+                ),
+                "item_id is unrelated",
+            ),
+            (
+                "direct inventory true",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id=item_id,
+                    is_inventory_item=True,
+                    is_storage_item=False,
+                ),
+                "inventory state contradicts",
+            ),
+            (
+                "direct inventory nonbool",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id=item_id,
+                    is_inventory_item=0,
+                    is_storage_item=False,
+                ),
+                "inventory state contradicts",
+            ),
+            (
+                "direct storage true",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id=item_id,
+                    is_inventory_item=False,
+                    is_storage_item=True,
+                ),
+                "storage state contradicts",
+            ),
+            (
+                "direct storage nonbool",
+                lambda _item_id: types.SimpleNamespace(
+                    item_id=item_id,
+                    is_inventory_item=False,
+                    is_storage_item=1,
+                ),
+                "storage state contradicts",
+            ),
+            (
+                "direct inventory missing",
+                lambda _item_id: types.SimpleNamespace(item_id=item_id, is_storage_item=False),
+                "inventory state contradicts",
+            ),
+            (
+                "direct storage missing",
+                lambda _item_id: types.SimpleNamespace(item_id=item_id, is_inventory_item=False),
+                "storage state contradicts",
+            ),
+        )
+        for label, factory, expected_reason in direct_cases:
+            run_blocked_case(
+                label,
+                py_item_factory=factory,
+                expected_reason=expected_reason,
+            )
+
+        def malformed_helper(_current_item_id: int):
+            terminal_calls.append(item_id)
+            return None
+
+        widget._get_terminal_salvage_absence_error = malformed_helper
+        with _mr07_terminal_runtime(module, item_api=_MR07FailingItemApi()):
+            check = widget._get_salvage_action_check(
+                authorization,
+                observe_quantity=True,
+                allow_missing=True,
+            )
+        _expect(
+            check.status == "blocked" and "malformed result" in check.reason,
+            f"A malformed terminal helper result must fail closed: {check!r}.",
+        )
+
+        def raising_helper(current_item_id: int):
+            terminal_calls.append(int(current_item_id))
+            raise RuntimeError("helper exploded")
+
+        widget._get_terminal_salvage_absence_error = raising_helper
+        with _mr07_terminal_runtime(module, item_api=_MR07FailingItemApi()):
+            check = widget._get_salvage_action_check(
+                authorization,
+                observe_quantity=True,
+                allow_missing=True,
+            )
+        _expect(
+            check.status == "blocked" and "raised" in check.reason,
+            f"A terminal helper exception must fail closed: {check!r}.",
+        )
+    finally:
+        widget._get_inventory_item_ids = original_provider
+        widget._get_terminal_salvage_absence_error = original_helper
+
+
+def _mr07_run_terminal_completion_route(
+    module,
+    *,
+    kit_model_id: int,
+    kit_id: int,
+    quantity: int = 1,
+    terminal_mode: str = "location_missing",
+    start_status: str = "started",
+    confirmation_status: str = "handled",
+    stack_drain: bool = False,
+    stack_after_decrement: str = "",
+    malformed_bags: dict[int, object] | None = None,
+):
+    item_id = 7001
+    item = _make_item(
+        module,
+        item_id=item_id,
+        model_id=910,
+        name="MR-07 Terminal Completion Target",
+        quantity=quantity,
+        rarity="Gold",
+        identified=True,
+        salvageable=True,
+        is_weapon_like=True,
+        is_stackable=quantity > 1,
+        item_type_id=int(module.ItemType.Hammer),
+        item_type_name="Hammer",
+    )
+    rule = module._normalize_salvage_rule(
+        module.SalvageRule(
+            enabled=True,
+            model_ids=[910],
+            categories=_salvage_category_flags(module, module.SALVAGE_CATEGORY_WEAPONS),
+            salvage_option=module.SALVAGE_OPTION_MATERIALS,
+        )
+    )
+    authorization = _mr07_make_salvage_authorization(module, item_id=item_id, quantity=quantity)
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+    infinite_kit = int(kit_model_id) == infinite_model
+    kit_uses = 255 if infinite_kit else 10
+    kit_data = {int(kit_id): (int(kit_model_id), kit_uses)}
+    kit_items = {
+        int(kit_id): _make_item(
+            module,
+            item_id=int(kit_id),
+            model_id=int(kit_model_id),
+            name="MR-07 Terminal Route Kit",
+            quantity=1,
+            salvageable=False,
+            is_salvage_kit=True,
+            item_type_id=int(module.ItemType.Kit),
+            item_type_name="Kit",
+        )
+    }
+    direct_item = _MR07TerminalDirectItem(item_id, inventory=False, storage=False, valid=True)
+    state: dict[str, object] = {
+        "present": True,
+        "quantity": int(quantity),
+        "start_calls": [],
+        "confirmation_calls": [],
+        "terminal_calls": [],
+        "cache_target_calls": 0,
+        "terminal_active": False,
+        "direct_item": direct_item,
+    }
+    bags = dict(malformed_bags or {})
+    if 1 not in bags:
+        bags[1] = _MR07TerminalBag(1, entries=[{"item_id": int(kit_id), "slot": 0}])
+
+    with _mr07_kit_item_api(module, kit_data):
+        original_get_model_id = module.GLOBAL_CACHE.Item.GetModelID
+
+        def tracked_get_model_id(current_item_id: int) -> int:
+            if int(current_item_id) == item_id and bool(state["terminal_active"]):
+                state["cache_target_calls"] = int(state["cache_target_calls"]) + 1
+            return original_get_model_id(current_item_id)
+
+        module.GLOBAL_CACHE.Item.GetModelID = tracked_get_model_id
+        with _mr07_terminal_runtime(
+            module,
+            bags=bags,
+            py_item_factory=lambda _current_id: direct_item,
+        ):
+            widget = _make_widget(module)
+            widget.salvage_settings = _salvage_settings(module, rules=[rule])
+
+            def inventory_item_ids():
+                return [int(kit_id)] + ([item_id] if bool(state["present"]) else [])
+
+            def build_inventory_item(current_item_id: int, *, include_runtime_name: bool = True):
+                if int(current_item_id) in kit_items:
+                    return kit_items[int(current_item_id)]
+                if int(current_item_id) == item_id and bool(state["present"]):
+                    return replace(item, quantity=int(state["quantity"]))
+                return None
+
+            widget._get_inventory_item_ids = inventory_item_ids
+            widget._inventory_evidence.build_inventory_item_info = build_inventory_item
+            widget._get_salvage_candidate_block_reason = lambda *_args, **_kwargs: ""
+            widget._get_active_salvage_popup = lambda: None
+            widget._salvage_flow_log = lambda *_args, **_kwargs: None
+            widget._get_matching_salvage_rule = lambda _live_item: (0, rule, "selected model")
+
+            check_cls = module._salvage_execution.SalvageActionCheck
+            real_action_check = widget._get_salvage_action_check
+
+            def allowed_item(current_quantity: int):
+                return check_cls(
+                    status="allowed",
+                    item=replace(item, quantity=int(current_quantity), salvageable=True),
+                    quantity=int(current_quantity),
+                    salvageable=True,
+                    reason="",
+                    failure_kind="",
+                )
+
+            def action_check(current_authorization, *, observe_quantity=False, allow_missing=False):
+                if observe_quantity and allow_missing:
+                    state["terminal_calls"] = [*list(state["terminal_calls"]), (observe_quantity, allow_missing)]
+                    state["terminal_active"] = True
+                    if terminal_mode in {"location_missing", "location_malformed"}:
+                        state["present"] = False
+                        try:
+                            return real_action_check(
+                                current_authorization,
+                                observe_quantity=True,
+                                allow_missing=True,
+                            )
+                        finally:
+                            state["terminal_active"] = False
+                    if terminal_mode == "decrement":
+                        decremented_quantity = max(0, int(quantity) - 1)
+                        state["quantity"] = decremented_quantity
+                        state["terminal_active"] = False
+                        return allowed_item(decremented_quantity)
+                    state["terminal_active"] = False
+                    return check_cls(
+                        status="blocked",
+                        reason="unsupported terminal route fixture mode",
+                        failure_kind="uncertain",
+                    )
+                if (
+                    stack_after_decrement == "policy_blocked"
+                    and bool(state["terminal_calls"])
+                    and int(current_authorization.expected_quantity) == int(quantity) - 1
+                ):
+                    return check_cls(
+                        status="blocked",
+                        item=replace(item, quantity=int(quantity) - 1, salvageable=True),
+                        quantity=int(quantity) - 1,
+                        salvageable=True,
+                        reason="known policy denial on verified remainder",
+                        failure_kind="policy",
+                    )
+                if not bool(state["present"]):
+                    return check_cls(
+                        status="blocked",
+                        reason="target item is no longer available",
+                        failure_kind="uncertain",
+                    )
+                return allowed_item(int(current_authorization.expected_quantity))
+
+            def finish_confirmation(status: str) -> str:
+                if status == "handled":
+                    if terminal_mode == "decrement":
+                        state["quantity"] = int(quantity) - 1
+                    elif terminal_mode in {"location_missing", "location_malformed"}:
+                        state["present"] = False
+                return status
+
+            def queue_start(current_item_id: int, current_kit_id: int, attempt: int, *, authorization):
+                state["start_calls"] = [
+                    *list(state["start_calls"]),
+                    (int(current_item_id), int(current_kit_id), int(attempt)),
+                ]
+                if False:
+                    yield None
+                return start_status
+
+            def normal_confirmation(transaction, *, timeout_ms: int = 0):
+                state["confirmation_calls"] = [
+                    *list(state["confirmation_calls"]),
+                    ("normal", int(transaction.kit_id), int(timeout_ms)),
+                ]
+                if False:
+                    yield None
+                return finish_confirmation(confirmation_status)
+
+            def upgrade_confirmation(transaction, *, timeout_ms: int = 0):
+                state["confirmation_calls"] = [
+                    *list(state["confirmation_calls"]),
+                    ("upgrade", int(transaction.kit_id), int(timeout_ms)),
+                ]
+                if False:
+                    yield None
+                return finish_confirmation(confirmation_status)
+
+            def forbidden_confirmation(*_args, **_kwargs):
+                raise AssertionError("the wrong salvage-kit confirmation route was entered")
+
+            widget._get_salvage_action_check = action_check
+            widget._queue_salvage_start = queue_start
+            if infinite_kit:
+                widget._handle_material_salvage_choice_dialog = upgrade_confirmation
+                widget._wait_and_confirm_materials_popup = forbidden_confirmation
+            else:
+                widget._wait_and_confirm_materials_popup = normal_confirmation
+                widget._handle_material_salvage_choice_dialog = forbidden_confirmation
+
+            candidate = module.SalvageCandidate(
+                item=item,
+                rule_index=0,
+                rule=rule,
+                reason="focused MR-07 terminal completion",
+            )
+            if stack_drain:
+                result = _drain_generator_return(
+                    widget._salvage_candidate_with_stack_drain(
+                        candidate,
+                        [],
+                    )
+                )
+            else:
+                result = _drain_generator_return(
+                    widget._salvage_one_item_with_rule(
+                        candidate,
+                        [],
+                        authorization=authorization,
+                        prechecked_item=item,
+                    )
+                )
+    return result, state
+
+
+def _test_merchant_rules_mr07_terminal_completion_routes(module) -> None:
+    normal_model = int(module.ModelID.Salvage_Kit.value)
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+
+    for label, kit_model_id, kit_id, expected_kind, expected_timeout in (
+        ("regular automatic", normal_model, 80, "normal", 2500),
+        ("Infinite automatic", infinite_model, 92, "upgrade", 3700),
+    ):
+        result, state = _mr07_run_terminal_completion_route(
+            module,
+            kit_model_id=kit_model_id,
+            kit_id=kit_id,
+        )
+        _expect(
+            result == "salvaged_item_gone",
+            f"{label} terminal location proof must complete the single item: {result!r}.",
+        )
+        _expect(
+            state["start_calls"] == [(7001, kit_id, 1)],
+            f"{label} must dispatch one salvage start: {state['start_calls']!r}.",
+        )
+        _expect(
+            state["confirmation_calls"] == [(expected_kind, kit_id, expected_timeout)],
+            f"{label} must complete exactly one required confirmation: {state['confirmation_calls']!r}.",
+        )
+        _expect(
+            state["terminal_calls"] == [(True, True)],
+            f"{label} must run one terminal absence observation: {state['terminal_calls']!r}.",
+        )
+        _expect(
+            state["cache_target_calls"] == 0,
+            f"{label} terminal proof must not consult cache-backed target values.",
+        )
+        direct_item = state["direct_item"]
+        _expect(
+            isinstance(direct_item, _MR07TerminalDirectItem) and direct_item.validity_calls == 0,
+            f"{label} terminal proof must not consult stale direct validity.",
+        )
+
+    result, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=infinite_model,
+        kit_id=92,
+        terminal_mode="location_malformed",
+        malformed_bags={
+            2: _MR07TerminalBag(
+                2,
+                entries=[],
+                item_count=0,
+                items_count=1,
+            )
+        },
+    )
+    _expect(
+        result == "failed",
+        f"A malformed terminal location observation must fail closed: {result!r}.",
+    )
+    _expect(
+        state["start_calls"] == [(7001, 92, 1)]
+        and state["confirmation_calls"] == [("upgrade", 92, 3700)]
+        and state["terminal_calls"] == [(True, True)],
+        f"Malformed terminal completion must not duplicate the action or confirmation: {state!r}.",
+    )
+
+    result, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=infinite_model,
+        kit_id=92,
+        start_status="failed",
+    )
+    _expect(
+        result == "failed"
+        and state["start_calls"] == [(7001, 92, 1)]
+        and state["confirmation_calls"] == []
+        and state["terminal_calls"] == [],
+        f"A failed salvage start must stop before confirmation and completion proof: {state!r}.",
+    )
+
+    result, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=normal_model,
+        kit_id=80,
+        confirmation_status="failed",
+    )
+    _expect(
+        result == "failed"
+        and state["start_calls"] == [(7001, 80, 1)]
+        and state["confirmation_calls"] == [("normal", 80, 2500)]
+        and state["terminal_calls"] == [],
+        f"A failed normal confirmation must not be credited as completion: {state!r}.",
+    )
+
+    result, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=infinite_model,
+        kit_id=92,
+        confirmation_status="failed",
+    )
+    _expect(
+        result == "failed"
+        and state["start_calls"] == [(7001, 92, 1)]
+        and state["confirmation_calls"] == [("upgrade", 92, 3700)]
+        and state["terminal_calls"] == [],
+        f"A failed Infinite Superior handler must not be credited as completion: {state!r}.",
+    )
+
+
+def _test_merchant_rules_mr07_terminal_stack_and_retry_guards(module) -> None:
+    normal_model = int(module.ModelID.Salvage_Kit.value)
+    infinite_model = int(module.ModelID.Infinite_Superior_Salvage_Kit.value)
+
+    result, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=normal_model,
+        kit_id=80,
+        quantity=2,
+        terminal_mode="decrement",
+    )
+    _expect(
+        result == "salvaged",
+        f"A verified 2 -> 1 decrement must count as one salvaged unit: {result!r}.",
+    )
+    _expect(
+        state["start_calls"] == [(7001, 80, 1)]
+        and state["confirmation_calls"] == [("normal", 80, 2500)]
+        and state["terminal_calls"] == [(True, True)],
+        f"Exact stack decrement must use one start, one confirmation and one observation: {state!r}.",
+    )
+
+    outcome, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=infinite_model,
+        kit_id=92,
+        quantity=2,
+        terminal_mode="location_missing",
+        stack_drain=True,
+    )
+    _expect(
+        outcome.completed == 0 and outcome.timeout_failures == 1 and outcome.unavailable == 0,
+        f"Whole multi-unit disappearance must fail without completion credit: {outcome!r}.",
+    )
+    _expect(
+        state["start_calls"] == [(7001, 92, 1)]
+        and state["confirmation_calls"] == [("upgrade", 92, 3700)]
+        and state["terminal_calls"] == [(True, True)],
+        f"Multi-unit disappearance must not retry or duplicate the action: {state!r}.",
+    )
+
+    outcome, state = _mr07_run_terminal_completion_route(
+        module,
+        kit_model_id=infinite_model,
+        kit_id=92,
+        quantity=2,
+        terminal_mode="decrement",
+        stack_drain=True,
+        stack_after_decrement="policy_blocked",
+    )
+    _expect(
+        outcome.completed == 1 and outcome.unavailable == 1 and outcome.timeout_failures == 0,
+        f"One verified stack decrement followed by a policy stop must credit one unit once: {outcome!r}.",
+    )
+    _expect(
+        state["start_calls"] == [(7001, 92, 1)]
+        and state["confirmation_calls"] == [("upgrade", 92, 3700)]
+        and state["terminal_calls"] == [(True, True)],
+        f"Stack continuation must not issue a second start or confirmation: {state!r}.",
+    )
+
+
+_MR07_SOURCE_PAYLOAD = (
+    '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'
+)
+
+
+def _mr_mr07_source_inverse(key: str, raw: bytes) -> bytes:
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    if key not in {"inventory_evidence", "widget", "harness"}:
+        return raw
+    if key == "harness":
+        data = raw
+        for start_tag, end_tag in (
+            (b"        # MR-07-TESTS-BEGIN\r\n", b"        # MR-07-TESTS-END\r\n"),
+            (b"# MR-07-TESTS-BEGIN\r\n", b"# MR-07-TESTS-END\r\n"),
+            (
+                b"                # MR-07-HARNESS-FIXTURE-BEGIN\r\n",
+                b"                # MR-07-HARNESS-FIXTURE-END\r\n",
+            ),
+            (b"    # MR-07-HARNESS-FIXTURE-BEGIN\r\n", b"    # MR-07-HARNESS-FIXTURE-END\r\n"),
+        ):
+            while True:
+                start = data.find(start_tag)
+                if start < 0:
+                    break
+                end = data.find(end_tag, start + len(start_tag))
+                _expect(end >= 0, "MR-07 harness block must have a matching end marker.")
+                data = data[:start] + data[end + len(end_tag) :]
+        return data
+
+    recipes = loads(decompress(b64decode(_MR07_SOURCE_PAYLOAD.encode("ascii"))).decode("utf-8"))
+    recipe = recipes[key]
+    if [len(raw), sha256(raw).hexdigest()] != recipe["from"]:
+        return raw
+    data = raw
+    for start, end, digest, old_base64, left_hex, right_hex in reversed(recipe["spans"]):
+        left = bytes.fromhex(left_hex)
+        right = bytes.fromhex(right_hex)
+        _expect(
+            data[start - len(left) : start] == left and data[end : end + len(right)] == right,
+            "MR-07 source inverse anchors: " + key,
+        )
+        _expect(sha256(data[start:end]).hexdigest() == digest, "MR-07 source inverse span: " + key)
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        "MR-07 source inverse predecessor identity: " + key,
+    )
+    return data
+
+
+def _test_merchant_rules_mr07_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    expected = {
+        "inventory_evidence": (
+            80375,
+            "b982ec3732427dbb26e1bf46dfe3363987c602d9e7ff693898f2a185c6877e3e",
+        ),
+        "widget": (
+            1694093,
+            "6ae263a43e78c1b695edb91596feb710f45708899b8a3d49637193d55bf631c0",
+        ),
+        "harness": (
+            5200929,
+            "40772f32b7790fb6269d8757ae6563d0d205d922aa432089f74b81cf446b24aa",
+        ),
+    }
+    paths = {
+        "inventory_evidence": REPO_ROOT / "Sources" / "icefox" / "MerchantRules" / "inventory_evidence.py",
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr_mr07_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == expected[key],
+            f"MR-07 source inverse must recover the exact pre-MR-07 bytes for {key}",
+        )
+        _expect(
+            _mr_mr07_source_inverse(key, recovered) == recovered,
+            f"MR-07 source inverse must leave recovered pre-MR-07 bytes unchanged for {key}",
+        )
+    _expect(
+        _mr_mr07_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-07 source inverse must ignore unrelated keys.",
+    )
+
+
+# MR-07-TESTS-END
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-END
 if __name__ == "__main__":
     if len(sys.argv) > 1:

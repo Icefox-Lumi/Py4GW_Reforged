@@ -1524,6 +1524,7 @@ class CarriedKitIO:
     item_api: Callable[[], _CarriedKitItem | None]
     normal_salvage_kit_model_ids: Callable[[], tuple[int, ...]]
     upgrade_salvage_kit_model_ids: Callable[[], tuple[int, ...]]
+    infinite_salvage_kit_model_ids: Callable[[], tuple[int, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -1536,6 +1537,7 @@ class SelectedKitIO:
     is_auto_exact: Callable[[], Callable[[object], bool]]
     resolve_salvage_operation: Callable[[], Callable[[object], str]]
     safe_int: Callable[[], Callable[[object, int], int]]
+    get_materials_salvage_kit_id: Callable[[], Callable[[], int]] | None = None
 
 
 @dataclass(frozen=True)
@@ -1712,6 +1714,48 @@ def get_normal_salvage_kit_id(*, io: CarriedKitIO) -> int:
     return best_kit_id
 
 
+def get_infinite_salvage_kit_id(*, io: CarriedKitIO) -> int:
+    model_ids_provider = io.infinite_salvage_kit_model_ids
+    if model_ids_provider is None:
+        return 0
+    item_api = io.item_api()
+    if item_api is None:
+        return 0
+
+    infinite_model_ids = tuple(int(model_id) for model_id in model_ids_provider())
+    if not infinite_model_ids:
+        return 0
+
+    best_by_model: dict[int, int] = {}
+    for item_id in io.get_inventory_item_ids()():
+        try:
+            model_id = int(item_api.GetModelID(item_id))
+        except Exception:
+            continue
+        if model_id not in infinite_model_ids:
+            continue
+        try:
+            uses = max(0, int(item_api.Usage.GetUses(item_id)))
+        except Exception:
+            uses = 0
+        if uses <= 0:
+            continue
+        best_by_model.setdefault(model_id, int(item_id))
+
+    for model_id in infinite_model_ids:
+        kit_id = int(best_by_model.get(model_id, 0))
+        if kit_id > 0:
+            return kit_id
+    return 0
+
+
+def get_materials_salvage_kit_id(*, io: CarriedKitIO) -> int:
+    infinite_kit_id = get_infinite_salvage_kit_id(io=io)
+    if infinite_kit_id > 0:
+        return infinite_kit_id
+    return get_normal_salvage_kit_id(io=io)
+
+
 def get_upgrade_salvage_kit_id(*, io: CarriedKitIO) -> int:
     item_api = io.item_api()
     if item_api is None:
@@ -1756,6 +1800,9 @@ def get_salvage_kit_id_for_option(
     resolved_option = io.resolve_salvage_operation()(option)
     if resolved_option in io.salvage_upgrade_options() or io.is_auto_exact()(option):
         return io.get_upgrade_salvage_kit_id()()
+    get_materials_salvage_kit_id = io.get_materials_salvage_kit_id
+    if get_materials_salvage_kit_id is not None:
+        return get_materials_salvage_kit_id()()
     return io.get_normal_salvage_kit_id()()
 
 
