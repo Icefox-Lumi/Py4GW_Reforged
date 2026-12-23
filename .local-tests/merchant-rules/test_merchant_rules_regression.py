@@ -26147,6 +26147,11 @@ def _test_persistent_tab_order_and_selected_colors(module) -> None:
     for parent in ast.walk(tree):
         for child in ast.iter_child_nodes(parent):
             parents[child] = parent
+    function_nodes = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
 
     calls_by_function: dict[str, list[tuple[int, str, str]]] = {}
     for node in ast.walk(tree):
@@ -26194,8 +26199,70 @@ def _test_persistent_tab_order_and_selected_colors(module) -> None:
         "Workspace-button styling should remain limited to the audited persistent tab renderers.",
     )
     _expect(
-        sum(len(calls) for calls in calls_by_function.values()) == 20,
+        sum(len(calls) for calls in calls_by_function.values()) == 21,
         "The persistent tab call-site inventory should remain complete.",
+    )
+
+    top_level_tabs = [label for _line, label, _color in calls_by_function["draw"]]
+    _expect(
+        top_level_tabs
+        == [
+            "Overview##merchant_rules_workspace_overview",
+            "Preview Plan##merchant_rules_workspace_preview_plan",
+            "Rules##merchant_rules_workspace_rules",
+            "Profiles##merchant_rules_workspace_profiles",
+            "Multibox##merchant_rules_workspace_multibox",
+        ],
+        "Top-level workspace tabs should keep their existing order and add Multibox as the fifth tab.",
+    )
+    _expect(
+        module.WORKSPACE_MULTIBOX == "multibox",
+        "The Multibox workspace identifier should remain stable for tab routing.",
+    )
+    _expect(
+        "workspace_multibox" in module.HELPER_TOOLTIP_TEXTS,
+        "The Multibox tab should expose its helper tooltip.",
+    )
+    overview_calls = {
+        node.func.attr
+        for node in ast.walk(function_nodes["_draw_overview_section"])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    _expect(
+        "_draw_multibox_section" not in overview_calls,
+        "Overview must not retain a second Multibox renderer call.",
+    )
+    draw_node = function_nodes["draw"]
+    overview_branch = next(
+        (
+            node
+            for node in draw_node.body
+            if isinstance(node, ast.If)
+            and ast.unparse(node.test).strip() == "self.active_workspace == WORKSPACE_OVERVIEW"
+        ),
+        None,
+    )
+    _expect(overview_branch is not None, "draw() should retain its top-level workspace dispatch.")
+
+    def _workspace_branch(if_node: ast.If, workspace_name: str) -> list[ast.stmt] | None:
+        if workspace_name in ast.unparse(if_node.test):
+            return list(if_node.body)
+        if len(if_node.orelse) == 1 and isinstance(if_node.orelse[0], ast.If):
+            return _workspace_branch(if_node.orelse[0], workspace_name)
+        return None
+
+    multibox_branch = _workspace_branch(overview_branch, "WORKSPACE_MULTIBOX")
+    _expect(
+        multibox_branch is not None
+        and len(multibox_branch) == 1
+        and ast.unparse(multibox_branch[0]) == "self._draw_multibox_section()",
+        "The Multibox workspace must route directly to the existing Multibox renderer.",
+    )
+    tick_source = ast.unparse(function_nodes["_tick_runtime"])
+    _expect(
+        "self._advance_multibox_batch()" in tick_source
+        and "active_workspace" not in tick_source,
+        "Multibox batch background polling must remain independent of the visible workspace.",
     )
 
     rules_tabs = [(label, color) for _line, label, color in calls_by_function["_draw_rules_workspace"]]
@@ -26258,6 +26325,47 @@ def _test_persistent_tab_order_and_selected_colors(module) -> None:
             ("pop", 3),
         ],
         "Only the selected persistent tab should receive the active background style.",
+    )
+
+    state_widget = _make_widget(module)
+    state_widget.active_workspace = module.WORKSPACE_OVERVIEW
+    state_widget.multibox_selected_accounts = {"follower@example.com": True}
+    state_widget.multibox_active_action = "execute"
+    state_widget.multibox_active_request_id = "execute-state-preservation"
+    state_widget.multibox_active_profile_generation = 7
+    state_widget.multibox_running_accounts = {"follower@example.com": 12345}
+    state_widget.multibox_pending_accounts = ["next@example.com"]
+    state_widget._set_multibox_status(
+        "follower@example.com",
+        state="running",
+        status_label="Running",
+        summary="Remote execute in progress.",
+    )
+
+    def _multibox_state_snapshot():
+        status = state_widget.multibox_statuses.get("follower@example.com")
+        return (
+            dict(state_widget.multibox_selected_accounts),
+            state_widget.multibox_active_action,
+            state_widget.multibox_active_request_id,
+            state_widget.multibox_active_profile_generation,
+            dict(state_widget.multibox_running_accounts),
+            list(state_widget.multibox_pending_accounts),
+            None if status is None else (status.state, status.status_label, status.summary),
+        )
+
+    state_before = _multibox_state_snapshot()
+    state_widget._set_active_workspace(module.WORKSPACE_MULTIBOX)
+    _expect(
+        state_widget.active_workspace == module.WORKSPACE_MULTIBOX
+        and _multibox_state_snapshot() == state_before,
+        "Opening the Multibox tab must preserve selection and ongoing batch state.",
+    )
+    state_widget._set_active_workspace(module.WORKSPACE_OVERVIEW)
+    _expect(
+        state_widget.active_workspace == module.WORKSPACE_OVERVIEW
+        and _multibox_state_snapshot() == state_before,
+        "Leaving the Multibox tab must preserve selection and ongoing batch state.",
     )
 
 
@@ -102028,6 +102136,7 @@ def _mr_successor_source_inverse(key: str, raw: bytes) -> bytes:
     """Reverse only the approved MR safe-label/protection successor edits to the base revision."""
     if key not in {"inventory_evidence", "widget", "harness"}:
         return raw
+    raw = _mr01_phase1_source_inverse(key, raw)
     if key == "widget":
         raw = _mr_storage_transfer_confirmation_widget_inverse(raw)
     from base64 import b64decode
@@ -112752,6 +112861,7 @@ def _mr_mr07_source_inverse(key: str, raw: bytes) -> bytes:
 
     if key not in {"inventory_evidence", "widget", "harness"}:
         return raw
+    raw = _mr01_phase1_source_inverse(key, raw)
     if key == "harness":
         data = raw
         for start_tag, end_tag in (
@@ -112834,6 +112944,223 @@ def _test_merchant_rules_mr07_source_inverse(_module: types.ModuleType) -> None:
 
 # MR-07-TESTS-END
 # MR-SAFE-LABELS-SUCCESSOR-BLOCK-END
+# MR-01-PHASE-1-LINEAGE-BEGIN
+_MR01_PHASE_1_SOURCE_EXPECTATIONS = {
+    "widget": {
+        "before": (1710228, "4121458030ddc20b78d69f0a2105facb5b42a023318c426e689273292989f85b"),
+        "after": (1710796, "407aba4a248d58dea4b3f9ef141a5052f5970640cfe06497b99515aaa452fbb7"),
+    },
+    "harness": {
+        "before": (5316157, "e4decdffda641d819a9a5fe11c26d0fe7b8c7044cb02f1c7c6fa9a1e50f12b66"),
+        "after": (5320982, "1883feb029953a3649b7a9439e512fa5db4b6cfaaeb647be25571b1d9c15cc6a"),
+    },
+}
+_MR01_PHASE_1_LINEAGE_START = b"# MR-01-PHASE-1-LINEAGE-BEGIN\r\n"
+_MR01_PHASE_1_LINEAGE_END = b"# MR-01-PHASE-1-LINEAGE-END\r\n"
+
+
+def _mr01_phase1_lines(*lines: str) -> bytes:
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def _mr01_phase1_replace_once(data: bytes, old: bytes, new: bytes, label: str) -> bytes:
+    _expect(data.count(old) == 1, f"MR-01 Phase 1 source inverse replacement anchor: {label}")
+    return data.replace(old, new, 1)
+
+
+def _mr01_phase1_remove_between(data: bytes, left: bytes, right: bytes, label: str) -> bytes:
+    start = data.find(left)
+    end = data.find(right, start + len(left) if start >= 0 else 0)
+    _expect(start >= 0 and end >= 0, f"MR-01 Phase 1 source inverse block anchors: {label}")
+    return data[: start + len(left)] + data[end:]
+
+
+def _mr01_phase1_source_inverse(key: str, raw: bytes) -> bytes:
+    from hashlib import sha256
+
+    if key not in _MR01_PHASE_1_SOURCE_EXPECTATIONS:
+        return raw
+    data = raw
+    if key == "harness":
+        start = data.find(_MR01_PHASE_1_LINEAGE_START)
+        end = data.find(
+            _MR01_PHASE_1_LINEAGE_END,
+            start + len(_MR01_PHASE_1_LINEAGE_START) if start >= 0 else 0,
+        )
+        if start >= 0 and end >= 0:
+            data = data[:start] + data[end + len(_MR01_PHASE_1_LINEAGE_END) :]
+    expected = _MR01_PHASE_1_SOURCE_EXPECTATIONS[key]
+    current_identity = (len(data), sha256(data).hexdigest())
+    if current_identity == expected["before"]:
+        return data
+    if current_identity != expected["after"]:
+        return raw
+
+    if key == "widget":
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                'WORKSPACE_PROFILES = "profiles"',
+                'WORKSPACE_MULTIBOX = "multibox"',
+            ),
+            _mr01_phase1_lines('WORKSPACE_PROFILES = "profiles"'),
+            "workspace constant",
+        )
+        data = _mr01_phase1_remove_between(
+            data,
+            _mr01_phase1_lines(
+                '        "why": (',
+                '            "Use the Account and Shared tabs to work with one profile list at a time. "',
+                '            "Selecting a profile does not load it."',
+                "        ),",
+                "    },",
+            ),
+            _mr01_phase1_lines('    "workspace_rules_buy": {'),
+            "workspace_multibox helper tooltip",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                "        self._draw_overview_automation_section()",
+                "",
+                "    def _draw_saved_profile_section(",
+            ),
+            _mr01_phase1_lines(
+                "        self._draw_overview_automation_section()",
+                "        if self._get_multibox_accounts():",
+                "            PyImGui.separator()",
+                '            if PyImGui.collapsing_header("Multibox##merchant_rules_multibox"):',
+                "                self._draw_multibox_section()",
+                "",
+                "    def _draw_saved_profile_section(",
+            ),
+            "Overview Multibox placement",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                '        self._draw_helper_tooltip("workspace_profiles")',
+                "        PyImGui.same_line(0, 8)",
+                "        if self._draw_workspace_button(",
+                '            "Multibox##merchant_rules_workspace_multibox",',
+                "            active=self.active_workspace == WORKSPACE_MULTIBOX,",
+                "            color=UI_COLOR_INFO,",
+                "        ):",
+                "            self._set_active_workspace(WORKSPACE_MULTIBOX)",
+                '        self._draw_helper_tooltip("workspace_multibox")',
+                "        PyImGui.same_line(0, 12)",
+            ),
+            _mr01_phase1_lines(
+                '        self._draw_helper_tooltip("workspace_profiles")',
+                "        PyImGui.same_line(0, 12)",
+            ),
+            "top-level Multibox tab",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                "        elif self.active_workspace == WORKSPACE_PROFILES:",
+                "            self._draw_profiles_workspace()",
+                "        elif self.active_workspace == WORKSPACE_MULTIBOX:",
+                "            self._draw_multibox_section()",
+            ),
+            _mr01_phase1_lines(
+                "        elif self.active_workspace == WORKSPACE_PROFILES:",
+                "            self._draw_profiles_workspace()",
+            ),
+            "Multibox workspace dispatch",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                '    PyImGui.bullet_text("Top-level Overview, Preview Plan, Rules, Profiles, and Multibox workspaces.")'
+            ),
+            _mr01_phase1_lines(
+                '    PyImGui.bullet_text("Top-level Overview, Preview Plan, Rules, and Profiles workspaces.")'
+            ),
+            "widget tooltip workspace list",
+        )
+    else:
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                '    if key not in {"inventory_evidence", "widget", "harness"}:',
+                "        return raw",
+                "    raw = _mr01_phase1_source_inverse(key, raw)",
+                '    if key == "widget":',
+            ),
+            _mr01_phase1_lines(
+                '    if key not in {"inventory_evidence", "widget", "harness"}:',
+                "        return raw",
+                '    if key == "widget":',
+            ),
+            "successor inverse hook",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                '    if key not in {"inventory_evidence", "widget", "harness"}:',
+                "        return raw",
+                "    raw = _mr01_phase1_source_inverse(key, raw)",
+                '    if key == "harness":',
+            ),
+            _mr01_phase1_lines(
+                '    if key not in {"inventory_evidence", "widget", "harness"}:',
+                "        return raw",
+                '    if key == "harness":',
+            ),
+            "MR-07 inverse hook",
+        )
+        data = _mr01_phase1_remove_between(
+            data,
+            b"            parents[child] = parent\r\n",
+            b"\r\n    calls_by_function:",
+            "function-node map",
+        )
+        data = _mr01_phase1_replace_once(
+            data,
+            _mr01_phase1_lines(
+                "        sum(len(calls) for calls in calls_by_function.values()) == 21,"
+            ),
+            _mr01_phase1_lines(
+                "        sum(len(calls) for calls in calls_by_function.values()) == 20,"
+            ),
+            "workspace call-site count",
+        )
+        data = _mr01_phase1_remove_between(
+            data,
+            _mr01_phase1_lines(
+                '        "The persistent tab call-site inventory should remain complete.",',
+                "    )",
+                "",
+            ),
+            _mr01_phase1_lines(
+                '    rules_tabs = [(label, color) for _line, label, color in calls_by_function["_draw_rules_workspace"]]'
+            ),
+            "focused tab assertions",
+        )
+        data = _mr01_phase1_remove_between(
+            data,
+            _mr01_phase1_lines(
+                '        "Only the selected persistent tab should receive the active background style.",',
+                "    )",
+                "",
+            ),
+            b"\r\n"
+            + _mr01_phase1_lines(
+                "def _test_detailed_preview_controls_direct_storage_deposit_reasons(module) -> None:"
+            ),
+            "Multibox state-preservation assertions",
+        )
+
+    _expect(
+        (len(data), sha256(data).hexdigest()) == expected["before"],
+        f"MR-01 Phase 1 source inverse must recover the exact pre-tab bytes for {key}",
+    )
+    return data
+
+
+# MR-01-PHASE-1-LINEAGE-END
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if len(sys.argv) != 4 or sys.argv[1] not in {

@@ -290,6 +290,7 @@ WORKSPACE_OVERVIEW = "overview"
 WORKSPACE_PREVIEW_PLAN = "preview_plan"
 WORKSPACE_RULES = "rules"
 WORKSPACE_PROFILES = "profiles"
+WORKSPACE_MULTIBOX = "multibox"
 PREVIEW_PLAN_WORKSPACE_PLANNED = "planned_actions"
 PREVIEW_PLAN_WORKSPACE_SKIPPED = "skipped_blocked"
 PREVIEW_PLAN_WORKSPACE_ORDER: tuple[str, ...] = (
@@ -1450,6 +1451,12 @@ HELPER_TOOLTIP_TEXTS: dict[str, dict[str, str]] = {
         "why": (
             "Use the Account and Shared tabs to work with one profile list at a time. "
             "Selecting a profile does not load it."
+        ),
+    },
+    "workspace_multibox": {
+        "short": "Sync rules, preview, and execute on selected follower accounts.",
+        "long": (
+            "Select active follower accounts here. The current account is handled from the other workspaces."
         ),
     },
     "workspace_rules_buy": {
@@ -35019,10 +35026,6 @@ class MerchantRulesWidget:
         self._draw_travel_summary()
         PyImGui.separator()
         self._draw_overview_automation_section()
-        if self._get_multibox_accounts():
-            PyImGui.separator()
-            if PyImGui.collapsing_header("Multibox##merchant_rules_multibox"):
-                self._draw_multibox_section()
 
     def _draw_saved_profile_section(
         self,
@@ -35532,6 +35535,14 @@ class MerchantRulesWidget:
         ):
             self._set_active_workspace(WORKSPACE_PROFILES)
         self._draw_helper_tooltip("workspace_profiles")
+        PyImGui.same_line(0, 8)
+        if self._draw_workspace_button(
+            "Multibox##merchant_rules_workspace_multibox",
+            active=self.active_workspace == WORKSPACE_MULTIBOX,
+            color=UI_COLOR_INFO,
+        ):
+            self._set_active_workspace(WORKSPACE_MULTIBOX)
+        self._draw_helper_tooltip("workspace_multibox")
         PyImGui.same_line(0, 12)
         self._draw_helper_tooltips_toggle()
 
@@ -35542,6 +35553,8 @@ class MerchantRulesWidget:
             self._draw_preview_plan_workspace()
         elif self.active_workspace == WORKSPACE_PROFILES:
             self._draw_profiles_workspace()
+        elif self.active_workspace == WORKSPACE_MULTIBOX:
+            self._draw_multibox_section()
         else:
             self._draw_rules_workspace()
         PyImGui.end()
@@ -35567,7 +35580,7 @@ def tooltip():
     PyImGui.bullet_text("Pinned travel targets and searchable outpost selection.")
     PyImGui.bullet_text("Preview projects the full post-travel merchant plan without moving the character.")
     PyImGui.bullet_text("Optional auto-travel to a selected outpost before merchant handling.")
-    PyImGui.bullet_text("Top-level Overview, Preview Plan, Rules, and Profiles workspaces.")
+    PyImGui.bullet_text("Top-level Overview, Preview Plan, Rules, Profiles, and Multibox workspaces.")
     PyImGui.bullet_text("Xunlai Deposits is a separate workspace with explicit stash targets and optional outpost-entry auto deposits.")
     PyImGui.bullet_text("Protected Items and Equipment & Upgrades keep selected models, gear, upgrades, runes, and insignias safe.")
     PyImGui.bullet_text(
