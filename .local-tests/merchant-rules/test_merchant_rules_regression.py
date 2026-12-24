@@ -34394,52 +34394,587 @@ def _test_advance_multibox_batch_handles_preview_and_execute_timeouts(module) ->
     execute_widget = _make_widget(module)
     execute_widget.multibox_active_action = "execute"
     execute_widget.multibox_active_request_id = "execute-req-3"
-    execute_widget.multibox_running_email = "running@example.com"
-    execute_widget.multibox_running_started_at_ms = 0
-    execute_widget.multibox_pending_accounts = [
-        "missing@example.com",
-        "sendfail@example.com",
-        "queued@example.com",
-    ]
+    execute_widget.multibox_active_execution_mode = module.MULTIBOX_EXECUTION_MODE_STAGGERED
+    execute_widget.multibox_running_accounts = {"running@example.com": 0}
+    execute_widget.multibox_pending_accounts = ["next@example.com"]
+    execute_widget.multibox_next_dispatch_at_ms = module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS
     execute_widget._get_multibox_active_email_map = lambda: {
-        "sendfail@example.com": "sendfail@example.com",
-        "queued@example.com": "queued@example.com",
+        "running@example.com": "running@example.com",
+        "next@example.com": "next@example.com",
     }
     send_calls: list[tuple[str, int, str, str]] = []
 
     def _fake_send(receiver_email: str, opcode: int, request_id: str, status_label: str, *_extra) -> bool:
         send_calls.append((receiver_email, opcode, request_id, status_label))
-        return receiver_email == "queued@example.com"
+        return True
 
     execute_widget._send_multibox_command = _fake_send
     original_time = module.time.time
-    module.time.time = lambda: (module.MULTIBOX_REMOTE_TIMEOUT_MS + 25) / 1000.0
     try:
+        module.time.time = lambda: (module.MULTIBOX_REMOTE_TIMEOUT_MS + 25) / 1000.0
+        execute_widget._advance_multibox_batch()
+        _expect(
+            execute_widget.multibox_running_accounts == {"running@example.com": 0}
+            and not send_calls
+            and _get_multibox_status(execute_widget, "running@example.com") is None,
+            "Execute followers must not use the 45-second preview timeout or dispatch pending work early.",
+        )
+        module.time.time = lambda: (module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS + 25) / 1000.0
         execute_widget._advance_multibox_batch()
     finally:
         module.time.time = original_time
 
     running_timeout_status = _get_multibox_status(execute_widget, "running@example.com")
-    _expect(running_timeout_status is not None and running_timeout_status.state == "error", "The active execute follower should time out into an error status.")
     _expect(
-        running_timeout_status.detail == "The follower did not answer the Merchant Rules request in time.",
+        running_timeout_status is not None
+        and running_timeout_status.state == "error"
+        and running_timeout_status.status_label == "Timed Out",
+        "Execute followers should time out at the 180-second execute timeout into an error status.",
+    )
+    _expect(
+        running_timeout_status.detail == "The follower did not report execute progress or completion in time.",
         "Execute timeouts should keep the execute-specific timeout detail.",
     )
-    missing_status = _get_multibox_status(execute_widget, "missing@example.com")
-    _expect(missing_status is not None and missing_status.status_label == "Unavailable", "Unavailable execute followers should be reported before queueing later followers.")
-    sendfail_status = _get_multibox_status(execute_widget, "sendfail@example.com")
-    _expect(sendfail_status is not None and sendfail_status.status_label == "Request Not Queued", "Send failures should surface the request-not-queued state.")
-    queued_status = _get_multibox_status(execute_widget, "queued@example.com")
-    _expect(queued_status is not None and queued_status.state == "running", "The next sendable execute follower should move into the running state.")
-    _expect(execute_widget.multibox_running_email == "queued@example.com", "Execute batching should advance to the next sendable follower after earlier failures.")
-    _expect(execute_widget.multibox_running_started_at_ms > 0, "Execute batching should stamp a fresh start time for the newly running follower.")
+    next_status = _get_multibox_status(execute_widget, "next@example.com")
+    _expect(
+        next_status is not None and next_status.state == "running",
+        "An individual execute timeout must not stop staggered pending dispatch.",
+    )
+    _expect(
+        execute_widget.multibox_running_accounts
+        == {"next@example.com": module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS + 25}
+        and execute_widget.multibox_pending_accounts == []
+        and execute_widget.multibox_next_dispatch_at_ms == 0,
+        "The timeout removal and due staggered dispatch should clear only the expired running account and pending slot.",
+    )
     _expect(
         send_calls == [
-            ("sendfail@example.com", module.MERCHANT_RULES_OPCODE_EXECUTE, "execute-req-3", "Execute"),
-            ("queued@example.com", module.MERCHANT_RULES_OPCODE_EXECUTE, "execute-req-3", "Execute"),
+            ("next@example.com", module.MERCHANT_RULES_OPCODE_EXECUTE, "execute-req-3", "Execute"),
         ],
-        "Execute batching should retry pending followers in order until one request is queued.",
+        "The due staggered follower should dispatch once after the earlier follower times out.",
     )
+
+
+def _test_multibox_execution_mode_settings_and_ui(module) -> None:
+    widget = _make_widget(module)
+    _expect(
+        widget.multibox_execution_mode == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+        "New Merchant Rules widgets should default to All at once dispatch.",
+    )
+    normalize = module._multibox_batch.normalize_execution_mode
+    _expect(
+        normalize("staggered") == module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        "Staggered should be a recognized persisted execution mode.",
+    )
+    for invalid_mode in (None, "", "bogus", "one_at_a_time"):
+        _expect(
+            normalize(invalid_mode) == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+            f"Invalid execution mode {invalid_mode!r} should default to All at once.",
+        )
+
+    class FakeSettings:
+        def __init__(self, name: str, scope: str) -> None:
+            self.name = name
+            self.scope = scope
+            self.values: dict[tuple[str, str], object] = {}
+            self.set_calls: list[tuple[str, str, object]] = []
+
+        def get_str(self, section: str, key: str, default: str) -> str:
+            return str(self.values.get((section, key), default))
+
+        def set(self, section: str, key: str, value: object) -> None:
+            self.set_calls.append((section, key, value))
+            self.values[(section, key)] = value
+
+    settings_module_name = "Py4GWCoreLib.py4gwcorelib_src.Settings"
+    settings_module = types.ModuleType(settings_module_name)
+    settings_module.Settings = FakeSettings
+    previous_settings_module = sys.modules.get(settings_module_name)
+    sys.modules[settings_module_name] = settings_module
+    try:
+        settings = widget._get_multibox_preferences_settings()
+    finally:
+        if previous_settings_module is None:
+            sys.modules.pop(settings_module_name, None)
+        else:
+            sys.modules[settings_module_name] = previous_settings_module
+    _expect(
+        isinstance(settings, FakeSettings)
+        and settings.name
+        == "Widgets/Guild Wars/Items & Loot/MerchantRules/MerchantRulesPreferences.ini"
+        and settings.scope == "account",
+        "Multibox execution mode must bind the approved account-scoped Settings document.",
+    )
+
+    fake_settings = FakeSettings(
+        "Widgets/Guild Wars/Items & Loot/MerchantRules/MerchantRulesPreferences.ini",
+        "account",
+    )
+    widget._get_multibox_preferences_settings = lambda: fake_settings
+    fake_settings.values[(module.MULTIBOX_PREFERENCES_SECTION, module.MULTIBOX_EXECUTION_MODE_KEY)] = (
+        module.MULTIBOX_EXECUTION_MODE_STAGGERED
+    )
+    _expect(
+        widget._load_multibox_execution_mode() == module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        "Staggered should load from the account-scoped Settings value.",
+    )
+    fake_settings.values[(module.MULTIBOX_PREFERENCES_SECTION, module.MULTIBOX_EXECUTION_MODE_KEY)] = (
+        "invalid"
+    )
+    _expect(
+        widget._load_multibox_execution_mode() == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+        "Invalid persisted execution modes should normalize to All at once.",
+    )
+    _expect(
+        widget._set_multibox_execution_mode("staggered")
+        == module.MULTIBOX_EXECUTION_MODE_STAGGERED
+        and fake_settings.set_calls[-1]
+        == (
+            module.MULTIBOX_PREFERENCES_SECTION,
+            module.MULTIBOX_EXECUTION_MODE_KEY,
+            module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        ),
+        "Selecting Staggered should write the approved account-scoped Settings key.",
+    )
+
+    captured_start: dict[str, object] = {}
+    widget._merchant_rules_lifecycle_block_reason = lambda: ""
+    widget._merchant_rules_has_pending_or_active_work = lambda: False
+    widget._get_selected_multibox_emails = lambda: ["follower@example.com"]
+    widget._multibox_batch.start_batch = lambda action, opcode, selected, *, execution_mode: (
+        captured_start.update(
+            action=action,
+            opcode=opcode,
+            selected=list(selected),
+            execution_mode=execution_mode,
+        )
+    )
+    widget._start_multibox_batch("execute", module.MERCHANT_RULES_OPCODE_EXECUTE)
+    _expect(
+        captured_start.get("execution_mode") == module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        "Execute Selected must pass the selected account-scoped execution mode into the batch owner.",
+    )
+
+    load_widget = _make_widget(module)
+    load_widget.catalog_loaded = True
+    load_widget.outpost_entries = [{"id": 1, "name": "Test Outpost"}]
+    load_widget.profile_entries_loaded = {scope: True for scope in module.PROFILE_SCOPES}
+    load_widget.initialized = True
+    load_widget.account_key = "old@example.com"
+    load_events: list[str] = []
+    load_widget._refresh_merchant_rules_lifecycle_state = lambda: None
+    load_widget._get_account_key = lambda: "new@example.com"
+    load_widget._merchant_rules_has_pending_or_active_work = lambda **_kwargs: False
+    load_widget._load_multibox_execution_mode = (
+        lambda: load_events.append("mode_load") or module.MULTIBOX_EXECUTION_MODE_STAGGERED
+    )
+    load_widget._saved_profile_session.reset_account = lambda: load_events.append("reset")
+    load_widget._refresh_profile_entries = lambda *_args, **_kwargs: True
+    load_widget._load_profile = lambda: load_events.append("load_profile")
+    load_widget._load_loaded_profile_provenance = lambda: None
+    load_widget._reset_runtime_after_profile_load = lambda: None
+    load_widget._ensure_initialized()
+    _expect(
+        load_events[:2] == ["mode_load", "reset"],
+        "Resolved account initialization and account changes must load execution mode before profile reset.",
+    )
+    load_events.clear()
+    load_widget._ensure_initialized()
+    _expect(
+        "mode_load" not in load_events,
+        "An unchanged resolved account must not reload its execution mode every initialized frame.",
+    )
+
+    tree = ast.parse(MERCHANT_RULES_PATH.read_text(encoding="utf-8"))
+    functions = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+    def _called_names(function_name: str) -> set[str]:
+        return {
+            node.func.attr
+            for node in ast.walk(functions[function_name])
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+
+    _expect(
+        "_load_multibox_execution_mode" in _called_names("_ensure_initialized")
+        and "_load_multibox_execution_mode" not in _called_names("_load_profile")
+        and "_load_multibox_execution_mode" not in _called_names("_reset_runtime_after_profile_load"),
+        "Execution-mode loading must live in resolved account initialization/change, not profile reload/reset.",
+    )
+    draw_function = functions["_draw_multibox_section"]
+    radio_labels = [
+        str(node.args[0].value)
+        for node in ast.walk(draw_function)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "radio_button"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+    ]
+    _expect(
+        any("merchant_rules_multibox_execution_mode_all_at_once" in label for label in radio_labels)
+        and any("merchant_rules_multibox_execution_mode_staggered" in label for label in radio_labels),
+        "The Multibox tab must expose stable All at once and Staggered mode controls.",
+    )
+    _expect(
+        any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "begin_disabled"
+            and node.args
+            and ast.unparse(node.args[0]) == "batch_running"
+            for node in ast.walk(draw_function)
+        ),
+        "The execution-mode controls must be disabled while a Multibox batch is running.",
+    )
+    draw_source = ast.unparse(draw_function)
+    _expect(
+        "one account at a time" not in draw_source
+        and "selected dispatch mode" in draw_source,
+        "Execute Selected help must describe the selected dispatch mode rather than sequential completion.",
+    )
+
+
+def _test_multibox_staggered_dispatch_contract(module) -> None:
+    def _make_controlled_widget(
+        selected_order: list[str],
+        active_emails: list[str],
+        delays: list[int],
+        send_succeeds: set[str] | None = None,
+    ):
+        controlled_widget = _make_widget(module)
+        active_map = {email: email for email in active_emails}
+        controlled_widget._get_multibox_active_email_map = lambda: dict(active_map)
+        shuffle_calls: list[list[str]] = []
+
+        def _shuffle(accounts: list[str]) -> list[str]:
+            shuffle_calls.append(list(accounts))
+            return list(selected_order)
+
+        delay_iterator = iter(delays)
+        delay_calls: list[int] = []
+
+        def _next_delay() -> int:
+            delay = next(delay_iterator)
+            delay_calls.append(delay)
+            return delay
+
+        send_calls: list[tuple[str, int, str, str]] = []
+
+        def _send(
+            receiver_email: str,
+            opcode: int,
+            request_id: str,
+            status_label: str,
+            *_extra: object,
+        ) -> bool:
+            send_calls.append((receiver_email, opcode, request_id, status_label))
+            return send_succeeds is None or receiver_email in send_succeeds
+
+        controlled_widget._shuffle_multibox_accounts = _shuffle
+        controlled_widget._get_multibox_dispatch_delay_ms = _next_delay
+        controlled_widget._send_multibox_command = _send
+        return controlled_widget, shuffle_calls, delay_calls, send_calls
+
+    original_time = module.time.time
+    try:
+        selected = [
+            "a@example.com",
+            "b@example.com",
+            "c@example.com",
+            "d@example.com",
+        ]
+        widget, shuffle_calls, delay_calls, send_calls = _make_controlled_widget(
+            ["d@example.com", "a@example.com", "b@example.com", "c@example.com"],
+            selected,
+            [2000, 3000, 1000],
+        )
+        module.time.time = lambda: 0.0
+        widget._multibox_batch.start_batch(
+            "execute",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            selected,
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        _expect(
+            shuffle_calls == [selected]
+            and send_calls
+            == [
+                (
+                    "d@example.com",
+                    module.MERCHANT_RULES_OPCODE_EXECUTE,
+                    widget.multibox_active_request_id,
+                    "Execute",
+                )
+            ],
+            "Staggered dispatch should shuffle once and dispatch the first account immediately.",
+        )
+        _expect(
+            widget.multibox_pending_accounts
+            == ["a@example.com", "b@example.com", "c@example.com"]
+            and widget.multibox_running_accounts == {"d@example.com": 0}
+            and widget.multibox_next_dispatch_at_ms == 2000
+            and delay_calls == [2000],
+            "The first staggered dispatch should establish the next deadline from dispatch time.",
+        )
+        for waiting_email in ("a@example.com", "b@example.com", "c@example.com"):
+            waiting_status = _get_multibox_status(widget, waiting_email)
+            _expect(
+                waiting_status is not None
+                and waiting_status.state == "waiting"
+                and waiting_status.status_label == "Waiting",
+                "Every undispatched staggered account should begin in an accurate waiting state.",
+            )
+        _expect(
+            widget.multibox_active_execution_mode == module.MULTIBOX_EXECUTION_MODE_STAGGERED
+            and widget._is_multibox_batch_running(),
+            "A staggered batch should snapshot its mode and remain active while dispatches remain pending.",
+        )
+
+        widget.multibox_execution_mode = module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+        module.time.time = lambda: 0.5
+        accepted_first = widget.handle_multibox_result(
+            "d@example.com",
+            request_id=widget.multibox_active_request_id,
+            opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+            primary_count=1,
+            secondary_count=0,
+            success_flag=True,
+            status_label="Executed",
+            summary="First follower finished.",
+            detail="",
+        )
+        _expect(
+            accepted_first
+            and widget.multibox_running_accounts == {}
+            and widget.multibox_pending_accounts
+            == ["a@example.com", "b@example.com", "c@example.com"]
+            and widget.multibox_next_dispatch_at_ms == 2000
+            and widget._is_multibox_batch_running(),
+            "Early completion must not move the dispatch deadline or end a batch with pending accounts.",
+        )
+
+        module.time.time = lambda: 10.0
+        widget._advance_multibox_batch()
+        _expect(
+            send_calls[-1][0] == "a@example.com"
+            and len(send_calls) == 2
+            and widget.multibox_pending_accounts == ["b@example.com", "c@example.com"]
+            and widget.multibox_running_accounts == {"a@example.com": 10000}
+            and widget.multibox_next_dispatch_at_ms == 13000
+            and delay_calls == [2000, 3000],
+            "Delayed polling must dispatch at most one pending account and schedule a fresh dispatch-time interval without catch-up bursts.",
+        )
+
+        module.time.time = lambda: 12.999
+        widget._advance_multibox_batch()
+        _expect(
+            len(send_calls) == 2,
+            "The next staggered account must not dispatch before its randomized deadline.",
+        )
+
+        module.time.time = lambda: 13.0
+        widget._advance_multibox_batch()
+        _expect(
+            send_calls[-1][0] == "b@example.com"
+            and "a@example.com" in widget.multibox_running_accounts
+            and "b@example.com" in widget.multibox_running_accounts
+            and widget.multibox_pending_accounts == ["c@example.com"]
+            and widget.multibox_next_dispatch_at_ms == 14000
+            and delay_calls == [2000, 3000, 1000],
+            "Staggered dispatch must allow overlapping running followers and draw a fresh interval.",
+        )
+
+        module.time.time = lambda: 14.0
+        widget._advance_multibox_batch()
+        _expect(
+            send_calls[-1][0] == "c@example.com"
+            and widget.multibox_pending_accounts == []
+            and widget.multibox_next_dispatch_at_ms == 0
+            and widget.multibox_running_accounts
+            == {
+                "a@example.com": 10000,
+                "b@example.com": 13000,
+                "c@example.com": 14000,
+            },
+            "Exhausting pending staggered dispatch must clear the deadline while retaining every running account.",
+        )
+        module.time.time = lambda: 20.0
+        widget._advance_multibox_batch()
+        _expect(
+            len(send_calls) == 4 and widget.multibox_next_dispatch_at_ms == 0,
+            "An exhausted staggered queue must not produce a stale deadline or a catch-up burst.",
+        )
+        for running_email in ("a@example.com", "b@example.com", "c@example.com"):
+            _expect(
+                widget.handle_multibox_result(
+                    running_email,
+                    request_id=widget.multibox_active_request_id,
+                    opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                    primary_count=1,
+                    secondary_count=0,
+                    success_flag=True,
+                    status_label="Executed",
+                    summary="Finished.",
+                    detail="",
+                ),
+                "Each overlapping staggered follower result should still be accepted.",
+            )
+        _expect(
+            not widget._is_multibox_batch_running(),
+            "The staggered batch should end only after pending dispatches and running accounts are resolved.",
+        )
+
+        failed_widget, _failed_shuffle_calls, failed_delay_calls, failed_send_calls = (
+            _make_controlled_widget(
+                [
+                    "missing@example.com",
+                    "sendfail@example.com",
+                    "good1@example.com",
+                    "good2@example.com",
+                ],
+                ["sendfail@example.com", "good1@example.com", "good2@example.com"],
+                [2000],
+                {"good1@example.com", "good2@example.com"},
+            )
+        )
+        module.time.time = lambda: 0.0
+        failed_widget._multibox_batch.start_batch(
+            "execute",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            [
+                "missing@example.com",
+                "sendfail@example.com",
+                "good1@example.com",
+                "good2@example.com",
+            ],
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        _expect(
+            [call[0] for call in failed_send_calls]
+            == ["sendfail@example.com", "good1@example.com"]
+            and failed_widget.multibox_pending_accounts == ["good2@example.com"]
+            and failed_widget.multibox_running_accounts == {"good1@example.com": 0}
+            and failed_widget.multibox_next_dispatch_at_ms == 2000
+            and failed_delay_calls == [2000],
+            "Unavailable and send-failed accounts should be skipped in the current dispatch slot without halting the queue.",
+        )
+        _expect(
+            _get_multibox_status(failed_widget, "missing@example.com").status_label == "Unavailable"
+            and _get_multibox_status(failed_widget, "sendfail@example.com").status_label
+            == "Request Not Queued"
+            and _get_multibox_status(failed_widget, "good2@example.com").state == "waiting",
+            "Skipped staggered accounts should retain accurate error and waiting statuses.",
+        )
+        module.time.time = lambda: 0.5
+        failed_widget.handle_multibox_result(
+            "good1@example.com",
+            request_id=failed_widget.multibox_active_request_id,
+            opcode=module.MERCHANT_RULES_OPCODE_ERROR_RESULT,
+            primary_count=0,
+            secondary_count=1,
+            success_flag=False,
+            status_label="Execute Failed",
+            summary="Follower execution failed.",
+            detail="",
+        )
+        _expect(
+            failed_widget.multibox_running_accounts == {}
+            and failed_widget.multibox_pending_accounts == ["good2@example.com"]
+            and failed_widget.multibox_next_dispatch_at_ms == 2000
+            and failed_widget._is_multibox_batch_running(),
+            "A confirmed follower failure must not stop or reschedule pending staggered dispatch.",
+        )
+        module.time.time = lambda: 2.0
+        failed_widget._advance_multibox_batch()
+        _expect(
+            failed_send_calls[-1][0] == "good2@example.com"
+            and failed_widget.multibox_pending_accounts == []
+            and failed_widget.multibox_next_dispatch_at_ms == 0
+            and failed_widget.multibox_running_accounts == {"good2@example.com": 2000},
+            "The next staggered account should dispatch at its deadline even after earlier failures.",
+        )
+        failed_widget.handle_multibox_result(
+            "good2@example.com",
+            request_id=failed_widget.multibox_active_request_id,
+            opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+            primary_count=1,
+            secondary_count=0,
+            success_flag=True,
+            status_label="Executed",
+            summary="Finished.",
+            detail="",
+        )
+        _expect(
+            not failed_widget._is_multibox_batch_running(),
+            "A staggered batch should end after its final running account resolves.",
+        )
+
+        generation_widget, _generation_shuffle, _generation_delays, _generation_sends = (
+            _make_controlled_widget(
+                ["a@example.com", "b@example.com"],
+                ["a@example.com", "b@example.com"],
+                [2000],
+            )
+        )
+        module.time.time = lambda: 0.0
+        generation_widget._multibox_batch.start_batch(
+            "execute",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            ["a@example.com", "b@example.com"],
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        generation_widget.merchant_rules_profile_generation += 1
+        generation_widget._advance_multibox_batch()
+        _expect(
+            generation_widget.multibox_pending_accounts == []
+            and generation_widget.multibox_running_accounts == {}
+            and generation_widget.multibox_next_dispatch_at_ms == 0
+            and generation_widget.multibox_active_execution_mode
+            == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+            and not generation_widget._is_multibox_batch_running(),
+            "A profile-generation change must clear staggered pending accounts and deadline state.",
+        )
+
+        preview_widget = _make_widget(module)
+        preview_shuffle_called = []
+        preview_delay_called = []
+        preview_sends: list[str] = []
+        preview_widget._get_multibox_active_email_map = lambda: {
+            "a@example.com": "a@example.com",
+            "b@example.com": "b@example.com",
+        }
+        preview_widget._shuffle_multibox_accounts = (
+            lambda accounts: preview_shuffle_called.append(list(accounts)) or list(accounts)
+        )
+        preview_widget._get_multibox_dispatch_delay_ms = (
+            lambda: preview_delay_called.append(True) or 2000
+        )
+        preview_widget._send_multibox_command = (
+            lambda receiver_email, *_args, **_kwargs: preview_sends.append(receiver_email) or True
+        )
+        preview_widget._multibox_batch.start_batch(
+            "preview",
+            module.MERCHANT_RULES_OPCODE_PREVIEW,
+            ["a@example.com", "b@example.com"],
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        _expect(
+            preview_sends == ["a@example.com", "b@example.com"]
+            and not preview_shuffle_called
+            and not preview_delay_called
+            and preview_widget.multibox_pending_accounts == []
+            and preview_widget.multibox_next_dispatch_at_ms == 0
+            and preview_widget.multibox_active_execution_mode
+            == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+            "Preview Selected must remain concurrent and ignore the execute dispatch mode.",
+        )
+    finally:
+        module.time.time = original_time
 
 
 def _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root: Path) -> None:
@@ -98524,6 +99059,18 @@ def main() -> int:
             ("build_remote_execute_result_formats_multibox_states", lambda: _test_build_remote_execute_result_formats_multibox_states(module)),
             ("handle_multibox_result_updates_status_and_ignores_stale_requests", lambda: _test_handle_multibox_result_updates_status_and_ignores_stale_requests(module)),
             ("advance_multibox_batch_handles_preview_and_execute_timeouts", lambda: _test_advance_multibox_batch_handles_preview_and_execute_timeouts(module)),
+            (
+                "multibox_execution_mode_settings_and_ui",
+                lambda: _test_multibox_execution_mode_settings_and_ui(module),
+            ),
+            (
+                "multibox_staggered_dispatch_contract",
+                lambda: _test_multibox_staggered_dispatch_contract(module),
+            ),
+            (
+                "merchant_rules_mr01_phase2_source_inverse",
+                lambda: _test_merchant_rules_mr01_phase2_source_inverse(module),
+            ),
             ("multibox_sync_preserves_follower_window_geometry_on_disk", lambda: _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root)),
             ("reload_profile_from_disk_ignores_obsolete_window_geometry", lambda: _test_reload_profile_from_disk_ignores_obsolete_window_geometry(module, temp_root)),
             ("reload_profile_multibox_message_omits_window_geometry", lambda: _test_reload_profile_multibox_message_omits_window_geometry(module)),
@@ -112980,6 +113527,7 @@ def _mr01_phase1_source_inverse(key: str, raw: bytes) -> bytes:
 
     if key not in _MR01_PHASE_1_SOURCE_EXPECTATIONS:
         return raw
+    raw = _mr01_phase2_source_inverse(key, raw)
     data = raw
     if key == "harness":
         start = data.find(_MR01_PHASE_1_LINEAGE_START)
@@ -113161,6 +113709,206 @@ def _mr01_phase1_source_inverse(key: str, raw: bytes) -> bytes:
 
 
 # MR-01-PHASE-1-LINEAGE-END
+# MR-01-PHASE-2-LINEAGE-BEGIN
+_MR01_PHASE_2_SOURCE_PAYLOAD = (
+    "eNrNWslSI0uy/Re2T4uYhzbrBVAlIQbdQkBquHbtWYySQAKsxdzW//5OpMYqprpdtXgLkSAyPcKn43488t87Y/ev6zSf7/zj3zv5"
+    "XzeznX/8KbmUVprGDlWSxWwyccT7KIVlxCnPjfJEM+soI5y5kHimRDseefSWpuCy1dErxuzOX42d+a27hvA//6TCaC1sA1dDDGns"
+    "MGOpV1TlxHQK1HARlHMqZJoZgUQiaVTG02gNjXjE2RCyFc4SmjV1fKex097fHbVblRj2OjS2qhzZ9GrIKnI8o9QfdG8HMyv6/JD6"
+    "mbz1s5iHPTp2vcfRt7PdSbiu7v1sej8ke9PUat6F1tP0eNZ58Gftzv4EcvfL99Vl7HenfR5vh604jfvyLvaeiOsdPqSmfY49ee96"
+    "8rrPO2TQPyTDXjcP+t3s+ydljccvpzejssdhfzwd8IoMK8tdr3s97J/e+341j63pxPNxDq3qftjCXqgdD1jnAXJJeN617eZ8uZfl"
+    "Z0ZvA+8UXXYhc+z7e/Phmbz0jEyOd8nR+r596MeKzCH0ffr83n41jb3q6hS2HPToo29d3A+YvWtPHle2iNDln3Bo8aOhgtd+ZEI3"
+    "drxmPAhpWSTMhBi5lklK6px2MSkmiEiCOmuzCs6LFC0XQjthkpIpkRBXfvyJff8x+U16XcIv1006xP+HX1/5f76tq7C61lVSZITk"
+    "1MQYstOWcOweWgQFO0BhaGK08JRwiTtYtkzEyKRXyB0fMrFaufSdrnvPw36XhpkYhVl1OexN2bB/uInRc/LRHjv7o3+u96ioaKyu"
+    "O4l7EoRg1uRAAxXWZZ9FMNaq7LErph0ckoQS1sMXwQkrLVJRG8m8kXKdV/RheFAV2yLe6fT4unvrexeI6705bDkZtr6q9v74zrMu"
+    "LXY9r6qT6ut0/5yO88VV1Tmn3Wafdg/PL6pvVdXN59XJ6Oh597lzdjU6ft59Ovmy+3h8ufu9HqzWw1ILPYwiIohII88kAh6Iz8Tb"
+    "DFRwkTpqElfWKx01xz2ZQFmulFQMKMIpTxZ6LOVablljdf1t9mnaaTrYQ16f3qyxhNraVh65vsAE+Pd57xafe89PR+czez882xv7"
+    "2eno42fkS2w1yfBs1xasQlw8e96eHCOmq9Z42m41L4EdDLLWGNVuDR986+khsuq5fdC5gbz5cH+vlt1uWRr39279dfcBz94DM5/D"
+    "zJb7luuJydEpOVrZSxBV28sQ+CEC8K1TJmbvvBdSeaFNCC5F75zJglgKRMZfPCeTnY/ciUgSQ7EwQSryQ8xvMLPEU/WAvefAu+N4"
+    "UL0cz7pT6H3r9xd6L3Td0qvVvYVOtS0HPdio1rV7Azt0YKNLB92g5xkwegqbI79K/nRIG9iK+0r83teYtok5a0ypSZZIDizj3FuN"
+    "eM/KZapUpt5nRksK04yosSZRbi1L2ithRGApa2YihOikaIxkkzsrnF7r1v5CRn2GGtK02zWk9nPsn9y8USPm7f3DO9fvvBR7vcbm"
+    "qxU2Zzz7iBpIjt5atzXFRz7ALn94Jkvs3MOGa7k/xlzsd7JvNSfDFQZNq/tBv8bb8WD2NIX9Xn+3rsEXo+HMzn3LcvjjZSsOJ/AR"
+    "/LH3EK670/rv3vAhzC5GS4zGnsPIl5jvt7+TcTxp367q6Bb2/6pdX4Y9eTWcIdZeY+t6vT6rRCj5tT/e3L+RPXL4+Jkl7a/ywUMX"
+    "xOQVdJ76WXc26E3nn9v2cFr0DwtsIO3mEu/322WP52XN9kJf1Ilq254vsX+INTrTZfyvY/24V3xNn2BTOuwBZ4qdWiXu1/Gy/F/3"
+    "V224kvOqDhcseYWRy1r8KS6+uu97LFzj5nNtowuHmPOzSiC+ax8Neofzn8DFO8+H04ILsWVGseDMwapPDG/ZbCvH/ot+8+NaXvRo"
+    "bvZ7iLU7NyU3t/Y7Hh4MYZ/a3w9Ln99jT2QZb8s83MbK5gx7xLUah9nT7SKvEL8HFWLl5Jd1Kzaqc7lpxyVu0K/+T/vL7s/oUvx5"
+    "F6AT9ou9dG4WdeiQLDG65P/zRsc4T2eburGt4xIbllgODNeqxnKlgeUSKjAreOI2BspCDIGDSljlQTjQkEZPksocnQQhhvtCc4IP"
+    "6OSESF5z/31fWn+OPsaN+VbP1OlWh1/Ovjb/qJr2rLp4al5Q++3ia+db92uVu9W4eUqri+4ZsHS2xs475PjT8flJXee7q5wDHv3Q"
+    "16728m7+HZf4XvVlF9XZKRnvnU+7+WJanXSrTj6ne1/OCfozUg26F52q+npR/LbOmeM+cOmMvNRYf7Xe3+TobLt2ws7L2qkN7I0e"
+    "Fx2CdDRpgn7Kc8lN5OgZjENjqnkyMqN+Gpe1BqOTIH4cv5vkiEYrZ37gARv99ybAAdT2kvN7Lw69jG+dlp6ZhOur0Zo7Pe/NPHua"
+    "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"
+    "0gEP8T9kJoref/4PXWasPQ=="
+)
+_MR01_PHASE_2_LINEAGE_START = b"# MR-01-PHASE-2-LINEAGE-BEGIN\r\n"
+_MR01_PHASE_2_LINEAGE_END = b"# MR-01-PHASE-2-LINEAGE-END\r\n"
+
+
+def _mr01_phase2_source_inverse(key: str, raw: bytes) -> bytes:
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    if key not in {"multibox_batch", "widget", "harness"}:
+        return raw
+    data = raw
+    if key == "widget":
+        old_docstring = (
+            '        """Advance remote requests sequentially and convert elapsed deadlines into terminal timeouts.\r\n'
+            "\r\n"
+            "        Only one follower executes at a time. Preview requests may remain concurrent, but stale\r\n"
+            "        or inactive clients are resolved independently so they cannot stall the whole batch.\r\n"
+            '        """\r\n'
+        ).encode("utf-8")
+        new_docstring = (
+            '        """Advance remote requests and convert elapsed deadlines into terminal timeouts.\r\n'
+            "\r\n"
+            "        Preview and All at once modes remain concurrent. Staggered execute dispatches pending\r\n"
+            "        accounts on dispatch-time intervals while earlier followers may still be running.\r\n"
+            '        """\r\n'
+        ).encode("utf-8")
+        if data.count(new_docstring) == 1:
+            data = data.replace(new_docstring, old_docstring, 1)
+    if key == "multibox_batch":
+        data = data.replace(
+            b"from typing import Protocol\r\n\r\nEXECUTION_MODE_ALL_AT_ONCE",
+            b"from typing import Protocol\r\n\r\n\r\nEXECUTION_MODE_ALL_AT_ONCE",
+            1,
+        )
+        data = data.replace(
+            b"            ordered_accounts = list(self._bindings.get_shuffle_accounts()(list(selected_emails)))\r\n",
+            (
+                b"            ordered_accounts = list(\r\n"
+                b"                self._bindings.get_shuffle_accounts()(list(selected_emails))\r\n"
+                b"            )\r\n"
+            ),
+            1,
+        )
+    if key == "harness":
+        start = data.find(_MR01_PHASE_2_LINEAGE_START)
+        end = data.find(
+            _MR01_PHASE_2_LINEAGE_END,
+            start + len(_MR01_PHASE_2_LINEAGE_START) if start >= 0 else 0,
+        )
+        if start >= 0 and end >= 0:
+            data = data[:start] + data[end + len(_MR01_PHASE_2_LINEAGE_END) :]
+    recipes = loads(decompress(b64decode(_MR01_PHASE_2_SOURCE_PAYLOAD.encode("ascii"))))
+    recipe = recipes[key]
+    if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+        return raw
+    for start, end, digest, old_base64 in reversed(recipe["spans"]):
+        _expect(
+            sha256(data[start:end]).hexdigest() == digest,
+            f"MR-01 Phase 2 source inverse span: {key}",
+        )
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        f"MR-01 Phase 2 source inverse must recover the exact pre-Phase-2 bytes for {key}",
+    )
+    return data
+
+
+# MR-01-PHASE-2-LINEAGE-END
+
+
+def _test_merchant_rules_mr01_phase2_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    expected = {
+        "multibox_batch": (
+            20051,
+            "824a25ef69dd3d7c3c790953fcbe596d1496a53eeebaf29333facf0572500e7e",
+        ),
+        "widget": (
+            1710796,
+            "407aba4a248d58dea4b3f9ef141a5052f5970640cfe06497b99515aaa452fbb7",
+        ),
+        "harness": (
+            5329883,
+            "de9f9ed67aac9c5ea8e35334390a8d2c5b0a8e29d18ce7aaa50c484fff7b4f4b",
+        ),
+    }
+    paths = {
+        "multibox_batch": REPO_ROOT / "Sources" / "icefox" / "MerchantRules" / "multibox_batch.py",
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr01_phase2_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == expected[key],
+            f"MR-01 Phase 2 source inverse must recover the exact pre-Phase-2 bytes for {key}",
+        )
+        _expect(
+            _mr01_phase2_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 2 source inverse must leave the recovered pre-Phase-2 bytes unchanged for {key}",
+        )
+
+    phase1_expected = {
+        "widget": (
+            1710228,
+            "4121458030ddc20b78d69f0a2105facb5b42a023318c426e689273292989f85b",
+        ),
+        "harness": (
+            5316157,
+            "e4decdffda641d819a9a5fe11c26d0fe7b8c7044cb02f1c7c6fa9a1e50f12b66",
+        ),
+    }
+    for key, expected_identity in phase1_expected.items():
+        raw = paths[key].read_bytes()
+        recovered = _mr01_phase1_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == expected_identity,
+            f"MR-01 Phase 1 inverse must compose with Phase 2 for {key}",
+        )
+        _expect(
+            _mr01_phase1_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 1 inverse must remain idempotent after Phase 2 recovery for {key}",
+        )
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if len(sys.argv) != 4 or sys.argv[1] not in {

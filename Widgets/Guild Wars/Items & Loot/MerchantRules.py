@@ -11,6 +11,7 @@ salvage APIs, storage capacity, or preview consistency cannot be verified.
 
 import math as math
 import os
+import random
 import re
 import time
 import traceback
@@ -233,6 +234,10 @@ MODULE_NAME = "Merchant Rules"
 MODULE_ICON = "Assets\\Textures\\Module_Icons\\MerchantRules.png"
 FLOATING_UI_INI_PATH = "Widgets/Guild Wars/Items & Loot/MerchantRules"
 FLOATING_UI_INI_FILENAME = "MerchantRulesFloating.ini"
+MERCHANT_RULES_PREFERENCES_INI_PATH = "Widgets/Guild Wars/Items & Loot/MerchantRules"
+MERCHANT_RULES_PREFERENCES_INI_FILENAME = "MerchantRulesPreferences.ini"
+MULTIBOX_PREFERENCES_SECTION = "Multibox"
+MULTIBOX_EXECUTION_MODE_KEY = "execution_mode"
 FLOATING_ICON_WINDOW_ID = "##merchant_rules_floating_icon_button"
 FLOATING_ICON_WINDOW_NAME = "Merchant Rules Toggle"
 QUICK_ACTIONS_POPUP_ID = "merchant_rules_quick_actions_popup"
@@ -1457,6 +1462,14 @@ HELPER_TOOLTIP_TEXTS: dict[str, dict[str, str]] = {
         "short": "Sync rules, preview, and execute on selected follower accounts.",
         "long": (
             "Select active follower accounts here. The current account is handled from the other workspaces."
+        ),
+    },
+    "multibox_execution_mode": {
+        "short": "Choose how Execute Selected dispatches accounts.",
+        "long": (
+            "All at once sends to every selected account immediately. Staggered (1-3 sec) shuffles the "
+            "selected accounts once, starts the first immediately, then starts the next account every "
+            "1-3 seconds while earlier accounts may still be running."
         ),
     },
     "workspace_rules_buy": {
@@ -4020,6 +4033,9 @@ class ManualVendorContext:
 
 
 MultiboxAccountStatus = _multibox_batch.MultiboxAccountStatus
+MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE = _multibox_batch.EXECUTION_MODE_ALL_AT_ONCE
+MULTIBOX_EXECUTION_MODE_STAGGERED = _multibox_batch.EXECUTION_MODE_STAGGERED
+MULTIBOX_EXECUTION_MODE_DEFAULT = _multibox_batch.DEFAULT_EXECUTION_MODE
 
 
 @dataclass
@@ -6388,6 +6404,22 @@ class MerchantRulesWidget:
         self._multibox_batch.active_profile_generation = value
 
     @property
+    def multibox_active_execution_mode(self) -> str:
+        return self._multibox_batch.active_execution_mode
+
+    @multibox_active_execution_mode.setter
+    def multibox_active_execution_mode(self, value: str) -> None:
+        self._multibox_batch.active_execution_mode = value
+
+    @property
+    def multibox_next_dispatch_at_ms(self) -> int:
+        return self._multibox_batch.next_dispatch_at_ms
+
+    @multibox_next_dispatch_at_ms.setter
+    def multibox_next_dispatch_at_ms(self, value: int) -> None:
+        self._multibox_batch.next_dispatch_at_ms = value
+
+    @property
     def multibox_pending_accounts(self) -> list[str]:
         return self._multibox_batch.pending_accounts
 
@@ -7120,15 +7152,20 @@ class MerchantRulesWidget:
                 get_next_request_id=lambda: self._next_multibox_request_id,
                 get_clear=lambda: self._clear_multibox_batch_runtime,
                 get_set_status=lambda: self._set_multibox_status,
+                get_shuffle_accounts=lambda: self._shuffle_multibox_accounts,
+                get_dispatch_delay_ms=lambda: self._get_multibox_dispatch_delay_ms,
             )
         )
         self.multibox_statuses = {}
         self.multibox_active_request_id = ""
         self.multibox_active_action = ""
         self.multibox_active_profile_generation = None
+        self.multibox_active_execution_mode = MULTIBOX_EXECUTION_MODE_DEFAULT
+        self.multibox_next_dispatch_at_ms = 0
         self.multibox_pending_accounts = []
         self.multibox_running_email = ""
         self.multibox_running_started_at_ms = 0
+        self.multibox_execution_mode = MULTIBOX_EXECUTION_MODE_DEFAULT
         self.show_main_window = False
         self.expand_main_window_on_next_show = True
         self.quick_actions_menu_open = False
@@ -7448,6 +7485,53 @@ class MerchantRulesWidget:
             return ""
         self.floating_ui_ini_key = Settings(f"{FLOATING_UI_INI_PATH}/{FLOATING_UI_INI_FILENAME}", "account").name
         return self.floating_ui_ini_key
+
+    def _get_multibox_preferences_settings(self) -> Any:
+        try:
+            from Py4GWCoreLib.py4gwcorelib_src.Settings import Settings
+        except Exception as exc:
+            self._debug_log(f"Multibox preferences Settings unavailable: {exc}")
+            return None
+        try:
+            return Settings(
+                f"{MERCHANT_RULES_PREFERENCES_INI_PATH}/{MERCHANT_RULES_PREFERENCES_INI_FILENAME}",
+                "account",
+            )
+        except Exception as exc:
+            self._debug_log(f"Multibox preferences Settings binding failed: {exc}")
+            return None
+
+    def _load_multibox_execution_mode(self) -> str:
+        raw_mode: object = MULTIBOX_EXECUTION_MODE_DEFAULT
+        settings = self._get_multibox_preferences_settings()
+        if settings is not None:
+            try:
+                raw_mode = settings.get_str(
+                    MULTIBOX_PREFERENCES_SECTION,
+                    MULTIBOX_EXECUTION_MODE_KEY,
+                    MULTIBOX_EXECUTION_MODE_DEFAULT,
+                )
+            except Exception as exc:
+                self._debug_log(
+                    f"Multibox execution mode load failed; using default: {exc}"
+                )
+        self.multibox_execution_mode = _multibox_batch.normalize_execution_mode(raw_mode)
+        return self.multibox_execution_mode
+
+    def _set_multibox_execution_mode(self, mode: object) -> str:
+        normalized = _multibox_batch.normalize_execution_mode(mode)
+        self.multibox_execution_mode = normalized
+        settings = self._get_multibox_preferences_settings()
+        if settings is not None:
+            try:
+                settings.set(
+                    MULTIBOX_PREFERENCES_SECTION,
+                    MULTIBOX_EXECUTION_MODE_KEY,
+                    normalized,
+                )
+            except Exception as exc:
+                self._debug_log(f"Multibox execution mode save failed: {exc}")
+        return normalized
 
     def _ensure_floating_ui(self):
         """Create and synchronize the floating toggle through the public ImGui helper.
@@ -11704,6 +11788,7 @@ class MerchantRulesWidget:
                 self._debug_log("Deferred account profile application until Merchant Rules work is idle.")
                 return
             self.account_key = current_account
+            self._load_multibox_execution_mode()
             self._saved_profile_session.reset_account()
 
         for scope in PROFILE_SCOPES:
@@ -27098,13 +27183,27 @@ class MerchantRulesWidget:
         selected_emails = self._get_selected_multibox_emails()
         if not selected_emails:
             return
-        return self._multibox_batch.start_batch(action, opcode, selected_emails)
+        return self._multibox_batch.start_batch(
+            action,
+            opcode,
+            selected_emails,
+            execution_mode=self.multibox_execution_mode,
+        )
+
+    def _shuffle_multibox_accounts(self, accounts: list[str]) -> list[str]:
+        return random.sample(accounts, len(accounts))
+
+    def _get_multibox_dispatch_delay_ms(self) -> int:
+        return random.randint(
+            _multibox_batch.MIN_STAGGER_DELAY_MS,
+            _multibox_batch.MAX_STAGGER_DELAY_MS,
+        )
 
     def _advance_multibox_batch(self):
-        """Advance remote requests sequentially and convert elapsed deadlines into terminal timeouts.
+        """Advance remote requests and convert elapsed deadlines into terminal timeouts.
 
-        Only one follower executes at a time. Preview requests may remain concurrent, but stale
-        or inactive clients are resolved independently so they cannot stall the whole batch.
+        Preview and All at once modes remain concurrent. Staggered execute dispatches pending
+        accounts on dispatch-time intervals while earlier followers may still be running.
         """
 
         return self._multibox_batch.advance()
@@ -27678,6 +27777,7 @@ class MerchantRulesWidget:
             return
 
         selected_emails = self._get_selected_multibox_emails()
+        batch_running = self._is_multibox_batch_running()
         self._draw_secondary_text(f"{len(accounts)} active account(s) | {len(selected_emails)} selected", wrapped=False)
         if PyImGui.small_button("Select All##merchant_multibox_select_all"):
             for account in accounts:
@@ -27747,6 +27847,34 @@ class MerchantRulesWidget:
                 PyImGui.end_table()
         PyImGui.end_child()
 
+        self._draw_subsection_label("Execution Mode:")
+        PyImGui.begin_disabled(batch_running)
+        mode_index = (
+            1
+            if self.multibox_execution_mode == MULTIBOX_EXECUTION_MODE_STAGGERED
+            else 0
+        )
+        mode_index = PyImGui.radio_button(
+            "All at once##merchant_rules_multibox_execution_mode_all_at_once",
+            mode_index,
+            0,
+        )
+        PyImGui.same_line(0, 8)
+        mode_index = PyImGui.radio_button(
+            "Staggered (1-3 sec)##merchant_rules_multibox_execution_mode_staggered",
+            mode_index,
+            1,
+        )
+        PyImGui.end_disabled()
+        self._draw_helper_tooltip("multibox_execution_mode")
+        next_mode = (
+            MULTIBOX_EXECUTION_MODE_STAGGERED
+            if mode_index == 1
+            else MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+        )
+        if not batch_running and next_mode != self.multibox_execution_mode:
+            self._set_multibox_execution_mode(next_mode)
+
         multibox_block_message = self._merchant_rules_lifecycle_block_reason()
         if not multibox_block_message:
             multibox_block_message = self._get_profile_application_block_message("starting another multibox operation")
@@ -27772,7 +27900,7 @@ class MerchantRulesWidget:
         execute_clicked = PyImGui.button("Execute Selected")
         PyImGui.end_disabled()
         self._draw_hover_tooltip(
-            "Runs each selected account's current setup, one account at a time. "
+            "Runs each selected account's current setup using the selected dispatch mode. "
             "This account's current Destroy Safety choice applies only to this run."
         )
 
@@ -27790,7 +27918,6 @@ class MerchantRulesWidget:
         )
         error_count = sum(1 for status in selected_statuses if status is not None and status.state == "error")
 
-        batch_running = self._is_multibox_batch_running()
         if batch_running and self.multibox_active_action == "preview":
             self._draw_secondary_text(
                 f"Remote preview progress: {running_count} running | {finished_count} finished | {error_count} issue(s)."

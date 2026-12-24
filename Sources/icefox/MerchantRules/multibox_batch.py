@@ -4,6 +4,23 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+EXECUTION_MODE_ALL_AT_ONCE = "all_at_once"
+EXECUTION_MODE_STAGGERED = "staggered"
+DEFAULT_EXECUTION_MODE = EXECUTION_MODE_ALL_AT_ONCE
+EXECUTION_MODES: tuple[str, ...] = (
+    EXECUTION_MODE_ALL_AT_ONCE,
+    EXECUTION_MODE_STAGGERED,
+)
+MIN_STAGGER_DELAY_MS = 1000
+MAX_STAGGER_DELAY_MS = 3000
+
+
+def normalize_execution_mode(raw_value: object) -> str:
+    mode = str(raw_value or "").strip().lower()
+    if mode == EXECUTION_MODE_STAGGERED:
+        return EXECUTION_MODE_STAGGERED
+    return EXECUTION_MODE_ALL_AT_ONCE
+
 
 @dataclass
 class MultiboxAccountStatus:
@@ -72,6 +89,8 @@ class BatchBindings:
     get_next_request_id: Callable[[], Callable[[str], str]]
     get_clear: Callable[[], Callable[[], None]]
     get_set_status: Callable[[], _StatusUpdate]
+    get_shuffle_accounts: Callable[[], Callable[[list[str]], list[str]]]
+    get_dispatch_delay_ms: Callable[[], Callable[[], int]]
 
 
 class MultiboxBatchSession:
@@ -81,6 +100,8 @@ class MultiboxBatchSession:
     active_request_id: str
     active_action: str
     active_profile_generation: int | None
+    active_execution_mode: str
+    next_dispatch_at_ms: int
     pending_accounts: list[str]
     running_email: str
     running_started_at_ms: int
@@ -91,7 +112,7 @@ class MultiboxBatchSession:
         self._bindings = bindings
 
     def is_running(self) -> bool:
-        return bool(self.running_accounts)
+        return bool(self.running_accounts or self.pending_accounts or self.next_dispatch_at_ms > 0)
 
     def next_request_id(self, action: str) -> str:
         self.request_counter += 1
@@ -134,6 +155,8 @@ class MultiboxBatchSession:
         self.running_email = ""
         self.running_started_at_ms = 0
         self.running_accounts = {}
+        self.active_execution_mode = DEFAULT_EXECUTION_MODE
+        self.next_dispatch_at_ms = 0
 
     def start_sync(self, selected_emails: list[str]) -> None:
         self.active_action = "sync"
@@ -186,11 +209,23 @@ class MultiboxBatchSession:
                     success=False,
                 )
 
-    def start_batch(self, action: str, opcode: int, selected_emails: list[str]) -> None:
+    def start_batch(
+        self,
+        action: str,
+        opcode: int,
+        selected_emails: list[str],
+        *,
+        execution_mode: str = DEFAULT_EXECUTION_MODE,
+    ) -> None:
         self.active_action = str(action or "").strip() or "preview"
         self.active_request_id = self._bindings.get_next_request_id()(self.active_action)
         self.active_profile_generation = int(self._bindings.read_generation())
         self._bindings.get_clear()()
+        self.active_execution_mode = (
+            normalize_execution_mode(execution_mode)
+            if opcode == self._bindings.execute_opcode()
+            else DEFAULT_EXECUTION_MODE
+        )
         include_protected_flag = "1" if self._bindings.include_protected() else "0"
         instant_destroy_flag = "1" if self._bindings.instant_destroy() else "0"
         if opcode == self._bindings.preview_opcode():
@@ -238,6 +273,20 @@ class MultiboxBatchSession:
 
         active_email_map = self._bindings.get_active_email_map()()
         started_at_ms = int(self._bindings.wall_time() * 1000)
+        if self.active_execution_mode == EXECUTION_MODE_STAGGERED:
+            ordered_accounts = list(self._bindings.get_shuffle_accounts()(list(selected_emails)))
+            self.pending_accounts = ordered_accounts
+            for account_email in ordered_accounts:
+                self._bindings.get_set_status()(
+                    account_email,
+                    state="waiting",
+                    status_label="Waiting",
+                    summary="Waiting for staggered dispatch.",
+                    success=False,
+                )
+            self._dispatch_next_staggered_account(started_at_ms)
+            return
+
         for account_email in selected_emails:
             normalized_email = self._bindings.get_normalize_email()(account_email)
             target_email = active_email_map.get(normalized_email, "")
@@ -277,6 +326,62 @@ class MultiboxBatchSession:
                 success=False,
             )
 
+    def _dispatch_next_staggered_account(self, current_time_ms: int) -> bool:
+        self.next_dispatch_at_ms = 0
+        if not self.pending_accounts:
+            return False
+        active_email_map = self._bindings.get_active_email_map()()
+        include_protected_flag = "1" if self._bindings.include_protected() else "0"
+        instant_destroy_flag = "1" if self._bindings.instant_destroy() else "0"
+        while self.pending_accounts:
+            account_email = self.pending_accounts.pop(0)
+            normalized_email = self._bindings.get_normalize_email()(account_email)
+            target_email = active_email_map.get(normalized_email, "")
+            if not target_email:
+                self._bindings.get_set_status()(
+                    account_email,
+                    state="error",
+                    status_label="Unavailable",
+                    summary="Selected account is no longer active.",
+                    success=False,
+                )
+                continue
+            send_succeeded = self._bindings.get_send()(
+                target_email,
+                self._bindings.execute_opcode(),
+                self.active_request_id,
+                "Execute",
+                include_protected_flag,
+                instant_destroy_flag,
+            )
+            if not send_succeeded:
+                self._bindings.get_set_status()(
+                    account_email,
+                    state="error",
+                    status_label="Request Not Queued",
+                    summary="Remote execute request was not queued.",
+                    detail="Shared-memory send failed before enqueue.",
+                    success=False,
+                )
+                continue
+            self.running_accounts[normalized_email] = current_time_ms
+            self._bindings.get_set_status()(
+                account_email,
+                state="running",
+                status_label="Running",
+                summary="Remote execute in progress.",
+                success=False,
+            )
+            if self.pending_accounts:
+                raw_delay_ms = int(self._bindings.get_dispatch_delay_ms()())
+                delay_ms = max(
+                    MIN_STAGGER_DELAY_MS,
+                    min(MAX_STAGGER_DELAY_MS, raw_delay_ms),
+                )
+                self.next_dispatch_at_ms = current_time_ms + delay_ms
+            return True
+        return False
+
     def advance(self) -> None:
         if self.active_action not in ("preview", "execute"):
             return
@@ -289,27 +394,6 @@ class MultiboxBatchSession:
             self._bindings.get_clear()()
             return
         current_time_ms = int(self._bindings.wall_time() * 1000)
-        if self.active_action == "execute" and self.running_email:
-            elapsed_ms = max(0, current_time_ms - int(self.running_started_at_ms))
-            if elapsed_ms >= self._bindings.single_or_preview_timeout():
-                timed_out_email = self.running_email
-                normalized_timeout_email = self._bindings.get_normalize_email()(timed_out_email)
-                self.running_email = ""
-                self.running_started_at_ms = 0
-                self.running_accounts.pop(normalized_timeout_email, None)
-                self._bindings.get_debug()(
-                    f"Merchant Rules multibox timeout: action=execute follower={normalized_timeout_email} "
-                    f"request_id={self.active_request_id}"
-                )
-                self._bindings.get_set_status()(
-                    timed_out_email,
-                    state="error",
-                    status_label="Timed Out",
-                    summary="No response received from follower.",
-                    detail="The follower did not answer the Merchant Rules request in time.",
-                    success=False,
-                )
-
         timeout_ms = (
             self._bindings.execute_map_timeout()
             if self.active_action == "execute"
@@ -338,54 +422,16 @@ class MultiboxBatchSession:
                 success=False,
             )
 
-        if self.active_action == "execute" and not self.running_email and self.pending_accounts:
-            active_email_map = self._bindings.get_active_email_map()()
-            include_protected_flag = "1" if self._bindings.include_protected() else "0"
-            instant_destroy_flag = "1" if self._bindings.instant_destroy() else "0"
-            pending_accounts = list(self.pending_accounts)
-            self.pending_accounts = []
-            for index, account_email in enumerate(pending_accounts):
-                normalized_email = self._bindings.get_normalize_email()(account_email)
-                target_email = active_email_map.get(normalized_email, "")
-                if not target_email:
-                    self._bindings.get_set_status()(
-                        account_email,
-                        state="error",
-                        status_label="Unavailable",
-                        summary="Selected account is no longer active.",
-                        success=False,
-                    )
-                    continue
-                send_succeeded = self._bindings.get_send()(
-                    target_email,
-                    self._bindings.execute_opcode(),
-                    self.active_request_id,
-                    "Execute",
-                    include_protected_flag,
-                    instant_destroy_flag,
-                )
-                if not send_succeeded:
-                    self._bindings.get_set_status()(
-                        account_email,
-                        state="error",
-                        status_label="Request Not Queued",
-                        summary="Remote execute request was not queued.",
-                        detail="Shared-memory send failed before enqueue.",
-                        success=False,
-                    )
-                    continue
-                self.running_email = normalized_email
-                self.running_started_at_ms = current_time_ms
-                self.running_accounts[normalized_email] = current_time_ms
-                self._bindings.get_set_status()(
-                    account_email,
-                    state="running",
-                    status_label="Running",
-                    summary="Remote execute in progress.",
-                    success=False,
-                )
-                self.pending_accounts = pending_accounts[index + 1 :]
-                break
+        if self.active_action != "execute":
+            return
+        if self.active_execution_mode != EXECUTION_MODE_STAGGERED:
+            self.next_dispatch_at_ms = 0
+            return
+        if not self.pending_accounts:
+            self.next_dispatch_at_ms = 0
+            return
+        if current_time_ms >= self.next_dispatch_at_ms:
+            self._dispatch_next_staggered_account(current_time_ms)
 
     def handle_result(
         self,
