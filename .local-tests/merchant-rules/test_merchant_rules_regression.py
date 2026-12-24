@@ -34302,6 +34302,8 @@ def _test_build_remote_execute_result_formats_multibox_states(module) -> None:
 
 def _test_handle_multibox_result_updates_status_and_ignores_stale_requests(module) -> None:
     widget = _make_widget(module)
+    widget.multibox_active_action = "execute"
+    widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
     widget.multibox_active_request_id = "execute-req-1"
     widget.multibox_running_email = "follower@example.com"
     widget.multibox_running_started_at_ms = 12345
@@ -34346,6 +34348,8 @@ def _test_handle_multibox_result_updates_status_and_ignores_stale_requests(modul
     _expect("follower@example.com" not in widget.multibox_running_accounts, "Accepted execute results should remove the follower from preview tracking as well.")
 
     error_widget = _make_widget(module)
+    error_widget.multibox_active_action = "execute"
+    error_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
     error_widget.multibox_active_request_id = "execute-req-2"
     error_widget.multibox_running_accounts = {"error@example.com": 1}
     accepted_error = error_widget.handle_multibox_result(
@@ -35446,7 +35450,7 @@ def _test_multibox_phase3_remote_action_routing_and_safety(module) -> None:
 
     unknown_widget._execute_now = forbidden_execute
     unknown_widget._execute_cleanup_now = forbidden_cleanup
-    _drain_generator_return(unknown_widget.handle_shared_multibox_message(message(6, "unsupported-opcode")))
+    _drain_generator_return(unknown_widget.handle_shared_multibox_message(message(7, "unsupported-opcode")))
     _expect(
         not forbidden_calls
         and not unknown_events
@@ -35464,7 +35468,7 @@ def _test_multibox_phase3_remote_action_routing_and_safety(module) -> None:
         and not lock_widget._multibox_message_requires_merchant_lock(
             message(module.MERCHANT_RULES_OPCODE_PREVIEW, "lock-preview")
         )
-        and not lock_widget._multibox_message_requires_merchant_lock(message(6, "lock-unknown")),
+        and not lock_widget._multibox_message_requires_merchant_lock(message(7, "lock-unknown")),
         "The existing Merchant Rules lock must cover all three execution opcodes and reject preview/unknown opcodes.",
     )
 
@@ -99856,6 +99860,36 @@ def main() -> int:
                 "merchant_rules_mr01_phase3_source_inverse",
                 lambda: _test_merchant_rules_mr01_phase3_source_inverse(module),
             ),
+            # MR-01-RESULT-RECOVERY-REGISTRATIONS-BEGIN
+            (
+                "merchant_rules_mr01_result_recovery_retention_capacity",
+                lambda: _test_mr01_result_recovery_retention_capacity(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_malformed_and_storage_invariant",
+                lambda: _test_mr01_result_recovery_malformed_and_storage_invariant(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_query_schedule",
+                lambda: _test_mr01_result_recovery_query_schedule(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_query_transport_and_old_follower",
+                lambda: _test_mr01_result_recovery_query_transport_and_old_follower(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_strict_correlation_and_membership",
+                lambda: _test_mr01_result_recovery_strict_correlation_and_membership(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_actions_execute_once",
+                lambda: _test_mr01_result_recovery_actions_execute_once(module),
+            ),
+            (
+                "merchant_rules_mr01_result_recovery_source_inverse",
+                lambda: _test_merchant_rules_mr01_phase4_source_inverse(module),
+            ),
+            # MR-01-RESULT-RECOVERY-REGISTRATIONS-END
             ("multibox_sync_preserves_follower_window_geometry_on_disk", lambda: _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root)),
             ("reload_profile_from_disk_ignores_obsolete_window_geometry", lambda: _test_reload_profile_from_disk_ignores_obsolete_window_geometry(module, temp_root)),
             ("reload_profile_multibox_message_omits_window_geometry", lambda: _test_reload_profile_multibox_message_omits_window_geometry(module)),
@@ -100562,6 +100596,30 @@ def main() -> int:
         if os.environ.get("MERCHANT_RULES_MR07_ONLY") == "1":
             tests = [test for test in tests if test[0].startswith("merchant_rules_mr07_")]
         # MR-07-TESTS-END
+        # MR-01-RESULT-RECOVERY-FILTER-BEGIN
+        if os.environ.get("MERCHANT_RULES_MR01_RESULT_RECOVERY_ONLY") == "1":
+            recovery_names = {
+                "handle_multibox_result_updates_status_and_ignores_stale_requests",
+                "advance_multibox_batch_handles_preview_and_execute_timeouts",
+                "multibox_execution_mode_settings_and_ui",
+                "multibox_staggered_dispatch_contract",
+                "multibox_phase3_opcode_propagation",
+                "multibox_phase3_remote_action_routing_and_safety",
+                "multibox_phase3_invocation_results_are_isolated",
+                "multibox_phase3_cleanup_preview_and_restoration",
+                "character_profile_change_invalidates_owned_work_and_multibox",
+                "merchant_rules_mr01_phase2_source_inverse",
+                "merchant_rules_mr01_phase3_source_inverse",
+                "merchant_rules_mr01_result_recovery_retention_capacity",
+                "merchant_rules_mr01_result_recovery_malformed_and_storage_invariant",
+                "merchant_rules_mr01_result_recovery_query_schedule",
+                "merchant_rules_mr01_result_recovery_query_transport_and_old_follower",
+                "merchant_rules_mr01_result_recovery_strict_correlation_and_membership",
+                "merchant_rules_mr01_result_recovery_actions_execute_once",
+                "merchant_rules_mr01_result_recovery_source_inverse",
+            }
+            tests = [test for test in tests if test[0] in recovery_names]
+        # MR-01-RESULT-RECOVERY-FILTER-END
         if os.environ.get("MERCHANT_RULES_SALVAGE_KIT_ONLY") == "1":
             salvage_kit_contract_names = {
                 "salvage_kit_model_contract_and_normal_boundary",
@@ -114805,6 +114863,7 @@ def _mr01_phase3_source_inverse(key: str, raw: bytes) -> bytes:
 
     if key not in {"multibox_batch", "widget", "harness"}:
         return raw
+    raw = _mr01_phase4_source_inverse(key, raw)
     data = raw
     if key == "harness":
         start = data.find(_MR01_PHASE_3_LINEAGE_START)
@@ -114893,6 +114952,1257 @@ def _test_merchant_rules_mr01_phase3_source_inverse(_module: types.ModuleType) -
             _mr01_phase1_source_inverse(key, recovered) == recovered,
             f"MR-01 Phase 1 inverse must remain idempotent after Phase 3 recovery for {key}",
         )
+
+
+# MR-01-RESULT-RECOVERY-TESTS-BEGIN
+def _mr01_result_recovery_message(
+    opcode: int,
+    request_id: str,
+    *,
+    sender_email: str = "leader@example.com",
+    receiver_email: str = "follower@example.com",
+    extra1: str = "",
+    extra2: str = "0",
+    extra3: str = "0",
+):
+    return types.SimpleNamespace(
+        SenderEmail=sender_email,
+        ReceiverEmail=receiver_email,
+        Params=(float(opcode), 0.0, 0.0, 0.0),
+        ExtraData=(request_id, extra1, extra2, extra3),
+    )
+
+
+def _mr01_result_recovery_prepare(module: types.ModuleType, now_ms: list[int]):
+    widget = _prime_initialized_widget(module, _make_widget(module))
+    widget._get_multibox_monotonic_ms = lambda: int(now_ms[0])
+    sent_results: list[tuple[str, dict[str, object]]] = []
+    widget._send_multibox_result_message = (
+        lambda receiver_email, **kwargs: sent_results.append((receiver_email, dict(kwargs))) or True
+    )
+    widget._snapshot_multibox_hero_ai_options = lambda _email: None
+    widget._disable_multibox_hero_ai_options = lambda _email: None
+    widget._restore_multibox_hero_ai_options = lambda _email, _snapshot: None
+    widget._send_multibox_status_message = lambda *_args, **_kwargs: True
+    return widget, sent_results
+
+
+def _test_mr01_result_recovery_retention_capacity(module: types.ModuleType) -> None:
+    now_ms = [1000]
+    widget, sent_results = _mr01_result_recovery_prepare(module, now_ms)
+    long_detail = "detail-" + ("x" * 80)
+    widget._publish_multibox_terminal_result(
+        "Leader@Example.com",
+        action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+        request_id="preview-retain-1",
+        opcode=module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+        primary_count=2,
+        secondary_count=1,
+        success_flag=True,
+        status_label="Ready",
+        summary="Preview retained.",
+        detail=long_detail,
+    )
+    key = ("leader@example.com", "preview-retain-1")
+    preview_entry = widget._multibox_retained_results.get(key)
+    _expect(
+        isinstance(preview_entry, module._multibox_batch.MultiboxRetainedResult),
+        "Preview completion must retain an immutable transport-ready result.",
+    )
+    _expect(
+        preview_entry.leader_email == "Leader@Example.com"
+        and preview_entry.action_opcode == module.MERCHANT_RULES_OPCODE_PREVIEW
+        and preview_entry.result_opcode == module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT
+        and preview_entry.expires_at_monotonic_ms == 1000 + module.MULTIBOX_RESULT_PREVIEW_RETENTION_MS,
+        "Preview retention must key the original action and expire monotonically at least 45 seconds after completion.",
+    )
+    _expect(
+        preview_entry.detail == widget._compact_multibox_message_text(long_detail, 60),
+        "Retained results must be stored in their transport-ready compacted form.",
+    )
+    _expect(
+        widget._get_retained_multibox_result(
+            "leader@example.com",
+            "preview-retain-1",
+            module.MERCHANT_RULES_OPCODE_PREVIEW,
+            now_ms=45999,
+        )
+        is preview_entry,
+        "An unexpired preview result must remain retained immediately before 45 seconds.",
+    )
+    sent_results.clear()
+    _expect(
+        widget._handle_multibox_result_query(
+            "Leader@Example.com",
+            query_id="q_replay_preview_1",
+            request_id="preview-retain-1",
+            action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+        ),
+        "A matching query must replay the retained preview result.",
+    )
+    replay = sent_results[-1][1] if sent_results else {}
+    _expect(
+        len(sent_results) == 1
+        and sent_results[0][0] == "Leader@Example.com"
+        and replay.get("request_id") == preview_entry.request_id
+        and replay.get("opcode") == preview_entry.result_opcode
+        and replay.get("primary_count") == preview_entry.primary_count
+        and replay.get("secondary_count") == preview_entry.secondary_count
+        and replay.get("success_flag") == preview_entry.success_flag
+        and replay.get("status_label") == preview_entry.status_label
+        and replay.get("summary") == preview_entry.summary
+        and replay.get("detail") == preview_entry.detail,
+        f"Query replay must use the exact retained snapshot: sent={sent_results!r}",
+    )
+    _expect(
+        widget._get_retained_multibox_result(
+            "leader@example.com",
+            "preview-retain-1",
+            module.MERCHANT_RULES_OPCODE_PREVIEW,
+            now_ms=46000,
+        )
+        is None,
+        "Preview retention must expire only after its monotonic 45-second minimum.",
+    )
+
+    now_ms[0] = 5000
+    widget._publish_multibox_terminal_result(
+        "leader@example.com",
+        action_opcode=module.MERCHANT_RULES_OPCODE_EXECUTE,
+        request_id="exec-retain-1",
+        opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+        primary_count=1,
+        secondary_count=0,
+        success_flag=True,
+        status_label="Executed",
+        summary="Execute retained.",
+        detail="Execute detail.",
+    )
+    execute_entry = widget._multibox_retained_results.get(("leader@example.com", "exec-retain-1"))
+    _expect(
+        execute_entry is not None
+        and execute_entry.expires_at_monotonic_ms == 5000 + module.MULTIBOX_RESULT_EXECUTION_RETENTION_MS,
+        "Execution results must expire monotonically at least 180 seconds after completion.",
+    )
+    _expect(
+        widget._get_retained_multibox_result(
+            "leader@example.com",
+            "exec-retain-1",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            now_ms=184999,
+        )
+        is execute_entry
+        and widget._get_retained_multibox_result(
+            "leader@example.com",
+            "exec-retain-1",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            now_ms=185000,
+        )
+        is None,
+        "Execution retention must preserve the unexpired result through 180 seconds and expire it no earlier.",
+    )
+
+    original_capacity = module.MULTIBOX_RETAINED_RESULT_CAPACITY
+    module.MULTIBOX_RETAINED_RESULT_CAPACITY = 1
+    try:
+        cap_now_ms = [1000]
+        cap_widget, cap_sent = _mr01_result_recovery_prepare(module, cap_now_ms)
+        cap_logs: list[str] = []
+        cap_widget._debug_log = cap_logs.append
+        cap_widget._publish_multibox_terminal_result(
+            "leader@example.com",
+            action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+            request_id="capacity-keep-1",
+            opcode=module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+            primary_count=1,
+            secondary_count=0,
+            success_flag=True,
+            status_label="Ready",
+            summary="Keep.",
+            detail="Keep.",
+        )
+        keep_entry = cap_widget._multibox_retained_results[("leader@example.com", "capacity-keep-1")]
+        cap_sent.clear()
+        action_calls: list[str] = []
+        cap_widget._scan_preview = lambda: action_calls.append("preview")
+        _drain_generator_return(
+            cap_widget.handle_shared_multibox_message(
+                _mr01_result_recovery_message(module.MERCHANT_RULES_OPCODE_PREVIEW, "capacity-rejected-2")
+            )
+        )
+        _expect(
+            not action_calls,
+            "Capacity exhaustion must reject a recognized action before execution.",
+        )
+        _expect(
+            cap_sent
+            and cap_sent[-1][1].get("opcode") == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+            and cap_sent[-1][1].get("status_label") == "Result Storage Full"
+            and any("result retention capacity full" in line.lower() for line in cap_logs),
+            f"Capacity rejection must fail closed observably: sent={cap_sent!r}, logs={cap_logs!r}",
+        )
+        _expect(
+            cap_widget._multibox_retained_results == {("leader@example.com", "capacity-keep-1"): keep_entry},
+            "Capacity pressure must never silently evict an unexpired retained result.",
+        )
+        cap_sent.clear()
+        _expect(
+            cap_widget._handle_multibox_result_query(
+                "leader@example.com",
+                query_id="q_capacity_keep",
+                request_id="capacity-keep-1",
+                action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+            ),
+            "Query replay must still read the retained result while storage is at capacity.",
+        )
+        _expect(
+            len(cap_sent) == 1
+            and cap_widget._multibox_retained_results == {("leader@example.com", "capacity-keep-1"): keep_entry}
+            and cap_widget._reserve_multibox_result_capacity() is False,
+            "Query replay must not evict or create a free slot for an unexpired result.",
+        )
+        cap_now_ms[0] = 46001
+        _expect(
+            cap_widget._reserve_multibox_result_capacity() is True,
+            "Monotonically expired results must be pruned before capacity admission.",
+        )
+        cap_widget._multibox_result_reservations = 0
+    finally:
+        module.MULTIBOX_RETAINED_RESULT_CAPACITY = original_capacity
+
+
+def _test_mr01_result_recovery_malformed_and_storage_invariant(module: types.ModuleType) -> None:
+    original_console_log = module.ConsoleLog
+    console_logs: list[str] = []
+
+    def capture_console_log(_name: str, message: object, *_args: object, **_kwargs: object) -> None:
+        console_logs.append(str(message))
+
+    module.ConsoleLog = capture_console_log
+    now_ms = [1000]
+    try:
+        widget, sent_results = _mr01_result_recovery_prepare(module, now_ms)
+        debug_logs: list[str] = []
+        widget._debug_log = debug_logs.append
+        action_calls: list[str] = []
+        widget._scan_preview = lambda: action_calls.append("preview")
+        widget._execute_now = lambda **_kwargs: action_calls.append("execute")
+        widget._execute_cleanup_now = lambda **_kwargs: action_calls.append("cleanup")
+        original_reserve = widget._reserve_multibox_result_capacity
+        reserve_calls: list[bool] = []
+
+        def tracked_reserve() -> bool:
+            reserve_calls.append(True)
+            return original_reserve()
+
+        widget._reserve_multibox_result_capacity = tracked_reserve
+        malformed_cases = (
+            ("empty sender", module.MERCHANT_RULES_OPCODE_PREVIEW, "", "malformed-preview", False),
+            ("empty request", module.MERCHANT_RULES_OPCODE_EXECUTE, "leader@example.com", "", True),
+            (
+                "overlong request",
+                module.MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                "leader@example.com",
+                "x" * 61,
+                True,
+            ),
+            (
+                "leading-space request",
+                module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+                "leader@example.com",
+                " malformed-deposit",
+                True,
+            ),
+        )
+        for label, opcode, sender_email, request_id, expects_error in malformed_cases:
+            action_calls.clear()
+            reserve_calls.clear()
+            sent_results.clear()
+            debug_logs.clear()
+            console_logs.clear()
+            _drain_generator_return(
+                widget.handle_shared_multibox_message(
+                    _mr01_result_recovery_message(
+                        opcode,
+                        request_id,
+                        sender_email=sender_email,
+                    )
+                )
+            )
+            _expect(
+                not action_calls
+                and not reserve_calls
+                and widget._multibox_result_reservations == 0
+                and widget._multibox_retained_results == {},
+                f"Malformed {label} must be rejected before capacity admission or merchant work.",
+            )
+            _expect(
+                any("malformed" in line.lower() for line in debug_logs)
+                and any("malformed" in line.lower() for line in console_logs),
+                f"Malformed {label} rejection must be observable: logs={debug_logs!r}, console={console_logs!r}",
+            )
+            _expect(
+                (
+                    (
+                        len(sent_results) == 1
+                        and sent_results[0][1].get("opcode") == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+                        and sent_results[0][1].get("status_label") == "Malformed Request"
+                    )
+                    if expects_error
+                    else not sent_results
+                ),
+                f"Malformed {label} must report an error only when the sender is addressable: sent={sent_results!r}",
+            )
+
+        malformed_execute = _mr01_result_recovery_message(
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            "",
+            sender_email="leader@example.com",
+        )
+        action_calls.clear()
+        reserve_calls.clear()
+        sent_results.clear()
+        debug_logs.clear()
+        console_logs.clear()
+        _expect(
+            _drain_generator_return(
+                widget._wait_for_remote_execute_start(
+                    malformed_execute,
+                    is_merchant_busy=lambda: True,
+                )
+            )
+            is False
+            and not action_calls
+            and not reserve_calls
+            and len(sent_results) == 1
+            and sent_results[0][1].get("status_label") == "Malformed Request"
+            and any("malformed" in line.lower() for line in debug_logs),
+            "Malformed execution must be rejected before the remote idle wait or merchant lock.",
+        )
+
+        storage_now_ms = [5000]
+        storage_widget, storage_sent = _mr01_result_recovery_prepare(module, storage_now_ms)
+        storage_debug_logs: list[str] = []
+        storage_widget._debug_log = storage_debug_logs.append
+        storage_action_calls: list[str] = []
+        storage_reservation_states: list[int] = []
+
+        def run_storage_preview() -> None:
+            storage_action_calls.append("preview")
+            storage_reservation_states.append(int(storage_widget._multibox_result_reservations))
+
+        storage_widget._scan_preview = run_storage_preview
+        storage_widget.build_remote_preview_result = lambda: {
+            "opcode": module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+            "primary_count": 1,
+            "secondary_count": 0,
+            "success": True,
+            "status_label": "Ready",
+            "summary": "Retention failure.",
+            "detail": "Storage was unavailable after admission.",
+        }
+        store_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+        def fail_store(*args: object, **kwargs: object) -> bool:
+            store_calls.append((args, dict(kwargs)))
+            return False
+
+        storage_widget._store_multibox_terminal_result = fail_store
+        console_logs.clear()
+        _drain_generator_return(
+            storage_widget.handle_shared_multibox_message(
+                _mr01_result_recovery_message(
+                    module.MERCHANT_RULES_OPCODE_PREVIEW,
+                    "storage-invariant-1",
+                )
+            )
+        )
+        _expect(
+            storage_action_calls == ["preview"]
+            and storage_reservation_states == [1]
+            and len(store_calls) == 1
+            and storage_widget._multibox_retained_results == {}
+            and storage_widget._multibox_result_reservations == 0,
+            f"An admitted action must execute once and release its reservation after storage failure: {store_calls!r}",
+        )
+        _expect(
+            len(storage_sent) == 1
+            and storage_sent[0][1].get("opcode") == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+            and storage_sent[0][1].get("status_label") == "Result Not Retained"
+            and storage_sent[0][1].get("summary")
+            == "Merchant Rules completed the request but could not retain its result.",
+            f"Unexpected post-admission storage failure must be reported, not silently ignored: {storage_sent!r}",
+        )
+        _expect(
+            any("terminal result not retained" in line.lower() for line in storage_debug_logs)
+            and any("could not be retained" in line.lower() for line in console_logs),
+            f"Storage-retention failure must be observable in debug and console logs: "
+            f"debug={storage_debug_logs!r}, console={console_logs!r}",
+        )
+    finally:
+        module.ConsoleLog = original_console_log
+
+
+def _test_mr01_result_recovery_query_schedule(module: types.ModuleType) -> None:
+    original_time = module.time.time
+    now_seconds = [18.0]
+    module.time.time = lambda: now_seconds[0]
+    try:
+        widget = _prime_initialized_widget(module, _make_widget(module))
+        widget.multibox_active_action = "execute"
+        widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+        widget.multibox_active_request_id = "execute-long-schedule"
+        widget.multibox_active_profile_generation = widget.merchant_rules_profile_generation
+        widget.multibox_running_accounts = {
+            "a@example.com": 0,
+            "b@example.com": 0,
+            "c@example.com": 0,
+        }
+        widget.multibox_pending_accounts = []
+        widget.multibox_next_dispatch_at_ms = 0
+        active_map = {
+            "a@example.com": "A@Example.com",
+            "b@example.com": "B@Example.com",
+            "c@example.com": "C@Example.com",
+        }
+        widget._get_multibox_active_email_map = lambda: dict(active_map)
+        query_calls: list[tuple[str, str, str, int]] = []
+        published_times_ms: list[int] = []
+        running_row_stale_threshold_ms = 60000
+
+        def send_query(receiver_email: str, query_id: str, request_id: str, action_opcode: int):
+            query_calls.append((receiver_email, query_id, request_id, action_opcode))
+            elapsed_ms = int(round(now_seconds[0] * 1000))
+            if elapsed_ms < running_row_stale_threshold_ms:
+                return module._multibox_batch.RESULT_QUERY_RUNNING_CONFLICT
+            published_times_ms.append(elapsed_ms)
+            return module._multibox_batch.RESULT_QUERY_PUBLISHED
+
+        widget._send_multibox_result_query = send_query
+        widget._send_multibox_command = lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Recovery must never resend an original merchant action.")
+        )
+
+        widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 1
+            and query_calls[0][0] == "A@Example.com"
+            and query_calls[0][2] == "execute-long-schedule"
+            and query_calls[0][3] == module.MERCHANT_RULES_OPCODE_EXECUTE
+            and query_calls[0][1] != query_calls[0][2]
+            and not hasattr(widget._multibox_batch, "result_query_publications")
+            and widget.multibox_result_query_outstanding is None
+            and widget.multibox_running_accounts
+            == {
+                "a@example.com": 0,
+                "b@example.com": 0,
+                "c@example.com": 0,
+            },
+            "An initial Running-row conflict must not count as publication or refresh timeouts.",
+        )
+        widget._advance_multibox_batch()
+        _expect(len(query_calls) == 1, "Global query pacing must be nonblocking with no same-tick burst.")
+
+        for second in range(21, 60, 3):
+            now_seconds[0] = float(second)
+            widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 14
+            and not published_times_ms
+            and widget.multibox_result_query_outstanding is None
+            and widget.multibox_running_accounts
+            == {
+                "a@example.com": 0,
+                "b@example.com": 0,
+                "c@example.com": 0,
+            },
+            "Queries before the 60-second Running-row stale threshold must remain rate-limited conflicts, not an exhausted budget.",
+        )
+
+        now_seconds[0] = 60.0
+        widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 15
+            and query_calls[-1][0] == "C@Example.com"
+            and published_times_ms == [60000]
+            and widget.multibox_result_query_outstanding is not None
+            and widget.multibox_result_query_outstanding.normalized_email == "c@example.com"
+            and widget.multibox_running_accounts["c@example.com"] == 0,
+            "The first query after the 60-second stale threshold must publish once and retain the global outstanding slot.",
+        )
+        widget._advance_multibox_batch()
+        _expect(len(query_calls) == 15, "One outstanding query globally must block all other recovery queries.")
+        now_seconds[0] = 60.5
+        widget._advance_multibox_batch()
+        _expect(len(query_calls) == 15, "An outstanding published query must remain exclusive until it expires.")
+        now_seconds[0] = 61.0
+        widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 15 and widget.multibox_result_query_outstanding is None,
+            "An unanswered query must release the outstanding slot at expiry without sending a second query early.",
+        )
+
+        for second in range(63, 169, 3):
+            now_seconds[0] = float(second)
+            widget._advance_multibox_batch()
+
+        now_seconds[0] = 170.0
+        widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 51
+            and widget.multibox_result_query_outstanding is None
+            and widget.multibox_running_accounts["a@example.com"] == 0
+            and _get_multibox_status(widget, "a@example.com") is None,
+            "After a 170-second action loses its initial terminal result, the leader must remain unresolved without refreshing the timeout.",
+        )
+        now_seconds[0] = 171.0
+        widget._advance_multibox_batch()
+        _expect(
+            len(query_calls) == 52
+            and published_times_ms == list(range(60000, 171001, 3000))
+            and query_calls[-1][0] == "A@Example.com"
+            and widget.multibox_result_query_outstanding is not None
+            and widget.multibox_result_query_outstanding.normalized_email == "a@example.com"
+            and widget.multibox_running_accounts
+            == {
+                "a@example.com": 0,
+                "b@example.com": 0,
+                "c@example.com": 0,
+            },
+            f"A rate-limited cadence must keep recovery opportunities through the full timeout window: {query_calls!r}",
+        )
+        receiver_counts = {
+            receiver_email: sum(1 for call in query_calls if call[0] == receiver_email)
+            for receiver_email in sorted(active_map.values())
+        }
+        _expect(
+            set(receiver_counts) == {"A@Example.com", "B@Example.com", "C@Example.com"}
+            and max(receiver_counts.values()) - min(receiver_counts.values()) <= 1,
+            f"Rate-limited recovery must progress fairly across unresolved followers: {receiver_counts!r}",
+        )
+        now_seconds[0] = 171.5
+        _expect(
+            widget.handle_multibox_result(
+                "A@example.com",
+                request_id="execute-long-schedule",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Recovered after lengthy execution.",
+                detail="",
+            )
+            and widget.multibox_running_accounts
+            == {
+                "b@example.com": 0,
+                "c@example.com": 0,
+            }
+            and widget.multibox_result_query_outstanding is None
+            and _get_multibox_status(widget, "a@example.com").state == "execute_result",
+            "A query after a lost 170-second terminal result must recover it once while other followers remain unresolved.",
+        )
+        _expect(
+            module.MULTIBOX_REMOTE_TIMEOUT_MS == 45000
+            and module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS == 180000
+            and module._multibox_batch.MULTIBOX_RESULT_QUERY_INTERVAL_MS == 3000,
+            "Recovery scheduling must preserve the existing 45-second and 180-second timeout values.",
+        )
+    finally:
+        module.time.time = original_time
+
+
+def _test_mr01_result_recovery_query_transport_and_old_follower(module: types.ModuleType) -> None:
+    now_ms = [1000]
+    widget, sent_results = _mr01_result_recovery_prepare(module, now_ms)
+    action_calls: list[str] = []
+    widget._scan_preview = lambda: action_calls.append("preview")
+    widget._execute_now = lambda **_kwargs: action_calls.append("execute")
+    widget._execute_cleanup_now = lambda **_kwargs: action_calls.append("cleanup")
+    widget._publish_multibox_terminal_result(
+        "Leader@Example.com",
+        action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+        request_id="preview-query-1",
+        opcode=module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+        primary_count=1,
+        secondary_count=0,
+        success_flag=True,
+        status_label="Ready",
+        summary="Stored preview.",
+        detail="Stored detail.",
+    )
+    retained = widget._multibox_retained_results[("leader@example.com", "preview-query-1")]
+    sent_results.clear()
+    _drain_generator_return(
+        widget.handle_shared_multibox_message(
+            _mr01_result_recovery_message(
+                module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+                "q_preview_query_1",
+                sender_email="Leader@Example.com",
+                extra1="preview-query-1",
+                extra2=str(module.MERCHANT_RULES_OPCODE_PREVIEW),
+                extra3="",
+            )
+        )
+    )
+    _expect(
+        not action_calls
+        and len(sent_results) == 1
+        and sent_results[0][1].get("opcode") == retained.result_opcode
+        and sent_results[0][1].get("request_id") == retained.request_id
+        and sent_results[0][1].get("summary") == retained.summary,
+        f"Query opcode 6 must replay only the retained result without entering action paths: {sent_results!r}",
+    )
+    for invalid_query in (
+        _mr01_result_recovery_message(
+            module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+            "",
+            sender_email="Leader@Example.com",
+            extra1="preview-query-1",
+            extra2="2",
+            extra3="",
+        ),
+        _mr01_result_recovery_message(
+            module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+            "q_empty_req",
+            sender_email="Leader@Example.com",
+            extra1="",
+            extra2="2",
+            extra3="",
+        ),
+        _mr01_result_recovery_message(
+            module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+            "q_wrong_action",
+            sender_email="Leader@Example.com",
+            extra1="preview-query-1",
+            extra2="3",
+            extra3="",
+        ),
+        _mr01_result_recovery_message(
+            module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+            "q_wrong_sender",
+            sender_email="other@example.com",
+            extra1="preview-query-1",
+            extra2="2",
+            extra3="",
+        ),
+    ):
+        sent_results.clear()
+        _drain_generator_return(widget.handle_shared_multibox_message(invalid_query))
+        _expect(
+            not sent_results and not action_calls,
+            "Malformed or mismatched queries must fail closed without actions or terminal results.",
+        )
+    now_ms[0] = 46001
+    sent_results.clear()
+    _expect(
+        widget._handle_multibox_result_query(
+            "Leader@Example.com",
+            query_id="q_expired",
+            request_id="preview-query-1",
+            action_opcode=module.MERCHANT_RULES_OPCODE_PREVIEW,
+        )
+        is False
+        and not sent_results,
+        "Expired retained results must not be replayed.",
+    )
+
+    original_get_account_email = module.Player.GetAccountEmail
+    had_shmem = hasattr(module.GLOBAL_CACHE, "ShMem")
+    original_shmem = getattr(module.GLOBAL_CACHE, "ShMem", None)
+    try:
+        module.Player.GetAccountEmail = lambda: "follower@example.com"
+        running_row = types.SimpleNamespace(
+            Active=True,
+            Running=True,
+            SenderEmail="follower@example.com",
+            ReceiverEmail="leader@example.com",
+            Command=0,
+            Params=(1.0, 0.0, 0.0, 0.0),
+            ExtraData=("unrelated", "", "", ""),
+        )
+        inactive_row = types.SimpleNamespace(
+            Active=False,
+            Running=False,
+            SenderEmail="",
+            ReceiverEmail="",
+            Command=0,
+            Params=(0.0, 0.0, 0.0, 0.0),
+            ExtraData=("", "", "", ""),
+        )
+        inbox = [running_row, inactive_row]
+        fake_shmem = types.SimpleNamespace(
+            SendMessage=lambda *_args, **_kwargs: 0,
+            GetAllAccounts=lambda: types.SimpleNamespace(Inbox=inbox),
+        )
+        module.GLOBAL_CACHE.ShMem = fake_shmem
+        _expect(
+            widget._send_multibox_result_query("leader@example.com", "q_running_conflict", "req-running", 2)
+            == module._multibox_batch.RESULT_QUERY_RUNNING_CONFLICT,
+            "SendMessage returning an unrelated Running row must be detected by wire-field readback.",
+        )
+        _expect(
+            inbox[0] is running_row and running_row.Running and running_row.ExtraData[0] == "unrelated",
+            "Running-conflict readback must be observational and must not mutate the unrelated row.",
+        )
+
+        def matching_send(sender_email, receiver_email, command, params, extra_data):
+            inbox[1] = types.SimpleNamespace(
+                Active=True,
+                Running=False,
+                SenderEmail=sender_email,
+                ReceiverEmail=receiver_email,
+                Command=int(command),
+                Params=params,
+                ExtraData=extra_data,
+            )
+            return 1
+
+        fake_shmem.SendMessage = matching_send
+        _expect(
+            widget._send_multibox_result_query("leader@example.com", "q_published", "req-published", 2)
+            == module._multibox_batch.RESULT_QUERY_PUBLISHED
+            and inbox[1].ExtraData == ("q_published", "req-published", "2", ""),
+            "A matching query row must be classified as a confirmed local query publication.",
+        )
+        fake_shmem.SendMessage = lambda *_args, **_kwargs: -1
+        _expect(
+            widget._send_multibox_result_query("leader@example.com", "q_failed", "req-failed", 2)
+            == module._multibox_batch.RESULT_QUERY_SEND_FAILED,
+            "A failed query SendMessage must return the non-published outcome.",
+        )
+    finally:
+        module.Player.GetAccountEmail = original_get_account_email
+        if had_shmem:
+            module.GLOBAL_CACHE.ShMem = original_shmem
+        elif hasattr(module.GLOBAL_CACHE, "ShMem"):
+            delattr(module.GLOBAL_CACHE, "ShMem")
+
+    leader_widget = _prime_initialized_widget(module, _make_widget(module))
+    leader_widget.multibox_active_action = "execute"
+    leader_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+    leader_widget.multibox_active_request_id = "execute-old-follower-1"
+    leader_widget.multibox_active_profile_generation = leader_widget.merchant_rules_profile_generation
+    leader_widget.multibox_running_accounts = {"old@example.com": 5000}
+    leader_widget.multibox_result_query_outstanding = module._multibox_batch.MultiboxOutstandingResultQuery(
+        normalized_email="old@example.com",
+        query_id="q9_execute-old-follower-1",
+        request_id="execute-old-follower-1",
+        action_opcode=module.MERCHANT_RULES_OPCODE_EXECUTE,
+        expires_at_ms=999999,
+    )
+    debug_logs: list[str] = []
+    leader_widget._debug_log = debug_logs.append
+    status_writes: list[tuple[str, dict[str, object]]] = []
+    original_set_status = leader_widget._set_multibox_status
+
+    def record_status(email: str, **kwargs: object) -> None:
+        status_writes.append((email, dict(kwargs)))
+        original_set_status(email, **kwargs)
+
+    leader_widget._set_multibox_status = record_status
+    original_time = module.time.time
+    module.time.time = lambda: 10.0
+    try:
+        _expect(
+            leader_widget.handle_multibox_result(
+                "Old@Example.com",
+                request_id="q9_execute-old-follower-1",
+                opcode=module.MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                primary_count=0,
+                secondary_count=1,
+                success_flag=False,
+                status_label="Unsupported Opcode",
+                summary="Older follower query response.",
+                detail="Unsupported opcode: 6",
+            )
+            is False
+            and leader_widget.multibox_result_query_outstanding is None
+            and leader_widget.multibox_running_accounts == {"old@example.com": 5000}
+            and not status_writes
+            and any("query response" in line for line in debug_logs),
+            "An older follower's query_id error must clear the outstanding query without changing action state or timeout timestamp.",
+        )
+    finally:
+        module.time.time = original_time
+
+
+def _test_mr01_result_recovery_strict_correlation_and_membership(module: types.ModuleType) -> None:
+    original_time = module.time.time
+    module.time.time = lambda: 5.0
+    try:
+        widget = _prime_initialized_widget(module, _make_widget(module))
+        widget.multibox_active_action = "execute"
+        widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+        widget.multibox_active_request_id = "execute-strict-1"
+        widget.multibox_active_profile_generation = widget.merchant_rules_profile_generation
+        widget.multibox_running_accounts = {"follower@example.com": 1000}
+        debug_logs: list[str] = []
+        widget._debug_log = debug_logs.append
+        status_writes: list[tuple[str, dict[str, object]]] = []
+        original_set_status = widget._set_multibox_status
+
+        def record_status(email: str, **kwargs: object) -> None:
+            status_writes.append((email, dict(kwargs)))
+            original_set_status(email, **kwargs)
+
+        widget._set_multibox_status = record_status
+        _expect(
+            widget.handle_multibox_result(
+                "Follower@Example.com",
+                request_id="execute-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_STATUS_RESULT,
+                primary_count=0,
+                secondary_count=0,
+                success_flag=False,
+                status_label="Starting",
+                summary="Starting.",
+                detail="",
+            )
+            and widget.multibox_running_accounts["follower@example.com"] == 5000,
+            "A correlated status for a currently running account must preserve existing status refresh behavior.",
+        )
+        _expect(
+            widget.handle_multibox_result(
+                "follower@example.com",
+                request_id="execute-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Finished.",
+                detail="",
+            )
+            and "follower@example.com" not in widget.multibox_running_accounts
+            and len(status_writes) == 2,
+            "The first terminal result must be accepted once and remove the account from running_accounts.",
+        )
+        accepted_log_count = sum(line.startswith("Accepted Merchant Rules multibox result") for line in debug_logs)
+        _expect(
+            widget.handle_multibox_result(
+                "follower@example.com",
+                request_id="execute-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Duplicate",
+                summary="Duplicate.",
+                detail="",
+            )
+            is False
+            and len(status_writes) == 2
+            and sum(line.startswith("Accepted Merchant Rules multibox result") for line in debug_logs)
+            == accepted_log_count,
+            "A duplicate terminal result must be rejected solely because the sender is absent from running_accounts.",
+        )
+        _expect(
+            widget.handle_multibox_result(
+                "follower@example.com",
+                request_id="execute-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_STATUS_RESULT,
+                primary_count=0,
+                secondary_count=0,
+                success_flag=False,
+                status_label="Late",
+                summary="Late.",
+                detail="",
+            )
+            is False
+            and widget.multibox_running_accounts == {}
+            and len(status_writes) == 2,
+            "A late status must not resurrect a completed account.",
+        )
+
+        empty_widget = _prime_initialized_widget(module, _make_widget(module))
+        empty_widget.multibox_active_action = "execute"
+        empty_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+        empty_widget.multibox_active_request_id = "execute-nonempty-id"
+        empty_widget.multibox_active_profile_generation = empty_widget.merchant_rules_profile_generation
+        empty_widget.multibox_running_accounts = {"x@example.com": 0}
+        _expect(
+            empty_widget.handle_multibox_result(
+                "x@example.com",
+                request_id="",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Empty id.",
+                detail="",
+            )
+            is False
+            and empty_widget.multibox_running_accounts == {"x@example.com": 0}
+            and empty_widget.handle_multibox_result(
+                "x@example.com",
+                request_id="stale-id",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Stale id.",
+                detail="",
+            )
+            is False,
+            "Empty and stale request IDs must be rejected without clearing running_accounts.",
+        )
+
+        preview_widget = _prime_initialized_widget(module, _make_widget(module))
+        preview_widget.multibox_active_action = "preview"
+        preview_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_PREVIEW
+        preview_widget.multibox_active_request_id = "preview-strict-1"
+        preview_widget.multibox_active_profile_generation = preview_widget.merchant_rules_profile_generation
+        preview_widget.multibox_running_accounts = {"preview@example.com": 0}
+        _expect(
+            preview_widget.handle_multibox_result(
+                "preview@example.com",
+                request_id="preview-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Wrong result family.",
+                detail="",
+            )
+            is False
+            and preview_widget.handle_multibox_result(
+                "preview@example.com",
+                request_id="preview-strict-1",
+                opcode=module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Ready",
+                summary="Correct preview family.",
+                detail="",
+            ),
+            "Leader result handling must enforce action/result opcode family compatibility.",
+        )
+        mismatch_widget = _prime_initialized_widget(module, _make_widget(module))
+        mismatch_widget.multibox_active_action = "execute"
+        mismatch_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE_HERE
+        mismatch_widget.multibox_active_request_id = "execute-opcode-mismatch"
+        mismatch_widget.multibox_running_accounts = {"mismatch@example.com": 0}
+        _expect(
+            mismatch_widget.handle_multibox_result(
+                "mismatch@example.com",
+                request_id="execute-opcode-mismatch",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Mismatched active opcode.",
+                detail="",
+            )
+            is False,
+            "An active action/command opcode mismatch must fail closed.",
+        )
+        pending_widget = _prime_initialized_widget(module, _make_widget(module))
+        pending_widget.multibox_active_action = "execute"
+        pending_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+        pending_widget.multibox_active_request_id = "execute-pending-1"
+        pending_widget.multibox_pending_accounts = ["pending@example.com"]
+        pending_widget.multibox_running_accounts = {}
+        _expect(
+            pending_widget.handle_multibox_result(
+                "pending@example.com",
+                request_id="execute-pending-1",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Executed",
+                summary="Unexpected pending result.",
+                detail="",
+            )
+            is False,
+            "A result from a pending or unknown account must be rejected by running_accounts membership.",
+        )
+
+        timeout_widget = _prime_initialized_widget(module, _make_widget(module))
+        timeout_widget.multibox_active_action = "execute"
+        timeout_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
+        timeout_widget.multibox_active_request_id = "execute-timeout-1"
+        timeout_widget.multibox_active_profile_generation = timeout_widget.merchant_rules_profile_generation
+        timeout_widget.multibox_running_accounts = {"timeout@example.com": 0}
+        timeout_widget.multibox_pending_accounts = []
+        timeout_widget.multibox_next_dispatch_at_ms = 0
+        module.time.time = lambda: 180.0
+        timeout_widget._advance_multibox_batch()
+        timed_out_status = _get_multibox_status(timeout_widget, "timeout@example.com")
+        _expect(
+            timed_out_status is not None and timed_out_status.status_label == "Timed Out",
+            "The existing 180-second timeout must still fire when no result arrives.",
+        )
+        module.time.time = lambda: 180.001
+        _expect(
+            timeout_widget.handle_multibox_result(
+                "timeout@example.com",
+                request_id="execute-timeout-1",
+                opcode=module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                primary_count=1,
+                secondary_count=0,
+                success_flag=True,
+                status_label="Late Executed",
+                summary="Too late.",
+                detail="",
+            )
+            is False
+            and _get_multibox_status(timeout_widget, "timeout@example.com").status_label == "Timed Out"
+            and timeout_widget.multibox_running_accounts == {},
+            "A post-timeout result must be rejected without replacing the timeout state.",
+        )
+        _expect(
+            not hasattr(widget._multibox_batch, "completed_accounts")
+            and not hasattr(widget._multibox_batch, "timed_out_accounts"),
+            "Duplicate and post-timeout rejection must not add completed-account or timed-out-account tracking.",
+        )
+    finally:
+        module.time.time = original_time
+
+
+def _test_mr01_result_recovery_actions_execute_once(module: types.ModuleType) -> None:
+    cases = (
+        (module.MERCHANT_RULES_OPCODE_PREVIEW, module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT, 5000),
+        (module.MERCHANT_RULES_OPCODE_EXECUTE, module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT, 170000),
+        (module.MERCHANT_RULES_OPCODE_EXECUTE_HERE, module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT, 170000),
+        (module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS, module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT, 170000),
+    )
+    for action_opcode, expected_result_opcode, elapsed_ms in cases:
+        now_ms = [0]
+        widget, sent_results = _mr01_result_recovery_prepare(module, now_ms)
+        action_calls: list[tuple[str, dict[str, object]]] = []
+        widget._send_multibox_command = lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Recovery must never resend an original merchant action.")
+        )
+        if action_opcode == module.MERCHANT_RULES_OPCODE_PREVIEW:
+
+            def run_preview() -> None:
+                action_calls.append(("preview", {}))
+                now_ms[0] += elapsed_ms
+
+            widget._scan_preview = run_preview
+            widget.build_remote_preview_result = lambda: {
+                "opcode": module.MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+                "primary_count": 1,
+                "secondary_count": 0,
+                "success": True,
+                "status_label": "Ready",
+                "summary": "Preview recovered.",
+                "detail": "Preview detail.",
+            }
+        elif action_opcode == module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS:
+
+            def run_cleanup(**_kwargs: object):
+                action_calls.append(("run_deposits", dict(_kwargs)))
+                now_ms[0] += elapsed_ms
+                widget.last_error = ""
+                widget.status_message = "Deposits finished."
+                widget.last_cleanup_summary = "Xunlai Deposits: 10/10 items."
+                widget.last_cleanup_invocation_status = "succeeded"
+                if False:
+                    yield None
+
+            widget._execute_cleanup_now = run_cleanup
+            widget.build_remote_cleanup_result = lambda: {
+                "opcode": module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                "primary_count": 0,
+                "secondary_count": 0,
+                "success": True,
+                "status_label": "Executed",
+                "summary": "Xunlai Deposits: 10/10 items.",
+                "detail": "Deposit detail.",
+            }
+        else:
+
+            def run_execute(**_kwargs: object):
+                action_calls.append((str(action_opcode), dict(_kwargs)))
+                now_ms[0] += elapsed_ms
+                widget.last_error = ""
+                widget.status_message = "Execution finished."
+                widget.last_execution_summary = "Executed 1 action."
+                widget.last_execution_invocation_status = "succeeded"
+                if False:
+                    yield None
+
+            widget._execute_now = run_execute
+            widget._get_unmet_request_stock_targets = lambda _context: []
+            widget.build_remote_execute_result = lambda: {
+                "opcode": module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+                "primary_count": 1,
+                "secondary_count": 0,
+                "success": True,
+                "status_label": "Executed",
+                "summary": "Execution recovered.",
+                "detail": "Execution detail.",
+            }
+
+        request_id = f"action-once-{action_opcode}"
+        _drain_generator_return(
+            widget.handle_shared_multibox_message(_mr01_result_recovery_message(action_opcode, request_id))
+        )
+        _expect(
+            len(action_calls) == 1 and len(sent_results) == 1,
+            f"Action {action_opcode} must execute once and publish one terminal result: actions={action_calls!r}, sent={sent_results!r}",
+        )
+        initial_receiver, initial_result = sent_results[0]
+        retained = widget._multibox_retained_results.get(("leader@example.com", request_id))
+        expected_retention = (
+            module.MULTIBOX_RESULT_PREVIEW_RETENTION_MS
+            if action_opcode == module.MERCHANT_RULES_OPCODE_PREVIEW
+            else module.MULTIBOX_RESULT_EXECUTION_RETENTION_MS
+        )
+        _expect(
+            initial_result.get("opcode") == expected_result_opcode
+            and retained is not None
+            and retained.expires_at_monotonic_ms == elapsed_ms + expected_retention
+            and widget._multibox_result_reservations == 0,
+            f"Action {action_opcode} must retain an immutable result for the full monotonic lifetime: retained={retained!r}",
+        )
+
+        sent_results.clear()
+        now_ms[0] += 1000
+        query_id = f"q_recovery_{action_opcode}"
+        _drain_generator_return(
+            widget.handle_shared_multibox_message(
+                _mr01_result_recovery_message(
+                    module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+                    query_id,
+                    sender_email="leader@example.com",
+                    extra1=request_id,
+                    extra2=str(action_opcode),
+                    extra3="",
+                )
+            )
+        )
+        _expect(
+            len(action_calls) == 1
+            and len(sent_results) == 1
+            and sent_results[0][0] == initial_receiver
+            and sent_results[0][1] == initial_result,
+            f"Action {action_opcode} recovery must replay the exact stored result without repeating the merchant action: "
+            f"actions={action_calls!r}, sent={sent_results!r}",
+        )
+        sent_results.clear()
+        _drain_generator_return(
+            widget.handle_shared_multibox_message(
+                _mr01_result_recovery_message(
+                    module.MERCHANT_RULES_OPCODE_QUERY_RESULT,
+                    query_id + "_repeat",
+                    sender_email="leader@example.com",
+                    extra1=request_id,
+                    extra2=str(action_opcode),
+                    extra3="",
+                )
+            )
+        )
+        _expect(
+            len(action_calls) == 1 and len(sent_results) == 1 and sent_results[0][1] == initial_result,
+            f"Repeated action {action_opcode} queries must remain result-only with action count one.",
+        )
+
+
+# MR-01-RESULT-RECOVERY-TESTS-END
+
+
+# MR-01-PHASE-4-LINEAGE-BEGIN
+_MR01_PHASE_4_SOURCE_PAYLOAD = (
+    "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"
+)
+_MR01_PHASE_4_LINEAGE_START = b"# MR-01-PHASE-4-LINEAGE-BEGIN\r\n"
+_MR01_PHASE_4_LINEAGE_END = b"# MR-01-PHASE-4-LINEAGE-END\r\n"
+
+
+def _mr01_phase4_source_inverse(key: str, raw: bytes) -> bytes:
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    if key not in {"multibox_batch", "widget", "harness"}:
+        return raw
+    data = raw
+    if key == "harness":
+        start = data.find(_MR01_PHASE_4_LINEAGE_START)
+        end = data.find(
+            _MR01_PHASE_4_LINEAGE_END,
+            start + len(_MR01_PHASE_4_LINEAGE_START) if start >= 0 else 0,
+        )
+        if start >= 0 and end >= 0:
+            suffix_start = end + len(_MR01_PHASE_4_LINEAGE_END)
+            if data[suffix_start : suffix_start + 4] == b"\r\n\r\n":
+                suffix_start += 4
+            data = data[:start] + data[suffix_start:]
+    recipes = loads(decompress(b64decode(_MR01_PHASE_4_SOURCE_PAYLOAD.encode("ascii"))))
+    recipe = recipes[key]
+    if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+        return raw
+    for start, end, digest, old_base64 in reversed(recipe["spans"]):
+        _expect(
+            sha256(data[start:end]).hexdigest() == digest,
+            f"MR-01 Phase 4 source inverse span: {key}",
+        )
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        f"MR-01 Phase 4 source inverse must recover the exact committed Phase 3 bytes for {key}",
+    )
+    return data
+
+
+def _test_merchant_rules_mr01_phase4_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    phase3_expected = {
+        "multibox_batch": (
+            24505,
+            "42d087f3b4e5c1045254b428029a842febb6961d2ce2665f70267f915e2d8d72",
+        ),
+        "widget": (
+            1726573,
+            "c8a973aefedeef450f54f0f641e7d3fc9ddbaa3d0a858678dfae3f5ac0008966",
+        ),
+        "harness": (
+            5416772,
+            "0f13e88c415c2e08058ee7955f05588d32d312ff595032dded93608e9b42a734",
+        ),
+    }
+    paths = {
+        "multibox_batch": REPO_ROOT / "Sources" / "icefox" / "MerchantRules" / "multibox_batch.py",
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr01_phase4_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == phase3_expected[key],
+            f"MR-01 Phase 4 source inverse must recover the exact committed Phase 3 bytes for {key}",
+        )
+        _expect(
+            _mr01_phase4_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 4 source inverse must be idempotent for {key}",
+        )
+        _expect(
+            _mr01_phase3_source_inverse(key, raw) == _mr01_phase3_source_inverse(key, recovered),
+            f"MR-01 Phase 3 inverse must compose through Phase 4 for {key}",
+        )
+        _expect(
+            _mr01_phase2_source_inverse(key, raw) == _mr01_phase2_source_inverse(key, recovered),
+            f"MR-01 Phase 2 inverse must compose through Phase 4 for {key}",
+        )
+    _expect(
+        _mr01_phase4_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-01 Phase 4 source inverse must ignore unrelated paths.",
+    )
+
+
+# MR-01-PHASE-4-LINEAGE-END
 
 
 if __name__ == "__main__":

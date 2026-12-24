@@ -1329,6 +1329,7 @@ MERCHANT_RULES_OPCODE_PREVIEW = 2
 MERCHANT_RULES_OPCODE_EXECUTE = 3
 MERCHANT_RULES_OPCODE_EXECUTE_HERE = 4
 MERCHANT_RULES_OPCODE_RUN_DEPOSITS = 5
+MERCHANT_RULES_OPCODE_QUERY_RESULT = 6
 MERCHANT_RULES_EXECUTION_OPCODES = (
     MERCHANT_RULES_OPCODE_EXECUTE,
     MERCHANT_RULES_OPCODE_EXECUTE_HERE,
@@ -1338,6 +1339,9 @@ MERCHANT_RULES_OPCODE_STATUS_RESULT = 100
 MERCHANT_RULES_OPCODE_PREVIEW_RESULT = 101
 MERCHANT_RULES_OPCODE_EXECUTE_RESULT = 102
 MERCHANT_RULES_OPCODE_ERROR_RESULT = 199
+MULTIBOX_RESULT_PREVIEW_RETENTION_MS = _multibox_batch.MULTIBOX_RESULT_PREVIEW_RETENTION_MS
+MULTIBOX_RESULT_EXECUTION_RETENTION_MS = _multibox_batch.MULTIBOX_RESULT_EXECUTION_RETENTION_MS
+MULTIBOX_RETAINED_RESULT_CAPACITY = _multibox_batch.MULTIBOX_RETAINED_RESULT_CAPACITY
 PLAN_STATE_WILL_EXECUTE = _planning.PLAN_STATE_WILL_EXECUTE
 PLAN_STATE_CONDITIONAL = _planning.PLAN_STATE_CONDITIONAL
 PLAN_STATE_SKIPPED = _planning.PLAN_STATE_SKIPPED
@@ -6476,6 +6480,40 @@ class MerchantRulesWidget:
     def multibox_request_counter(self, value: int) -> None:
         self._multibox_batch.request_counter = value
 
+    @property
+    def multibox_result_query_outstanding(self) -> _multibox_batch.MultiboxOutstandingResultQuery | None:
+        return self._multibox_batch.result_query_outstanding
+
+    @multibox_result_query_outstanding.setter
+    def multibox_result_query_outstanding(
+        self, value: _multibox_batch.MultiboxOutstandingResultQuery | None
+    ) -> None:
+        self._multibox_batch.result_query_outstanding = value
+
+    @property
+    def multibox_result_query_last_email(self) -> str:
+        return self._multibox_batch.result_query_last_email
+
+    @multibox_result_query_last_email.setter
+    def multibox_result_query_last_email(self, value: str) -> None:
+        self._multibox_batch.result_query_last_email = value
+
+    @property
+    def multibox_result_query_next_at_ms(self) -> int:
+        return self._multibox_batch.result_query_next_at_ms
+
+    @multibox_result_query_next_at_ms.setter
+    def multibox_result_query_next_at_ms(self, value: int) -> None:
+        self._multibox_batch.result_query_next_at_ms = int(value)
+
+    @property
+    def multibox_result_query_sequence(self) -> int:
+        return self._multibox_batch.result_query_sequence
+
+    @multibox_result_query_sequence.setter
+    def multibox_result_query_sequence(self, value: int) -> None:
+        self._multibox_batch.result_query_sequence = int(value)
+
     def __init__(self):
         self.initialized = False
         self._active_configuration = _configuration.ActiveConfiguration(
@@ -7173,11 +7211,17 @@ class MerchantRulesWidget:
                 get_set_status=lambda: self._set_multibox_status,
                 get_shuffle_accounts=lambda: self._shuffle_multibox_accounts,
                 get_dispatch_delay_ms=lambda: self._get_multibox_dispatch_delay_ms,
+                preview_result_opcode=lambda: MERCHANT_RULES_OPCODE_PREVIEW_RESULT,
+                execute_here_opcode=lambda: MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                run_deposits_opcode=lambda: MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+                query_opcode=lambda: MERCHANT_RULES_OPCODE_QUERY_RESULT,
+                get_send_result_query=lambda: self._send_multibox_result_query,
             )
         )
         self.multibox_statuses = {}
         self.multibox_active_request_id = ""
         self.multibox_active_action = ""
+        self.multibox_active_command_opcode = 0
         self.multibox_active_profile_generation = None
         self.multibox_active_execution_mode = MULTIBOX_EXECUTION_MODE_DEFAULT
         self.multibox_next_dispatch_at_ms = 0
@@ -7220,6 +7264,12 @@ class MerchantRulesWidget:
         self.floating_button = None
         self.multibox_running_accounts = {}
         self.multibox_request_counter = 0
+        self.multibox_result_query_outstanding = None
+        self.multibox_result_query_last_email = ""
+        self.multibox_result_query_next_at_ms = 0
+        self.multibox_result_query_sequence = 0
+        self._multibox_retained_results: dict[tuple[str, str], _multibox_batch.MultiboxRetainedResult] = {}
+        self._multibox_result_reservations = 0
 
     def _emit_saved_profile_warning(self, message: Callable[[], str]) -> None:
         ConsoleLog(MODULE_NAME, message(), Console.MessageType.Warning)
@@ -11790,6 +11840,7 @@ class MerchantRulesWidget:
             return
         account_changed = current_account != self.account_key
         if account_changed:
+            self._clear_retained_multibox_results()
             if self._merchant_rules_generation_account_key != current_account:
                 self.merchant_rules_profile_generation = (
                     max(
@@ -27175,6 +27226,421 @@ class MerchantRulesWidget:
     def _clear_multibox_batch_runtime(self) -> None:
         return self._multibox_batch.clear_runtime()
 
+    def _get_multibox_monotonic_ms(self) -> int:
+        return max(0, int(time.monotonic() * 1000))
+
+    def _clear_retained_multibox_results(self) -> None:
+        self._multibox_retained_results.clear()
+
+    def _prune_expired_multibox_results(self, now_ms: int | None = None) -> None:
+        current_time_ms = self._get_multibox_monotonic_ms() if now_ms is None else int(now_ms)
+        for key, retained in tuple(self._multibox_retained_results.items()):
+            if current_time_ms >= int(retained.expires_at_monotonic_ms):
+                self._multibox_retained_results.pop(key, None)
+
+    def _get_multibox_action_identity_error(
+        self,
+        sender_email: object,
+        request_id: object,
+    ) -> tuple[str, str, str]:
+        normalized_sender = _normalize_multibox_account_email(sender_email)
+        exact_request_id = str(request_id or "")
+        if not normalized_sender:
+            return "", exact_request_id, "normalized sender email is empty"
+        if not exact_request_id:
+            return normalized_sender, exact_request_id, "request_id is empty"
+        if exact_request_id != exact_request_id.strip():
+            return normalized_sender, exact_request_id, "request_id has leading or trailing whitespace"
+        if self._compact_multibox_message_text(exact_request_id, 60) != exact_request_id:
+            return normalized_sender, exact_request_id, "request_id is not an exact transport-ready identifier"
+        return normalized_sender, exact_request_id, ""
+
+    def _reject_malformed_multibox_action_request(
+        self,
+        sender_email: str,
+        request_id: str,
+        opcode: int,
+        reason: str,
+    ) -> None:
+        normalized_sender = _normalize_multibox_account_email(sender_email)
+        self._debug_log(
+            f"Merchant Rules malformed Multibox action request rejected before capacity admission or execution: "
+            f"sender={sender_email or '<missing>'} request_id={request_id!r} opcode={int(opcode)} reason={reason}"
+        )
+        ConsoleLog(
+            MODULE_NAME,
+            f"Merchant Rules rejected malformed Multibox action request before execution: "
+            f"sender={sender_email or '<missing>'} opcode={int(opcode)} reason={reason}",
+            Console.MessageType.Warning,
+        )
+        if not normalized_sender:
+            return
+        try:
+            self._send_multibox_result_message(
+                sender_email,
+                request_id=request_id,
+                opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                primary_count=0,
+                secondary_count=1,
+                success_flag=False,
+                status_label="Malformed Request",
+                summary="Merchant Rules rejected the request before execution.",
+                detail=reason,
+            )
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules malformed request rejection send failed: receiver={sender_email} "
+                f"request_id={request_id!r} opcode={int(opcode)} error={exc}"
+            )
+
+    def _reserve_multibox_result_capacity(self) -> bool:
+        current_time_ms = self._get_multibox_monotonic_ms()
+        self._prune_expired_multibox_results(current_time_ms)
+        capacity = max(1, int(MULTIBOX_RETAINED_RESULT_CAPACITY))
+        if len(self._multibox_retained_results) + max(0, int(self._multibox_result_reservations)) >= capacity:
+            return False
+        self._multibox_result_reservations = max(0, int(self._multibox_result_reservations)) + 1
+        return True
+
+    def _store_multibox_terminal_result(
+        self,
+        leader_email: str,
+        *,
+        request_id: str,
+        action_opcode: int,
+        result_opcode: int,
+        primary_count: int,
+        secondary_count: int,
+        success_flag: bool,
+        status_label: str,
+        summary: str,
+        detail: str,
+    ) -> bool:
+        normalized_leader = _normalize_multibox_account_email(leader_email)
+        exact_request_id = str(request_id or "")
+        if (
+            not normalized_leader
+            or not exact_request_id
+            or exact_request_id != exact_request_id.strip()
+            or self._compact_multibox_message_text(exact_request_id, 60) != exact_request_id
+            or int(action_opcode)
+            not in (
+                MERCHANT_RULES_OPCODE_PREVIEW,
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+            )
+        ):
+            return False
+
+        current_time_ms = self._get_multibox_monotonic_ms()
+        self._prune_expired_multibox_results(current_time_ms)
+        key = (normalized_leader, exact_request_id)
+        existing = self._multibox_retained_results.get(key)
+        if existing is not None and current_time_ms < int(existing.expires_at_monotonic_ms):
+            return False
+
+        capacity = max(1, int(MULTIBOX_RETAINED_RESULT_CAPACITY))
+        if len(self._multibox_retained_results) >= capacity:
+            self._debug_log(
+                f"Merchant Rules multibox result retention full: leader={normalized_leader} "
+                f"request_id={exact_request_id} action_opcode={int(action_opcode)}"
+            )
+            return False
+
+        required_retention_ms = (
+            max(
+                int(MULTIBOX_RESULT_PREVIEW_RETENTION_MS),
+                int(_multibox_batch.MULTIBOX_RESULT_PREVIEW_RETENTION_MS),
+            )
+            if int(action_opcode) == MERCHANT_RULES_OPCODE_PREVIEW
+            else max(
+                int(MULTIBOX_RESULT_EXECUTION_RETENTION_MS),
+                int(_multibox_batch.MULTIBOX_RESULT_EXECUTION_RETENTION_MS),
+            )
+        )
+        self._multibox_retained_results[key] = _multibox_batch.MultiboxRetainedResult(
+            leader_email=str(leader_email or "").strip(),
+            request_id=exact_request_id,
+            action_opcode=int(action_opcode),
+            result_opcode=int(result_opcode),
+            primary_count=max(0, int(primary_count)),
+            secondary_count=max(0, int(secondary_count)),
+            success_flag=bool(success_flag),
+            status_label=self._compact_multibox_message_text(status_label, 60),
+            summary=self._compact_multibox_message_text(summary, 60),
+            detail=self._compact_multibox_message_text(detail, 60),
+            expires_at_monotonic_ms=current_time_ms + required_retention_ms,
+        )
+        return True
+
+    def _get_retained_multibox_result(
+        self,
+        leader_email: str,
+        request_id: str,
+        action_opcode: int,
+        *,
+        now_ms: int | None = None,
+    ) -> _multibox_batch.MultiboxRetainedResult | None:
+        exact_request_id = str(request_id or "")
+        if (
+            not exact_request_id
+            or exact_request_id != exact_request_id.strip()
+            or int(action_opcode)
+            not in (
+                MERCHANT_RULES_OPCODE_PREVIEW,
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+            )
+        ):
+            return None
+        current_time_ms = self._get_multibox_monotonic_ms() if now_ms is None else int(now_ms)
+        self._prune_expired_multibox_results(current_time_ms)
+        key = (_normalize_multibox_account_email(leader_email), exact_request_id)
+        retained = self._multibox_retained_results.get(key)
+        if retained is None or int(retained.action_opcode) != int(action_opcode):
+            return None
+        return retained
+
+    def _publish_multibox_terminal_result(
+        self,
+        receiver_email: str,
+        *,
+        action_opcode: int,
+        request_id: str,
+        opcode: int,
+        primary_count: int,
+        secondary_count: int,
+        success_flag: bool,
+        status_label: str,
+        summary: str,
+        detail: str,
+        capacity_reserved: bool = False,
+    ) -> bool:
+        storage_request_id = str(request_id or "")
+        compact_status = self._compact_multibox_message_text(status_label, 60)
+        compact_summary = self._compact_multibox_message_text(summary, 60)
+        compact_detail = self._compact_multibox_message_text(detail, 60)
+        stored = self._store_multibox_terminal_result(
+            receiver_email,
+            request_id=storage_request_id,
+            action_opcode=action_opcode,
+            result_opcode=opcode,
+            primary_count=primary_count,
+            secondary_count=secondary_count,
+            success_flag=success_flag,
+            status_label=compact_status,
+            summary=compact_summary,
+            detail=compact_detail,
+        )
+        if not stored:
+            self._debug_log(
+                f"Merchant Rules multibox terminal result not retained: leader={receiver_email or '<missing>'} "
+                f"request_id={storage_request_id!r} action_opcode={int(action_opcode)} "
+                f"result_opcode={int(opcode)} capacity_reserved={bool(capacity_reserved)}"
+            )
+            if capacity_reserved:
+                ConsoleLog(
+                    MODULE_NAME,
+                    f"Merchant Rules admitted Multibox action result could not be retained: "
+                    f"leader={receiver_email or '<missing>'} request_id={storage_request_id!r} "
+                    f"action_opcode={int(action_opcode)}",
+                    Console.MessageType.Error,
+                )
+                try:
+                    return self._send_multibox_result_message(
+                        receiver_email,
+                        request_id=storage_request_id,
+                        opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                        primary_count=0,
+                        secondary_count=1,
+                        success_flag=False,
+                        status_label="Result Not Retained",
+                        summary="Merchant Rules completed the request but could not retain its result.",
+                        detail="The merchant action may have completed; do not repeat it automatically.",
+                    )
+                except Exception as exc:
+                    self._debug_log(
+                        f"Merchant Rules multibox retention failure report send failed: receiver={receiver_email} "
+                        f"request_id={storage_request_id!r} opcode={int(action_opcode)} error={exc}"
+                    )
+                    return False
+        try:
+            return self._send_multibox_result_message(
+                receiver_email,
+                request_id=storage_request_id,
+                opcode=opcode,
+                primary_count=primary_count,
+                secondary_count=secondary_count,
+                success_flag=success_flag,
+                status_label=status_label,
+                summary=summary,
+                detail=detail,
+            )
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules multibox retained result send failed: receiver={receiver_email} "
+                f"request_id={storage_request_id!r} opcode={int(opcode)} error={exc}"
+            )
+            return False
+
+    def _handle_multibox_result_query(
+        self,
+        sender_email: str,
+        *,
+        query_id: str,
+        request_id: str,
+        action_opcode: int,
+    ) -> bool:
+        if (
+            not query_id
+            or not request_id
+            or query_id == request_id
+            or int(action_opcode)
+            not in (
+                MERCHANT_RULES_OPCODE_PREVIEW,
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+            )
+        ):
+            self._debug_log(
+                f"Merchant Rules multibox result query ignored: sender={sender_email!r} "
+                f"query_id={query_id!r} request_id={request_id!r} action_opcode={int(action_opcode)}"
+            )
+            return False
+        retained = self._get_retained_multibox_result(sender_email, request_id, action_opcode)
+        if retained is None:
+            self._debug_log(
+                f"Merchant Rules multibox result query found no retained result: sender={sender_email} "
+                f"query_id={query_id} request_id={request_id} action_opcode={int(action_opcode)}"
+            )
+            return False
+        self._debug_log(
+            f"Merchant Rules multibox result query replay: sender={sender_email} query_id={query_id} "
+            f"request_id={request_id} action_opcode={int(action_opcode)} result_opcode={retained.result_opcode}"
+        )
+        try:
+            return self._send_multibox_result_message(
+                retained.leader_email,
+                request_id=retained.request_id,
+                opcode=retained.result_opcode,
+                primary_count=retained.primary_count,
+                secondary_count=retained.secondary_count,
+                success_flag=retained.success_flag,
+                status_label=retained.status_label,
+                summary=retained.summary,
+                detail=retained.detail,
+            )
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules multibox retained result replay failed: sender={sender_email} "
+                f"query_id={query_id} request_id={request_id} error={exc}"
+            )
+            return False
+
+    def _send_multibox_result_query(
+        self,
+        receiver_email: str,
+        query_id: str,
+        request_id: str,
+        action_opcode: int,
+    ) -> _multibox_batch.ResultQueryOutcome:
+        sender_email = str(Player.GetAccountEmail() or "").strip()
+        target_email = str(receiver_email or "").strip()
+        compact_query_id = self._compact_multibox_message_text(query_id, 60)
+        compact_request_id = self._compact_multibox_message_text(request_id, 60)
+        normalized_action_opcode = int(action_opcode)
+        if (
+            not sender_email
+            or not target_email
+            or not compact_query_id
+            or not compact_request_id
+            or compact_query_id == compact_request_id
+            or normalized_action_opcode
+            not in (
+                MERCHANT_RULES_OPCODE_PREVIEW,
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+                MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+            )
+        ):
+            return _multibox_batch.RESULT_QUERY_SEND_FAILED
+
+        try:
+            shmem = GLOBAL_CACHE.ShMem
+            send_message = getattr(shmem, "SendMessage", None)
+            get_all_accounts = getattr(shmem, "GetAllAccounts", None)
+            if not callable(send_message) or not callable(get_all_accounts):
+                return _multibox_batch.RESULT_QUERY_SEND_FAILED
+            tracked_send_message = cast(Callable[..., Any], send_message)
+            accounts = get_all_accounts()
+            inbox = getattr(accounts, "Inbox", None)
+            if inbox is None or len(inbox) <= 0:
+                return _multibox_batch.RESULT_QUERY_SEND_FAILED
+            message_index = int(
+                tracked_send_message(
+                    sender_email,
+                    target_email,
+                    SharedCommandType.MerchantRules,
+                    (float(MERCHANT_RULES_OPCODE_QUERY_RESULT), 0.0, 0.0, 0.0),
+                    (compact_query_id, compact_request_id, str(normalized_action_opcode), ""),
+                )
+            )
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules multibox result query send failed: receiver={target_email} "
+                f"query_id={compact_query_id} request_id={compact_request_id} error={exc}"
+            )
+            return _multibox_batch.RESULT_QUERY_SEND_FAILED
+        if message_index < 0:
+            self._debug_log(
+                f"Merchant Rules multibox result query not queued: receiver={target_email} "
+                f"query_id={compact_query_id} request_id={compact_request_id} index={message_index}"
+            )
+            return _multibox_batch.RESULT_QUERY_SEND_FAILED
+
+        try:
+            if message_index >= len(inbox):
+                raise IndexError("shared-memory Inbox index unavailable")
+            row = inbox[message_index]
+            row_extra = self._extract_multibox_message_extra_data(row)
+            matched = bool(
+                getattr(row, "Active", False)
+                and _normalize_multibox_account_email(getattr(row, "SenderEmail", ""))
+                == _normalize_multibox_account_email(sender_email)
+                and _normalize_multibox_account_email(getattr(row, "ReceiverEmail", ""))
+                == _normalize_multibox_account_email(target_email)
+                and int(getattr(row, "Command", -1)) == int(SharedCommandType.MerchantRules)
+                and _safe_int(getattr(row, "Params", (0.0,))[0], -1) == MERCHANT_RULES_OPCODE_QUERY_RESULT
+                and row_extra[0] == compact_query_id
+                and row_extra[1] == compact_request_id
+                and row_extra[2] == str(normalized_action_opcode)
+            )
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules multibox result query readback failed: receiver={target_email} "
+                f"query_id={compact_query_id} index={message_index} error={exc}"
+            )
+            return _multibox_batch.RESULT_QUERY_SEND_FAILED
+
+        if matched:
+            self._debug_log(
+                f"Merchant Rules multibox result query published: receiver={target_email} "
+                f"query_id={compact_query_id} request_id={compact_request_id} "
+                f"action_opcode={normalized_action_opcode} index={message_index}"
+            )
+            return _multibox_batch.RESULT_QUERY_PUBLISHED
+
+        is_running = bool(getattr(row, "Running", False))
+        self._debug_log(
+            f"Merchant Rules multibox result query deferred after readback mismatch: "
+            f"receiver={target_email} query_id={compact_query_id} index={message_index} "
+            f"running={is_running}"
+        )
+        return _multibox_batch.RESULT_QUERY_RUNNING_CONFLICT if is_running else _multibox_batch.RESULT_QUERY_SEND_FAILED
+
     def _send_multibox_command(
         self,
         receiver_email: str,
@@ -27468,6 +27934,20 @@ class MerchantRulesWidget:
         last_wait_reason = ""
         last_status_sent_at_ms = 0
         opcode = self._get_multibox_message_opcode(message)
+        sender_email = str(getattr(message, "SenderEmail", "") or "").strip()
+        request_id = str(self._extract_multibox_message_extra_data(message)[0] or "")
+        _normalized_sender, _exact_request_id, identity_error = self._get_multibox_action_identity_error(
+            sender_email,
+            request_id,
+        )
+        if identity_error:
+            self._reject_malformed_multibox_action_request(
+                sender_email,
+                request_id,
+                opcode,
+                identity_error,
+            )
+            return False
         remote_action = {
             MERCHANT_RULES_OPCODE_EXECUTE: "execute",
             MERCHANT_RULES_OPCODE_EXECUTE_HERE: "Execute Here",
@@ -27504,9 +27984,10 @@ class MerchantRulesWidget:
         if not timeout_reason and callable(is_merchant_busy) and bool(is_merchant_busy()):
             timeout_reason = "Another merchant action is still running on this client."
         timeout_label = "Map Not Ready" if self._merchant_rules_lifecycle_block_reason() else "Busy Timeout"
-        self._send_multibox_result_message(
-            str(getattr(message, "SenderEmail", "") or "").strip(),
-            request_id=str(self._extract_multibox_message_extra_data(message)[0] or "").strip(),
+        self._publish_multibox_terminal_result(
+            sender_email,
+            action_opcode=opcode,
+            request_id=request_id,
             opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
             primary_count=0,
             secondary_count=1,
@@ -27515,6 +27996,7 @@ class MerchantRulesWidget:
             summary=f"Remote {remote_action} did not start before timeout.",
             detail=timeout_reason
             or f"The follower did not become ready for Merchant Rules {remote_action_noun} in time.",
+            capacity_reserved=False,
         )
         return False
 
@@ -27530,7 +28012,7 @@ class MerchantRulesWidget:
         status_label: str,
         summary: str,
         detail: str,
-    ):
+    ) -> bool:
         sender_email = str(Player.GetAccountEmail() or "").strip()
         target_email = str(receiver_email or "").strip()
         if not sender_email or not target_email:
@@ -27583,7 +28065,7 @@ class MerchantRulesWidget:
         """
 
         extra0, extra1, extra2, extra3 = self._extract_multibox_message_extra_data(message)
-        request_id = str(extra0 or "").strip()
+        request_id = str(extra0 or "")
         sender_email = str(getattr(message, "SenderEmail", "") or "").strip()
         receiver_email = str(getattr(message, "ReceiverEmail", "") or Player.GetAccountEmail() or "").strip()
         opcode = self._get_multibox_message_opcode(message)
@@ -27625,6 +28107,15 @@ class MerchantRulesWidget:
             )
             return
 
+        if opcode == MERCHANT_RULES_OPCODE_QUERY_RESULT:
+            self._handle_multibox_result_query(
+                sender_email,
+                query_id=str(extra0 or "").strip(),
+                request_id=str(extra1 or "").strip(),
+                action_opcode=_safe_int(extra2, 0),
+            )
+            return
+
         if opcode == MERCHANT_RULES_OPCODE_RELOAD_PROFILE:
             request_key = (request_id, sender_email, receiver_email)
             if request_key in self._merchant_rules_staged_multibox_reload_requests:
@@ -27638,28 +28129,65 @@ class MerchantRulesWidget:
             )
             return
 
+        recognized_action_opcode = opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES
         execution_context = MerchantRulesExecutionContext()
-        if opcode == MERCHANT_RULES_OPCODE_EXECUTE:
-            execution_context, request_parse_error = _parse_request_scoped_merchant_stock(extra1)
-            if request_parse_error:
-                self._send_multibox_result_message(
+        retention_reserved = False
+        if recognized_action_opcode:
+            _normalized_sender, _exact_request_id, identity_error = self._get_multibox_action_identity_error(
+                sender_email,
+                request_id,
+            )
+            if identity_error:
+                self._reject_malformed_multibox_action_request(
                     sender_email,
+                    request_id,
+                    opcode,
+                    identity_error,
+                )
+                return
+            if not self._reserve_multibox_result_capacity():
+                self._debug_log(
+                    f"Merchant Rules multibox request rejected before execution: result retention capacity full "
+                    f"sender={sender_email} request_id={request_id} opcode={opcode}"
+                )
+                self._publish_multibox_terminal_result(
+                    sender_email,
+                    action_opcode=opcode,
                     request_id=request_id,
                     opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
                     primary_count=0,
                     secondary_count=1,
                     success_flag=False,
-                    status_label="Invalid Stock Request",
-                    summary="Request-scoped Merchant Stock was rejected.",
-                    detail=request_parse_error,
+                    status_label="Result Storage Full",
+                    summary="Merchant Rules rejected the request before execution because result storage is full.",
+                    detail="No merchant action was executed.",
+                    capacity_reserved=False,
                 )
                 return
+            retention_reserved = True
 
         hero_ai_snapshot: dict[str, bool] | None = None
         original_include_protected = False
         original_instant_destroy = False
         restore_destroy_session_state = False
         try:
+            if opcode == MERCHANT_RULES_OPCODE_EXECUTE:
+                execution_context, request_parse_error = _parse_request_scoped_merchant_stock(extra1)
+                if request_parse_error:
+                    self._publish_multibox_terminal_result(
+                        sender_email,
+                        action_opcode=opcode,
+                        request_id=request_id,
+                        opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                        primary_count=0,
+                        secondary_count=1,
+                        success_flag=False,
+                        status_label="Invalid Stock Request",
+                        summary="Request-scoped Merchant Stock was rejected.",
+                        detail=request_parse_error,
+                        capacity_reserved=retention_reserved,
+                    )
+                    return
             if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
                 self._ensure_initialized()
                 hero_ai_snapshot = self._snapshot_multibox_hero_ai_options(receiver_email)
@@ -27680,8 +28208,9 @@ class MerchantRulesWidget:
             if opcode == MERCHANT_RULES_OPCODE_PREVIEW:
                 self._scan_preview()
                 result = self.build_remote_preview_result()
-                self._send_multibox_result_message(
+                self._publish_multibox_terminal_result(
                     sender_email,
+                    action_opcode=opcode,
                     request_id=request_id,
                     opcode=int(result.get("opcode", MERCHANT_RULES_OPCODE_PREVIEW_RESULT)),
                     primary_count=int(result.get("primary_count", 0)),
@@ -27690,6 +28219,7 @@ class MerchantRulesWidget:
                     status_label=str(result.get("status_label", "")),
                     summary=str(result.get("summary", "")),
                     detail=str(result.get("detail", "")),
+                    capacity_reserved=retention_reserved,
                 )
             elif opcode in (
                 MERCHANT_RULES_OPCODE_EXECUTE,
@@ -27716,8 +28246,9 @@ class MerchantRulesWidget:
                         if opcode == MERCHANT_RULES_OPCODE_EXECUTE
                         else "Execute Here did not finish."
                     )
-                    self._send_multibox_result_message(
+                    self._publish_multibox_terminal_result(
                         sender_email,
+                        action_opcode=opcode,
                         request_id=request_id,
                         opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
                         primary_count=0,
@@ -27731,6 +28262,7 @@ class MerchantRulesWidget:
                             or self.last_execution_summary
                             or "The execution request did not start."
                         ),
+                        capacity_reserved=retention_reserved,
                     )
                 else:
                     unmet_request_targets = self._get_unmet_request_stock_targets(execution_context)
@@ -27738,8 +28270,9 @@ class MerchantRulesWidget:
                         primary_count, secondary_count = self._get_multibox_plan_counts(self.preview_plan)
                         target_word = "target" if len(unmet_request_targets) == 1 else "targets"
                         remain_word = "remains" if len(unmet_request_targets) == 1 else "remain"
-                        self._send_multibox_result_message(
+                        self._publish_multibox_terminal_result(
                             sender_email,
+                            action_opcode=opcode,
                             request_id=request_id,
                             opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
                             primary_count=primary_count,
@@ -27748,11 +28281,13 @@ class MerchantRulesWidget:
                             status_label="Stock Unmet",
                             summary=f"{len(unmet_request_targets)} requested stock {target_word} {remain_word} unmet.",
                             detail=self._format_unmet_request_stock_targets(unmet_request_targets),
+                            capacity_reserved=retention_reserved,
                         )
                         return
                     result = self.build_remote_execute_result()
-                    self._send_multibox_result_message(
+                    self._publish_multibox_terminal_result(
                         sender_email,
+                        action_opcode=opcode,
                         request_id=request_id,
                         opcode=cast(int, result.get("opcode", MERCHANT_RULES_OPCODE_EXECUTE_RESULT)),
                         primary_count=cast(int, result.get("primary_count", 0)),
@@ -27761,6 +28296,7 @@ class MerchantRulesWidget:
                         status_label=str(result.get("status_label", "")),
                         summary=str(result.get("summary", "")),
                         detail=str(result.get("detail", "")),
+                        capacity_reserved=retention_reserved,
                     )
             elif opcode == MERCHANT_RULES_OPCODE_RUN_DEPOSITS:
                 self._send_multibox_status_message(
@@ -27772,8 +28308,9 @@ class MerchantRulesWidget:
                 yield from self._execute_cleanup_now(auto_triggered=False)
                 cleanup_status = str(self.last_cleanup_invocation_status or "")
                 if str(self.last_error or "").strip() or cleanup_status not in ("succeeded", "no_actions"):
-                    self._send_multibox_result_message(
+                    self._publish_multibox_terminal_result(
                         sender_email,
+                        action_opcode=opcode,
                         request_id=request_id,
                         opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
                         primary_count=0,
@@ -27787,11 +28324,13 @@ class MerchantRulesWidget:
                             or self.last_cleanup_summary
                             or "The deposit cleanup request did not start."
                         ),
+                        capacity_reserved=retention_reserved,
                     )
                 else:
                     result = self.build_remote_cleanup_result()
-                    self._send_multibox_result_message(
+                    self._publish_multibox_terminal_result(
                         sender_email,
+                        action_opcode=opcode,
                         request_id=request_id,
                         opcode=int(result.get("opcode", MERCHANT_RULES_OPCODE_EXECUTE_RESULT)),
                         primary_count=int(result.get("primary_count", 0)),
@@ -27800,6 +28339,7 @@ class MerchantRulesWidget:
                         status_label=str(result.get("status_label", "")),
                         summary=str(result.get("summary", "")),
                         detail=str(result.get("detail", "")),
+                        capacity_reserved=retention_reserved,
                     )
             else:
                 self._send_multibox_result_message(
@@ -27816,17 +28356,32 @@ class MerchantRulesWidget:
         except Exception as exc:
             ConsoleLog(MODULE_NAME, f"Merchant Rules multibox error: {exc}", Console.MessageType.Error)
             ConsoleLog(MODULE_NAME, traceback.format_exc(), Console.MessageType.Error)
-            self._send_multibox_result_message(
-                sender_email,
-                request_id=request_id,
-                opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
-                primary_count=0,
-                secondary_count=1,
-                success_flag=False,
-                status_label="Error",
-                summary="Merchant Rules remote handling failed.",
-                detail=str(exc),
-            )
+            if recognized_action_opcode:
+                self._publish_multibox_terminal_result(
+                    sender_email,
+                    action_opcode=opcode,
+                    request_id=request_id,
+                    opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                    primary_count=0,
+                    secondary_count=1,
+                    success_flag=False,
+                    status_label="Error",
+                    summary="Merchant Rules remote handling failed.",
+                    detail=str(exc),
+                    capacity_reserved=retention_reserved,
+                )
+            else:
+                self._send_multibox_result_message(
+                    sender_email,
+                    request_id=request_id,
+                    opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                    primary_count=0,
+                    secondary_count=1,
+                    success_flag=False,
+                    status_label="Error",
+                    summary="Merchant Rules remote handling failed.",
+                    detail=str(exc),
+                )
         finally:
             if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
                 self._restore_multibox_hero_ai_options(receiver_email, hero_ai_snapshot)
@@ -27837,6 +28392,8 @@ class MerchantRulesWidget:
                 self.preview_plan = PlanResult()
                 self.preview_ready = False
                 self._clear_preview_projection_state()
+            if retention_reserved:
+                self._multibox_result_reservations = max(0, int(self._multibox_result_reservations) - 1)
 
     def build_remote_preview_result(self) -> dict[str, object]:
         """Summarize the follower's current preview into a transport-safe result payload."""

@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 from typing import Protocol
 
 EXECUTION_MODE_ALL_AT_ONCE = "all_at_once"
@@ -32,6 +33,17 @@ MULTIBOX_BATCH_ACTIONS = frozenset(
 )
 MIN_STAGGER_DELAY_MS = 1000
 MAX_STAGGER_DELAY_MS = 3000
+RESULT_QUERY_PUBLISHED = "published"
+RESULT_QUERY_RUNNING_CONFLICT = "running_conflict"
+RESULT_QUERY_SEND_FAILED = "send_failed"
+ResultQueryOutcome = Literal["published", "running_conflict", "send_failed"]
+MULTIBOX_RESULT_QUERY_INTERVAL_MS = 3000
+MULTIBOX_RESULT_QUERY_OUTSTANDING_MS = 1000
+MULTIBOX_RESULT_QUERY_INITIAL_FRACTION = 0.10
+MULTIBOX_RESULT_QUERY_MIN_INITIAL_DELAY_MS = 1000
+MULTIBOX_RESULT_PREVIEW_RETENTION_MS = 45000
+MULTIBOX_RESULT_EXECUTION_RETENTION_MS = 180000
+MULTIBOX_RETAINED_RESULT_CAPACITY = 64
 
 
 def normalize_execution_mode(raw_value: object) -> str:
@@ -74,6 +86,34 @@ class MultiboxAccountStatus:
     success: bool = False
 
 
+@dataclass(frozen=True)
+class MultiboxRetainedResult:
+    """Immutable transport-ready terminal result retained for query replay."""
+
+    leader_email: str
+    request_id: str
+    action_opcode: int
+    result_opcode: int
+    primary_count: int
+    secondary_count: int
+    success_flag: bool
+    status_label: str
+    summary: str
+    detail: str
+    expires_at_monotonic_ms: int
+
+
+@dataclass(frozen=True)
+class MultiboxOutstandingResultQuery:
+    """The single global leader recovery query awaiting a response."""
+
+    normalized_email: str
+    query_id: str
+    request_id: str
+    action_opcode: int
+    expires_at_ms: int
+
+
 class _StatusUpdate(Protocol):
     def __call__(
         self,
@@ -99,6 +139,16 @@ class _Send(Protocol):
         extra2: str = "",
         extra3: str = "",
     ) -> bool: ...
+
+
+class _SendResultQuery(Protocol):
+    def __call__(
+        self,
+        receiver_email: str,
+        query_id: str,
+        request_id: str,
+        action_opcode: int,
+    ) -> ResultQueryOutcome: ...
 
 
 @dataclass(frozen=True)
@@ -128,6 +178,11 @@ class BatchBindings:
     get_set_status: Callable[[], _StatusUpdate]
     get_shuffle_accounts: Callable[[], Callable[[list[str]], list[str]]]
     get_dispatch_delay_ms: Callable[[], Callable[[], int]]
+    preview_result_opcode: Callable[[], int] = lambda: 101
+    execute_here_opcode: Callable[[], int] = lambda: 4
+    run_deposits_opcode: Callable[[], int] = lambda: 5
+    query_opcode: Callable[[], int] = lambda: 6
+    get_send_result_query: Callable[[], _SendResultQuery | None] = lambda: None
 
 
 class MultiboxBatchSession:
@@ -145,6 +200,10 @@ class MultiboxBatchSession:
     running_started_at_ms: int
     running_accounts: dict[str, int]
     request_counter: int
+    result_query_outstanding: MultiboxOutstandingResultQuery | None
+    result_query_last_email: str
+    result_query_next_at_ms: int
+    result_query_sequence: int
 
     def __init__(self, bindings: BatchBindings) -> None:
         self._bindings = bindings
@@ -196,6 +255,9 @@ class MultiboxBatchSession:
         self.active_command_opcode = 0
         self.active_execution_mode = DEFAULT_EXECUTION_MODE
         self.next_dispatch_at_ms = 0
+        self.result_query_outstanding = None
+        self.result_query_last_email = ""
+        self.result_query_next_at_ms = 0
 
     def start_sync(self, selected_emails: list[str]) -> None:
         self.active_action = "sync"
@@ -457,6 +519,158 @@ class MultiboxBatchSession:
             return True
         return False
 
+    def _expected_active_action_opcode(self) -> int:
+        action = normalize_batch_action(self.active_action)
+        if action == MULTIBOX_ACTION_PREVIEW:
+            return int(self._bindings.preview_opcode())
+        if action == MULTIBOX_ACTION_EXECUTE:
+            return int(self._bindings.execute_opcode())
+        if action == MULTIBOX_ACTION_EXECUTE_HERE:
+            return int(self._bindings.execute_here_opcode())
+        if action == MULTIBOX_ACTION_RUN_DEPOSITS:
+            return int(self._bindings.run_deposits_opcode())
+        return 0
+
+    def _active_command_opcode(self) -> int:
+        expected = self._expected_active_action_opcode()
+        if expected <= 0:
+            return 0
+        configured = int(getattr(self, "active_command_opcode", 0) or 0)
+        if configured > 0 and configured != expected:
+            return 0
+        return configured if configured > 0 else expected
+
+    def _result_opcode_matches_active_action(self, opcode: int) -> bool:
+        if self._active_command_opcode() <= 0:
+            return False
+        action = normalize_batch_action(self.active_action)
+        status_opcode = int(self._bindings.status_opcode())
+        error_opcode = int(self._bindings.error_opcode())
+        if action == MULTIBOX_ACTION_PREVIEW:
+            return int(opcode) in (int(self._bindings.preview_result_opcode()), error_opcode)
+        return int(opcode) in (
+            status_opcode,
+            int(self._bindings.execute_result_opcode()),
+            error_opcode,
+        )
+
+    def _clear_result_query_account(self, normalized_email: str) -> None:
+        outstanding = self.result_query_outstanding
+        if outstanding is not None and outstanding.normalized_email == normalized_email:
+            self.result_query_outstanding = None
+
+    def _result_query_eligible(self, normalized_email: str, current_time_ms: int, timeout_ms: int) -> bool:
+        timeout_value_ms = max(0, int(timeout_ms))
+        if timeout_value_ms <= 0:
+            return False
+        started_at_ms = int(self.running_accounts[normalized_email])
+        initial_delay_ms = min(
+            timeout_value_ms,
+            max(
+                MULTIBOX_RESULT_QUERY_MIN_INITIAL_DELAY_MS,
+                int(round(timeout_value_ms * MULTIBOX_RESULT_QUERY_INITIAL_FRACTION)),
+            ),
+        )
+        return current_time_ms >= started_at_ms + initial_delay_ms
+
+    def _select_result_query_account(self, current_time_ms: int, timeout_ms: int) -> str:
+        emails = list(self.running_accounts.keys())
+        if not emails:
+            return ""
+        start = 0
+        last_email = str(getattr(self, "result_query_last_email", "") or "")
+        if last_email in emails:
+            start = (emails.index(last_email) + 1) % len(emails)
+        ordered = emails[start:] + emails[:start]
+        for normalized_email in ordered:
+            if self._result_query_eligible(normalized_email, current_time_ms, timeout_ms):
+                return normalized_email
+        return ""
+
+    def _advance_result_query(self, current_time_ms: int, timeout_ms: int) -> None:
+        if not self.running_accounts:
+            self.result_query_outstanding = None
+            return
+
+        outstanding = self.result_query_outstanding
+        if outstanding is not None:
+            if (
+                outstanding.request_id != self.active_request_id
+                or outstanding.normalized_email not in self.running_accounts
+            ):
+                self.result_query_outstanding = None
+            elif current_time_ms < int(outstanding.expires_at_ms):
+                return
+            else:
+                self.result_query_outstanding = None
+
+        if current_time_ms < int(self.result_query_next_at_ms):
+            return
+
+        normalized_email = self._select_result_query_account(current_time_ms, timeout_ms)
+        if not normalized_email:
+            return
+        action_opcode = self._active_command_opcode()
+        query_opcode = int(self._bindings.query_opcode())
+        if action_opcode <= 0 or query_opcode <= 0:
+            return
+
+        receiver_email = ""
+        try:
+            active_email_map = self._bindings.get_active_email_map()()
+            receiver_email = str(active_email_map.get(normalized_email, "") or "").strip()
+        except Exception:
+            receiver_email = ""
+
+        query_id = ""
+        send_result_query = self._bindings.get_send_result_query()
+        if receiver_email and callable(send_result_query):
+            self.result_query_sequence = max(0, int(getattr(self, "result_query_sequence", 0))) + 1
+            query_id = f"q{self.result_query_sequence}_{self.active_request_id}"[:60]
+            try:
+                outcome_value = str(send_result_query(receiver_email, query_id, self.active_request_id, action_opcode))
+            except Exception:
+                outcome_value = RESULT_QUERY_SEND_FAILED
+            outcome = (
+                outcome_value
+                if outcome_value
+                in (
+                    RESULT_QUERY_PUBLISHED,
+                    RESULT_QUERY_RUNNING_CONFLICT,
+                    RESULT_QUERY_SEND_FAILED,
+                )
+                else RESULT_QUERY_SEND_FAILED
+            )
+        else:
+            outcome = RESULT_QUERY_SEND_FAILED
+
+        self.result_query_last_email = normalized_email
+        self.result_query_next_at_ms = current_time_ms + MULTIBOX_RESULT_QUERY_INTERVAL_MS
+        if outcome == RESULT_QUERY_PUBLISHED:
+            self.result_query_outstanding = MultiboxOutstandingResultQuery(
+                normalized_email=normalized_email,
+                query_id=query_id,
+                request_id=self.active_request_id,
+                action_opcode=action_opcode,
+                expires_at_ms=current_time_ms + MULTIBOX_RESULT_QUERY_OUTSTANDING_MS,
+            )
+            self._bindings.get_debug()(
+                f"Merchant Rules multibox result query published: follower={normalized_email} "
+                f"request_id={self.active_request_id} action_opcode={action_opcode} "
+                f"query_id={query_id}"
+            )
+        elif outcome == RESULT_QUERY_RUNNING_CONFLICT:
+            self._bindings.get_debug()(
+                f"Merchant Rules multibox result query deferred: follower={normalized_email} "
+                f"request_id={self.active_request_id} action_opcode={action_opcode} "
+                f"query_id={query_id} outcome={RESULT_QUERY_RUNNING_CONFLICT}"
+            )
+        else:
+            self._bindings.get_debug()(
+                f"Merchant Rules multibox result query failed: follower={normalized_email} "
+                f"request_id={self.active_request_id} action_opcode={action_opcode}"
+            )
+
     def advance(self) -> None:
         if self.active_action not in MULTIBOX_BATCH_ACTIONS:
             return
@@ -478,6 +692,7 @@ class MultiboxBatchSession:
             if elapsed_ms < timeout_ms:
                 continue
             self.running_accounts.pop(normalized_email, None)
+            self._clear_result_query_account(normalized_email)
             self._bindings.get_debug()(
                 f"Merchant Rules multibox timeout: action={self.active_action} follower={normalized_email} "
                 f"request_id={self.active_request_id}"
@@ -501,15 +716,19 @@ class MultiboxBatchSession:
             )
 
         if not is_execution_batch:
+            self._advance_result_query(current_time_ms, timeout_ms)
             return
         if self.active_execution_mode != EXECUTION_MODE_STAGGERED:
             self.next_dispatch_at_ms = 0
+            self._advance_result_query(current_time_ms, timeout_ms)
             return
         if not self.pending_accounts:
             self.next_dispatch_at_ms = 0
+            self._advance_result_query(current_time_ms, timeout_ms)
             return
         if current_time_ms >= self.next_dispatch_at_ms:
             self._dispatch_next_staggered_account(current_time_ms, self.active_command_opcode)
+        self._advance_result_query(current_time_ms, timeout_ms)
 
     def handle_result(
         self,
@@ -527,10 +746,24 @@ class MultiboxBatchSession:
         normalized_email = self._bindings.get_normalize_email()(sender_email)
         if not normalized_email:
             return False
-        if request_id and self.active_request_id and request_id != self.active_request_id:
+        incoming_request_id = str(request_id or "")
+        current_time_ms = int(self._bindings.wall_time() * 1000)
+
+        outstanding = self.result_query_outstanding
+        if outstanding is not None and incoming_request_id == outstanding.query_id:
+            if normalized_email == outstanding.normalized_email:
+                self.result_query_outstanding = None
+                self.result_query_last_email = normalized_email
+                self._bindings.get_debug()(
+                    f"Ignored Merchant Rules multibox query response from {normalized_email}: "
+                    f"request_id={incoming_request_id} opcode={int(opcode)}"
+                )
+            return False
+
+        if not self.active_request_id or not incoming_request_id or incoming_request_id != self.active_request_id:
             self._bindings.get_debug()(
                 f"Ignored Merchant Rules multibox result from {normalized_email}: "
-                f"request_id={request_id} current={self.active_request_id}"
+                f"request_id={incoming_request_id} current={self.active_request_id}"
             )
             return False
         if self.active_profile_generation is not None and int(self.active_profile_generation) != int(
@@ -538,12 +771,23 @@ class MultiboxBatchSession:
         ):
             self._bindings.get_debug()(
                 f"Ignored stale Merchant Rules multibox result from {normalized_email}: "
-                f"request_id={request_id} generation={self.active_profile_generation} "
+                f"request_id={incoming_request_id} generation={self.active_profile_generation} "
                 f"current_generation={self._bindings.read_generation()}"
             )
             return False
+        if normalized_email not in self.running_accounts:
+            self._bindings.get_debug()(
+                f"Ignored Merchant Rules multibox duplicate, late, or post-timeout result from "
+                f"{normalized_email}: request_id={incoming_request_id} opcode={int(opcode)}"
+            )
+            return False
+        if not self._result_opcode_matches_active_action(opcode):
+            self._bindings.get_debug()(
+                f"Ignored incompatible Merchant Rules multibox result from {normalized_email}: "
+                f"request_id={incoming_request_id} opcode={int(opcode)} action={self.active_action}"
+            )
+            return False
 
-        current_time_ms = int(self._bindings.wall_time() * 1000)
         if opcode == self._bindings.status_opcode():
             status_key = str(status_label or "").strip().lower()
             state = "running"
@@ -564,7 +808,7 @@ class MultiboxBatchSession:
             )
             self._bindings.get_debug()(
                 f"Accepted Merchant Rules multibox status from {normalized_email}: opcode={int(opcode)} "
-                f"request_id={request_id} status={status_label}"
+                f"request_id={incoming_request_id} status={status_label}"
             )
             return True
 
@@ -586,10 +830,11 @@ class MultiboxBatchSession:
         )
         self._bindings.get_debug()(
             f"Accepted Merchant Rules multibox result from {normalized_email}: opcode={int(opcode)} "
-            f"request_id={request_id} status={status_label} success={bool(success_flag)}"
+            f"request_id={incoming_request_id} status={status_label} success={bool(success_flag)}"
         )
         if normalized_email == self._bindings.get_normalize_email()(self.running_email):
             self.running_email = ""
             self.running_started_at_ms = 0
+        self._clear_result_query_account(normalized_email)
         self.running_accounts.pop(normalized_email, None)
         return True
