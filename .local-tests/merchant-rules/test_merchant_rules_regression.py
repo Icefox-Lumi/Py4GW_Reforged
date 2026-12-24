@@ -20265,6 +20265,8 @@ def _test_remote_request_scoped_merchant_stock_results_and_isolation(module) -> 
         execution_contexts.append(kwargs.get("execution_context"))
         widget.last_error = ""
         widget.preview_plan = module.PlanResult(supported_map=True)
+        widget.last_execution_summary = ""
+        widget.last_execution_invocation_status = "succeeded"
         if False:
             yield
 
@@ -34393,6 +34395,7 @@ def _test_advance_multibox_batch_handles_preview_and_execute_timeouts(module) ->
 
     execute_widget = _make_widget(module)
     execute_widget.multibox_active_action = "execute"
+    execute_widget.multibox_active_command_opcode = module.MERCHANT_RULES_OPCODE_EXECUTE
     execute_widget.multibox_active_request_id = "execute-req-3"
     execute_widget.multibox_active_execution_mode = module.MULTIBOX_EXECUTION_MODE_STAGGERED
     execute_widget.multibox_running_accounts = {"running@example.com": 0}
@@ -34537,22 +34540,37 @@ def _test_multibox_execution_mode_settings_and_ui(module) -> None:
         "Selecting Staggered should write the approved account-scoped Settings key.",
     )
 
-    captured_start: dict[str, object] = {}
+    captured_starts: list[dict[str, object]] = []
     widget._merchant_rules_lifecycle_block_reason = lambda: ""
     widget._merchant_rules_has_pending_or_active_work = lambda: False
     widget._get_selected_multibox_emails = lambda: ["follower@example.com"]
     widget._multibox_batch.start_batch = lambda action, opcode, selected, *, execution_mode: (
-        captured_start.update(
-            action=action,
-            opcode=opcode,
-            selected=list(selected),
-            execution_mode=execution_mode,
+        captured_starts.append(
+            {
+                "action": action,
+                "opcode": opcode,
+                "selected": list(selected),
+                "execution_mode": execution_mode,
+            }
         )
     )
-    widget._start_multibox_batch("execute", module.MERCHANT_RULES_OPCODE_EXECUTE)
+    action_opcodes = (
+        ("execute", module.MERCHANT_RULES_OPCODE_EXECUTE),
+        ("execute_here", module.MERCHANT_RULES_OPCODE_EXECUTE_HERE),
+        ("run_deposits", module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS),
+    )
+    for action, opcode in action_opcodes:
+        widget._start_multibox_batch(action, opcode)
     _expect(
-        captured_start.get("execution_mode") == module.MULTIBOX_EXECUTION_MODE_STAGGERED,
-        "Execute Selected must pass the selected account-scoped execution mode into the batch owner.",
+        len(captured_starts) == 3
+        and all(
+            captured.get("execution_mode") == module.MULTIBOX_EXECUTION_MODE_STAGGERED
+            for captured in captured_starts
+        )
+        and [(captured.get("action"), captured.get("opcode")) for captured in captured_starts]
+        == list(action_opcodes),
+        "All three execution actions must pass their exact action/opcode and the selected account-scoped "
+        "mode into the batch owner.",
     )
 
     load_widget = _make_widget(module)
@@ -34632,10 +34650,33 @@ def _test_multibox_execution_mode_settings_and_ui(module) -> None:
         "The execution-mode controls must be disabled while a Multibox batch is running.",
     )
     draw_source = ast.unparse(draw_function)
+    button_labels = [
+        str(node.args[0].value)
+        for node in ast.walk(draw_function)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "button"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+    ]
+    mode_help = module.HELPER_TOOLTIP_TEXTS["multibox_execution_mode"]
+    mode_help_text = f"{mode_help['short']} {mode_help['long']}"
     _expect(
         "one account at a time" not in draw_source
-        and "selected dispatch mode" in draw_source,
-        "Execute Selected help must describe the selected dispatch mode rather than sequential completion.",
+        and "selected dispatch mode" in draw_source
+        and {
+            "Travel + Execute Selected",
+            "Execute Here Selected",
+            "Run Deposits Now Selected",
+        }.issubset(button_labels)
+        and "Execute Selected" not in button_labels
+        and "Travel + Execute Selected and Execute Here Selected use this mode" in mode_help_text
+        and "Run Deposits Now Selected and Preview Selected always dispatch concurrently" in mode_help_text
+        and "Run Deposits Now Selected does not change the saved mode" in mode_help_text
+        and "always dispatches concurrently" in draw_source
+        and "does not change the saved execution mode" in draw_source,
+        "The Multibox tab must expose the renamed Travel + Execute action plus Execute Here and Run Deposits "
+        "actions with help that distinguishes mode-aware execution from concurrent deposits/preview.",
     )
 
 
@@ -34975,6 +35016,729 @@ def _test_multibox_staggered_dispatch_contract(module) -> None:
         )
     finally:
         module.time.time = original_time
+
+
+def _test_multibox_phase3_opcode_propagation(module) -> None:
+    from unittest.mock import patch
+
+    widget = _make_widget(module)
+    widget._get_multibox_active_email_map = lambda: {
+        "a@example.com": "a@example.com",
+        "b@example.com": "b@example.com",
+        "c@example.com": "c@example.com",
+    }
+    widget._shuffle_multibox_accounts = lambda accounts: list(reversed(accounts))
+    widget._get_multibox_dispatch_delay_ms = lambda: 1500
+    widget.destroy_include_protected_items = True
+    widget._is_destroy_auto_enabled = lambda: True
+
+    sent: list[tuple[str, str, int, tuple[float, float, float, float], tuple[str, str, str, str]]] = []
+
+    def send_message(
+        sender_email: str,
+        receiver_email: str,
+        command: int,
+        params: tuple[float, float, float, float],
+        extra_data: tuple[str, str, str, str],
+    ) -> int:
+        sent.append((sender_email, receiver_email, int(command), params, extra_data))
+        return len(sent) - 1
+
+    fake_shmem = types.SimpleNamespace(SendMessage=send_message)
+    now = [100.0]
+    action_cases = (
+        ("execute", module.MERCHANT_RULES_OPCODE_EXECUTE, ("1", "1")),
+        ("execute_here", module.MERCHANT_RULES_OPCODE_EXECUTE_HERE, ("1", "1")),
+        ("run_deposits", module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS, ("", "")),
+    )
+    selected = ["a@example.com", "b@example.com"]
+    with (
+        patch.object(module.Player, "GetAccountEmail", return_value="leader@example.com"),
+        patch.object(module.GLOBAL_CACHE, "ShMem", fake_shmem, create=True),
+        patch.object(module.time, "time", side_effect=lambda: now[0]),
+    ):
+        for mode in (
+            module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+            module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        ):
+            for action, opcode, expected_flags in action_cases:
+                sent.clear()
+                now[0] = 100.0
+                widget.multibox_execution_mode = mode
+                uses_selected_mode = action in ("execute", "execute_here")
+                effective_staggered = (
+                    uses_selected_mode
+                    and mode == module.MULTIBOX_EXECUTION_MODE_STAGGERED
+                )
+                widget._multibox_batch.start_batch(
+                    action,
+                    opcode,
+                    selected,
+                    execution_mode=mode,
+                )
+                if effective_staggered:
+                    _expect(
+                        len(sent) == 1 and sent[0][1] == "b@example.com" and sent[0][3][0] == float(opcode),
+                        f"{action} staggered dispatch must propagate its requested opcode on the first send.",
+                    )
+                    now[0] = 101.5
+                    widget._advance_multibox_batch()
+                else:
+                    _expect(
+                        len(sent) == 2
+                        and [entry[1] for entry in sent] == ["a@example.com", "b@example.com"],
+                        f"{action} must dispatch all selected accounts immediately in {mode}.",
+                    )
+                _expect(
+                    len(sent) == 2
+                    and [entry[1] for entry in sent]
+                    == (
+                        ["a@example.com", "b@example.com"]
+                        if not effective_staggered
+                        else ["b@example.com", "a@example.com"]
+                    ),
+                    f"{action} must send to every selected account exactly once in {mode}.",
+                )
+                _expect(
+                    all(
+                        entry[2] == int(module.SharedCommandType.MerchantRules)
+                        and entry[3][0] == float(opcode)
+                        and entry[3][1:] == (0.0, 0.0, 0.0)
+                        and entry[4][0] == widget.multibox_active_request_id
+                        and entry[4][2:] == expected_flags
+                        for entry in sent
+                    ),
+                    f"{action} {mode} sends must preserve SharedCommandType.MerchantRules and "
+                    f"propagate Params[0]={opcode}, "
+                    f"request id, and action-specific extras: sent={sent!r}",
+                )
+                _expect(
+                    widget.multibox_active_command_opcode == opcode
+                    and widget.multibox_active_execution_mode
+                    == (
+                        mode
+                        if uses_selected_mode
+                        else module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+                    )
+                    and widget.multibox_execution_mode == mode,
+                    f"{action} must retain opcode {opcode}, use the correct dispatch mode, and leave the "
+                    f"saved preference {mode} unchanged.",
+                )
+
+        for action, opcode in (
+            ("execute", module.MERCHANT_RULES_OPCODE_EXECUTE),
+            ("execute_here", module.MERCHANT_RULES_OPCODE_EXECUTE_HERE),
+        ):
+            widget._clear_multibox_batch_runtime()
+            sent.clear()
+            now[0] = 200.0
+            widget._multibox_batch.start_batch(
+                action,
+                opcode,
+                ["a@example.com", "b@example.com", "c@example.com"],
+                execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+            )
+            now[0] = 200.0 + (module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS / 1000.0)
+            widget._advance_multibox_batch()
+            timed_out_status = _get_multibox_status(widget, "c@example.com")
+            _expect(
+                timed_out_status is not None
+                and timed_out_status.state == "error"
+                and timed_out_status.status_label == "Timed Out"
+                and widget.multibox_pending_accounts == ["a@example.com"]
+                and "b@example.com" in widget.multibox_running_accounts
+                and sent[-1][3][0] == float(opcode),
+                f"{action} must retain the 180-second per-account timeout and continue staggered dispatch "
+                "after a timeout.",
+            )
+
+        widget._clear_multibox_batch_runtime()
+        sent.clear()
+        now[0] = 300.0
+        widget._multibox_batch.start_batch(
+            "run_deposits",
+            module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+            ["a@example.com", "b@example.com", "c@example.com"],
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        _expect(
+            len(sent) == 3
+            and [entry[1] for entry in sent]
+            == ["a@example.com", "b@example.com", "c@example.com"]
+            and widget.multibox_pending_accounts == []
+            and widget.multibox_next_dispatch_at_ms == 0
+            and set(widget.multibox_running_accounts) == set(selected + ["c@example.com"])
+            and widget.multibox_active_execution_mode == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE,
+            "Run Deposits must dispatch all selected accounts immediately even when Staggered is saved.",
+        )
+        now[0] = 300.0 + (module.MULTIBOX_EXECUTE_REMOTE_TIMEOUT_MS / 1000.0)
+        widget._advance_multibox_batch()
+        deposits_timeouts = [
+            _get_multibox_status(widget, email)
+            for email in ("a@example.com", "b@example.com", "c@example.com")
+        ]
+        _expect(
+            all(
+                status is not None
+                and status.state == "error"
+                and status.status_label == "Timed Out"
+                for status in deposits_timeouts
+            )
+            and len(sent) == 3
+            and widget.multibox_running_accounts == {}
+            and widget.multibox_pending_accounts == []
+            and widget.multibox_next_dispatch_at_ms == 0,
+            "Concurrent Run Deposits must retain the 180-second per-account timeout without inventing "
+            "pending staggered work.",
+        )
+
+        preference_widget = _make_widget(module)
+        preference_widget._get_multibox_active_email_map = lambda: {
+            "a@example.com": "a@example.com",
+            "b@example.com": "b@example.com",
+        }
+        preference_widget._merchant_rules_lifecycle_block_reason = lambda: ""
+        preference_widget._merchant_rules_has_pending_or_active_work = lambda: False
+        preference_widget._get_selected_multibox_emails = lambda: ["a@example.com", "b@example.com"]
+        preference_widget.multibox_execution_mode = module.MULTIBOX_EXECUTION_MODE_STAGGERED
+        preference_writes: list[object] = []
+        preference_widget._set_multibox_execution_mode = (
+            lambda value: preference_writes.append(value) or str(value)
+        )
+        sent.clear()
+        preference_widget._start_multibox_batch(
+            "run_deposits",
+            module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+        )
+        _expect(
+            len(sent) == 2
+            and preference_widget.multibox_active_execution_mode
+            == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+            and preference_widget.multibox_execution_mode
+            == module.MULTIBOX_EXECUTION_MODE_STAGGERED
+            and preference_writes == [],
+            "Starting Run Deposits through the widget must dispatch concurrently without changing or "
+            "persisting the saved Staggered mode.",
+        )
+
+        sent.clear()
+        widget._multibox_batch.start_batch(
+            "preview",
+            module.MERCHANT_RULES_OPCODE_PREVIEW,
+            selected,
+            execution_mode=module.MULTIBOX_EXECUTION_MODE_STAGGERED,
+        )
+        _expect(
+            len(sent) == 2
+            and all(entry[3][0] == float(module.MERCHANT_RULES_OPCODE_PREVIEW) for entry in sent)
+            and widget.multibox_active_execution_mode == module.MULTIBOX_EXECUTION_MODE_ALL_AT_ONCE
+            and not widget.multibox_pending_accounts,
+            "Preview must remain concurrent and continue using Params[0]=2 regardless of the execution mode.",
+        )
+        widget._clear_multibox_batch_runtime()
+        sent.clear()
+        widget._multibox_batch.start_batch(
+            "unsupported",
+            module.MERCHANT_RULES_OPCODE_EXECUTE,
+            selected,
+        )
+        _expect(
+            not sent and not widget._is_multibox_batch_running(),
+            "An unsupported batch action must fail closed instead of falling back to Travel + Execute.",
+        )
+
+
+def _test_multibox_phase3_remote_action_routing_and_safety(module) -> None:
+    def message(
+        opcode: int,
+        request_id: str,
+        *,
+        include_protected: str = "0",
+        instant_destroy: str = "0",
+    ):
+        return types.SimpleNamespace(
+            SenderEmail="leader@example.com",
+            ReceiverEmail="follower@example.com",
+            Params=(float(opcode), 0.0, 0.0, 0.0),
+            ExtraData=(request_id, "", include_protected, instant_destroy),
+        )
+
+    def prepare():
+        widget = _prime_initialized_widget(module, _make_widget(module))
+        events: list[str] = []
+        sent_results: list[dict[str, object]] = []
+        widget._snapshot_multibox_hero_ai_options = lambda _email: events.append("snapshot") or None
+        widget._disable_multibox_hero_ai_options = lambda _email: events.append("disable")
+        widget._restore_multibox_hero_ai_options = lambda _email, _snapshot: events.append("restore")
+        widget._send_multibox_status_message = lambda *_args, **_kwargs: True
+        widget._send_multibox_result_message = (
+            lambda _receiver_email, **kwargs: sent_results.append(dict(kwargs)) or True
+        )
+        return widget, events, sent_results
+
+    def successful_execute_result(summary: str):
+        return module.PlanResult(
+            supported_map=True,
+            entries=[
+                module.ExecutionPlanEntry(
+                    action_type="sell",
+                    merchant_type=module.MERCHANT_TYPE_MERCHANT,
+                    label="Regression item",
+                    quantity=1,
+                    state=module.PLAN_STATE_WILL_EXECUTE,
+                )
+            ],
+            has_actions=True,
+        )
+
+    for opcode, expected_flags in (
+        (module.MERCHANT_RULES_OPCODE_EXECUTE, (True, True)),
+        (module.MERCHANT_RULES_OPCODE_EXECUTE_HERE, (True, False)),
+    ):
+        widget, events, sent_results = prepare()
+        widget.destroy_include_protected_items = False
+        widget.destroy_instant_enabled = False
+        execute_calls: list[tuple[dict[str, object], tuple[bool, bool]]] = []
+
+        def execute_stub(**kwargs: object):
+            execute_calls.append(
+                (
+                    dict(kwargs),
+                    (
+                        bool(widget.destroy_include_protected_items),
+                        bool(widget.destroy_instant_enabled),
+                    ),
+                )
+            )
+            widget.preview_plan = successful_execute_result("forged")
+            widget.last_execution_summary = "Remote action completed."
+            widget.status_message = (
+                "Execute Here finished."
+                if opcode == module.MERCHANT_RULES_OPCODE_EXECUTE_HERE
+                else "Travel + Execute finished."
+            )
+            widget.last_execution_invocation_status = "succeeded"
+            if False:
+                yield None
+
+        widget._execute_now = execute_stub
+        payload = message(
+            opcode,
+            f"routing-{opcode}",
+            include_protected="1",
+            instant_destroy="1" if opcode == module.MERCHANT_RULES_OPCODE_EXECUTE else "0",
+        )
+        _drain_generator_return(widget.handle_shared_multibox_message(payload))
+
+        _expect(
+            len(execute_calls) == 1 and execute_calls[0][1] == expected_flags,
+            f"Opcode {opcode} must apply its request-scoped Destroy Safety flags only during execution: "
+            f"calls={execute_calls!r}",
+        )
+        if opcode == module.MERCHANT_RULES_OPCODE_EXECUTE:
+            _expect(
+                "execution_context" in execute_calls[0][0] and "local_only" not in execute_calls[0][0],
+                "Travel + Execute must retain its existing execution_context path.",
+            )
+        else:
+            _expect(
+                execute_calls[0][0].get("local_only") is True and "execution_context" not in execute_calls[0][0],
+                "Execute Here must call _execute_now(local_only=True) without entering request-scoped "
+                "Travel + Execute handling.",
+            )
+        _expect(
+            not widget.destroy_include_protected_items
+            and not widget.destroy_instant_enabled
+            and events == ["snapshot", "disable", "restore"],
+            f"Opcode {opcode} must restore follower Destroy Safety state and HeroAI after execution: "
+            f"flags={(widget.destroy_include_protected_items, widget.destroy_instant_enabled)!r}, events={events!r}",
+        )
+        _expect(
+            sent_results
+            and sent_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+            and sent_results[-1]["success_flag"] is True
+            and sent_results[-1]["summary"] == "Remote action completed.",
+            f"Opcode {opcode} must return the successful invocation's correlated execute result.",
+        )
+
+    widget, events, sent_results = prepare()
+    widget.destroy_include_protected_items = False
+    widget.destroy_instant_enabled = False
+    widget.preview_ready = False
+    cleanup_calls: list[tuple[dict[str, object], tuple[bool, bool], bool]] = []
+    unexpected_execute_calls: list[object] = []
+
+    def cleanup_stub(**kwargs: object):
+        cleanup_calls.append(
+            (
+                dict(kwargs),
+                (
+                    bool(widget.destroy_include_protected_items),
+                    bool(widget.destroy_instant_enabled),
+                ),
+                bool(widget.preview_ready),
+            )
+        )
+        widget.last_cleanup_summary = "Xunlai Deposits: 2/2 items."
+        widget.status_message = widget.last_cleanup_summary
+        widget.last_cleanup_invocation_status = "succeeded"
+        if False:
+            yield None
+
+    def unexpected_execute(**_kwargs: object):
+        unexpected_execute_calls.append(_kwargs)
+        if False:
+            yield None
+
+    widget._execute_cleanup_now = cleanup_stub
+    widget._execute_now = unexpected_execute
+    _drain_generator_return(
+        widget.handle_shared_multibox_message(
+            message(
+                module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+                "cleanup-routing",
+                include_protected="1",
+                instant_destroy="1",
+            )
+        )
+    )
+    _expect(
+        cleanup_calls
+        == [
+            (
+                {"auto_triggered": False},
+                (False, False),
+                False,
+            )
+        ]
+        and not unexpected_execute_calls,
+        "Remote Run Deposits must call only _execute_cleanup_now(auto_triggered=False), remain independent of preview, "
+        f"and ignore incoming Destroy Safety flags: calls={cleanup_calls!r}, execute={unexpected_execute_calls!r}",
+    )
+    _expect(
+        not widget.destroy_include_protected_items
+        and not widget.destroy_instant_enabled
+        and events == ["snapshot", "disable", "restore"],
+        "Remote Run Deposits must temporarily disable and restore HeroAI without mutating or applying "
+        "Destroy Safety flags.",
+    )
+    _expect(
+        sent_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+        and sent_results[-1]["status_label"] == "Executed"
+        and sent_results[-1]["summary"] == "Xunlai Deposits: 2/2 items.",
+        "Remote Run Deposits must use the cleanup invocation's result rather than preview-plan counts.",
+    )
+
+    unknown_widget, unknown_events, unknown_results = prepare()
+    forbidden_calls: list[str] = []
+
+    def forbidden_execute(**_kwargs: object):
+        forbidden_calls.append("execute")
+        if False:
+            yield None
+        raise AssertionError("Unknown opcode must not execute.")
+
+    def forbidden_cleanup(**_kwargs: object):
+        forbidden_calls.append("cleanup")
+        if False:
+            yield None
+        raise AssertionError("Unknown opcode must not clean up.")
+
+    unknown_widget._execute_now = forbidden_execute
+    unknown_widget._execute_cleanup_now = forbidden_cleanup
+    _drain_generator_return(unknown_widget.handle_shared_multibox_message(message(6, "unsupported-opcode")))
+    _expect(
+        not forbidden_calls
+        and not unknown_events
+        and unknown_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+        and unknown_results[-1]["status_label"] == "Unknown Opcode",
+        "An unsupported widget-local opcode must fail closed without executing, cleaning up, or changing HeroAI.",
+    )
+
+    lock_widget = _make_widget(module)
+    _expect(
+        all(
+            lock_widget._multibox_message_requires_merchant_lock(message(opcode, "lock"))
+            for opcode in module.MERCHANT_RULES_EXECUTION_OPCODES
+        )
+        and not lock_widget._multibox_message_requires_merchant_lock(
+            message(module.MERCHANT_RULES_OPCODE_PREVIEW, "lock-preview")
+        )
+        and not lock_widget._multibox_message_requires_merchant_lock(message(6, "lock-unknown")),
+        "The existing Merchant Rules lock must cover all three execution opcodes and reject preview/unknown opcodes.",
+    )
+
+    for opcode in (
+        module.MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+        module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+    ):
+        tracking_widget = _prime_initialized_widget(module, _make_widget(module))
+
+        def tracked_work():
+            yield "tracked"
+
+        tracked = tracking_widget.track_merchant_rules_remote_dispatch(
+            message(opcode, f"tracked-{opcode}"),
+            tracked_work(),
+        )
+        _expect(
+            tracking_widget.merchant_rules_remote_dispatch_count == 1 and tracked is not None,
+            f"Opcode {opcode} must acquire remote-dispatch ownership before its first tick.",
+        )
+        _drain_generator_return(tracked)
+        _expect(
+            tracking_widget.merchant_rules_remote_dispatch_count == 0,
+            f"Opcode {opcode} must release remote-dispatch ownership when finished.",
+        )
+
+    failure_widget, failure_events, failure_results = prepare()
+
+    def failing_cleanup(**_kwargs: object):
+        if False:
+            yield None
+        raise RuntimeError("cleanup handler failure")
+
+    failure_widget._execute_cleanup_now = failing_cleanup
+    _drain_generator_return(
+        failure_widget.handle_shared_multibox_message(
+            message(module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS, "cleanup-failure")
+        )
+    )
+    _expect(
+        failure_events == ["snapshot", "disable", "restore"]
+        and failure_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+        and "cleanup handler failure" in str(failure_results[-1]["detail"])
+        and not failure_widget.destroy_include_protected_items
+        and not failure_widget.destroy_instant_enabled,
+        "Remote Run Deposits must restore HeroAI and leave Destroy Safety untouched even when cleanup raises.",
+    )
+
+
+def _test_multibox_phase3_invocation_results_are_isolated(module) -> None:
+    def message(opcode: int, request_id: str):
+        return types.SimpleNamespace(
+            SenderEmail="leader@example.com",
+            ReceiverEmail="follower@example.com",
+            Params=(float(opcode), 0.0, 0.0, 0.0),
+            ExtraData=(request_id, "", "0", "0"),
+        )
+
+    def prepare():
+        widget = _prime_initialized_widget(module, _make_widget(module))
+        widget._snapshot_multibox_hero_ai_options = lambda _email: None
+        widget._disable_multibox_hero_ai_options = lambda _email: None
+        widget._restore_multibox_hero_ai_options = lambda _email, _snapshot: None
+        widget._send_multibox_status_message = lambda *_args, **_kwargs: True
+        results: list[dict[str, object]] = []
+        widget._send_multibox_result_message = lambda _receiver_email, **kwargs: results.append(dict(kwargs)) or True
+        return widget, results
+
+    def lifecycle_failure(*_args: object, **_kwargs: object):
+        if False:
+            yield None
+        return None
+
+    prior_plan = module.PlanResult(
+        supported_map=True,
+        entries=[
+            module.ExecutionPlanEntry(
+                action_type="sell",
+                merchant_type=module.MERCHANT_TYPE_MERCHANT,
+                label="Prior success",
+                quantity=1,
+                state=module.PLAN_STATE_WILL_EXECUTE,
+            )
+        ],
+        has_actions=True,
+    )
+
+    execute_widget, execute_results = prepare()
+
+    def prior_execute_success(**_kwargs: object):
+        execute_widget.preview_plan = prior_plan
+        execute_widget.last_error = ""
+        execute_widget.last_execution_summary = "Previous execute success must not leak."
+        execute_widget.status_message = "Travel + Execute finished."
+        execute_widget.last_execution_invocation_status = "succeeded"
+        if False:
+            yield None
+
+    execute_widget._execute_now = prior_execute_success
+    _drain_generator_return(
+        execute_widget.handle_shared_multibox_message(message(module.MERCHANT_RULES_OPCODE_EXECUTE, "execute-success"))
+    )
+    _expect(
+        execute_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+        and execute_results[-1]["status_label"] == "Executed",
+        "The positive control request must first report a real successful execute result.",
+    )
+    execute_widget._execute_now = types.MethodType(type(execute_widget)._execute_now, execute_widget)
+    execute_widget._wait_for_merchant_rules_lifecycle = lifecycle_failure
+    _drain_generator_return(
+        execute_widget.handle_shared_multibox_message(message(module.MERCHANT_RULES_OPCODE_EXECUTE, "execute-rejected"))
+    )
+    execute_rejection = execute_results[-1]
+    _expect(
+        execute_rejection["opcode"] == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+        and execute_rejection["status_label"] == "Execute Failed"
+        and "Execution stopped because the current map was not ready." in str(execute_rejection["detail"])
+        and "Previous execute success" not in str(execute_rejection["summary"])
+        and execute_widget.last_execution_invocation_status == "failed"
+        and not execute_widget.last_execution_summary,
+        "A lifecycle-rejected execute request must not reuse the preceding success summary, counts, or result: "
+        f"result={execute_rejection!r}, status={execute_widget.last_execution_invocation_status!r}, "
+        f"summary={execute_widget.last_execution_summary!r}",
+    )
+
+    cleanup_widget, cleanup_results = prepare()
+
+    def prior_cleanup_success(**_kwargs: object):
+        cleanup_widget.last_error = ""
+        cleanup_widget.last_cleanup_summary = "Previous cleanup success must not leak."
+        cleanup_widget.status_message = cleanup_widget.last_cleanup_summary
+        cleanup_widget.last_cleanup_invocation_status = "succeeded"
+        if False:
+            yield None
+
+    cleanup_widget._execute_cleanup_now = prior_cleanup_success
+    _drain_generator_return(
+        cleanup_widget.handle_shared_multibox_message(
+            message(module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS, "cleanup-success")
+        )
+    )
+    _expect(
+        cleanup_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+        and cleanup_results[-1]["status_label"] == "Executed",
+        "The positive control cleanup request must first report a successful cleanup result.",
+    )
+    cleanup_widget._execute_cleanup_now = types.MethodType(
+        type(cleanup_widget)._execute_cleanup_now,
+        cleanup_widget,
+    )
+    cleanup_widget._wait_for_merchant_rules_lifecycle = lifecycle_failure
+    _drain_generator_return(
+        cleanup_widget.handle_shared_multibox_message(
+            message(module.MERCHANT_RULES_OPCODE_RUN_DEPOSITS, "cleanup-rejected")
+        )
+    )
+    cleanup_rejection = cleanup_results[-1]
+    _expect(
+        cleanup_rejection["opcode"] == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+        and cleanup_rejection["status_label"] == "Deposits Failed"
+        and "Xunlai Deposits stopped because the current map or service was not ready."
+        in str(cleanup_rejection["detail"])
+        and "Previous cleanup success" not in str(cleanup_rejection["summary"])
+        and cleanup_widget.last_cleanup_invocation_status == "failed"
+        and not cleanup_widget.last_cleanup_summary,
+        "A lifecycle-rejected cleanup request must not report the previous cleanup success or an empty success: "
+        f"result={cleanup_rejection!r}, status={cleanup_widget.last_cleanup_invocation_status!r}, "
+        f"summary={cleanup_widget.last_cleanup_summary!r}",
+    )
+
+
+def _test_multibox_phase3_cleanup_preview_and_restoration(module) -> None:
+    def lifecycle_ready(*_args: object, **_kwargs: object):
+        if False:
+            yield None
+        return 1
+
+    widget = _prime_initialized_widget(module, _make_widget(module))
+    widget._wait_for_merchant_rules_lifecycle = lifecycle_ready
+    widget._clear_merchant_execution_feedback = lambda: None
+    widget._invalidate_supported_context_cache = lambda: None
+    widget._consume_storage_phase_feedback = lambda: ""
+    widget._debug_log = lambda *_args, **_kwargs: None
+
+    preview_plan = module.PlanResult(supported_map=True, has_actions=True)
+    widget.preview_plan = preview_plan
+    widget.preview_ready = True
+    built_cleanup_only: list[bool] = []
+
+    def no_action_plan(**kwargs: object):
+        built_cleanup_only.append(bool(kwargs.get("cleanup_only")))
+        return module.PlanResult(supported_map=True, cleanup_transfers=[])
+
+    widget._build_plan = no_action_plan
+
+    def unexpected_inventory_pause() -> object:
+        raise AssertionError("A no-op cleanup must not pause Inventory Plus.")
+
+    widget._pause_inventory_plus = unexpected_inventory_pause
+    _drain_generator_return(widget._execute_cleanup_now(auto_triggered=False))
+    _expect(
+        widget.preview_ready
+        and widget.preview_plan is preview_plan
+        and widget.last_cleanup_invocation_status == "no_actions"
+        and widget.last_cleanup_summary == "Xunlai Deposits found nothing to move."
+        and built_cleanup_only == [True],
+        "A no-op Run Deposits invocation must build a cleanup-only plan and leave the prepared preview untouched: "
+        f"ready={widget.preview_ready!r}, status={widget.last_cleanup_invocation_status!r}, "
+        f"summary={widget.last_cleanup_summary!r}, builds={built_cleanup_only!r}",
+    )
+
+    preview_plan = module.PlanResult(supported_map=True, has_actions=True)
+    widget.preview_plan = preview_plan
+    widget.preview_ready = True
+    dirty_reasons: list[str] = []
+    widget._build_plan = lambda **_kwargs: module.PlanResult(
+        supported_map=True,
+        cleanup_transfers=[types.SimpleNamespace(quantity=2)],
+    )
+    widget._is_storage_open = lambda: True
+    widget._pause_inventory_plus = lambda: None
+
+    def successful_transfers(_transfers: object, *, phase_label: str):
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label=phase_label,
+            measure_label="items",
+            attempted=1,
+            completed=1,
+            dispatched=1,
+        )
+
+    widget._execute_storage_transfers = successful_transfers
+    widget._mark_preview_dirty = lambda message="": (
+        dirty_reasons.append(str(message)) or setattr(widget, "preview_ready", False)
+    )
+    _drain_generator_return(widget._execute_cleanup_now(auto_triggered=False))
+    _expect(
+        not widget.preview_ready
+        and dirty_reasons == [""]
+        and widget.last_cleanup_invocation_status == "succeeded"
+        and widget.last_cleanup_summary == "Xunlai Deposits: 1/1 items.",
+        "An inventory-changing deposit must preserve its completion summary and invalidate the prepared preview: "
+        f"ready={widget.preview_ready!r}, dirty={dirty_reasons!r}, status={widget.last_cleanup_invocation_status!r}, "
+        f"summary={widget.last_cleanup_summary!r}",
+    )
+
+    resume_calls: list[str] = []
+
+    class PausedInventory:
+        def resume(self) -> bool:
+            resume_calls.append("resume")
+            return True
+
+    widget._pause_inventory_plus = lambda: PausedInventory()
+
+    def failing_transfers(_transfers: object, *, phase_label: str):
+        if False:
+            yield None
+        raise RuntimeError(f"{phase_label} regression failure")
+
+    widget._execute_storage_transfers = failing_transfers
+    _drain_generator_return(widget._execute_cleanup_now(auto_triggered=False))
+    _expect(
+        resume_calls == ["resume"]
+        and not widget.auto_cleanup_running
+        and widget.last_cleanup_invocation_status == "failed"
+        and "regression failure" in widget.last_error
+        and widget.last_cleanup_summary == "Xunlai Deposits failed. See the console log for details.",
+        "Run Deposits must restore Inventory Plus and report a failed invocation even when storage transfers raise: "
+        f"resume={resume_calls!r}, running={widget.auto_cleanup_running!r}, "
+        f"status={widget.last_cleanup_invocation_status!r}, error={widget.last_error!r}",
+    )
 
 
 def _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root: Path) -> None:
@@ -44829,6 +45593,7 @@ def _requirement_policy_authorization_observations(module: types.ModuleType) -> 
 
             def execute_request(**_kwargs: object) -> Generator[None, None, None]:
                 build_request_plan()
+                widget.last_execution_invocation_status = "succeeded"
                 if False:
                     yield None
 
@@ -99068,8 +99833,28 @@ def main() -> int:
                 lambda: _test_multibox_staggered_dispatch_contract(module),
             ),
             (
+                "multibox_phase3_opcode_propagation",
+                lambda: _test_multibox_phase3_opcode_propagation(module),
+            ),
+            (
+                "multibox_phase3_remote_action_routing_and_safety",
+                lambda: _test_multibox_phase3_remote_action_routing_and_safety(module),
+            ),
+            (
+                "multibox_phase3_invocation_results_are_isolated",
+                lambda: _test_multibox_phase3_invocation_results_are_isolated(module),
+            ),
+            (
+                "multibox_phase3_cleanup_preview_and_restoration",
+                lambda: _test_multibox_phase3_cleanup_preview_and_restoration(module),
+            ),
+            (
                 "merchant_rules_mr01_phase2_source_inverse",
                 lambda: _test_merchant_rules_mr01_phase2_source_inverse(module),
+            ),
+            (
+                "merchant_rules_mr01_phase3_source_inverse",
+                lambda: _test_merchant_rules_mr01_phase3_source_inverse(module),
             ),
             ("multibox_sync_preserves_follower_window_geometry_on_disk", lambda: _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root)),
             ("reload_profile_from_disk_ignores_obsolete_window_geometry", lambda: _test_reload_profile_from_disk_ignores_obsolete_window_geometry(module, temp_root)),
@@ -113791,6 +114576,7 @@ def _mr01_phase2_source_inverse(key: str, raw: bytes) -> bytes:
 
     if key not in {"multibox_batch", "widget", "harness"}:
         return raw
+    raw = _mr01_phase3_source_inverse(key, raw)
     data = raw
     if key == "widget":
         old_docstring = (
@@ -113906,6 +114692,206 @@ def _test_merchant_rules_mr01_phase2_source_inverse(_module: types.ModuleType) -
         _expect(
             _mr01_phase1_source_inverse(key, recovered) == recovered,
             f"MR-01 Phase 1 inverse must remain idempotent after Phase 2 recovery for {key}",
+        )
+
+
+# MR-01-PHASE-3-LINEAGE-BEGIN
+_MR01_PHASE_3_SOURCE_PAYLOAD = (
+    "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"
+)
+_MR01_PHASE_3_LINEAGE_START = b"# MR-01-PHASE-3-LINEAGE-BEGIN\r\n"
+_MR01_PHASE_3_LINEAGE_END = b"# MR-01-PHASE-3-LINEAGE-END\r\n"
+
+
+def _mr01_phase3_source_inverse(key: str, raw: bytes) -> bytes:
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    if key not in {"multibox_batch", "widget", "harness"}:
+        return raw
+    data = raw
+    if key == "harness":
+        start = data.find(_MR01_PHASE_3_LINEAGE_START)
+        end = data.find(
+            _MR01_PHASE_3_LINEAGE_END,
+            start + len(_MR01_PHASE_3_LINEAGE_START) if start >= 0 else 0,
+        )
+        if start >= 0 and end >= 0:
+            data = data[:start] + data[end + len(_MR01_PHASE_3_LINEAGE_END) :]
+    recipes = loads(decompress(b64decode(_MR01_PHASE_3_SOURCE_PAYLOAD.encode("ascii"))))
+    recipe = recipes[key]
+    if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+        return raw
+    for start, end, digest, old_base64 in reversed(recipe["spans"]):
+        _expect(
+            sha256(data[start:end]).hexdigest() == digest,
+            f"MR-01 Phase 3 source inverse span: {key}",
+        )
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        f"MR-01 Phase 3 source inverse must recover the exact committed Phase 2 bytes for {key}",
+    )
+    return data
+
+
+# MR-01-PHASE-3-LINEAGE-END
+
+
+def _test_merchant_rules_mr01_phase3_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    phase2_expected = {
+        "multibox_batch": (
+            21189,
+            "4bb354ddde937b44539a51beb4d90386762189fc8b7d3d8ec21f1f17acad79fc",
+        ),
+        "widget": (
+            1716221,
+            "001575c2e15ba4da45b5e3580856bbe9bae657a838f626b8113129ac810b3f07",
+        ),
+        "harness": (
+            5366374,
+            "6b2b65262a05f583f73e6201f740202341b6c642b84b49abc9837cb343966b8d",
+        ),
+    }
+    phase1_expected = {
+        "widget": (
+            1710228,
+            "4121458030ddc20b78d69f0a2105facb5b42a023318c426e689273292989f85b",
+        ),
+        "harness": (
+            5316157,
+            "e4decdffda641d819a9a5fe11c26d0fe7b8c7044cb02f1c7c6fa9a1e50f12b66",
+        ),
+    }
+    paths = {
+        "multibox_batch": REPO_ROOT / "Sources" / "icefox" / "MerchantRules" / "multibox_batch.py",
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr01_phase3_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == phase2_expected[key],
+            f"MR-01 Phase 3 source inverse must recover the exact committed Phase 2 bytes for {key}",
+        )
+        _expect(
+            _mr01_phase3_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 3 source inverse must be idempotent for {key}",
+        )
+        _expect(
+            _mr01_phase2_source_inverse(key, raw) == _mr01_phase2_source_inverse(key, recovered),
+            f"MR-01 Phase 2 inverse must compose through Phase 3 for {key}",
+        )
+
+    for key, expected_identity in phase1_expected.items():
+        raw = paths[key].read_bytes()
+        recovered = _mr01_phase1_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == expected_identity,
+            f"MR-01 Phase 1 inverse must compose through Phases 2 and 3 for {key}",
+        )
+        _expect(
+            _mr01_phase1_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 1 inverse must remain idempotent after Phase 3 recovery for {key}",
         )
 
 

@@ -1327,6 +1327,13 @@ STOCK_KEY_IDENTIFIER_PREFIX = _planning.STOCK_KEY_IDENTIFIER_PREFIX
 MERCHANT_RULES_OPCODE_RELOAD_PROFILE = 1
 MERCHANT_RULES_OPCODE_PREVIEW = 2
 MERCHANT_RULES_OPCODE_EXECUTE = 3
+MERCHANT_RULES_OPCODE_EXECUTE_HERE = 4
+MERCHANT_RULES_OPCODE_RUN_DEPOSITS = 5
+MERCHANT_RULES_EXECUTION_OPCODES = (
+    MERCHANT_RULES_OPCODE_EXECUTE,
+    MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+    MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+)
 MERCHANT_RULES_OPCODE_STATUS_RESULT = 100
 MERCHANT_RULES_OPCODE_PREVIEW_RESULT = 101
 MERCHANT_RULES_OPCODE_EXECUTE_RESULT = 102
@@ -1459,17 +1466,19 @@ HELPER_TOOLTIP_TEXTS: dict[str, dict[str, str]] = {
         ),
     },
     "workspace_multibox": {
-        "short": "Sync rules, preview, and execute on selected follower accounts.",
+        "short": "Sync rules, preview, and run selected actions on follower accounts.",
         "long": (
             "Select active follower accounts here. The current account is handled from the other workspaces."
         ),
     },
     "multibox_execution_mode": {
-        "short": "Choose how Execute Selected dispatches accounts.",
+        "short": "Choose how Travel + Execute Selected and Execute Here Selected dispatch accounts.",
         "long": (
             "All at once sends to every selected account immediately. Staggered (1-3 sec) shuffles the "
             "selected accounts once, starts the first immediately, then starts the next account every "
-            "1-3 seconds while earlier accounts may still be running."
+            "1-3 seconds while earlier accounts may still be running. Travel + Execute Selected and "
+            "Execute Here Selected use this mode. Run Deposits Now Selected and Preview Selected always "
+            "dispatch concurrently; Run Deposits Now Selected does not change the saved mode."
         ),
     },
     "workspace_rules_buy": {
@@ -6396,6 +6405,14 @@ class MerchantRulesWidget:
         self._multibox_batch.active_action = value
 
     @property
+    def multibox_active_command_opcode(self) -> int:
+        return self._multibox_batch.active_command_opcode
+
+    @multibox_active_command_opcode.setter
+    def multibox_active_command_opcode(self, value: int) -> None:
+        self._multibox_batch.active_command_opcode = int(value)
+
+    @property
     def multibox_active_profile_generation(self) -> int | None:
         return self._multibox_batch.active_profile_generation
 
@@ -6683,6 +6700,8 @@ class MerchantRulesWidget:
         self.last_instant_destroy_summary = ""
         self.last_salvage_summary = ""
         self.last_cleanup_summary = ""
+        self.last_execution_invocation_status = "idle"
+        self.last_cleanup_invocation_status = "idle"
         self.debug_logging = False
         self.helper_tooltips_enabled = HELPER_TOOLTIPS_ENABLED_DEFAULT
         self.storage_scan_running = False
@@ -11045,7 +11064,12 @@ class MerchantRulesWidget:
             return self._owned_work_session.track_reload(
                 generator, generation, lambda: self._release_staged_multibox_profile_reload(request_key)
             )
-        if opcode not in (MERCHANT_RULES_OPCODE_PREVIEW, MERCHANT_RULES_OPCODE_EXECUTE):
+        if opcode not in (
+            MERCHANT_RULES_OPCODE_PREVIEW,
+            MERCHANT_RULES_OPCODE_EXECUTE,
+            MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+            MERCHANT_RULES_OPCODE_RUN_DEPOSITS,
+        ):
             return generator
         if not self.initialized:
             self._ensure_initialized()
@@ -11670,6 +11694,8 @@ class MerchantRulesWidget:
         self.last_salvage_summary = ""
         self.last_manual_vendor_summary = ""
         self.last_gold_balance_summary = ""
+        self.last_execution_invocation_status = "idle"
+        self.last_cleanup_invocation_status = "idle"
         self.last_gold_balance_status = GOLD_BALANCE_STATUS_DISABLED
         self.destroy_instant_enabled = False
         self.destroy_include_protected_items = False
@@ -21998,14 +22024,16 @@ class MerchantRulesWidget:
         *,
         execution_context: MerchantRulesExecutionContext | None = None,
     ):
-        lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
-        if lifecycle_generation is None:
-            self.status_message = "Travel + Execute stopped because the current map was not ready."
-            return
-        self.execution_running = True
         self.last_error = ""
         self.last_execution_summary = ""
         self.last_cleanup_summary = ""
+        self.last_execution_invocation_status = "running"
+        lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
+        if lifecycle_generation is None:
+            self.status_message = "Travel + Execute stopped because the current map was not ready."
+            self.last_execution_invocation_status = "failed"
+            return
+        self.execution_running = True
         self.last_execution_phase_durations_ms = {}
         self._clear_merchant_execution_feedback()
         self._clear_preview_inventory_diff()
@@ -22033,6 +22061,7 @@ class MerchantRulesWidget:
                 travel_ok = yield from self._travel_to_target_outpost_with_lifecycle(EMBARK_BEACH_MAP_ID)
                 if not travel_ok:
                     self.status_message = f"Failed to travel to {embark_name}."
+                    self.last_execution_invocation_status = "failed"
                     self._debug_log(f"Multi-stop execution aborted: failed to travel to {embark_name} ({EMBARK_BEACH_MAP_ID}).")
                     return
                 self._invalidate_supported_context_cache()
@@ -22102,6 +22131,7 @@ class MerchantRulesWidget:
                     travel_ok = yield from self._travel_to_target_outpost_with_lifecycle(destination_outpost_id)
                     if not travel_ok:
                         self.status_message = f"Failed to travel to {destination_name}."
+                        self.last_execution_invocation_status = "failed"
                         if phase_summaries:
                             self.last_execution_summary = " ".join(summary for summary in phase_summaries if summary).strip()
                         self._debug_log(
@@ -22118,6 +22148,7 @@ class MerchantRulesWidget:
                     execution_context=execution_context,
                 )
                 if self.last_error:
+                    self.last_execution_invocation_status = "failed"
                     if phase_summaries:
                         combined_summary = " ".join(
                             summary
@@ -22128,6 +22159,7 @@ class MerchantRulesWidget:
                             self.last_execution_summary = combined_summary
                     return
                 if not self.execution_completed_successfully:
+                    self.last_execution_invocation_status = "failed"
                     if phase_summaries:
                         self.last_execution_summary = " ".join(
                             summary for summary in [*phase_summaries, self.last_execution_summary] if summary
@@ -22147,9 +22179,11 @@ class MerchantRulesWidget:
             self.preview_ready = False
             route_completed_successfully = True
             self.execution_completed_successfully = True
+            self.last_execution_invocation_status = "succeeded"
             self._debug_log(self.last_execution_summary)
         except Exception as exc:
             self.last_error = f"{exc}"
+            self.last_execution_invocation_status = "failed"
             self.status_message = "Execution failed. See the console log for details."
             ConsoleLog(MODULE_NAME, f"Execution error: {exc}", Console.MessageType.Error)
             ConsoleLog(MODULE_NAME, traceback.format_exc(), Console.MessageType.Error)
@@ -22190,9 +22224,14 @@ class MerchantRulesWidget:
         storage, sale, buy, and craft work remains bounded by the approved plan.
         """
 
+        self.last_error = ""
+        self.last_execution_summary = ""
+        self.last_cleanup_summary = ""
+        self.last_execution_invocation_status = "running"
         lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle()
         if lifecycle_generation is None:
             self.status_message = "Execution stopped because the current map was not ready."
+            self.last_execution_invocation_status = "failed"
             return
 
         owned_reservation_scope = self._begin_execute_reservation_scope()
@@ -22214,9 +22253,6 @@ class MerchantRulesWidget:
             return
 
         self.execution_running = True
-        self.last_error = ""
-        self.last_execution_summary = ""
-        self.last_cleanup_summary = ""
         self.last_execution_phase_durations_ms = {}
         self._clear_preview_inventory_diff()
         paused_inventory_plus = None
@@ -22408,6 +22444,7 @@ class MerchantRulesWidget:
             self.last_execution_summary = " ".join(summary for summary in phase_summaries if summary).strip()
             self.status_message = stop_message
             self.preview_ready = False
+            self.last_execution_invocation_status = "failed"
             self._debug_log(self.last_execution_summary)
 
         def refresh_execution_plan(label: str) -> None:
@@ -22460,6 +22497,7 @@ class MerchantRulesWidget:
                 travel_ok = yield from self._travel_to_target_outpost_with_lifecycle(plan.travel_to_outpost_id)
                 if not travel_ok:
                     self.status_message = f"Failed to travel to {plan.travel_to_outpost_name}."
+                    self.last_execution_invocation_status = "failed"
                     self._debug_log(
                         f"Execution aborted: failed to travel to {plan.travel_to_outpost_name} ({plan.travel_to_outpost_id})."
                     )
@@ -22591,6 +22629,7 @@ class MerchantRulesWidget:
                 if identify_outcome.timeout_failures > 0:
                     self.last_execution_summary = " ".join(summary for summary in phase_summaries if summary).strip()
                     self.status_message = "Identify before Execute did not finish safely; merchant actions were not run."
+                    self.last_execution_invocation_status = "failed"
                     if identify_outcome.completed > 0 or identify_outcome.depleted > 0:
                         self.preview_ready = False
                     self._debug_log("Execution aborted: Identify before Execute had timeout/failure results.")
@@ -22602,6 +22641,7 @@ class MerchantRulesWidget:
                 local_action_labels = self._get_plan_local_action_labels(plan)
                 if not local_action_labels:
                     self.status_message = plan.supported_reason
+                    self.last_execution_invocation_status = "failed"
                     self._debug_log(f"Execution aborted: unsupported map. {plan.supported_reason}")
                     return
                 self._debug_log(
@@ -22683,6 +22723,7 @@ class MerchantRulesWidget:
                             if blocked_xunlai_first_models and phase_summaries
                             else "Could not open Xunlai for exact storage-aware execution."
                         )
+                        self.last_execution_invocation_status = "failed"
                         self._debug_log("Execution aborted: exact storage-aware rune planning required Xunlai, but it could not be opened.")
                         return
 
@@ -22814,6 +22855,10 @@ class MerchantRulesWidget:
                 if self.execution_currency_changing_work_completed and early_kit_completion_is_safe():
                     yield from finalize_successful_execution()
                 self.status_message = completion_status
+                if completion_status == "Nothing to execute for the current rules and inventory state.":
+                    self.last_execution_invocation_status = "no_actions"
+                else:
+                    self.last_execution_invocation_status = "failed"
                 self._debug_log("Execution aborted: no actionable work in the current plan.")
                 return
 
@@ -22843,6 +22888,7 @@ class MerchantRulesWidget:
                         )
                     self.last_execution_summary = " ".join(summary for summary in phase_summaries if summary).strip()
                     self.status_message = "Salvage during Execute did not finish safely; merchant actions were not run."
+                    self.last_execution_invocation_status = "failed"
                     if salvage_outcome.completed > 0 or salvage_outcome.depleted > 0:
                         self.preview_ready = False
                     self._debug_log("Execution aborted: Salvage during Execute had timeout/failure results.")
@@ -22873,6 +22919,7 @@ class MerchantRulesWidget:
                             else "Travel + Execute finished. Preview again to refresh the post-run state."
                         )
                         self.preview_ready = False
+                        self.last_execution_invocation_status = "succeeded"
                         self._debug_log(self.last_execution_summary)
                         return
 
@@ -23408,9 +23455,11 @@ class MerchantRulesWidget:
                 else "Travel + Execute finished. Preview again to refresh the post-run state."
             )
             self.preview_ready = False
+            self.last_execution_invocation_status = "succeeded"
             self._debug_log(self.last_execution_summary)
         except Exception as exc:
             self.last_error = f"{exc}"
+            self.last_execution_invocation_status = "failed"
             self.status_message = "Execution failed. See the console log for details."
             ConsoleLog(MODULE_NAME, f"Execution error: {exc}", Console.MessageType.Error)
             ConsoleLog(MODULE_NAME, traceback.format_exc(), Console.MessageType.Error)
@@ -23425,13 +23474,15 @@ class MerchantRulesWidget:
     def _execute_cleanup_now(self, *, auto_triggered: bool = False):
         """Rebuild and execute a cleanup-only plan against current Xunlai state."""
 
+        self.last_error = ""
+        self.last_cleanup_summary = ""
+        self.last_cleanup_invocation_status = "running"
         lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle(require_service=True)
         if lifecycle_generation is None:
             self.status_message = "Xunlai Deposits stopped because the current map or service was not ready."
+            self.last_cleanup_invocation_status = "failed"
             return
         self.auto_cleanup_running = True
-        self.last_error = ""
-        self.last_cleanup_summary = ""
         self._clear_merchant_execution_feedback()
         paused_inventory_plus = None
         try:
@@ -23444,6 +23495,7 @@ class MerchantRulesWidget:
                     else "Xunlai Deposits found nothing to move."
                 )
                 self.status_message = self.last_cleanup_summary
+                self.last_cleanup_invocation_status = "no_actions"
                 return
 
             paused_inventory_plus = self._pause_inventory_plus()
@@ -23497,10 +23549,15 @@ class MerchantRulesWidget:
 
             if cleanup_outcome.completed > 0:
                 self._mark_preview_dirty()
+            if cleanup_outcome.load_failures > 0 and cleanup_outcome.completed == 0 and cleanup_outcome.attempted == 0:
+                self.last_cleanup_invocation_status = "failed"
+            else:
+                self.last_cleanup_invocation_status = "succeeded"
             self.status_message = self.last_cleanup_summary
             self._debug_log(self.last_cleanup_summary)
         except Exception as exc:
             self.last_error = f"{exc}"
+            self.last_cleanup_invocation_status = "failed"
             self.last_cleanup_summary = "Xunlai Deposits failed. See the console log for details."
             self.status_message = self.last_cleanup_summary
             ConsoleLog(MODULE_NAME, f"Xunlai Deposits error: {exc}", Console.MessageType.Error)
@@ -27129,26 +27186,30 @@ class MerchantRulesWidget:
     ):
         sender_email = str(Player.GetAccountEmail() or "").strip()
         target_email = str(receiver_email or "").strip()
+        requested_opcode = int(opcode)
         if not sender_email or not target_email:
             self._debug_log(
-                f"Merchant Rules multibox send skipped: sender={sender_email!r} receiver={target_email!r} opcode={int(opcode)} request_id={request_id}"
+                f"Merchant Rules multibox send skipped: sender={sender_email!r} receiver={target_email!r} "
+                f"opcode={requested_opcode} request_id={request_id}"
             )
             return False
         message_index = GLOBAL_CACHE.ShMem.SendMessage(
             sender_email,
             target_email,
             SharedCommandType.MerchantRules,
-            (float(opcode), 0.0, 0.0, 0.0),
+            (float(requested_opcode), 0.0, 0.0, 0.0),
             (request_id, status_label, str(extra2 or ""), str(extra3 or "")),
         )
         if message_index == -1:
             self._debug_log(
-                f"Merchant Rules multibox send failed: sender={sender_email} receiver={target_email} opcode={int(opcode)} "
+                f"Merchant Rules multibox send failed: sender={sender_email} receiver={target_email} "
+                f"opcode={requested_opcode} "
                 f"request_id={request_id} label={status_label}"
             )
             return False
         self._debug_log(
-            f"Merchant Rules multibox send queued: sender={sender_email} receiver={target_email} opcode={int(opcode)} "
+            f"Merchant Rules multibox send queued: sender={sender_email} receiver={target_email} "
+            f"opcode={requested_opcode} "
             f"request_id={request_id} label={status_label} index={message_index}"
         )
         return True
@@ -27273,7 +27334,7 @@ class MerchantRulesWidget:
 
     def _multibox_message_requires_merchant_lock(self, message) -> bool:
         opcode = self._get_multibox_message_opcode(message)
-        return opcode == MERCHANT_RULES_OPCODE_EXECUTE
+        return opcode in MERCHANT_RULES_EXECUTION_OPCODES
 
     def _compact_multibox_message_text(self, value: object, limit: int = 60) -> str:
         text = str(value or "").replace("\r", " ").replace("\n", " ").strip()
@@ -27406,6 +27467,17 @@ class MerchantRulesWidget:
         waited_ms = 0
         last_wait_reason = ""
         last_status_sent_at_ms = 0
+        opcode = self._get_multibox_message_opcode(message)
+        remote_action = {
+            MERCHANT_RULES_OPCODE_EXECUTE: "execute",
+            MERCHANT_RULES_OPCODE_EXECUTE_HERE: "Execute Here",
+            MERCHANT_RULES_OPCODE_RUN_DEPOSITS: "Run Deposits Now",
+        }.get(opcode, "execute")
+        remote_action_noun = {
+            MERCHANT_RULES_OPCODE_EXECUTE: "execution",
+            MERCHANT_RULES_OPCODE_EXECUTE_HERE: "Execute Here",
+            MERCHANT_RULES_OPCODE_RUN_DEPOSITS: "Run Deposits Now",
+        }.get(opcode, "execution")
         while waited_ms < max(0, int(timeout_ms)):
             wait_reason = self._get_remote_execute_wait_reason()
             if not wait_reason and callable(is_merchant_busy) and bool(is_merchant_busy()):
@@ -27420,7 +27492,7 @@ class MerchantRulesWidget:
                 self._send_multibox_status_from_message(
                     message,
                     status_label="Waiting",
-                    summary="Remote execute is waiting for the follower to become idle.",
+                    summary=f"Remote {remote_action} is waiting for the follower to become idle.",
                     detail=wait_reason,
                 )
                 last_wait_reason = wait_reason
@@ -27440,8 +27512,9 @@ class MerchantRulesWidget:
             secondary_count=1,
             success_flag=False,
             status_label=timeout_label,
-            summary="Remote execute did not start before timeout.",
-            detail=timeout_reason or "The follower did not become ready for Merchant Rules execution in time.",
+            summary=f"Remote {remote_action} did not start before timeout.",
+            detail=timeout_reason
+            or f"The follower did not become ready for Merchant Rules {remote_action_noun} in time.",
         )
         return False
 
@@ -27498,7 +27571,7 @@ class MerchantRulesWidget:
     def handle_shared_multibox_message(self, message):
         generator = self._handle_shared_multibox_message(message)
         opcode = self._get_multibox_message_opcode(message)
-        if opcode in (MERCHANT_RULES_OPCODE_PREVIEW, MERCHANT_RULES_OPCODE_EXECUTE):
+        if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
             return self._track_merchant_rules_owned_work(generator)
         return generator
 
@@ -27514,8 +27587,13 @@ class MerchantRulesWidget:
         sender_email = str(getattr(message, "SenderEmail", "") or "").strip()
         receiver_email = str(getattr(message, "ReceiverEmail", "") or Player.GetAccountEmail() or "").strip()
         opcode = self._get_multibox_message_opcode(message)
-        requested_include_protected = str(extra2 or "").strip() == "1"
-        requested_instant_destroy = str(extra3 or "").strip() == "1"
+        uses_destroy_safety = opcode in (
+            MERCHANT_RULES_OPCODE_PREVIEW,
+            MERCHANT_RULES_OPCODE_EXECUTE,
+            MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+        )
+        requested_include_protected = uses_destroy_safety and str(extra2 or "").strip() == "1"
+        requested_instant_destroy = uses_destroy_safety and str(extra3 or "").strip() == "1"
         self._debug_log(
             f"Merchant Rules multibox receive: sender={sender_email or '<missing>'} receiver={receiver_email or '<missing>'} "
             f"opcode={int(opcode)} request_id={request_id}"
@@ -27582,15 +27660,21 @@ class MerchantRulesWidget:
         original_instant_destroy = False
         restore_destroy_session_state = False
         try:
-            if opcode == MERCHANT_RULES_OPCODE_PREVIEW:
+            if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
                 self._ensure_initialized()
-                original_include_protected = bool(self.destroy_include_protected_items)
-                original_instant_destroy = bool(self.destroy_instant_enabled)
                 hero_ai_snapshot = self._snapshot_multibox_hero_ai_options(receiver_email)
                 self._disable_multibox_hero_ai_options(receiver_email)
+            if opcode in (
+                MERCHANT_RULES_OPCODE_PREVIEW,
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+            ):
+                original_include_protected = bool(self.destroy_include_protected_items)
+                original_instant_destroy = bool(self.destroy_instant_enabled)
                 self.destroy_include_protected_items = requested_include_protected
                 self.destroy_instant_enabled = requested_instant_destroy
                 restore_destroy_session_state = True
+            if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
                 yield from Routines.Yield.wait(100)
 
             if opcode == MERCHANT_RULES_OPCODE_PREVIEW:
@@ -27607,24 +27691,31 @@ class MerchantRulesWidget:
                     summary=str(result.get("summary", "")),
                     detail=str(result.get("detail", "")),
                 )
-            elif opcode == MERCHANT_RULES_OPCODE_EXECUTE:
-                self._ensure_initialized()
-                original_include_protected = bool(self.destroy_include_protected_items)
-                original_instant_destroy = bool(self.destroy_instant_enabled)
-                hero_ai_snapshot = self._snapshot_multibox_hero_ai_options(receiver_email)
-                self._disable_multibox_hero_ai_options(receiver_email)
-                self.destroy_include_protected_items = requested_include_protected
-                self.destroy_instant_enabled = requested_instant_destroy
-                restore_destroy_session_state = True
-                yield from Routines.Yield.wait(100)
+            elif opcode in (
+                MERCHANT_RULES_OPCODE_EXECUTE,
+                MERCHANT_RULES_OPCODE_EXECUTE_HERE,
+            ):
+                action_label = "execute" if opcode == MERCHANT_RULES_OPCODE_EXECUTE else "Execute Here"
                 self._send_multibox_status_message(
                     sender_email,
                     request_id=request_id,
                     status_label="Starting",
-                    summary="Remote execute is starting.",
+                    summary=f"Remote {action_label} is starting.",
                 )
-                yield from self._execute_now(execution_context=execution_context)
-                if str(self.last_error or "").strip():
+                if opcode == MERCHANT_RULES_OPCODE_EXECUTE:
+                    yield from self._execute_now(execution_context=execution_context)
+                else:
+                    yield from self._execute_now(local_only=True)
+                execution_status = str(self.last_execution_invocation_status or "")
+                if str(self.last_error or "").strip() or execution_status not in ("succeeded", "no_actions"):
+                    failure_label = (
+                        "Execute Failed" if opcode == MERCHANT_RULES_OPCODE_EXECUTE else "Execute Here Failed"
+                    )
+                    failure_summary = (
+                        "Merchant Rules execution failed."
+                        if opcode == MERCHANT_RULES_OPCODE_EXECUTE
+                        else "Execute Here did not finish."
+                    )
                     self._send_multibox_result_message(
                         sender_email,
                         request_id=request_id,
@@ -27632,9 +27723,14 @@ class MerchantRulesWidget:
                         primary_count=0,
                         secondary_count=1,
                         success_flag=False,
-                        status_label="Execute Failed",
-                        summary="Merchant Rules execution failed.",
-                        detail=str(self.last_error or self.status_message or ""),
+                        status_label=failure_label,
+                        summary=failure_summary,
+                        detail=str(
+                            self.last_error
+                            or self.status_message
+                            or self.last_execution_summary
+                            or "The execution request did not start."
+                        ),
                     )
                 else:
                     unmet_request_targets = self._get_unmet_request_stock_targets(execution_context)
@@ -27655,6 +27751,45 @@ class MerchantRulesWidget:
                         )
                         return
                     result = self.build_remote_execute_result()
+                    self._send_multibox_result_message(
+                        sender_email,
+                        request_id=request_id,
+                        opcode=cast(int, result.get("opcode", MERCHANT_RULES_OPCODE_EXECUTE_RESULT)),
+                        primary_count=cast(int, result.get("primary_count", 0)),
+                        secondary_count=cast(int, result.get("secondary_count", 0)),
+                        success_flag=bool(result.get("success", True)),
+                        status_label=str(result.get("status_label", "")),
+                        summary=str(result.get("summary", "")),
+                        detail=str(result.get("detail", "")),
+                    )
+            elif opcode == MERCHANT_RULES_OPCODE_RUN_DEPOSITS:
+                self._send_multibox_status_message(
+                    sender_email,
+                    request_id=request_id,
+                    status_label="Starting",
+                    summary="Remote Run Deposits Now is starting.",
+                )
+                yield from self._execute_cleanup_now(auto_triggered=False)
+                cleanup_status = str(self.last_cleanup_invocation_status or "")
+                if str(self.last_error or "").strip() or cleanup_status not in ("succeeded", "no_actions"):
+                    self._send_multibox_result_message(
+                        sender_email,
+                        request_id=request_id,
+                        opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
+                        primary_count=0,
+                        secondary_count=1,
+                        success_flag=False,
+                        status_label="Deposits Failed",
+                        summary="Run Deposits Now did not finish.",
+                        detail=str(
+                            self.last_error
+                            or self.status_message
+                            or self.last_cleanup_summary
+                            or "The deposit cleanup request did not start."
+                        ),
+                    )
+                else:
+                    result = self.build_remote_cleanup_result()
                     self._send_multibox_result_message(
                         sender_email,
                         request_id=request_id,
@@ -27693,7 +27828,7 @@ class MerchantRulesWidget:
                 detail=str(exc),
             )
         finally:
-            if opcode in (MERCHANT_RULES_OPCODE_PREVIEW, MERCHANT_RULES_OPCODE_EXECUTE):
+            if opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES:
                 self._restore_multibox_hero_ai_options(receiver_email, hero_ai_snapshot)
             if restore_destroy_session_state:
                 self.destroy_include_protected_items = original_include_protected
@@ -27738,6 +27873,40 @@ class MerchantRulesWidget:
             "detail": self.status_message,
         }
 
+    def build_remote_cleanup_result(self) -> dict[str, object]:
+        """Summarize the current cleanup-only invocation without reading preview state."""
+
+        self._ensure_initialized()
+        summary = self.last_cleanup_summary or self.status_message or "Xunlai Deposits finished."
+        if self.last_cleanup_invocation_status == "no_actions":
+            status_label = "No Actions"
+            success = True
+        else:
+            lowered_summary = summary.lower()
+            has_issue = any(
+                marker in lowered_summary
+                for marker in (
+                    "could not",
+                    "failed",
+                    "failure",
+                    "incomplete",
+                    "timeout",
+                    "unavailable",
+                    "unconfirmed",
+                )
+            )
+            status_label = "Deposit Issues" if has_issue else "Executed"
+            success = not has_issue
+        return {
+            "opcode": MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+            "primary_count": 0,
+            "secondary_count": 0,
+            "success": success,
+            "status_label": status_label,
+            "summary": summary,
+            "detail": self.status_message,
+        }
+
     def handle_multibox_result(
         self,
         sender_email: str,
@@ -27765,11 +27934,19 @@ class MerchantRulesWidget:
             detail=detail,
         )
 
+    def _get_multibox_action_progress_label(self, action: str) -> str:
+        return {
+            _multibox_batch.MULTIBOX_ACTION_PREVIEW: "preview",
+            _multibox_batch.MULTIBOX_ACTION_EXECUTE: "execute",
+            _multibox_batch.MULTIBOX_ACTION_EXECUTE_HERE: "Execute Here",
+            _multibox_batch.MULTIBOX_ACTION_RUN_DEPOSITS: "Run Deposits Now",
+        }.get(str(action or "").strip().lower(), "execute")
+
     def _draw_multibox_section(self):
         self._draw_section_heading("Multibox")
         self._draw_secondary_text(
             "Actions apply to the selected accounts. Sync copies this account's setup to them; "
-            "Preview and Execute otherwise use each account's own setup."
+            "Preview and execution actions otherwise use each account's own setup."
         )
         accounts = self._get_multibox_accounts()
         if not accounts:
@@ -27897,11 +28074,28 @@ class MerchantRulesWidget:
         self._draw_hover_tooltip("Builds a plan on each selected account without moving its character or items.")
         PyImGui.same_line(0, 8)
         PyImGui.begin_disabled(multibox_disabled)
-        execute_clicked = PyImGui.button("Execute Selected")
+        execute_clicked = PyImGui.button("Travel + Execute Selected")
         PyImGui.end_disabled()
         self._draw_hover_tooltip(
             "Runs each selected account's current setup using the selected dispatch mode. "
             "This account's current Destroy Safety choice applies only to this run."
+        )
+        PyImGui.same_line(0, 8)
+        PyImGui.begin_disabled(multibox_disabled)
+        execute_here_clicked = PyImGui.button("Execute Here Selected")
+        PyImGui.end_disabled()
+        self._draw_hover_tooltip(
+            "Runs only actions each selected account can handle here using the selected dispatch mode. "
+            "It never travels. This account's current Destroy Safety choice applies only to this run."
+        )
+        PyImGui.same_line(0, 8)
+        PyImGui.begin_disabled(multibox_disabled)
+        run_deposits_clicked = PyImGui.button("Run Deposits Now Selected")
+        PyImGui.end_disabled()
+        self._draw_hover_tooltip(
+            "Runs cleanup-only Xunlai deposits on each selected account from its own settings. "
+            "It never travels, does not require a prepared preview, always dispatches concurrently, "
+            "and does not change the saved execution mode."
         )
 
         selected_statuses = [
@@ -27918,26 +28112,28 @@ class MerchantRulesWidget:
         )
         error_count = sum(1 for status in selected_statuses if status is not None and status.state == "error")
 
+        action_progress_label = self._get_multibox_action_progress_label(self.multibox_active_action)
+        active_is_execution = _multibox_batch.is_execution_action(self.multibox_active_action)
         if batch_running and self.multibox_active_action == "preview":
             self._draw_secondary_text(
                 f"Remote preview progress: {running_count} running | {finished_count} finished | {error_count} issue(s)."
             )
-        elif batch_running and self.multibox_active_action == "execute":
+        elif batch_running and active_is_execution:
             self._draw_secondary_text(
-                f"Remote execute progress: {waiting_count} waiting | {running_count} running | "
+                f"Remote {action_progress_label} progress: {waiting_count} waiting | {running_count} running | "
                 f"{finished_count} finished | {error_count} issue(s)."
             )
         elif self.multibox_active_action == "preview" and (finished_count > 0 or error_count > 0):
             self._draw_secondary_text(
                 f"Last remote preview batch: {finished_count} finished | {error_count} issue(s)."
             )
-        elif self.multibox_active_action == "execute" and (finished_count > 0 or error_count > 0):
+        elif active_is_execution and (finished_count > 0 or error_count > 0):
             self._draw_secondary_text(
-                f"Last remote execute batch: {finished_count} finished | {error_count} issue(s)."
+                f"Last remote {action_progress_label} batch: {finished_count} finished | {error_count} issue(s)."
             )
         elif no_selection:
             self._draw_secondary_text("Select one or more active follower accounts to use Merchant Rules multibox actions.")
-        self._draw_secondary_text("Followers must have Merchant Rules enabled and loaded to answer remote preview or execute requests.")
+        self._draw_secondary_text("Followers must have Merchant Rules enabled and loaded to answer remote requests.")
 
         if sync_clicked:
             self._start_multibox_sync()
@@ -27945,6 +28141,10 @@ class MerchantRulesWidget:
             self._start_multibox_batch("preview", MERCHANT_RULES_OPCODE_PREVIEW)
         if execute_clicked:
             self._start_multibox_batch("execute", MERCHANT_RULES_OPCODE_EXECUTE)
+        if execute_here_clicked:
+            self._start_multibox_batch("execute_here", MERCHANT_RULES_OPCODE_EXECUTE_HERE)
+        if run_deposits_clicked:
+            self._start_multibox_batch("run_deposits", MERCHANT_RULES_OPCODE_RUN_DEPOSITS)
 
     def _draw_guided_empty_state(self):
         self._draw_section_heading("Quick Start")
