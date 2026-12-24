@@ -10973,7 +10973,7 @@ def _test_execute_now_runs_planned_salvage_before_merchant_phases(module) -> Non
     widget._build_plan = _build_plan
     widget._run_salvage_pass = _fake_run_salvage_pass
 
-    _drain_generator_return(widget._execute_now(local_only=True))
+    outcome = _drain_generator_return(widget._execute_now(local_only=True))
 
     _expect(len(build_calls) >= 2, "Execute should rebuild the plan after running planned salvage.")
     _expect(len(salvage_calls) == 1, "Execute should run the planned salvage pass once.")
@@ -10994,6 +10994,15 @@ def _test_execute_now_runs_planned_salvage_before_merchant_phases(module) -> Non
         "Execute summary should include the salvage phase result.",
     )
     _expect(not widget.preview_ready, "Successful execute-time salvage should mark the preview stale.")
+    _expect(
+        outcome is not None
+        and outcome.outcome_kind == "executed"
+        and outcome.primary_count == 1
+        and outcome.confirmed_completed == 3
+        and not outcome.uncovered_phases,
+        "Rebuilding the plan after salvage must not erase the accepted salvage action from the terminal outcome: "
+        f"outcome={outcome!r}",
+    )
 
 
 def _test_execute_now_stops_when_planned_salvage_fails(module) -> None:
@@ -11008,7 +11017,16 @@ def _test_execute_now_stops_when_planned_salvage_fails(module) -> None:
                 module.PLAN_STATE_WILL_EXECUTE,
                 "selected model Feathered Crest; Salvage materials via Salvage Rule #1.",
                 model_id=835,
-            )
+            ),
+            module.ExecutionPlanEntry(
+                "sell",
+                module.MERCHANT_TYPE_MERCHANT,
+                "Merchant sale",
+                1,
+                module.PLAN_STATE_WILL_EXECUTE,
+                "Sell after salvage.",
+                model_id=90001,
+            ),
         ],
         supported_map=True,
         supported_reason="Ready.",
@@ -11034,12 +11052,92 @@ def _test_execute_now_stops_when_planned_salvage_fails(module) -> None:
     widget._run_salvage_pass = _fake_run_salvage_pass
     widget._execute_merchant_sell_phase = _fail_merchant_phase
 
-    _drain_generator_return(widget._execute_now())
+    outcome = _drain_generator_return(widget._execute_now())
 
     _expect(not merchant_phase_called, "Execute should not continue into merchant phases after salvage failure.")
     _expect(
         widget.status_message == "Salvage during Execute did not finish safely; merchant actions were not run.",
         "Execute should report a safe stop after planned salvage failure.",
+    )
+    _expect(
+        outcome is not None
+        and outcome.outcome_kind == "failed"
+        and "main/merchant_sells" in outcome.uncovered_phases
+        and outcome.remaining_failed >= 2,
+        "An accepted merchant phase that never runs after salvage failure must remain uncovered and incomplete: "
+        f"outcome={outcome!r}",
+    )
+
+
+def _test_mr01_partial_execution_preserves_failure_detail(module) -> None:
+    widget = _make_widget(module)
+    first_plan = module.PlanResult(
+        entries=[
+            module.ExecutionPlanEntry(
+                "salvage",
+                module.MERCHANT_TYPE_INVENTORY,
+                "Feathered Crest",
+                1,
+                module.PLAN_STATE_WILL_EXECUTE,
+                "Salvage selected item.",
+                model_id=835,
+            ),
+            module.ExecutionPlanEntry(
+                "sell",
+                module.MERCHANT_TYPE_MERCHANT,
+                "Merchant sale",
+                1,
+                module.PLAN_STATE_WILL_EXECUTE,
+                "Sell after salvage.",
+                model_id=90001,
+            ),
+        ],
+        supported_map=True,
+        supported_reason="Ready.",
+        salvage_item_ids=[83504],
+        merchant_sell_item_ids=[90001],
+        merchant_sales=[object()],
+        has_actions=True,
+    )
+
+    def _successful_salvage(**_kwargs):
+        widget.last_salvage_summary = "Salvage during Execute processed 1 item(s)."
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(label="MR Salvage", measure_label="items", attempted=1, completed=1)
+
+    def _timed_out_merchant_sale(*_args, **_kwargs):
+        if False:
+            yield None
+        return module.ExecutionPhaseOutcome(
+            label="Merchant sells",
+            measure_label="items",
+            attempted=1,
+            timeout_failures=1,
+        )
+
+    widget._build_plan = lambda **_kwargs: first_plan
+    widget._run_salvage_pass = _successful_salvage
+    widget._execute_merchant_sell_phase = _timed_out_merchant_sale
+
+    outcome = _drain_generator_return(widget._execute_now())
+
+    _expect(
+        outcome is not None
+        and outcome.outcome_kind == "partial"
+        and outcome.status_label == "Partially Executed"
+        and outcome.confirmed_completed == 1
+        and outcome.remaining_failed == 1
+        and outcome.primary_count == 2
+        and not outcome.uncovered_phases,
+        "A real salvage-success then merchant-timeout run must retain partial work and the accepted plan count: "
+        f"outcome={outcome!r}",
+    )
+    _expect(
+        outcome.detail.startswith("Merchant sells: 0/1 items, 1 timeout(s).")
+        and "1 work item completed; 1 still needs attention." in outcome.detail,
+        "Partial results must preserve the real phase failure detail and use singular attention grammar: "
+        f"detail={outcome.detail!r}",
     )
 
 
@@ -20262,13 +20360,34 @@ def _test_remote_request_scoped_merchant_stock_results_and_isolation(module) -> 
     widget._send_multibox_result_message = lambda _receiver_email, **kwargs: sent_results.append(dict(kwargs)) or True
 
     def _execute_now(**kwargs):
-        execution_contexts.append(kwargs.get("execution_context"))
+        execution_context = kwargs.get("execution_context")
+        execution_contexts.append(execution_context)
         widget.last_error = ""
         widget.preview_plan = module.PlanResult(supported_map=True)
         widget.last_execution_summary = ""
         widget.last_execution_invocation_status = "succeeded"
+        unmet_stock: tuple[tuple[str, int, int], ...] = ()
+        if execution_context is not None:
+            unmet_stock = tuple(
+                (
+                    f"Stock {target.model_id}",
+                    max(0, int(actual_counts.get(int(target.model_id), 0))),
+                    max(0, int(target.target_count)),
+                )
+                for target in execution_context.merchant_stock_targets
+                if max(0, int(actual_counts.get(int(target.model_id), 0))) < max(0, int(target.target_count))
+            )
         if False:
             yield
+        return _make_test_completed_execution_outcome(
+            module,
+            action_kind="travel_execute",
+            primary_count=1,
+            secondary_count=0,
+            confirmed_completed=1,
+            detail="Remote action completed.",
+            unmet_stock=unmet_stock,
+        )
 
     widget._execute_now = _execute_now
     widget._collect_inventory_items = lambda: [
@@ -20309,7 +20428,7 @@ def _test_remote_request_scoped_merchant_stock_results_and_isolation(module) -> 
     _expect(
         sent_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
         and sent_results[-1]["success_flag"] is False
-        and sent_results[-1]["status_label"] == "Stock Unmet"
+        and sent_results[-1]["status_label"] == "Not Enough Stock"
         and "2/4" in str(sent_results[-1]["detail"]),
         "An unmet request should report correlated failure using actual resulting inventory counts.",
     )
@@ -25309,7 +25428,7 @@ def _test_consumable_multistop_execute_crafts_then_runs_destination_work(module)
         widget._craft_planned_consumables = _craft
         widget._buy_planned_materials = _buy_materials
 
-        _drain_generator_return(widget._execute_now())
+        outcome = _drain_generator_return(widget._execute_now())
 
         _expect(
             events == [
@@ -25335,6 +25454,15 @@ def _test_consumable_multistop_execute_crafts_then_runs_destination_work(module)
         _expect(
             sum("Multi-stop execution travel: target=Embark Beach" in row for row in debug_logs) == 1,
             "Nested destination execution must not re-enter the Embark Beach multi-stop route after Guild Hall arrival.",
+        )
+        _expect(
+            outcome is not None
+            and outcome.outcome_kind == "executed"
+            and outcome.primary_count == 2
+            and outcome.confirmed_completed == 2
+            and not outcome.uncovered_phases,
+            "Real nested multi-stop execution must account once for both accepted phase segments: "
+            f"outcome={outcome!r}",
         )
     finally:
         module.Map.GetMapID = original_map_methods["GetMapID"]
@@ -34241,63 +34369,479 @@ def _test_build_remote_preview_result_formats_multibox_states(module) -> None:
     )
 
 
+def _make_test_completed_execution_outcome(
+    module,
+    *,
+    outcome_kind: str = "executed",
+    action_kind: str = "execute_here",
+    primary_count: int = 2,
+    secondary_count: int = 1,
+    confirmed_completed: int = 2,
+    remaining_failed: int = 0,
+    detail: str = "Material sales: 1/1 trades. Rune trader sales: 1/1 items.",
+    unmet_stock: tuple[tuple[str, int, int], ...] = (),
+):
+    owner = module._ExecutionInvocationOwner(
+        invocation_id=1,
+        action_kind=action_kind,
+        stock_targets=tuple((100 + index, target) for index, (_label, _current, target) in enumerate(unmet_stock)),
+    )
+    owner.record_plan(
+        "main",
+        primary_count,
+        secondary_count,
+        expected_phase_keys=() if outcome_kind == "no_actions" else ("focused_outcome",),
+    )
+    if outcome_kind == "no_actions":
+        terminal_status = "no_actions"
+    elif outcome_kind == "failed":
+        terminal_status = "failed"
+        owner.record_hard_failure("Execute Failed" if action_kind != "execute_here" else "Execute Here Failed", detail)
+    else:
+        terminal_status = "succeeded"
+    if confirmed_completed > 0 or remaining_failed > 0:
+        owner.record_contribution(
+            segment_key="main",
+            phase_key="focused_outcome",
+            label="Focused outcome",
+            attempted_units=confirmed_completed + remaining_failed,
+            confirmed_target_completed=confirmed_completed,
+            remaining_failed_units=remaining_failed,
+            hard_failure=outcome_kind == "failed",
+            summary=detail,
+        )
+    return owner.freeze(
+        terminal_status=terminal_status,
+        terminal_summary=detail,
+        terminal_detail=detail,
+        unmet_stock=unmet_stock,
+    )
+
+
 def _test_build_remote_execute_result_formats_multibox_states(module) -> None:
     executed_widget = _prime_initialized_widget(module, _make_widget(module))
-    executed_widget.preview_plan = module.PlanResult(
+    executed_widget.preview_plan = module.PlanResult(supported_map=True, entries=[], has_actions=False)
+    executed_widget.last_execution_summary = "Must not be read by result serialization."
+    executed_widget.status_message = "Must not be read by result serialization."
+    executed_outcome = _make_test_completed_execution_outcome(module)
+
+    executed_result = executed_widget.build_remote_execute_result(executed_outcome)
+
+    _expect(
+        executed_result["status_label"] == "Executed",
+        "Completed work should report Executed independently of preview state.",
+    )
+    _expect(executed_result["primary_count"] == 2, "Execute results should preserve the frozen actionable plan count.")
+    _expect(executed_result["secondary_count"] == 1, "Execute results should preserve the frozen skipped plan count.")
+    _expect(
+        executed_result["summary"] == "Finished 2 planned actions.",
+        "Successful execute results should use the approved plain-language summary.",
+    )
+    _expect(
+        executed_result["detail"] == "Material sales: 1/1 trades. Rune trader sales: 1/1 items.",
+        "Successful execute results should preserve the frozen phase detail.",
+    )
+
+    empty_widget = _prime_initialized_widget(module, _make_widget(module))
+    empty_widget.preview_plan = module.PlanResult(supported_map=True, entries=[], has_actions=False)
+    empty_outcome = _make_test_completed_execution_outcome(
+        module,
+        outcome_kind="no_actions",
+        primary_count=0,
+        secondary_count=1,
+        confirmed_completed=0,
+        detail="No planned actions were ready to run.",
+    )
+    empty_result = empty_widget.build_remote_execute_result(empty_outcome)
+
+    _expect(empty_result["status_label"] == "No Actions", "A genuine no-op should report No Actions.")
+    _expect(
+        empty_result["summary"] == "There was nothing to do.",
+        "No Actions should use the approved plain-language summary.",
+    )
+
+
+def _test_mr01_completed_execution_outcome_contract(module) -> None:
+    widget = _prime_initialized_widget(module, _make_widget(module))
+    original_body = widget._execute_now_body
+
+    def successful_body(**kwargs: object):
+        participant = kwargs["_execution_invocation"]
+        participant.record_plan(2, 0, expected_phase_keys=("material_sales", "rune_sales"))
+        participant.record_contribution(
+            phase_key="material_sales",
+            label="Material sales",
+            planned_units=1,
+            attempted_units=1,
+            confirmed_target_completed=1,
+            summary="Material sales: 1/1 trades.",
+        )
+        participant.record_contribution(
+            phase_key="rune_sales",
+            label="Rune trader sales",
+            planned_units=1,
+            attempted_units=1,
+            confirmed_target_completed=1,
+            summary="Rune trader sales: 1/1 items.",
+        )
+        widget.last_error = ""
+        widget.last_execution_summary = "Material sales: 1/1 trades. Rune trader sales: 1/1 items."
+        widget.status_message = "Execute Here finished. Preview again to refresh the post-run state."
+        widget.last_execution_invocation_status = "succeeded"
+        if False:
+            yield None
+
+    widget._execute_now_body = successful_body
+    generator = widget._execute_now(local_only=True)
+    _expect(next(generator) is None, "The outermost completed invocation should suspend at its terminal yield.")
+    widget.preview_plan = module.PlanResult(supported_map=True, entries=[], has_actions=False)
+    widget.last_execution_summary = "mutated legacy summary"
+    widget.status_message = "mutated legacy status"
+    widget.last_error = "mutated error"
+    outcome = _drain_generator_return(generator)
+    _expect(
+        isinstance(outcome, module._CompletedExecutionOutcome)
+        and outcome.outcome_kind == "executed"
+        and outcome.result_opcode == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+        and (outcome.primary_count, outcome.secondary_count, outcome.success) == (2, 0, True)
+        and outcome.status_label == "Executed"
+        and outcome.summary == "Finished 2 planned actions.",
+        "The outermost outcome must be frozen before its terminal yield and ignore later preview/legacy changes: "
+        f"outcome={outcome!r}",
+    )
+    _expect(
+        (widget.preview_plan.entries, widget.last_execution_summary, widget.status_message) ==
+        ([], "mutated legacy summary", "mutated legacy status"),
+        "The proof must change the mutable post-run preview and legacy reporting fields before resuming the generator.",
+    )
+
+    def no_action_body(**kwargs: object):
+        participant = kwargs["_execution_invocation"]
+        participant.record_plan(0, 1)
+        widget.last_error = ""
+        widget.last_execution_summary = ""
+        widget.status_message = "Nothing to execute for the current rules and inventory state."
+        widget.last_execution_invocation_status = "no_actions"
+        if False:
+            yield None
+
+    widget._execute_now_body = no_action_body
+    no_action_generator = widget._execute_now(local_only=True)
+    _expect(next(no_action_generator) is None, "A completed no-op should suspend at its terminal yield.")
+    widget.preview_plan = module.PlanResult(
         supported_map=True,
         entries=[
             module.ExecutionPlanEntry(
                 action_type="sell",
                 merchant_type=module.MERCHANT_TYPE_MERCHANT,
-                label="Iron Sword",
+                label="Later preview action",
                 quantity=1,
                 state=module.PLAN_STATE_WILL_EXECUTE,
-            ),
-            module.ExecutionPlanEntry(
-                action_type="buy",
-                merchant_type=module.MERCHANT_TYPE_MERCHANT,
-                label="Identification Kit",
-                quantity=1,
-                state=module.PLAN_STATE_CONDITIONAL,
-            ),
-            module.ExecutionPlanEntry(
-                action_type="sell",
-                merchant_type=module.MERCHANT_TYPE_MERCHANT,
-                label="Blocked Item",
-                quantity=1,
-                state=module.PLAN_STATE_SKIPPED,
-                reason="Protected by rules.",
-            ),
+            )
         ],
         has_actions=True,
     )
-    executed_widget.last_execution_summary = "Merchant stock: 1/1 targets queued. Merchant sells: 1/1 items."
-    executed_widget.status_message = "Execution finished. Preview again to refresh the post-run state."
-
-    executed_result = executed_widget.build_remote_execute_result()
-
-    _expect(executed_result["status_label"] == "Executed", "Execute results with actionable entries should report Executed.")
-    _expect(executed_result["primary_count"] == 2, "Execute results should count direct and conditional actions as actionable.")
-    _expect(executed_result["secondary_count"] == 1, "Execute results should report blocked entries separately.")
+    no_action_outcome = _drain_generator_return(no_action_generator)
     _expect(
-        executed_result["summary"] == executed_widget.last_execution_summary,
-        "Execute results should reuse the richer execution summary when one is available.",
-    )
-    _expect(
-        executed_result["detail"] == executed_widget.status_message,
-        "Execute results should preserve the final status message for multibox followers.",
+        no_action_outcome is not None
+        and no_action_outcome.outcome_kind == "no_actions"
+        and (no_action_outcome.primary_count, no_action_outcome.secondary_count, no_action_outcome.success)
+        == (0, 1, True)
+        and no_action_outcome.status_label == "No Actions",
+        "A genuine empty invocation after success must return a new No Actions outcome with its own counts: "
+        f"outcome={no_action_outcome!r}",
     )
 
-    empty_widget = _prime_initialized_widget(module, _make_widget(module))
-    empty_widget.preview_plan = module.PlanResult(supported_map=True, entries=[], has_actions=False)
-    empty_widget.status_message = "Nothing to execute for the current rules and inventory state."
-    empty_result = empty_widget.build_remote_execute_result()
+    def early_failure_body(**kwargs: object):
+        participant = kwargs["_execution_invocation"]
+        participant.record_plan(0, 0)
+        widget.last_error = "Map was not ready."
+        widget.last_execution_summary = ""
+        widget.status_message = "Execution stopped because the current map was not ready."
+        widget.last_execution_invocation_status = "failed"
+        if False:
+            yield None
 
-    _expect(empty_result["status_label"] == "No Actions", "Execute results without actionable entries should report No Actions.")
+    widget._execute_now_body = early_failure_body
+    failure_outcome = _drain_generator_return(widget._execute_now())
     _expect(
-        empty_result["summary"] == empty_widget.status_message,
-        "Empty execute results should surface the current status message when nothing ran.",
+        failure_outcome is not None
+        and failure_outcome.outcome_kind == "failed"
+        and failure_outcome.result_opcode == module.MERCHANT_RULES_OPCODE_ERROR_RESULT
+        and (failure_outcome.primary_count, failure_outcome.secondary_count, failure_outcome.success) == (0, 1, False)
+        and failure_outcome.status_label == "Execute Failed"
+        and "Map was not ready." in failure_outcome.detail,
+        "An early failure must not reuse the preceding success or no-op outcome: " f"outcome={failure_outcome!r}",
     )
+
+    def nested_body(**kwargs: object):
+        participant = kwargs["_execution_invocation"]
+        if participant.segment_key == "main":
+            participant.record_plan(1, 0, expected_phase_keys=("embark_craft",))
+            participant.record_contribution(
+                phase_key="embark_craft",
+                label="Consumable crafters",
+                planned_units=1,
+                attempted_units=1,
+                confirmed_target_completed=1,
+                summary="Consumable crafters: 1/1 crafts.",
+            )
+            nested_outcome = yield from widget._execute_now(
+                _execution_invocation=participant,
+                _execution_segment_key="destination_remaining",
+            )
+            _expect(
+                nested_outcome is None,
+                "A nested execution must not receive or return a second frozen terminal outcome.",
+            )
+            widget.last_execution_invocation_status = "succeeded"
+        else:
+            participant.record_plan(1, 0, expected_phase_keys=("destination_buy",))
+            participant.record_contribution(
+                phase_key="destination_buy",
+                label="Material buys",
+                planned_units=1,
+                attempted_units=1,
+                confirmed_target_completed=1,
+                summary="Material buys: 1/1 trades.",
+            )
+            widget.last_execution_invocation_status = "succeeded"
+        if False:
+            yield None
+
+    widget._execute_now_body = nested_body
+    nested_outer = _drain_generator_return(widget._execute_now())
+    _expect(
+        nested_outer is not None
+        and nested_outer.outcome_kind == "executed"
+        and (nested_outer.primary_count, nested_outer.secondary_count, nested_outer.success) == (2, 0, True)
+        and nested_outer.confirmed_completed == 2
+        and nested_outer.summary == "Finished 2 planned actions.",
+        "Nested multi-stop work must contribute once to the outer owner without overwriting its terminal result: "
+        f"outcome={nested_outer!r}",
+    )
+
+    prerequisite_owner = module._ExecutionInvocationOwner(
+        invocation_id=10,
+        action_kind="travel_execute",
+        stock_targets=(),
+    )
+    prerequisite_owner.record_plan("main", 1, 0, expected_phase_keys=("dependent_target",))
+    prerequisite_owner.record_contribution(
+        segment_key="main",
+        phase_key="prerequisite",
+        label="Identification Kit prerequisite",
+        attempted_units=1,
+        confirmed_prerequisite_completed=1,
+        prerequisite_only=True,
+    )
+    prerequisite_owner.record_contribution(
+        segment_key="main",
+        phase_key="dependent_target",
+        label="Merchant stock",
+        attempted_units=1,
+        confirmed_target_completed=1,
+    )
+    prerequisite_done = prerequisite_owner.freeze(
+        terminal_status="succeeded",
+        terminal_summary="",
+        terminal_detail="",
+    )
+    _expect(
+        prerequisite_done.outcome_kind == "executed"
+        and prerequisite_done.primary_count == 1
+        and prerequisite_done.confirmed_completed == 2,
+        "A completed prerequisite must not add another planned action or turn completed dependent work "
+        "into partial success.",
+    )
+
+    blocked_owner = module._ExecutionInvocationOwner(
+        invocation_id=11,
+        action_kind="travel_execute",
+        stock_targets=(),
+    )
+    blocked_owner.record_plan("main", 1, 0, expected_phase_keys=("dependent_target",))
+    blocked_owner.record_contribution(
+        segment_key="main",
+        phase_key="prerequisite",
+        label="Identification Kit prerequisite",
+        attempted_units=1,
+        confirmed_prerequisite_completed=1,
+        prerequisite_only=True,
+    )
+    blocked_owner.record_contribution(
+        segment_key="main",
+        phase_key="dependent_target",
+        label="Merchant stock",
+        attempted_units=1,
+        remaining_failed_units=1,
+    )
+    prerequisite_partial = blocked_owner.freeze(
+        terminal_status="succeeded",
+        terminal_summary="",
+        terminal_detail="",
+    )
+    _expect(
+        prerequisite_partial.outcome_kind == "partial"
+        and prerequisite_partial.status_label == "Partially Executed"
+        and prerequisite_partial.success is False,
+        "A completed prerequisite with blocked dependent work must report Partially Executed.",
+    )
+
+    partial_outcome = _make_test_completed_execution_outcome(
+        module,
+        outcome_kind="partial",
+        primary_count=2,
+        secondary_count=1,
+        confirmed_completed=1,
+        remaining_failed=1,
+    )
+    failed_outcome = _make_test_completed_execution_outcome(
+        module,
+        outcome_kind="failed",
+        action_kind="execute_here",
+        primary_count=2,
+        secondary_count=1,
+        confirmed_completed=0,
+        detail="The merchant did not open.",
+    )
+    stock_outcome = _make_test_completed_execution_outcome(
+        module,
+        outcome_kind="executed",
+        action_kind="travel_execute",
+        primary_count=2,
+        secondary_count=1,
+        confirmed_completed=1,
+        unmet_stock=(("Iron Ingot", 2, 4),),
+    )
+    partial_key = (
+        partial_outcome.result_opcode,
+        partial_outcome.primary_count,
+        partial_outcome.secondary_count,
+        partial_outcome.success,
+        partial_outcome.status_label,
+    )
+    _expect(
+        partial_key == (module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT, 2, 1, False, "Partially Executed"),
+        "Partial work must use the normal execute-result opcode with frozen plan counts and success false.",
+    )
+    failed_key = (
+        failed_outcome.result_opcode,
+        failed_outcome.primary_count,
+        failed_outcome.secondary_count,
+        failed_outcome.success,
+        failed_outcome.status_label,
+    )
+    _expect(
+        failed_key == (module.MERCHANT_RULES_OPCODE_ERROR_RESULT, 0, 1, False, "Execute Here Failed"),
+        "A failed run with no confirmed completion must preserve the action-specific error envelope.",
+    )
+    stock_key = (
+        stock_outcome.result_opcode,
+        stock_outcome.primary_count,
+        stock_outcome.secondary_count,
+        stock_outcome.success,
+        stock_outcome.status_label,
+    )
+    _expect(
+        stock_key == (module.MERCHANT_RULES_OPCODE_ERROR_RESULT, 2, 1, False, "Not Enough Stock")
+        and stock_outcome.unmet_stock == (("Iron Ingot", 2, 4),)
+        and stock_outcome.detail == "1 stock target is still short. Iron Ingot 2/4.",
+        "The Stock Unmet branch must freeze its plan counts and final stock comparison.",
+    )
+
+    duplicate_owner = module._ExecutionInvocationOwner(
+        invocation_id=12,
+        action_kind="execute_here",
+        stock_targets=(),
+    )
+    duplicate_owner.record_plan("main", 1, 0, expected_phase_keys=("duplicate",))
+    duplicate_owner.record_contribution(
+        segment_key="main",
+        phase_key="duplicate",
+        label="Duplicate",
+        attempted_units=1,
+        confirmed_target_completed=1,
+    )
+    duplicate_owner.record_contribution(
+        segment_key="main",
+        phase_key="duplicate",
+        label="Duplicate",
+        attempted_units=1,
+        confirmed_target_completed=1,
+    )
+    duplicate_outcome = duplicate_owner.freeze(
+        terminal_status="succeeded",
+        terminal_summary="",
+        terminal_detail="",
+    )
+    _expect(
+        duplicate_outcome.outcome_kind == "partial"
+        and duplicate_outcome.confirmed_completed == 1
+        and "more than once" in duplicate_owner.reporting_consistency_error,
+        "A duplicate phase contribution must never double-count or silently claim full success.",
+    )
+
+    pre_start_owner = module._ExecutionInvocationOwner(
+        invocation_id=13,
+        action_kind="execute_here",
+        stock_targets=(),
+    )
+    pre_start_owner.record_plan("main", 2, 0, expected_phase_keys=("material_sales", "rune_sales"))
+    pre_start_owner.record_plan("main", 1, 0, expected_phase_keys=("material_sales",))
+    pre_start_owner.record_contribution(
+        segment_key="main",
+        phase_key="material_sales",
+        label="Material sales",
+        attempted_units=1,
+        confirmed_target_completed=1,
+    )
+    pre_start_outcome = pre_start_owner.freeze(
+        terminal_status="succeeded",
+        terminal_summary="",
+        terminal_detail="",
+    )
+    _expect(
+        pre_start_outcome.outcome_kind == "executed"
+        and pre_start_outcome.primary_count == 1
+        and not pre_start_outcome.uncovered_phases,
+        "A pre-start rebuild may replace the accepted plan and its expected phases before work begins: "
+        f"outcome={pre_start_outcome!r}",
+    )
+
+    purity_widget = _prime_initialized_widget(module, _make_widget(module))
+    purity_widget._ensure_initialized = lambda: (_ for _ in ()).throw(
+        AssertionError("Result serialization must not initialize widget state.")
+    )
+    purity_widget.preview_plan = module.PlanResult(supported_map=True, entries=[], has_actions=False)
+    purity_widget.last_execution_summary = "must not be read"
+    purity_widget.last_error = "must not be read"
+    serialized = purity_widget.build_remote_execute_result(
+        _make_test_completed_execution_outcome(
+            module,
+            outcome_kind="executed",
+            action_kind="execute_here",
+            primary_count=2,
+            secondary_count=0,
+            confirmed_completed=2,
+            detail="Material sales: 1/1 trades. Rune trader sales: 1/1 items.",
+        )
+    )
+    _expect(
+        serialized
+        == {
+            "opcode": module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
+            "primary_count": 2,
+            "secondary_count": 0,
+            "success": True,
+            "status_label": "Executed",
+            "summary": "Finished 2 planned actions.",
+            "detail": "Material sales: 1/1 trades. Rune trader sales: 1/1 items.",
+        },
+        f"Execute-result serialization must be a pure frozen-outcome projection: {serialized!r}",
+    )
+
+    widget._execute_now_body = original_body
 
 
 def _test_handle_multibox_result_updates_status_and_ignores_stale_requests(module) -> None:
@@ -35324,6 +35868,18 @@ def _test_multibox_phase3_remote_action_routing_and_safety(module) -> None:
             widget.last_execution_invocation_status = "succeeded"
             if False:
                 yield None
+            return _make_test_completed_execution_outcome(
+                module,
+                action_kind=(
+                    "execute_here"
+                    if opcode == module.MERCHANT_RULES_OPCODE_EXECUTE_HERE
+                    else "travel_execute"
+                ),
+                primary_count=1,
+                secondary_count=0,
+                confirmed_completed=1,
+                detail="Remote action completed.",
+            )
 
         widget._execute_now = execute_stub
         payload = message(
@@ -35361,7 +35917,8 @@ def _test_multibox_phase3_remote_action_routing_and_safety(module) -> None:
             sent_results
             and sent_results[-1]["opcode"] == module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT
             and sent_results[-1]["success_flag"] is True
-            and sent_results[-1]["summary"] == "Remote action completed.",
+            and sent_results[-1]["status_label"] == "Executed"
+            and sent_results[-1]["summary"] == "Finished 1 planned action.",
             f"Opcode {opcode} must return the successful invocation's correlated execute result.",
         )
 
@@ -35566,6 +36123,14 @@ def _test_multibox_phase3_invocation_results_are_isolated(module) -> None:
         execute_widget.last_execution_invocation_status = "succeeded"
         if False:
             yield None
+        return _make_test_completed_execution_outcome(
+            module,
+            action_kind="travel_execute",
+            primary_count=1,
+            secondary_count=0,
+            confirmed_completed=1,
+            detail="Previous execute success must not leak.",
+        )
 
     execute_widget._execute_now = prior_execute_success
     _drain_generator_return(
@@ -45600,6 +46165,14 @@ def _requirement_policy_authorization_observations(module: types.ModuleType) -> 
                 widget.last_execution_invocation_status = "succeeded"
                 if False:
                     yield None
+                return _make_test_completed_execution_outcome(
+                    module,
+                    action_kind="travel_execute",
+                    primary_count=1,
+                    secondary_count=0,
+                    confirmed_completed=1,
+                    detail="Remote action completed.",
+                )
 
             widget._scan_preview = build_request_plan
             widget._execute_now = execute_request
@@ -77891,7 +78464,7 @@ def _trader_sales_route_trace(module: types.ModuleType, route: str) -> list[str]
             expected = {
                 "remote-success": "Executed",
                 "remote-failure": "Execute Failed",
-                "remote-unmet": "Stock Unmet",
+                "remote-unmet": "Not Enough Stock",
                 "remote-close": "Error",
             }[route]
             _expect(labels == ["Starting", expected], f"{route} result sequence {labels}, trace {trace}")
@@ -79038,7 +79611,7 @@ def _storage_transfer_route(module: types.ModuleType, route: str) -> list[str]:
             )
             _expect(unmet_rows == [(555, 1, 3)], f"{route} fresh request stock {unmet_rows}")
             _expect(
-                [extra[1] for _, _, _, extra in wire] == ["Starting", "Stock Unmet"]
+                [extra[1] for _, _, _, extra in wire] == ["Starting", "Not Enough Stock"]
                 and all(
                     (sender, receiver, extra[0]) == ("merchant.rules@example.com", "leader@example.com", request_id)
                     for sender, receiver, _, extra in wire
@@ -84120,7 +84693,7 @@ def _xunlai_sales_trace(module: types.ModuleType, family: str) -> dict[str, list
                         packet = wire[1]
                         if route == "remote-unmet":
                             check(
-                                published == ["Stock Unmet"]
+                                published == ["Not Enough Stock"]
                                 and model_count(222) == 0
                                 and packet[0] == (199, *counts, 0),
                                 "unmet request with preview-derived counts",
@@ -85968,7 +86541,9 @@ def _crafting_trace(module: types.ModuleType, family: str) -> dict[str, list[Any
                     require(
                         (params, extra[1])
                         == (
-                            ((199, 1, 1, 0), "Stock Unmet") if mode == "remote-unmet" else ((102, 1, 1, 1), "Executed")
+                            ((199, 1, 1, 0), "Not Enough Stock")
+                            if mode == "remote-unmet"
+                            else ((102, 1, 1, 1), "Executed")
                         ),
                         "stock-dependent terminal publication",
                     )
@@ -88869,7 +89444,7 @@ def _cp24_early_kit_trace(module: types.ModuleType, group: str, root: Path) -> l
                         ["Starting", 102 if gain else 199, int(gain)],
                     )
                     if not gain:
-                        check("unmet", [messages[1][4][1], "1/2" in messages[1][4][3]], ["Stock Unmet", True])
+                        check("unmet", [messages[1][4][1], "1/2" in messages[1][4][3]], ["Not Enough Stock", True])
                     check(
                         "restored",
                         [
@@ -99890,6 +100465,20 @@ def main() -> int:
                 lambda: _test_merchant_rules_mr01_phase4_source_inverse(module),
             ),
             # MR-01-RESULT-RECOVERY-REGISTRATIONS-END
+            # MR-01-COMPLETION-STATUS-REGISTRATIONS-BEGIN
+            (
+                "merchant_rules_mr01_completed_execution_outcome_contract",
+                lambda: _test_mr01_completed_execution_outcome_contract(module),
+            ),
+            (
+                "mr01_partial_execution_preserves_failure_detail",
+                lambda: _test_mr01_partial_execution_preserves_failure_detail(module),
+            ),
+            (
+                "merchant_rules_mr01_completion_status_source_inverse",
+                lambda: _test_merchant_rules_mr01_phase5_source_inverse(module),
+            ),
+            # MR-01-COMPLETION-STATUS-REGISTRATIONS-END
             ("multibox_sync_preserves_follower_window_geometry_on_disk", lambda: _test_multibox_sync_preserves_follower_window_geometry_on_disk(module, temp_root)),
             ("reload_profile_from_disk_ignores_obsolete_window_geometry", lambda: _test_reload_profile_from_disk_ignores_obsolete_window_geometry(module, temp_root)),
             ("reload_profile_multibox_message_omits_window_geometry", lambda: _test_reload_profile_multibox_message_omits_window_geometry(module)),
@@ -116029,18 +116618,21 @@ def _test_mr01_result_recovery_actions_execute_once(module: types.ModuleType) ->
                 widget.last_execution_invocation_status = "succeeded"
                 if False:
                     yield None
+                return _make_test_completed_execution_outcome(
+                    module,
+                    action_kind=(
+                        "execute_here"
+                        if action_opcode == module.MERCHANT_RULES_OPCODE_EXECUTE_HERE
+                        else "travel_execute"
+                    ),
+                    primary_count=1,
+                    secondary_count=0,
+                    confirmed_completed=1,
+                    detail="Execution recovered.",
+                )
 
             widget._execute_now = run_execute
             widget._get_unmet_request_stock_targets = lambda _context: []
-            widget.build_remote_execute_result = lambda: {
-                "opcode": module.MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
-                "primary_count": 1,
-                "secondary_count": 0,
-                "success": True,
-                "status_label": "Executed",
-                "summary": "Execution recovered.",
-                "detail": "Execution detail.",
-            }
 
         request_id = f"action-once-{action_opcode}"
         _drain_generator_return(
@@ -116179,7 +116771,8 @@ def _test_merchant_rules_mr01_phase4_source_inverse(_module: types.ModuleType) -
     }
     for key, path in paths.items():
         raw = path.read_bytes()
-        recovered = _mr01_phase4_source_inverse(key, raw)
+        phase4_bytes = _mr01_phase5_source_inverse(key, raw)
+        recovered = _mr01_phase4_source_inverse(key, phase4_bytes)
         _expect(
             (len(recovered), sha256(recovered).hexdigest()) == phase3_expected[key],
             f"MR-01 Phase 4 source inverse must recover the exact committed Phase 3 bytes for {key}",
@@ -116189,11 +116782,11 @@ def _test_merchant_rules_mr01_phase4_source_inverse(_module: types.ModuleType) -
             f"MR-01 Phase 4 source inverse must be idempotent for {key}",
         )
         _expect(
-            _mr01_phase3_source_inverse(key, raw) == _mr01_phase3_source_inverse(key, recovered),
+            _mr01_phase3_source_inverse(key, phase4_bytes) == _mr01_phase3_source_inverse(key, recovered),
             f"MR-01 Phase 3 inverse must compose through Phase 4 for {key}",
         )
         _expect(
-            _mr01_phase2_source_inverse(key, raw) == _mr01_phase2_source_inverse(key, recovered),
+            _mr01_phase2_source_inverse(key, phase4_bytes) == _mr01_phase2_source_inverse(key, recovered),
             f"MR-01 Phase 2 inverse must compose through Phase 4 for {key}",
         )
     _expect(
@@ -116203,6 +116796,120 @@ def _test_merchant_rules_mr01_phase4_source_inverse(_module: types.ModuleType) -
 
 
 # MR-01-PHASE-4-LINEAGE-END
+
+
+# MR-01-PHASE-5-LINEAGE-BEGIN
+_MR01_PHASE_5_SOURCE_PAYLOAD_DRAFT = """
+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
+""".strip()
+_MR01_PHASE_5_SOURCE_PAYLOAD = """
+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
+""".strip()
+_MR01_PHASE_5_SOURCE_PAYLOAD = """
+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
+""".strip()
+_MR01_PHASE_5_SOURCE_PAYLOAD = """
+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
+""".strip()
+_MR01_PHASE_5_LINEAGE_START = b"# MR-01-PHASE-5-LINEAGE-BEGIN\r\n"
+_MR01_PHASE_5_LINEAGE_END = b"# MR-01-PHASE-5-LINEAGE-END\r\n"
+
+
+def _mr01_phase5_source_inverse(key: str, raw: bytes) -> bytes:
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    if key not in {"widget", "harness"}:
+        return raw
+    data = raw
+    if key == "harness":
+        start = data.find(_MR01_PHASE_5_LINEAGE_START)
+        end = data.find(
+            _MR01_PHASE_5_LINEAGE_END,
+            start + len(_MR01_PHASE_5_LINEAGE_START) if start >= 0 else 0,
+        )
+        if start >= 0 and end >= 0:
+            suffix_start = end + len(_MR01_PHASE_5_LINEAGE_END)
+            if data[suffix_start : suffix_start + 4] == b"\r\n\r\n":
+                suffix_start += 4
+            data = data[:start] + data[suffix_start:]
+    recipes = loads(decompress(b64decode(_MR01_PHASE_5_SOURCE_PAYLOAD.encode("ascii"))))
+    recipe = recipes[key]
+    if [len(data), sha256(data).hexdigest()] != recipe["from"]:
+        return raw
+    for start, end, digest, old_base64 in reversed(recipe["spans"]):
+        _expect(
+            sha256(data[start:end]).hexdigest() == digest,
+            f"MR-01 Phase 5 source inverse span: {key}",
+        )
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        f"MR-01 Phase 5 source inverse must recover the exact committed pre-implementation bytes for {key}",
+    )
+    return data
+
+
+def _test_merchant_rules_mr01_phase5_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    baseline_expected = {
+        "widget": (
+            1752237,
+            "a32fa991865ed3a739ba4bbaab7c6c5f9f62d2792f1f2cc9bef787b6cb71b9cf",
+        ),
+        "harness": (
+            5481817,
+            "893070e202a02b50743b303faec2c080364255c5e30fb386d860364c3ea4bdef",
+        ),
+    }
+    phase3_expected = {
+        "widget": (
+            1726573,
+            "c8a973aefedeef450f54f0f641e7d3fc9ddbaa3d0a858678dfae3f5ac0008966",
+        ),
+        "harness": (
+            5416772,
+            "0f13e88c415c2e08058ee7955f05588d32d312ff595032dded93608e9b42a734",
+        ),
+    }
+    paths = {
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr01_phase5_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == baseline_expected[key],
+            f"MR-01 Phase 5 source inverse must recover the exact committed pre-implementation bytes for {key}",
+        )
+        _expect(
+            _mr01_phase5_source_inverse(key, recovered) == recovered,
+            f"MR-01 Phase 5 source inverse must be idempotent for {key}",
+        )
+        phase3_recovered = _mr01_phase4_source_inverse(key, recovered)
+        _expect(
+            (len(phase3_recovered), sha256(phase3_recovered).hexdigest()) == phase3_expected[key],
+            f"MR-01 Phase 4 inverse must compose through Phase 5 for {key}",
+        )
+        _expect(
+            _mr01_phase3_source_inverse(key, recovered) == _mr01_phase3_source_inverse(key, phase3_recovered),
+            f"MR-01 Phase 3 inverse must compose through Phase 5 for {key}",
+        )
+        _expect(
+            _mr01_phase2_source_inverse(key, recovered) == _mr01_phase2_source_inverse(key, phase3_recovered),
+            f"MR-01 Phase 2 inverse must compose through Phase 5 for {key}",
+        )
+    _expect(
+        _mr01_phase5_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-01 Phase 5 source inverse must ignore unrelated paths.",
+    )
+
+
+# MR-01-PHASE-5-LINEAGE-END
 
 
 if __name__ == "__main__":

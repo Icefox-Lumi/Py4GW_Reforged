@@ -4069,6 +4069,517 @@ class ExecutionPhaseOutcome:
     storage_handoff_unsettled: bool = False
 
 
+ExecutionOutcomeKind = Literal["no_actions", "executed", "partial", "failed", "stock_unmet"]
+
+
+@dataclass(frozen=True)
+class _ExecutionPhaseContribution:
+    """Value-only accounting submitted once by one execution phase."""
+
+    segment_key: str
+    phase_key: str
+    sequence: int
+    label: str
+    planned_units: int
+    attempted_units: int
+    confirmed_target_completed: int
+    confirmed_prerequisite_completed: int
+    remaining_failed_units: int
+    hard_failure: bool
+    prerequisite_only: bool
+    summary: str
+
+
+@dataclass
+class _ExecutionPlanSegment:
+    """The accepted plan for one execution segment."""
+
+    primary_count: int
+    secondary_count: int
+    expected_phase_keys: tuple[str, ...]
+    started: bool = False
+
+
+@dataclass(frozen=True)
+class _CompletedExecutionOutcome:
+    """Transport-ready terminal result owned by one outermost execution."""
+
+    invocation_id: int
+    action_kind: str
+    outcome_kind: ExecutionOutcomeKind
+    result_opcode: int
+    primary_count: int
+    secondary_count: int
+    success: bool
+    status_label: str
+    summary: str
+    detail: str
+    confirmed_completed: int
+    remaining_failed: int
+    unmet_stock: tuple[tuple[str, int, int], ...] = ()
+    uncovered_phases: tuple[str, ...] = ()
+    frozen: bool = True
+
+
+@dataclass
+class _ExecutionInvocationOwner:
+    """Own the mutable accounting of exactly one outermost execution invocation."""
+
+    invocation_id: int
+    action_kind: str
+    stock_targets: tuple[tuple[int, int], ...]
+    plan_segments: dict[str, _ExecutionPlanSegment] = field(default_factory=dict)
+    phase_contributions: dict[tuple[str, str], _ExecutionPhaseContribution] = field(default_factory=dict)
+    contribution_sequence: int = 0
+    hard_failure_reason: str = ""
+    hard_failure_detail: str = ""
+    reporting_consistency_error: str = ""
+    frozen: bool = False
+    completed_outcome: _CompletedExecutionOutcome | None = None
+
+    def _require_open(self) -> None:
+        if self.frozen:
+            raise RuntimeError("The completed execution outcome is already frozen.")
+
+    def record_plan(
+        self,
+        segment_key: str,
+        primary_count: int,
+        secondary_count: int,
+        *,
+        expected_phase_keys: tuple[str, ...] = (),
+    ) -> None:
+        self._require_open()
+        key = str(segment_key or "").strip()
+        if not key:
+            raise ValueError("Execution plan segment key is required.")
+        existing = self.plan_segments.get(key)
+        if existing is not None and existing.started:
+            return
+        normalized_primary = max(0, int(primary_count))
+        expected = tuple(
+            dict.fromkeys(str(item or "").strip() for item in expected_phase_keys if str(item or "").strip())
+        )
+        if normalized_primary > 0 and not expected:
+            expected = ("__unspecified__",)
+        self.plan_segments[key] = _ExecutionPlanSegment(
+            primary_count=normalized_primary,
+            secondary_count=max(0, int(secondary_count)),
+            expected_phase_keys=expected,
+        )
+
+    def mark_segment_started(self, segment_key: str) -> None:
+        self._require_open()
+        key = str(segment_key or "").strip()
+        if not key:
+            raise ValueError("Execution plan segment key is required.")
+        segment = self.plan_segments.get(key)
+        if segment is not None:
+            segment.started = True
+
+    def record_hard_failure(self, reason: str, detail: str = "") -> None:
+        self._require_open()
+        if not self.hard_failure_reason:
+            self.hard_failure_reason = str(reason or "").strip() or "Execution did not finish."
+            self.hard_failure_detail = str(detail or "").strip()
+
+    def record_contribution(
+        self,
+        *,
+        segment_key: str,
+        phase_key: str,
+        label: str,
+        planned_units: int = 0,
+        attempted_units: int = 0,
+        confirmed_target_completed: int = 0,
+        confirmed_prerequisite_completed: int = 0,
+        remaining_failed_units: int = 0,
+        hard_failure: bool = False,
+        prerequisite_only: bool = False,
+        summary: str = "",
+    ) -> None:
+        self._require_open()
+        segment = str(segment_key or "").strip() or "main"
+        self.mark_segment_started(segment)
+        phase = str(phase_key or "").strip()
+        if not phase:
+            raise ValueError("Execution phase key is required.")
+        key = (segment, phase)
+        if key in self.phase_contributions:
+            self.reporting_consistency_error = (
+                f"Phase contribution {segment}/{phase} was recorded more than once; the first value was kept."
+            )
+            return
+        self.contribution_sequence += 1
+        self.phase_contributions[key] = _ExecutionPhaseContribution(
+            segment_key=segment,
+            phase_key=phase,
+            sequence=self.contribution_sequence,
+            label=str(label or phase).strip(),
+            planned_units=max(0, int(planned_units)),
+            attempted_units=max(0, int(attempted_units)),
+            confirmed_target_completed=max(0, int(confirmed_target_completed)),
+            confirmed_prerequisite_completed=max(0, int(confirmed_prerequisite_completed)),
+            remaining_failed_units=max(0, int(remaining_failed_units)),
+            hard_failure=bool(hard_failure),
+            prerequisite_only=bool(prerequisite_only),
+            summary=str(summary or "").strip(),
+        )
+
+    def _plan_totals(self) -> tuple[int, int]:
+        return (
+            sum(max(0, segment.primary_count) for segment in self.plan_segments.values()),
+            sum(max(0, segment.secondary_count) for segment in self.plan_segments.values()),
+        )
+
+    def _contribution_totals(self) -> tuple[int, int, int, bool, tuple[str, ...]]:
+        ordered = sorted(self.phase_contributions.values(), key=lambda contribution: contribution.sequence)
+        confirmed_target = sum(item.confirmed_target_completed for item in ordered)
+        confirmed_prerequisite = sum(item.confirmed_prerequisite_completed for item in ordered)
+        remaining = sum(item.remaining_failed_units for item in ordered)
+        hard_failure = bool(self.hard_failure_reason) or any(item.hard_failure for item in ordered)
+        effective_keys = {
+            (item.segment_key, item.phase_key)
+            for item in ordered
+            if (
+                item.attempted_units > 0
+                or item.confirmed_target_completed > 0
+                or item.confirmed_prerequisite_completed > 0
+                or item.remaining_failed_units > 0
+                or item.hard_failure
+            )
+        }
+        uncovered: list[str] = []
+        for segment_key, segment in self.plan_segments.items():
+            for phase_key in segment.expected_phase_keys:
+                if (segment_key, phase_key) not in effective_keys:
+                    uncovered.append(f"{segment_key}/{phase_key}")
+        if uncovered:
+            remaining += len(uncovered)
+        return confirmed_target, confirmed_prerequisite, remaining, hard_failure, tuple(uncovered)
+
+    def _ordered_contributions(self) -> tuple[_ExecutionPhaseContribution, ...]:
+        return tuple(sorted(self.phase_contributions.values(), key=lambda contribution: contribution.sequence))
+
+    def _failed_phase_details(self) -> tuple[str, ...]:
+        return tuple(
+            item.summary
+            for item in self._ordered_contributions()
+            if item.summary and (item.remaining_failed_units > 0 or item.hard_failure)
+        )
+
+    def freeze(
+        self,
+        *,
+        terminal_status: str,
+        terminal_summary: str,
+        terminal_detail: str,
+        unmet_stock: tuple[tuple[str, int, int], ...] = (),
+    ) -> _CompletedExecutionOutcome:
+        self._require_open()
+        primary_count, secondary_count = self._plan_totals()
+        confirmed_target, confirmed_prerequisite, remaining, hard_failure, uncovered_phases = (
+            self._contribution_totals()
+        )
+        confirmed_total = confirmed_target + confirmed_prerequisite
+        normalized_terminal_status = str(terminal_status or "").strip().lower()
+        terminal_summary = str(terminal_summary or "").strip()
+        terminal_detail = str(terminal_detail or "").strip()
+        reporting_problem = bool(self.reporting_consistency_error)
+
+        if hard_failure:
+            outcome_kind: ExecutionOutcomeKind = "partial" if confirmed_total > 0 else "failed"
+        elif self.stock_targets and unmet_stock:
+            outcome_kind = "stock_unmet"
+        elif (
+            normalized_terminal_status == "no_actions"
+            and primary_count <= 0
+            and confirmed_total <= 0
+            and remaining <= 0
+            and not hard_failure
+        ):
+            outcome_kind = "no_actions"
+        elif confirmed_total <= 0 and (
+            hard_failure
+            or normalized_terminal_status == "failed"
+            or remaining > 0
+            or primary_count > 0
+        ):
+            outcome_kind = "failed"
+        elif confirmed_total > 0 and (hard_failure or remaining > 0 or reporting_problem):
+            outcome_kind = "partial"
+        elif confirmed_total > 0:
+            outcome_kind = "executed"
+        else:
+            outcome_kind = "no_actions" if primary_count <= 0 and not hard_failure else "failed"
+
+        action_label = "Execute Here" if self.action_kind == "execute_here" else "Execute"
+        if outcome_kind == "no_actions":
+            result_opcode = MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+            wire_primary = primary_count
+            wire_secondary = secondary_count
+            success = True
+            status_label = "No Actions"
+            summary = "There was nothing to do."
+            detail = "No planned actions were ready to run."
+        elif outcome_kind == "executed":
+            result_opcode = MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+            wire_primary = primary_count
+            wire_secondary = secondary_count
+            success = True
+            status_label = "Executed"
+            action_count = max(1, primary_count)
+            summary = f"Finished {action_count} planned action{'s' if action_count != 1 else ''}."
+            ordered = self._ordered_contributions()
+            phase_detail = " ".join(item.summary for item in ordered if item.summary).strip()
+            detail = phase_detail or terminal_summary or "Finished the planned work."
+        elif outcome_kind == "partial":
+            result_opcode = MERCHANT_RULES_OPCODE_EXECUTE_RESULT
+            wire_primary = primary_count
+            wire_secondary = secondary_count
+            success = False
+            status_label = "Partially Executed"
+            summary = "Finished part of the planned work."
+            completed_count = max(0, confirmed_total)
+            remaining_count = max(1, remaining)
+            remaining_clause = (
+                "1 still needs attention."
+                if remaining_count == 1
+                else f"{remaining_count} still need attention."
+            )
+            count_detail = (
+                f"{completed_count} work item{'s' if completed_count != 1 else ''} completed; {remaining_clause}"
+            )
+            failure_parts = list(self._failed_phase_details())
+            failure_detail = self.hard_failure_detail or "; ".join(part for part in failure_parts if part)
+            detail = f"{failure_detail} ({count_detail})" if failure_detail else count_detail
+        elif outcome_kind == "stock_unmet":
+            result_opcode = MERCHANT_RULES_OPCODE_ERROR_RESULT
+            wire_primary = primary_count
+            wire_secondary = secondary_count
+            success = False
+            status_label = "Not Enough Stock"
+            summary = "The requested stock is still short."
+            details = "; ".join(
+                f"{label} {current_count}/{target_count}"
+                for label, current_count, target_count in unmet_stock
+                if label
+            )
+            stock_base = (
+                "1 stock target is still short"
+                if len(unmet_stock) == 1
+                else f"{len(unmet_stock)} stock targets are still short"
+            )
+            detail = f"{stock_base}. {details}." if details else f"{stock_base}."
+        else:
+            result_opcode = MERCHANT_RULES_OPCODE_ERROR_RESULT
+            wire_primary = 0
+            wire_secondary = 1
+            success = False
+            status_label = f"{action_label} Failed"
+            summary = "Execution did not finish."
+            detail = (
+                self.hard_failure_detail
+                or self.reporting_consistency_error
+                or terminal_detail
+                or terminal_summary
+                or "No planned work was completed."
+            )
+
+        outcome = _CompletedExecutionOutcome(
+            invocation_id=self.invocation_id,
+            action_kind=self.action_kind,
+            outcome_kind=outcome_kind,
+            result_opcode=result_opcode,
+            primary_count=wire_primary,
+            secondary_count=wire_secondary,
+            success=success,
+            status_label=status_label,
+            summary=summary,
+            detail=detail,
+            confirmed_completed=max(0, confirmed_total),
+            remaining_failed=max(0, remaining),
+            unmet_stock=tuple(unmet_stock),
+            uncovered_phases=uncovered_phases,
+        )
+        self.completed_outcome = outcome
+        self.frozen = True
+        return outcome
+
+
+@dataclass(frozen=True)
+class _ExecutionInvocationParticipant:
+    """Restricted nested-execution view that cannot freeze or replace the owner."""
+
+    _owner: _ExecutionInvocationOwner
+    segment_key: str = "main"
+
+    def for_segment(self, segment_key: str) -> "_ExecutionInvocationParticipant":
+        return _ExecutionInvocationParticipant(
+            self._owner,
+            str(segment_key or "").strip() or "main",
+        )
+
+    def record_plan(
+        self,
+        primary_count: int,
+        secondary_count: int,
+        *,
+        expected_phase_keys: tuple[str, ...] = (),
+    ) -> None:
+        self._owner.record_plan(
+            self.segment_key,
+            primary_count,
+            secondary_count,
+            expected_phase_keys=expected_phase_keys,
+        )
+
+    def mark_segment_started(self) -> None:
+        self._owner.mark_segment_started(self.segment_key)
+
+    def record_contribution(
+        self,
+        *,
+        phase_key: str,
+        label: str,
+        planned_units: int = 0,
+        attempted_units: int = 0,
+        confirmed_target_completed: int = 0,
+        confirmed_prerequisite_completed: int = 0,
+        remaining_failed_units: int = 0,
+        hard_failure: bool = False,
+        prerequisite_only: bool = False,
+        summary: str = "",
+    ) -> None:
+        self._owner.record_contribution(
+            segment_key=self.segment_key,
+            phase_key=phase_key,
+            label=label,
+            planned_units=planned_units,
+            attempted_units=attempted_units,
+            confirmed_target_completed=confirmed_target_completed,
+            confirmed_prerequisite_completed=confirmed_prerequisite_completed,
+            remaining_failed_units=remaining_failed_units,
+            hard_failure=hard_failure,
+            prerequisite_only=prerequisite_only,
+            summary=summary,
+        )
+
+    def record_phase_outcome(
+        self,
+        phase_key: str,
+        outcome: object,
+        *,
+        label: str = "",
+        planned_units: int = 0,
+        prerequisite_only: bool = False,
+        forced_failure: bool = False,
+        summary: str = "",
+    ) -> None:
+        completed = max(0, _safe_int(getattr(outcome, "completed", 0), 0))
+        attempted = max(0, _safe_int(getattr(outcome, "attempted", 0), 0))
+        failure_count = sum(
+            max(0, _safe_int(getattr(outcome, field_name, 0), 0))
+            for field_name in (
+                "unavailable",
+                "quote_failures",
+                "quantity_failures",
+                "timeout_failures",
+                "load_failures",
+                "gold_blocked",
+                "depleted",
+            )
+        )
+        remaining = max(max(0, attempted - completed), failure_count)
+        unsettled = _storage_handoff_unsettled(outcome)
+        if unsettled:
+            remaining = max(1, remaining)
+        if prerequisite_only:
+            confirmed_prerequisite = max(
+                completed,
+                1 if bool(getattr(outcome, "acquired", False)) else 0,
+                max(0, _safe_int(getattr(outcome, "verified_merchant_purchase_count", 0), 0)),
+            )
+            self.record_contribution(
+                phase_key=phase_key,
+                label=label or str(getattr(outcome, "label", phase_key) or phase_key),
+                planned_units=max(0, int(planned_units)),
+                attempted_units=attempted,
+                confirmed_prerequisite_completed=confirmed_prerequisite,
+                remaining_failed_units=remaining,
+                hard_failure=bool(forced_failure or unsettled),
+                prerequisite_only=True,
+                summary=summary,
+            )
+            return
+        self.record_contribution(
+            phase_key=phase_key,
+            label=label or str(getattr(outcome, "label", phase_key) or phase_key),
+            planned_units=max(0, int(planned_units)),
+            attempted_units=attempted,
+            confirmed_target_completed=completed,
+            remaining_failed_units=remaining,
+            hard_failure=bool(forced_failure or unsettled),
+            prerequisite_only=False,
+            summary=summary,
+        )
+
+    def record_hard_failure(self, reason: str, detail: str = "") -> None:
+        self._owner.record_hard_failure(reason, detail)
+
+
+def _execution_phase_key_for_plan_entry(entry: object) -> str:
+    action_type = str(getattr(entry, "action_type", "") or "").strip().lower()
+    merchant_type = str(getattr(entry, "merchant_type", "") or "").strip().lower()
+    if action_type == "travel":
+        return "travel"
+    if action_type == "identify":
+        return "identify_before_execute"
+    if action_type == "salvage":
+        return "salvage_during_execute"
+    if action_type == "destroy":
+        return "destroy"
+    if action_type == "deposit":
+        return "cleanup_deposits"
+    if action_type == "withdraw":
+        return "storage_withdraws"
+    if action_type == "sell":
+        if merchant_type == MERCHANT_TYPE_MATERIALS:
+            return "material_sales"
+        if merchant_type == MERCHANT_TYPE_RARE_MATERIALS:
+            return "rare_material_sales"
+        if merchant_type == MERCHANT_TYPE_RUNE_TRADER:
+            return "rune_trader_sales"
+        if merchant_type == MERCHANT_TYPE_STORAGE:
+            return "xunlai_sell_pre_pull"
+        return "merchant_sells"
+    if action_type == "buy":
+        if merchant_type == MERCHANT_TYPE_MATERIALS:
+            return "material_buys"
+        if merchant_type == MERCHANT_TYPE_RARE_MATERIALS:
+            return "rare_material_buys"
+        if merchant_type == MERCHANT_TYPE_RUNE_TRADER:
+            return "rune_trader_buys"
+        if merchant_type == MERCHANT_TYPE_SCROLL_TRADER:
+            return "scroll_trader_buys"
+        if merchant_type == MERCHANT_TYPE_CONSUMABLE_CRAFTER:
+            return "consumable_crafters"
+        if merchant_type in (MERCHANT_TYPE_STORAGE, MERCHANT_TYPE_INVENTORY):
+            return "storage_withdraws"
+        return "merchant_stock_buys"
+    return f"entry:{action_type or 'unknown'}:{merchant_type or 'unknown'}"
+
+
+def _expected_execution_phase_keys(plan: object) -> tuple[str, ...]:
+    entries = tuple(getattr(plan, "entries", ()) or ())
+    keys = (
+        _execution_phase_key_for_plan_entry(entry)
+        for entry in entries
+        if _planning.is_actionable_preview_entry(entry)
+    )
+    return tuple(dict.fromkeys(key for key in keys if key))
+
+
 def _storage_handoff_unsettled(outcome: object) -> bool:
     """Return True only when an issued storage move lacks confirmed completion."""
 
@@ -6740,6 +7251,8 @@ class MerchantRulesWidget:
         self.last_cleanup_summary = ""
         self.last_execution_invocation_status = "idle"
         self.last_cleanup_invocation_status = "idle"
+        self._execution_invocation_sequence = 0
+        self._last_completed_execution_outcome: _CompletedExecutionOutcome | None = None
         self.debug_logging = False
         self.helper_tooltips_enabled = HELPER_TOOLTIPS_ENABLED_DEFAULT
         self.storage_scan_running = False
@@ -11746,6 +12259,7 @@ class MerchantRulesWidget:
         self.last_gold_balance_summary = ""
         self.last_execution_invocation_status = "idle"
         self.last_cleanup_invocation_status = "idle"
+        self._last_completed_execution_outcome = None
         self.last_gold_balance_status = GOLD_BALANCE_STATUS_DISABLED
         self.destroy_instant_enabled = False
         self.destroy_include_protected_items = False
@@ -22074,7 +22588,10 @@ class MerchantRulesWidget:
         self,
         *,
         execution_context: MerchantRulesExecutionContext | None = None,
+        _execution_invocation: _ExecutionInvocationParticipant,
     ):
+        embark_invocation = _execution_invocation.for_segment("embark_consumable")
+        destination_invocation = _execution_invocation.for_segment("destination_remaining")
         self.last_error = ""
         self.last_execution_summary = ""
         self.last_cleanup_summary = ""
@@ -22100,6 +22617,8 @@ class MerchantRulesWidget:
                     allow_multi_stop=False,
                     post_gold_balance=False,
                     execution_context=execution_context,
+                    _execution_invocation=_execution_invocation,
+                    _execution_segment_key="main",
                 )
                 route_completed_successfully = bool(self.execution_completed_successfully)
                 return
@@ -22126,6 +22645,10 @@ class MerchantRulesWidget:
             )
             self.preview_plan = consumable_plan
             self._log_plan_summary("Multi-stop Embark plan", consumable_plan)
+            embark_invocation.record_plan(
+                *self._get_multibox_plan_counts(consumable_plan),
+                expected_phase_keys=_expected_execution_phase_keys(consumable_plan),
+            )
             if self._plan_needs_exact_storage_scan(consumable_plan):
                 self.status_message = "Opening Xunlai for exact Embark Beach consumable crafting checks."
                 storage_opened = yield from self._ensure_storage_open(purpose="Embark Beach consumable crafting")
@@ -22140,12 +22663,17 @@ class MerchantRulesWidget:
                     )
                     self.preview_plan = consumable_plan
                     self._log_plan_summary("Multi-stop Embark storage-refreshed plan", consumable_plan)
+                    embark_invocation.record_plan(
+                        *self._get_multibox_plan_counts(consumable_plan),
+                        expected_phase_keys=_expected_execution_phase_keys(consumable_plan),
+                    )
                 else:
                     phase_summaries.append("Consumable crafters were skipped because Xunlai could not be opened for exact material checks.")
                     consumable_plan.consumable_crafter_buys = []
 
             consumable_craft_outcome = ExecutionPhaseOutcome(label="Consumable crafters", measure_label="crafts")
             consumable_crafts_started_at = time.perf_counter()
+            embark_invocation.mark_segment_started()
             if consumable_plan.consumable_crafter_buys:
                 paused_inventory_plus = self._pause_inventory_plus()
                 if paused_inventory_plus is not None:
@@ -22160,6 +22688,12 @@ class MerchantRulesWidget:
                 (time.perf_counter() - consumable_crafts_started_at) * 1000.0,
             )
             consumable_craft_summary = self._format_execution_phase_summary(consumable_craft_outcome)
+            embark_invocation.record_phase_outcome(
+                "consumable_crafters",
+                consumable_craft_outcome,
+                planned_units=len(consumable_plan.consumable_crafter_buys),
+                summary=consumable_craft_summary,
+            )
             if consumable_craft_summary:
                 phase_summaries.append(consumable_craft_summary)
             if paused_inventory_plus is not None:
@@ -22176,6 +22710,11 @@ class MerchantRulesWidget:
                 execution_context=execution_context,
             )
             self.preview_plan = remaining_preview
+            destination_invocation.record_plan(
+                *self._get_multibox_plan_counts(remaining_preview),
+                expected_phase_keys=_expected_execution_phase_keys(remaining_preview),
+            )
+            destination_invocation.mark_segment_started()
             if remaining_preview.has_actions:
                 self.status_message = f"Traveling to {destination_name} for remaining Merchant Rules work."
                 if not self._is_travel_target_reached(destination_outpost_id):
@@ -22197,6 +22736,8 @@ class MerchantRulesWidget:
                     exclude_consumable_crafter=True,
                     post_gold_balance=False,
                     execution_context=execution_context,
+                    _execution_invocation=_execution_invocation,
+                    _execution_segment_key="destination_remaining",
                 )
                 if self.last_error:
                     self.last_execution_invocation_status = "failed"
@@ -22267,6 +22808,105 @@ class MerchantRulesWidget:
         exclude_consumable_crafter: bool = False,
         post_gold_balance: bool = True,
         execution_context: MerchantRulesExecutionContext | None = None,
+        _execution_invocation: _ExecutionInvocationParticipant | None = None,
+        _execution_segment_key: str | None = None,
+    ):
+        """Own and return the immutable outcome of one outermost execution."""
+
+        owner: _ExecutionInvocationOwner | None = None
+        participant = _execution_invocation
+        if participant is None:
+            self._execution_invocation_sequence = max(0, int(self._execution_invocation_sequence)) + 1
+            stock_targets = tuple(
+                (
+                    max(0, int(target.model_id)),
+                    max(0, int(target.target_count)),
+                )
+                for target in (execution_context.merchant_stock_targets if execution_context is not None else ())
+            )
+            owner = _ExecutionInvocationOwner(
+                invocation_id=self._execution_invocation_sequence,
+                action_kind="execute_here" if local_only else "travel_execute",
+                stock_targets=stock_targets,
+            )
+            participant = _ExecutionInvocationParticipant(owner, str(_execution_segment_key or "main"))
+        elif _execution_segment_key is not None:
+            participant = _ExecutionInvocationParticipant(
+                participant._owner,
+                str(_execution_segment_key or "main"),
+            )
+
+        try:
+            yield from self._execute_now_body(
+                local_only=local_only,
+                allow_multi_stop=allow_multi_stop,
+                exclude_consumable_crafter=exclude_consumable_crafter,
+                post_gold_balance=post_gold_balance,
+                execution_context=execution_context,
+                _execution_invocation=participant,
+            )
+        except BaseException as exc:
+            participant.record_hard_failure("Execution did not finish.", str(exc))
+            if owner is not None:
+                owner.freeze(
+                    terminal_status="failed",
+                    terminal_summary="Execution did not finish.",
+                    terminal_detail=str(exc),
+                )
+            raise
+
+        if owner is None:
+            return None
+
+        terminal_status = str(self.last_execution_invocation_status or "").strip().lower()
+        if terminal_status == "failed":
+            participant.record_hard_failure(
+                self.status_message or "Execution did not finish.",
+                self.last_error or self.status_message,
+            )
+
+        unmet_stock: tuple[tuple[str, int, int], ...] = ()
+        if (
+            execution_context is not None
+            and execution_context.merchant_stock_targets
+            and terminal_status in ("succeeded", "no_actions")
+            and not str(self.last_error or "").strip()
+        ):
+            unmet_targets = self._get_unmet_request_stock_targets(execution_context)
+            if unmet_targets:
+                unmet_stock = tuple(
+                    (
+                        self._format_model_label_short(target.model_id),
+                        max(0, int(current_count)),
+                        max(0, int(target.target_count)),
+                    )
+                    for target, current_count in unmet_targets
+                )
+
+        outcome = owner.freeze(
+            terminal_status=terminal_status,
+            terminal_summary=self.last_execution_summary,
+            terminal_detail=(
+                self.last_error
+                or self.status_message
+                or self.last_execution_summary
+                or "No planned work was completed."
+            ),
+            unmet_stock=unmet_stock,
+        )
+        self._last_completed_execution_outcome = outcome
+        yield
+        return outcome
+
+    def _execute_now_body(
+        self,
+        *,
+        local_only: bool = False,
+        allow_multi_stop: bool = True,
+        exclude_consumable_crafter: bool = False,
+        post_gold_balance: bool = True,
+        execution_context: MerchantRulesExecutionContext | None = None,
+        _execution_invocation: _ExecutionInvocationParticipant,
     ):
         """Execute the preview as ordered cooperative phases with live revalidation.
 
@@ -22298,6 +22938,7 @@ class MerchantRulesWidget:
             try:
                 yield from self._execute_consumable_crafter_multi_stop_route(
                     execution_context=execution_context,
+                    _execution_invocation=_execution_invocation,
                 )
             finally:
                 self._end_execute_reservation_scope(owned_reservation_scope)
@@ -22517,6 +23158,10 @@ class MerchantRulesWidget:
             self._capture_early_kit_purchase_budgets(plan, early_kit_state)
             self._clamp_early_kit_merchant_buys(plan, early_kit_state)
             self._filter_blocked_early_kit_xunlai_actions(plan, blocked_xunlai_first_models)
+            _execution_invocation.record_plan(
+                *self._get_multibox_plan_counts(plan),
+                expected_phase_keys=_expected_execution_phase_keys(plan),
+            )
             self._clear_preview_projection_state()
             self._log_plan_summary(label, plan)
 
@@ -22545,6 +23190,7 @@ class MerchantRulesWidget:
                 self._debug_log(
                     f"Execution travel: target={plan.travel_to_outpost_name} ({plan.travel_to_outpost_id})"
                 )
+                _execution_invocation.mark_segment_started()
                 travel_ok = yield from self._travel_to_target_outpost_with_lifecycle(plan.travel_to_outpost_id)
                 if not travel_ok:
                     self.status_message = f"Failed to travel to {plan.travel_to_outpost_name}."
@@ -22571,6 +23217,10 @@ class MerchantRulesWidget:
             self._capture_early_kit_purchase_budgets(plan, early_kit_state)
             self._clamp_early_kit_merchant_buys(plan, early_kit_state)
             self._filter_blocked_early_kit_xunlai_actions(plan, blocked_xunlai_first_models)
+            _execution_invocation.record_plan(
+                *self._get_multibox_plan_counts(plan),
+                expected_phase_keys=_expected_execution_phase_keys(plan),
+            )
             storage_available_here = bool(local_availability.get(MERCHANT_TYPE_STORAGE, False))
 
             if self._should_identify_before_execute():
@@ -22608,6 +23258,7 @@ class MerchantRulesWidget:
                                 )
                         else:
                             block_xunlai_first_targets(early_scan_targets, failure_kind="scan")
+                    _execution_invocation.mark_segment_started()
                     early_identification_result = yield from self._execute_early_kit_prerequisite(
                         plan,
                         "identification",
@@ -22655,6 +23306,18 @@ class MerchantRulesWidget:
                         phase_summaries.append(
                             "Identify prerequisite kit was not acquired; Identify remains blocked."
                         )
+                    _execution_invocation.record_phase_outcome(
+                        "early_identification_kit",
+                        early_identification_result,
+                        label="Identification Kit prerequisite",
+                        prerequisite_only=True,
+                        forced_failure=(
+                            early_identification_result.attempted
+                            and not early_identification_result.acquired
+                            and not self._early_kit_is_usable("identification")
+                        ),
+                        summary=str(phase_summaries[-1] if phase_summaries else ""),
+                    )
                 if _storage_handoff_unsettled(early_identification_result):
                     stop_for_unsettled_storage_handoff(
                         "the early Identification Kit withdrawal",
@@ -22665,6 +23328,7 @@ class MerchantRulesWidget:
             if self._should_identify_before_execute():
                 self.status_message = "Identifying selected rarities before merchant handling."
                 identify_started_at = time.perf_counter()
+                _execution_invocation.mark_segment_started()
                 identify_outcome = yield from self._run_identify_pass(
                     mark_preview_dirty=False,
                     summary_subject="Identify before Execute",
@@ -22674,6 +23338,14 @@ class MerchantRulesWidget:
                     identify_outcome,
                     {},
                     subject="Identify before Execute",
+                )
+                _execution_invocation.record_phase_outcome(
+                    "identify_before_execute",
+                    identify_outcome,
+                    label="Identify before Execute",
+                    planned_units=len(plan.identify_item_ids),
+                    forced_failure=identify_outcome.timeout_failures > 0,
+                    summary=identify_summary,
                 )
                 if identify_summary:
                     phase_summaries.append(identify_summary)
@@ -22842,6 +23514,7 @@ class MerchantRulesWidget:
                         if category_was_missing:
                             refresh_execution_plan("Execution live Salvage Kit prerequisite plan")
                         continue
+                    _execution_invocation.mark_segment_started()
                     early_salvage_result = yield from self._execute_early_kit_prerequisite(
                         plan,
                         category,
@@ -22888,6 +23561,18 @@ class MerchantRulesWidget:
                         phase_summaries.append(
                             f"{category.replace('_', ' ').title()} prerequisite kit was not acquired; Salvage remains blocked."
                         )
+                    _execution_invocation.record_phase_outcome(
+                        f"early_{category}_kit",
+                        early_salvage_result,
+                        label=f"{category.replace('_', ' ').title()} Salvage Kit prerequisite",
+                        prerequisite_only=True,
+                        forced_failure=(
+                            early_salvage_result.attempted
+                            and not early_salvage_result.acquired
+                            and not category_is_usable
+                        ),
+                        summary=str(phase_summaries[-1] if phase_summaries else ""),
+                    )
                     if _storage_handoff_unsettled(early_salvage_result):
                         stop_for_unsettled_storage_handoff(
                             f"the early {category.replace('_', ' ')} kit withdrawal",
@@ -22918,6 +23603,7 @@ class MerchantRulesWidget:
                 salvage_actionable_here_count = actionable_here_count
                 salvage_skipped_here_count = skipped_here_count
                 salvage_started_at = time.perf_counter()
+                _execution_invocation.mark_segment_started()
                 salvage_outcome = yield from self._run_salvage_pass(
                     summary_subject="Salvage during Execute",
                     planned_salvage_item_ids=set(plan.salvage_item_ids),
@@ -22928,6 +23614,14 @@ class MerchantRulesWidget:
                     salvage_outcome,
                     {},
                     subject="Salvage during Execute",
+                )
+                _execution_invocation.record_phase_outcome(
+                    "salvage_during_execute",
+                    salvage_outcome,
+                    label="Salvage during Execute",
+                    planned_units=len(plan.salvage_item_ids),
+                    forced_failure=salvage_outcome.timeout_failures > 0,
+                    summary=salvage_summary,
                 )
                 if salvage_summary:
                     phase_summaries.append(salvage_summary)
@@ -22979,6 +23673,7 @@ class MerchantRulesWidget:
             if paused_inventory_plus is not None:
                 self._debug_log("Execution: paused Inventory Plus for merchant handling.")
 
+            _execution_invocation.mark_segment_started()
             merchant_coords = plan.coords.get(MERCHANT_TYPE_MERCHANT)
             destroy_started_at = time.perf_counter()
             destroy_outcome = yield from self._execute_destroy_phase(plan.destroy_actions)
@@ -22987,6 +23682,13 @@ class MerchantRulesWidget:
             destroy_feedback = self._consume_destroy_phase_feedback()
             if destroy_feedback:
                 destroy_summary = f"{destroy_summary} Destroy blocked: {destroy_feedback}".strip()
+            _execution_invocation.record_phase_outcome(
+                "destroy",
+                destroy_outcome,
+                label="Destroy",
+                planned_units=len(plan.destroy_actions),
+                summary=destroy_summary,
+            )
             if destroy_summary:
                 phase_summaries.append(destroy_summary)
 
@@ -23019,6 +23721,12 @@ class MerchantRulesWidget:
                     xunlai_prefetch_feedback,
                     protection_prefix="Xunlai protection block",
                 )
+            _execution_invocation.record_phase_outcome(
+                "xunlai_sell_pre_pull",
+                xunlai_prefetch_outcome,
+                label="Xunlai sell pre-pull",
+                summary=xunlai_prefetch_summary,
+            )
             if xunlai_prefetch_summary:
                 phase_summaries.append(xunlai_prefetch_summary)
             if _storage_handoff_unsettled(xunlai_prefetch_outcome):
@@ -23041,6 +23749,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["material_sales"] = max(0.0, (time.perf_counter() - material_sales_started_at) * 1000.0)
             material_sale_summary = self._format_execution_phase_summary(material_sale_outcome)
+            _execution_invocation.record_phase_outcome(
+                "material_sales",
+                material_sale_outcome,
+                label="Material sales",
+                planned_units=len(common_material_sales),
+                summary=material_sale_summary,
+            )
             if material_sale_summary:
                 phase_summaries.append(material_sale_summary)
 
@@ -23056,6 +23771,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["rare_material_sales"] = max(0.0, (time.perf_counter() - rare_material_sales_started_at) * 1000.0)
             rare_material_sale_summary = self._format_execution_phase_summary(rare_material_sale_outcome)
+            _execution_invocation.record_phase_outcome(
+                "rare_material_sales",
+                rare_material_sale_outcome,
+                label="Rare material sales",
+                planned_units=len(rare_material_sales),
+                summary=rare_material_sale_summary,
+            )
             if rare_material_sale_summary:
                 phase_summaries.append(rare_material_sale_summary)
 
@@ -23068,6 +23790,13 @@ class MerchantRulesWidget:
                 merchant_sell_summary = (
                     f"{merchant_sell_summary} Merchant sell protection block: {merchant_sell_feedback}"
                 ).strip()
+            _execution_invocation.record_phase_outcome(
+                "merchant_sells",
+                merchant_sell_outcome,
+                label="Merchant sells",
+                planned_units=len(plan.merchant_sales),
+                summary=merchant_sell_summary,
+            )
             if merchant_sell_summary:
                 phase_summaries.append(merchant_sell_summary)
 
@@ -23082,6 +23811,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["rune_sales"] = max(0.0, (time.perf_counter() - rune_sales_started_at) * 1000.0)
             rune_sale_summary = self._format_execution_phase_summary(rune_sale_outcome)
+            _execution_invocation.record_phase_outcome(
+                "rune_trader_sales",
+                rune_sale_outcome,
+                label="Rune trader sales",
+                planned_units=len(plan.rune_trader_sales),
+                summary=rune_sale_summary,
+            )
             if rune_sale_summary:
                 phase_summaries.append(rune_sale_summary)
 
@@ -23105,6 +23841,12 @@ class MerchantRulesWidget:
                     xunlai_sell_feedback,
                     protection_prefix="Xunlai protection block",
                 )
+            _execution_invocation.record_phase_outcome(
+                "xunlai_sells",
+                xunlai_sell_outcome,
+                label="Xunlai sells",
+                summary=xunlai_sell_summary,
+            )
             if xunlai_sell_summary:
                 phase_summaries.append(xunlai_sell_summary)
             if _storage_handoff_unsettled(xunlai_sell_outcome):
@@ -23260,6 +24002,12 @@ class MerchantRulesWidget:
                     storage_feedback,
                     protection_prefix="Storage protection block",
                 )
+            _execution_invocation.record_phase_outcome(
+                "storage_withdraws",
+                storage_transfer_outcome,
+                label="Storage withdraws",
+                summary=storage_transfer_summary,
+            )
             if storage_transfer_summary:
                 phase_summaries.append(storage_transfer_summary)
             if storage_withdrawals_unsettled or _storage_handoff_unsettled(storage_transfer_outcome):
@@ -23288,6 +24036,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["rune_buys"] = max(0.0, (time.perf_counter() - rune_buys_started_at) * 1000.0)
             rune_buy_summary = self._format_execution_phase_summary(rune_buy_outcome)
+            _execution_invocation.record_phase_outcome(
+                "rune_trader_buys",
+                rune_buy_outcome,
+                label="Rune trader buys",
+                planned_units=len(plan.rune_trader_buys),
+                summary=rune_buy_summary,
+            )
             if rune_buy_summary:
                 phase_summaries.append(rune_buy_summary)
 
@@ -23302,6 +24057,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["scroll_buys"] = max(0.0, (time.perf_counter() - scroll_buys_started_at) * 1000.0)
             scroll_buy_summary = self._format_execution_phase_summary(scroll_buy_outcome)
+            _execution_invocation.record_phase_outcome(
+                "scroll_trader_buys",
+                scroll_buy_outcome,
+                label="Scroll trader buys",
+                planned_units=len(plan.scroll_trader_buys),
+                summary=scroll_buy_summary,
+            )
             if scroll_buy_summary:
                 phase_summaries.append(scroll_buy_summary)
 
@@ -23314,6 +24076,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["consumable_crafters"] = max(0.0, (time.perf_counter() - consumable_crafts_started_at) * 1000.0)
             consumable_craft_summary = self._format_execution_phase_summary(consumable_craft_outcome)
+            _execution_invocation.record_phase_outcome(
+                "consumable_crafters",
+                consumable_craft_outcome,
+                label="Consumable crafters",
+                planned_units=len(plan.consumable_crafter_buys),
+                summary=consumable_craft_summary,
+            )
             if consumable_craft_summary:
                 phase_summaries.append(consumable_craft_summary)
 
@@ -23384,6 +24153,13 @@ class MerchantRulesWidget:
                     self._debug_log("Merchant buy phase: inventory did not load.")
             self.last_execution_phase_durations_ms["merchant_stock"] = max(0.0, (time.perf_counter() - merchant_buy_started_at) * 1000.0)
             merchant_buy_summary = self._format_execution_phase_summary(merchant_buy_outcome)
+            _execution_invocation.record_phase_outcome(
+                "merchant_stock_buys",
+                merchant_buy_outcome,
+                label="Merchant stock",
+                planned_units=len(plan.merchant_stock_buys),
+                summary=merchant_buy_summary,
+            )
             if merchant_buy_summary:
                 phase_summaries.append(merchant_buy_summary)
             finish_early_kit_dependency_window()
@@ -23403,6 +24179,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["material_buys"] = max(0.0, (time.perf_counter() - common_buys_started_at) * 1000.0)
             common_buy_summary = self._format_execution_phase_summary(common_buy_outcome)
+            _execution_invocation.record_phase_outcome(
+                "material_buys",
+                common_buy_outcome,
+                label="Material buys",
+                planned_units=len(common_material_buys),
+                summary=common_buy_summary,
+            )
             if common_buy_summary:
                 phase_summaries.append(common_buy_summary)
 
@@ -23422,6 +24205,13 @@ class MerchantRulesWidget:
                 )
             self.last_execution_phase_durations_ms["rare_material_buys"] = max(0.0, (time.perf_counter() - rare_buys_started_at) * 1000.0)
             rare_buy_summary = self._format_execution_phase_summary(rare_buy_outcome)
+            _execution_invocation.record_phase_outcome(
+                "rare_material_buys",
+                rare_buy_outcome,
+                label="Rare material buys",
+                planned_units=len(rare_material_buys),
+                summary=rare_buy_summary,
+            )
             if rare_buy_summary:
                 phase_summaries.append(rare_buy_summary)
 
@@ -23466,6 +24256,13 @@ class MerchantRulesWidget:
                     cleanup_summary = f"{cleanup_summary} {cleanup_feedback}".strip()
                 else:
                     cleanup_summary = f"{cleanup_summary} Deposit protection block: {cleanup_feedback}".strip()
+            _execution_invocation.record_phase_outcome(
+                "cleanup_deposits",
+                cleanup_outcome,
+                label="Xunlai Deposits",
+                planned_units=len(cleanup_transfers),
+                summary=cleanup_summary,
+            )
             if cleanup_summary:
                 self.last_cleanup_summary = cleanup_summary
                 phase_summaries.append(cleanup_summary)
@@ -23520,7 +24317,6 @@ class MerchantRulesWidget:
             if paused_inventory_plus is not None:
                 if paused_inventory_plus.resume():
                     self._debug_log("Execution: resumed Inventory Plus.")
-            yield
 
     def _execute_cleanup_now(self, *, auto_triggered: bool = False):
         """Rebuild and execute a cleanup-only plan against current Xunlai state."""
@@ -28233,18 +29029,18 @@ class MerchantRulesWidget:
                     summary=f"Remote {action_label} is starting.",
                 )
                 if opcode == MERCHANT_RULES_OPCODE_EXECUTE:
-                    yield from self._execute_now(execution_context=execution_context)
+                    completed_outcome = yield from self._execute_now(execution_context=execution_context)
+                    expected_action_kind = "travel_execute"
                 else:
-                    yield from self._execute_now(local_only=True)
-                execution_status = str(self.last_execution_invocation_status or "")
-                if str(self.last_error or "").strip() or execution_status not in ("succeeded", "no_actions"):
+                    completed_outcome = yield from self._execute_now(local_only=True)
+                    expected_action_kind = "execute_here"
+                if (
+                    not isinstance(completed_outcome, _CompletedExecutionOutcome)
+                    or not completed_outcome.frozen
+                    or completed_outcome.action_kind != expected_action_kind
+                ):
                     failure_label = (
                         "Execute Failed" if opcode == MERCHANT_RULES_OPCODE_EXECUTE else "Execute Here Failed"
-                    )
-                    failure_summary = (
-                        "Merchant Rules execution failed."
-                        if opcode == MERCHANT_RULES_OPCODE_EXECUTE
-                        else "Execute Here did not finish."
                     )
                     self._publish_multibox_terminal_result(
                         sender_email,
@@ -28255,49 +29051,25 @@ class MerchantRulesWidget:
                         secondary_count=1,
                         success_flag=False,
                         status_label=failure_label,
-                        summary=failure_summary,
-                        detail=str(
-                            self.last_error
-                            or self.status_message
-                            or self.last_execution_summary
-                            or "The execution request did not start."
-                        ),
+                        summary="Execution did not finish.",
+                        detail="Execution finished without a completed-result record.",
                         capacity_reserved=retention_reserved,
                     )
-                else:
-                    unmet_request_targets = self._get_unmet_request_stock_targets(execution_context)
-                    if unmet_request_targets:
-                        primary_count, secondary_count = self._get_multibox_plan_counts(self.preview_plan)
-                        target_word = "target" if len(unmet_request_targets) == 1 else "targets"
-                        remain_word = "remains" if len(unmet_request_targets) == 1 else "remain"
-                        self._publish_multibox_terminal_result(
-                            sender_email,
-                            action_opcode=opcode,
-                            request_id=request_id,
-                            opcode=MERCHANT_RULES_OPCODE_ERROR_RESULT,
-                            primary_count=primary_count,
-                            secondary_count=secondary_count,
-                            success_flag=False,
-                            status_label="Stock Unmet",
-                            summary=f"{len(unmet_request_targets)} requested stock {target_word} {remain_word} unmet.",
-                            detail=self._format_unmet_request_stock_targets(unmet_request_targets),
-                            capacity_reserved=retention_reserved,
-                        )
-                        return
-                    result = self.build_remote_execute_result()
-                    self._publish_multibox_terminal_result(
-                        sender_email,
-                        action_opcode=opcode,
-                        request_id=request_id,
-                        opcode=cast(int, result.get("opcode", MERCHANT_RULES_OPCODE_EXECUTE_RESULT)),
-                        primary_count=cast(int, result.get("primary_count", 0)),
-                        secondary_count=cast(int, result.get("secondary_count", 0)),
-                        success_flag=bool(result.get("success", True)),
-                        status_label=str(result.get("status_label", "")),
-                        summary=str(result.get("summary", "")),
-                        detail=str(result.get("detail", "")),
-                        capacity_reserved=retention_reserved,
-                    )
+                    return
+                result = self.build_remote_execute_result(completed_outcome)
+                self._publish_multibox_terminal_result(
+                    sender_email,
+                    action_opcode=opcode,
+                    request_id=request_id,
+                    opcode=cast(int, result["opcode"]),
+                    primary_count=cast(int, result["primary_count"]),
+                    secondary_count=cast(int, result["secondary_count"]),
+                    success_flag=cast(bool, result["success"]),
+                    status_label=cast(str, result["status_label"]),
+                    summary=cast(str, result["summary"]),
+                    detail=cast(str, result["detail"]),
+                    capacity_reserved=retention_reserved,
+                )
             elif opcode == MERCHANT_RULES_OPCODE_RUN_DEPOSITS:
                 self._send_multibox_status_message(
                     sender_email,
@@ -28409,25 +29181,19 @@ class MerchantRulesWidget:
             "detail": summary.detail,
         }
 
-    def build_remote_execute_result(self) -> dict[str, object]:
-        """Summarize verified follower execution counts for the active multibox request."""
+    def build_remote_execute_result(self, outcome: _CompletedExecutionOutcome) -> dict[str, object]:
+        """Serialize one completed execution outcome without reading mutable widget state."""
 
-        self._ensure_initialized()
-        primary_count, secondary_count = self._get_multibox_plan_counts(self.preview_plan)
-        if primary_count > 0:
-            status_label = "Executed"
-            summary = self.last_execution_summary or f"Executed {primary_count} action(s)."
-        else:
-            status_label = "No Actions"
-            summary = self.status_message or "Nothing was executed."
+        if not isinstance(outcome, _CompletedExecutionOutcome):
+            raise TypeError("A completed immutable execution outcome is required.")
         return {
-            "opcode": MERCHANT_RULES_OPCODE_EXECUTE_RESULT,
-            "primary_count": primary_count,
-            "secondary_count": secondary_count,
-            "success": True,
-            "status_label": status_label,
-            "summary": summary,
-            "detail": self.status_message,
+            "opcode": outcome.result_opcode,
+            "primary_count": outcome.primary_count,
+            "secondary_count": outcome.secondary_count,
+            "success": outcome.success,
+            "status_label": outcome.status_label,
+            "summary": outcome.summary,
+            "detail": outcome.detail,
         }
 
     def build_remote_cleanup_result(self) -> dict[str, object]:
