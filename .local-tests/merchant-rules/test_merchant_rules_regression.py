@@ -101185,6 +101185,34 @@ def main() -> int:
         if os.environ.get("MERCHANT_RULES_MR07_ONLY") == "1":
             tests = [test for test in tests if test[0].startswith("merchant_rules_mr07_")]
         # MR-07-TESTS-END
+        # MR-09-REGISTRATIONS-BEGIN
+        tests.extend(
+            [
+                (
+                    "merchant_rules_mr09_rendered_confirmation_guards",
+                    lambda: _test_merchant_rules_mr09_rendered_confirmation_guards(module),
+                ),
+                (
+                    "merchant_rules_mr09_create_load_blank_owner_success",
+                    lambda: _test_merchant_rules_mr09_create_load_blank_owner_success(module),
+                ),
+                (
+                    "merchant_rules_mr09_saved_only_partial_and_provenance",
+                    lambda: _test_merchant_rules_mr09_saved_only_partial_and_provenance(module),
+                ),
+                (
+                    "merchant_rules_mr09_post_create_context_changes",
+                    lambda: _test_merchant_rules_mr09_post_create_context_changes(module),
+                ),
+                (
+                    "merchant_rules_mr09_source_inverse",
+                    lambda: _test_merchant_rules_mr09_source_inverse(module),
+                ),
+            ]
+        )
+        if os.environ.get("MERCHANT_RULES_MR09_ONLY") == "1":
+            tests = [test for test in tests if test[0].startswith("merchant_rules_mr09_")]
+        # MR-09-REGISTRATIONS-END
         # MR-01-RESULT-RECOVERY-FILTER-BEGIN
         if os.environ.get("MERCHANT_RULES_MR01_RESULT_RECOVERY_ONLY") == "1":
             recovery_names = {
@@ -116823,6 +116851,9 @@ def _mr01_phase5_source_inverse(key: str, raw: bytes) -> bytes:
 
     if key not in {"widget", "harness"}:
         return raw
+    # MR-09-PREDECESSOR-HOOK-BEGIN
+    raw = _mr09_source_inverse(key, raw)
+    # MR-09-PREDECESSOR-HOOK-END
     data = raw
     if key == "harness":
         start = data.find(_MR01_PHASE_5_LINEAGE_START)
@@ -116910,6 +116941,840 @@ def _test_merchant_rules_mr01_phase5_source_inverse(_module: types.ModuleType) -
 
 
 # MR-01-PHASE-5-LINEAGE-END
+# MR-09-TESTS-BEGIN
+def _mr09_render_saved_profile_section(
+    module: types.ModuleType,
+    widget: Any,
+    scope: str,
+    *,
+    click_create: bool = False,
+    click_confirm: bool = False,
+    click_cancel: bool = False,
+    input_override: str | None = None,
+) -> dict[str, Any]:
+    restore = _CP8Restoration()
+    labels: list[str] = []
+    warnings: list[str] = []
+    tooltips: list[str] = []
+    disabled_events: list[bool] = []
+    imgui: Any = getattr(module, "PyImGui")
+
+    def noop(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    def button(label: str, *_args: object, **_kwargs: object) -> bool:
+        text = str(label)
+        labels.append(text)
+        if click_create and text.startswith("Create & Load Blank Profile##"):
+            return True
+        if click_confirm and text.startswith("Confirm Create & Load Blank Profile##"):
+            return True
+        return False
+
+    def small_button(label: str, *_args: object, **_kwargs: object) -> bool:
+        text = str(label)
+        labels.append(text)
+        return bool(click_cancel and text.startswith("Cancel##"))
+
+    def begin_disabled(disabled: bool = True) -> None:
+        disabled_events.append(bool(disabled))
+
+    def input_text(_label: str, value: str, *_args: object, **_kwargs: object) -> str:
+        return value if input_override is None else input_override
+
+    def warning_text(message: str) -> None:
+        warnings.append(str(message))
+
+    def tooltip(message: str) -> None:
+        tooltips.append(str(message))
+
+    try:
+        for name, replacement in (
+            ("_draw_section_heading", noop),
+            ("_draw_subsection_heading", noop),
+            ("_draw_secondary_text", noop),
+            ("_draw_warning_text", warning_text),
+            ("_draw_colored_text", noop),
+            ("_draw_selected_profile_detail_line", noop),
+            ("_draw_profile_relationship_badges", noop),
+            ("_draw_profile_metadata_line", noop),
+            ("_draw_hover_tooltip", tooltip),
+        ):
+            restore.binding(widget, name, replacement)
+        for name, replacement in (
+            ("separator", noop),
+            ("same_line", noop),
+            ("begin_disabled", begin_disabled),
+            ("end_disabled", noop),
+            ("end_child", noop),
+            ("pop_style_color", noop),
+            ("push_style_color", noop),
+            ("set_scroll_here_y", noop),
+            ("button", button),
+            ("small_button", small_button),
+            ("input_text", input_text),
+        ):
+            restore.binding(imgui, name, replacement)
+        for name, replacement in (
+            ("begin_child", lambda *_args, **_kwargs: False),
+            ("collapsing_header", lambda *_args, **_kwargs: False),
+        ):
+            restore.binding(imgui, name, replacement)
+        serialized = widget._serialize_shareable_profile_payload(widget._build_shareable_profile_payload())
+        widget._draw_saved_profile_section(scope, serialized)
+    finally:
+        restore.restore()
+    return {
+        "labels": labels,
+        "warnings": warnings,
+        "tooltips": tooltips,
+        "disabled": disabled_events,
+    }
+
+
+def _mr09_prepare_widget(
+    module: types.ModuleType,
+    scope: str,
+    *,
+    existing_profile: bool = True,
+) -> tuple[Any, dict[str, object], Any, Path | None, bytes]:
+    _reset_jsonfactory_persistence_fixture(module)
+    widget = _prime_initialized_widget(module, _make_widget(module, use_json_factory=True))
+    widget._load_profile()
+    widget.buy_rules = [
+        module.BuyRule(
+            enabled=True,
+            kind=module.BUY_KIND_MERCHANT_STOCK,
+            model_id=555,
+            target_count=2,
+        )
+    ]
+    widget.protected_item_model_ids = [111]
+    widget.favorite_outpost_ids = [77]
+    widget.auto_sell_to_any_merchant = True
+    widget.auto_cleanup_on_outpost_entry = True
+    widget.gold_balance_enabled = True
+    widget.destroy_auto_enabled = True
+    widget.auto_travel_enabled = True
+    prior_payload = widget._normalize_profile_payload(widget._build_profile_payload())
+    widget._write_live_profile_payload(prior_payload, create_backup=False, force_save=True)
+    widget._load_profile()
+
+    existing: Any = None
+    existing_path: Path | None = None
+    existing_bytes = b""
+    if existing_profile:
+        existing_filename = f"mr09-synthetic-existing-{scope}.json"
+        existing_wrapper = widget._build_shared_profile_wrapper(
+            "Synthetic Existing",
+            payload=prior_payload,
+        )
+        existing_path = _write_standalone_profile(
+            widget,
+            scope,
+            existing_filename,
+            existing_wrapper,
+        )
+        existing_bytes = existing_path.read_bytes()
+        _expect(
+            widget._refresh_profile_entries(scope, reload_document=True),
+            f"MR-09 {scope} fixture must refresh its preserved profile.",
+        )
+        existing = next(
+            entry
+            for entry in widget.profile_entries[scope]
+            if entry.filename == existing_filename
+        )
+        widget._set_selected_profile_key(scope, existing.key)
+
+    widget.active_workspace = module.WORKSPACE_PROFILES
+    widget.active_rules_workspace = module.RULES_WORKSPACE_BUY
+    widget.destroy_instant_enabled = True
+    widget.destroy_include_protected_items = True
+    widget.preview_ready = True
+    widget.profile_name_inputs[scope] = f"MR09 Synthetic {scope.title()} Blank"
+    return widget, prior_payload, existing, existing_path, existing_bytes
+
+
+def _mr09_confirmation_context(widget: Any, scope: str) -> tuple[str, str, tuple[str, str], tuple[str, str], str]:
+    serialized = widget._serialize_shareable_profile_payload(widget._build_shareable_profile_payload())
+    context, block_message = widget._get_create_load_blank_profile_confirmation_context(
+        scope,
+        serialized,
+    )
+    _expect(
+        not block_message and context is not None,
+        f"MR-09 confirmation context should be available for {scope}: {block_message}",
+    )
+    return context
+
+
+def _test_merchant_rules_mr09_rendered_confirmation_guards(module: types.ModuleType) -> None:
+    _reset_jsonfactory_persistence_fixture(module)
+    widget = _prime_initialized_widget(module, _make_widget(module, use_json_factory=True))
+    widget._load_profile()
+    scope = module.PROFILE_SCOPE_ACCOUNT
+    widget.profile_name_inputs[scope] = "MR09 Rendered Synthetic Blank"
+    create_calls: list[tuple[str, str]] = []
+    restore = _CP8Restoration()
+    original_create = widget._saved_profile_session.create_blank_saved_profile
+
+    def tracked_create(create_scope: str, display_name: str, **kwargs: object) -> Any:
+        create_calls.append((create_scope, display_name))
+        return original_create(create_scope, display_name, **kwargs)
+
+    restore.binding(
+        widget._saved_profile_session,
+        "create_blank_saved_profile",
+        tracked_create,
+    )
+    try:
+        first = _mr09_render_saved_profile_section(
+            module,
+            widget,
+            scope,
+            click_create=True,
+        )
+        _expect(
+            any(label.startswith("Create & Load Blank Profile##") for label in first["labels"])
+            and not any(label.startswith("Create Blank Profile##") for label in first["labels"]),
+            "MR-09 rendered UI must replace the visible create-only control with Create & Load Blank Profile.",
+        )
+        _expect(
+            widget._pending_create_load_blank_profile_confirmation is not None
+            and not create_calls,
+            "MR-09 first click must arm a bound confirmation without creating or writing anything.",
+        )
+        warning_blob = " ".join(first["warnings"])
+        tooltip_blob = " ".join(first["tooltips"])
+        _expect(
+            "Create a blank profile with the name you entered" in tooltip_blob
+            and "canonical blank profile" not in tooltip_blob
+            and "current rules and active protections" in tooltip_blob
+            and "Existing saved profiles are not overwritten" in tooltip_blob,
+            "MR-09 tooltip must describe the blank profile and its safety warning in simple language.",
+        )
+        _expect(
+            "rules and active protections" in warning_blob
+            and "Existing saved profiles are not overwritten" in warning_blob
+            and "MR09 Rendered Synthetic Blank" in warning_blob
+            and "will be replaced with a blank profile." in warning_blob
+            and "canonical blank profile" not in warning_blob,
+            "MR-09 confirmation must name the replacement of current rules and protections without overwriting saved profiles.",
+        )
+
+        _mr09_render_saved_profile_section(
+            module,
+            widget,
+            scope,
+            click_cancel=True,
+        )
+        _expect(
+            widget._pending_create_load_blank_profile_confirmation is None
+            and not widget.pending_destructive_button_key
+            and not create_calls,
+            "MR-09 explicit Cancel must clear confirmation and perform no write.",
+        )
+
+        _mr09_render_saved_profile_section(module, widget, scope, click_create=True)
+        _mr09_render_saved_profile_section(
+            module,
+            widget,
+            scope,
+            input_override="MR09 Changed Synthetic Name",
+        )
+        _expect(
+            widget._pending_create_load_blank_profile_confirmation is None
+            and not widget.pending_destructive_button_key
+            and not create_calls,
+            "MR-09 changing the bound profile name must stale-clear confirmation before any write.",
+        )
+
+        widget.profile_name_inputs[scope] = "MR09 Rendered Synthetic Blank"
+        _mr09_render_saved_profile_section(module, widget, scope, click_create=True)
+        widget.merchant_rules_owned_work_count = 1
+        busy_render = _mr09_render_saved_profile_section(module, widget, scope)
+        _expect(
+            widget._pending_create_load_blank_profile_confirmation is None
+            and any(busy_render["disabled"])
+            and not create_calls,
+            "MR-09 busy or queued work must disable and clear confirmation before creating or writing.",
+        )
+        widget.merchant_rules_owned_work_count = 0
+
+        _mr09_render_saved_profile_section(module, widget, scope, click_create=True)
+        widget._character_profile_ready = False
+        unready_render = _mr09_render_saved_profile_section(module, widget, scope)
+        _expect(
+            widget._pending_create_load_blank_profile_confirmation is None
+            and any(unready_render["disabled"])
+            and not create_calls,
+            "MR-09 an unresolved character must disable and clear confirmation before creating or writing.",
+        )
+        widget._character_profile_ready = True
+
+        action_calls: list[object] = []
+        restore.binding(
+            widget,
+            "_draw_confirm_destructive_button",
+            lambda *_args, **_kwargs: True,
+        )
+        restore.binding(
+            widget,
+            "_create_and_load_blank_profile",
+            lambda confirmation: action_calls.append(confirmation) or True,
+        )
+        widget._pending_create_load_blank_profile_confirmation = None
+        widget.pending_destructive_button_key = ""
+        _mr09_render_saved_profile_section(module, widget, scope)
+        _expect(
+            not action_calls and not create_calls,
+            "MR-09 must not fall back to the current context when the armed confirmation snapshot is absent.",
+        )
+    finally:
+        restore.restore()
+
+
+def _test_merchant_rules_mr09_create_load_blank_owner_success(module: types.ModuleType) -> None:
+    for scope in module.PROFILE_SCOPES:
+        widget, prior_payload, existing, existing_path, existing_bytes = _mr09_prepare_widget(
+            module,
+            scope,
+        )
+        _expect(existing is not None and existing_path is not None, "MR-09 success fixture needs a prior profile.")
+        other_character_key = "uuid-11111111-22222222-33333333-44444444"
+        other_association = module.CharacterProfileAssociation(
+            profile_identity=existing.identity,
+            character_name_snapshot="Synthetic Other Character",
+        )
+        widget._persist_character_profile_association(other_character_key, other_association)
+
+        create_calls: list[tuple[str, str]] = []
+        load_calls: list[tuple[str, str]] = []
+        write_accounts: list[str] = []
+        sync_calls: list[tuple[str, object]] = []
+        restore = _CP8Restoration()
+        original_create = widget._saved_profile_session.create_blank_saved_profile
+        original_load = widget._load_selected_profile
+        original_write = widget._write_profile_payload_for_account
+
+        def tracked_create(create_scope: str, display_name: str, **kwargs: object) -> Any:
+            create_calls.append((create_scope, display_name))
+            return original_create(create_scope, display_name, **kwargs)
+
+        def tracked_load(load_scope: str, expected_fingerprint: str = "") -> bool | None:
+            load_calls.append((load_scope, expected_fingerprint))
+            return original_load(load_scope, expected_fingerprint)
+
+        def tracked_write(account_key: str, payload: dict[str, object]) -> str:
+            write_accounts.append(account_key)
+            return original_write(account_key, payload)
+
+        restore.binding(widget._saved_profile_session, "create_blank_saved_profile", tracked_create)
+        restore.binding(widget, "_load_selected_profile", tracked_load)
+        restore.binding(widget, "_write_profile_payload_for_account", tracked_write)
+        restore.binding(
+            widget,
+            "_request_multibox_profile_reload",
+            lambda *_args, **_kwargs: sync_calls.append(("request", None)),
+        )
+        restore.binding(
+            widget,
+            "_apply_multibox_profile_reload",
+            lambda *_args, **_kwargs: sync_calls.append(("apply", None)),
+        )
+        try:
+            first = _mr09_render_saved_profile_section(
+                module,
+                widget,
+                scope,
+                click_create=True,
+            )
+            _expect(
+                widget._pending_create_load_blank_profile_confirmation is not None
+                and not create_calls
+                and not load_calls,
+                f"MR-09 {scope} first rendered click must not create or load.",
+            )
+            _expect(
+                any("rules and active protections" in message for message in first["warnings"]),
+                f"MR-09 {scope} confirmation warning must render.",
+            )
+            _mr09_render_saved_profile_section(
+                module,
+                widget,
+                scope,
+                click_confirm=True,
+            )
+        finally:
+            restore.restore()
+
+        created = widget._get_selected_profile(scope)
+        _expect(
+            created is not None
+            and created.identity != existing.identity
+            and created.display_name == f"MR09 Synthetic {scope.title()} Blank"
+            and create_calls == [(scope, created.display_name)]
+            and load_calls == [(scope, created.fingerprint)],
+            f"MR-09 {scope} rendered confirmation must create the named profile and load that exact fresh fingerprint.",
+        )
+        expected_blank = widget._normalize_profile_payload(
+            widget._build_default_profile_payload(include_rule_templates=False)
+        )
+        _expect(
+            widget._build_shareable_profile_payload() == expected_blank,
+            f"MR-09 {scope} create-and-load must leave only the canonical blank settings active.",
+        )
+        created_path = _standalone_profile_path(widget, scope, created.filename)
+        created_wrapper = json.loads(created_path.read_text(encoding="utf-8"))
+        _expect(
+            created_wrapper["profile_id"] == created.key
+            and created_wrapper["name"] == created.display_name
+            and created_wrapper["payload"] == expected_blank,
+            f"MR-09 {scope} must persist the freshly verified canonical blank profile.",
+        )
+        _expect(
+            existing_path.read_bytes() == existing_bytes,
+            f"MR-09 {scope} must preserve every previously saved profile byte-for-byte.",
+        )
+        _expect(
+            widget._get_backup_payload() == prior_payload,
+            f"MR-09 {scope} must preserve the displaced live settings in the existing backup path.",
+        )
+        _expect(
+            not widget.buy_rules
+            and not widget.sell_rules
+            and not widget.destroy_rules
+            and not widget.cleanup_targets
+            and not widget.cleanup_blacklist_model_ids
+            and not widget.cleanup_protection_sources
+            and not widget.protected_item_model_ids
+            and not widget.protected_item_targets,
+            f"MR-09 {scope} must not retain prior rules or active protections.",
+        )
+        _expect(
+            not widget.auto_cleanup_on_outpost_entry
+            and not widget.gold_balance_enabled
+            and not widget.auto_sell_to_any_merchant
+            and not widget.destroy_auto_enabled
+            and not widget.auto_travel_enabled
+            and not widget.destroy_instant_enabled
+            and not widget.destroy_include_protected_items
+            and not widget.preview_ready,
+            f"MR-09 {scope} must preserve canonical automatic gates and reset session-only overrides.",
+        )
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROFILES
+            and widget.active_rules_workspace == module.RULES_WORKSPACE_BUY,
+            f"MR-09 {scope} must preserve the Profiles workspace state through the existing load route.",
+        )
+        observation = widget._get_current_character_observation()
+        _expect(observation is not None, f"MR-09 {scope} fixture must retain a resolved current character.")
+        association, _malformed = widget._read_character_profile_association_state(observation[0])
+        other_stored = _character_profile_state_root(widget)["characters"]
+        _expect(
+            association is not None
+            and association.profile_identity == created.identity
+            and widget._character_profile_resolved_profile_identity == created.identity
+            and widget.loaded_profile_provenance is not None
+            and widget.loaded_profile_provenance.source_identity == created.identity
+            and other_character_key in other_stored,
+            f"MR-09 {scope} must preserve exact current-character ownership, provenance, and unrelated associations.",
+        )
+        _expect(
+            write_accounts
+            and all(account == widget._get_account_key() for account in write_accounts)
+            and not sync_calls,
+            f"MR-09 {scope} must not write another account or invoke follower Sync.",
+        )
+        _expect(
+            not widget.saved_profile_warnings[scope]
+            and "Loaded" in widget.saved_profile_notices[scope],
+            f"MR-09 {scope} success must replace stale saved-only/partial status with the existing loaded notice.",
+        )
+
+
+def _test_merchant_rules_mr09_saved_only_partial_and_provenance(module: types.ModuleType) -> None:
+    scope = module.PROFILE_SCOPE_ACCOUNT
+
+    widget, _prior, existing, existing_path, existing_bytes = _mr09_prepare_widget(module, scope)
+    _expect(existing is not None and existing_path is not None, "MR-09 create-failure fixture needs an old profile.")
+    context = _mr09_confirmation_context(widget, scope)
+    provenance_before = module.LoadedProfileProvenance(
+        source_identity=existing.identity,
+        display_name_snapshot="Synthetic Existing",
+        normalized_content_fingerprint=existing.fingerprint,
+        associated_at_unix_ms=7,
+    )
+    widget.loaded_profile_provenance = provenance_before
+    load_calls: list[tuple[str, str]] = []
+    restore = _CP8Restoration()
+    restore.binding(
+        widget._saved_profile_session,
+        "create_blank_saved_profile",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("synthetic create failure")),
+    )
+    restore.binding(
+        widget,
+        "_load_selected_profile",
+        lambda load_scope, fingerprint="": load_calls.append((load_scope, fingerprint)) or None,
+    )
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+    _expect(
+        result is False
+        and not load_calls
+        and existing_path.read_bytes() == existing_bytes
+        and widget._get_selected_profile(scope).identity == existing.identity
+        and widget.loaded_profile_provenance == provenance_before
+        and "Loading did not start" in widget.saved_profile_warnings[scope]
+        and "did not try again automatically" in widget.saved_profile_warnings[scope],
+        "MR-09 creation failure must expose saved-only safety with no old-selection load, overwrite, or automatic retry.",
+    )
+
+    widget, _prior, existing, existing_path, existing_bytes = _mr09_prepare_widget(module, scope)
+    _expect(existing is not None and existing_path is not None, "MR-09 saved-only fixture needs an old profile.")
+    context = _mr09_confirmation_context(widget, scope)
+    live_before = json.loads(json.dumps(widget._build_shareable_profile_payload()))
+    provenance_before = module.LoadedProfileProvenance(
+        source_identity=existing.identity,
+        display_name_snapshot="Synthetic Existing",
+        normalized_content_fingerprint=existing.fingerprint,
+        associated_at_unix_ms=8,
+    )
+    widget.loaded_profile_provenance = provenance_before
+    original_load = widget._load_selected_profile
+    load_calls = []
+    restore = _CP8Restoration()
+
+    def blocked_after_create(load_scope: str, expected_fingerprint: str = "") -> bool | None:
+        load_calls.append((load_scope, expected_fingerprint))
+        widget.merchant_rules_owned_work_count = 1
+        return original_load(load_scope, expected_fingerprint)
+
+    restore.binding(widget, "_load_selected_profile", blocked_after_create)
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+        widget.merchant_rules_owned_work_count = 0
+    created = widget._get_selected_profile(scope)
+    _expect(
+        result is False
+        and created is not None
+        and created.identity != existing.identity
+        and load_calls == [(scope, created.fingerprint)]
+        and widget._build_shareable_profile_payload() == live_before
+        and widget.loaded_profile_provenance == provenance_before
+        and existing_path.read_bytes() == existing_bytes
+        and "not loaded because a safety check blocked loading" in widget.saved_profile_warnings[scope]
+        and "did not try again automatically" in widget.saved_profile_warnings[scope].casefold(),
+        "MR-09 a post-create guard must report saved-only state and never load the previously selected profile.",
+    )
+
+    widget, _prior, existing, existing_path, existing_bytes = _mr09_prepare_widget(module, scope)
+    _expect(existing is not None and existing_path is not None, "MR-09 partial-load fixture needs an old profile.")
+    context = _mr09_confirmation_context(widget, scope)
+    restore = _CP8Restoration()
+    restore.binding(
+        widget._live_profile_session,
+        "persist_character_profile_association",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("synthetic association failure")),
+    )
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+    created = widget._get_selected_profile(scope)
+    pending = widget._character_profile_pending_profile
+    _expect(
+        result is False
+        and created is not None
+        and pending is not None
+        and pending.identity == created.identity
+        and widget._character_profile_pending_needs_persist
+        and widget._character_profile_resolution_error
+        and "Automatic actions are paused" in widget._character_profile_gate_block_reason()
+        and "only partly complete" in widget.saved_profile_warnings[scope]
+        and existing_path.read_bytes() == existing_bytes,
+        "MR-09 association failure must preserve the exact retry owner and paused safety gate while explaining partial state.",
+    )
+    retry_create_calls: list[object] = []
+    retry_load_calls: list[object] = []
+    restore = _CP8Restoration()
+    restore.binding(
+        widget._saved_profile_session,
+        "create_blank_saved_profile",
+        lambda *_args, **_kwargs: retry_create_calls.append(True),
+    )
+    restore.binding(
+        widget,
+        "_load_selected_profile",
+        lambda *_args, **_kwargs: retry_load_calls.append(True),
+    )
+    try:
+        retry_result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+    _expect(
+        retry_result is False and not retry_create_calls and not retry_load_calls,
+        "MR-09 partial failure must not automatically retry or duplicate a creation.",
+    )
+
+    widget, _prior, _existing, _existing_path, _existing_bytes = _mr09_prepare_widget(
+        module,
+        scope,
+        existing_profile=False,
+    )
+    context = _mr09_confirmation_context(widget, scope)
+    restore = _CP8Restoration()
+    restore.binding(
+        widget._live_profile_session,
+        "record_loaded_profile_provenance",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("synthetic provenance failure")),
+    )
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+    created = widget._get_selected_profile(scope)
+    _expect(
+        result is True
+        and created is not None
+        and widget._character_profile_resolved_profile_identity == created.identity
+        and widget.loaded_profile_provenance is None
+        and "could not update this account's record" in widget.loaded_profile_provenance_warning
+        and "record of the last profile loaded could not be updated" in widget.saved_profile_notices[scope]
+        and not widget.saved_profile_warnings[scope],
+        "MR-09 must preserve the load and report a provenance-only failure through the existing owner status.",
+    )
+
+
+def _test_merchant_rules_mr09_post_create_context_changes(module: types.ModuleType) -> None:
+    scope = module.PROFILE_SCOPE_ACCOUNT
+    widget, _prior, _existing, _path, _bytes = _mr09_prepare_widget(
+        module,
+        scope,
+        existing_profile=False,
+    )
+    context = _mr09_confirmation_context(widget, scope)
+    original_create = widget._saved_profile_session.create_blank_saved_profile
+    original_uuid = module.Player.GetPlayerUUID
+    original_name = module.Player.GetName
+    load_calls: list[tuple[str, str]] = []
+    restore = _CP8Restoration()
+    ready_gate: dict[str, str] = {}
+
+    def create_then_switch_character(create_scope: str, display_name: str, **kwargs: object) -> Any:
+        created = original_create(create_scope, display_name, **kwargs)
+        module.Player.GetPlayerUUID = lambda: (909, 808, 707, 606)
+        module.Player.GetName = lambda: "Synthetic Alternate Character"
+        alternate = widget._get_current_character_observation()
+        _expect(alternate is not None, "MR-09 ready-alternate fixture must observe a character.")
+        widget._character_profile_resolved_identity = (widget._get_account_key(), alternate[0])
+        widget._character_profile_resolved_observation = alternate
+        widget._character_profile_ready = True
+        ready_gate["value"] = widget._character_profile_gate_block_reason()
+        return created
+
+    restore.binding(
+        widget._saved_profile_session,
+        "create_blank_saved_profile",
+        create_then_switch_character,
+    )
+    restore.binding(
+        widget,
+        "_load_selected_profile",
+        lambda load_scope, fingerprint="": load_calls.append((load_scope, fingerprint)) or None,
+    )
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+        module.Player.GetPlayerUUID = original_uuid
+        module.Player.GetName = original_name
+    created = widget._get_selected_profile(scope)
+    _expect(
+        result is False
+        and ready_gate.get("value") == ""
+        and not load_calls
+        and created is not None
+        and widget._get_selected_profile(scope).identity == created.identity
+        and "character or current settings changed before loading" in widget.saved_profile_warnings[scope],
+        "MR-09 must not load a ready but different character after the confirmed profile has been created.",
+    )
+
+    widget, _prior, _existing, _path, _bytes = _mr09_prepare_widget(
+        module,
+        scope,
+        existing_profile=False,
+    )
+    context = _mr09_confirmation_context(widget, scope)
+    original_create = widget._saved_profile_session.create_blank_saved_profile
+    original_load = widget._load_selected_profile
+    load_calls = []
+    restore = _CP8Restoration()
+
+    def create_then_change_live_settings(create_scope: str, display_name: str, **kwargs: object) -> Any:
+        created = original_create(create_scope, display_name, **kwargs)
+        widget.buy_rules = []
+        widget.protected_item_model_ids = []
+        widget.auto_cleanup_on_outpost_entry = False
+        return created
+
+    def tracked_load(load_scope: str, expected_fingerprint: str = "") -> bool | None:
+        load_calls.append((load_scope, expected_fingerprint))
+        return original_load(load_scope, expected_fingerprint)
+
+    restore.binding(
+        widget._saved_profile_session,
+        "create_blank_saved_profile",
+        create_then_change_live_settings,
+    )
+    restore.binding(
+        widget,
+        "_load_selected_profile",
+        tracked_load,
+    )
+    try:
+        result = widget._create_and_load_blank_profile(context)
+    finally:
+        restore.restore()
+    _expect(
+        result is False
+        and not load_calls
+        and "character or current settings changed before loading" in widget.saved_profile_warnings[scope],
+        "MR-09 must recheck the confirmed live fingerprint immediately before loading the freshly created profile "
+        f"(result={result!r}, loads={load_calls!r}, warning={widget.saved_profile_warnings[scope]!r}).",
+    )
+
+
+_MR09_WIDGET_INVERSE_PAYLOAD = """
+eNq9VdtyGkcQ/Zd93oeZ6bm1q/wgUIRAjiqSSlxW5YfpuQACJMpIspDL/+5eIRzjpJzkJcDULDDbp/v06bNfqs/zNM0P1bsvVfl0v6re3UgvpFW6rkSKJZHRADmpIrQWLpbokvNJYYEcwYCLfDRkJ3TRFIxV0qE2EU1UpvpYVw/3bUTntRSyrlKIPkPRKikBMRuDqHyIBVT2aLSySUZhUhKGNEEiIbzzGYPLKUAWoY24WYe7DQe9AQEGoebNWlVXloLzCNEbWUoU0XoTAmoJEotAysUUp5XkvKJEIKLMgYPU5ETiQ6mqK/7Y5IBza/MTIjFiXSlx+OYkbozmirDmer1jbLSMFIoyXloIxMjKgZVWeP7DphJBZEulLSEzA8EIcl6YgqCDFKR22HwL2OKENQrfsNttj2u1bSm9kcqC8FC3uzT/d+WMqg2Y+nVva/cKWROF0EW0HhgGfNGZwznuq1TZWL4KOqEEIzAqCT4r6X0CrbzXO/Qdsmpf8Wd05JUgv6EbYbFFN0x1XUlJJIHAapQuOIwkfeCiSFJshZht0REwtuIlraUKLmSLAog1Ll9x+t2j6W51PjXjxfSPq85LM3pefVjiXTO+LE1v+JJOB3ICl+u0GpbJ3VCkHj6O1cMyX802k9FgSd3FeXf6/n3LY7FZ+V0Hf8UjC0A6V7c7IPOY0VO2ThhThAEyqBUCKwe15lJT9OAFT44hryhrZ7PLVibhXNDBgaPDSm7jajhLPc529Tyj1UOZqOf1hDNuukfYP+mYq5E8TaPF476asyNx9uf9u9XMB8e7ONfTi9c4m+n16eCpWS03zdXvtzQabidqNqO7yxLvhptmfF4ynN8SdJZjtVyUIX6OK1yF0TN/P982oxPRDHFOvZPHsO3vGdu3+V8wpgW8MmbQ1VXI2XnWE+ZSUjFktS65VRCyzehCGdF4YUERc8Rs8XzpxOdZ+kHFAIeM7Xu+iKsTGKvZE/d6O4bLJ1LPIoyP7o8v7qc/MTS/gMFyMr5c9nu/TWk1hP5pZ0uqWRMzltRShG7nkbadbWIG4lZPRyOUcd65TeMBs2FE//R8mU4v17RKL3wtJqy/NDK3gRlq1HDxodth1i+mqTdjDLNM2853Rvu95Qv/9pS6nQ2pk0UzunjsT8XZIX34D4yyR7WMAouN/TlbQ6iYPpnZsYLmKTU+eaYscWeVdq2dAA8PSvJSQ0mJyFJi27KxiP0s/wX9Rx/7Ad15L1p0h+wolefJ4YeCionlbygIHbitJbNzeM2WmkThiY1sqjl4bxVYhzwdLgXKKot42M91M//FFBzf/3f1OfTYZutbB6qSZbujxHkE4aMzgQxbd4AQMWVNOmv2WmVjSCBfjbXE9hmaeWZLCPbQeXYrKp6huSmTN1WN1YDdxXwaw3dV3Ud1/hR712tWY5u901byMnvH+dvsP379+g0Xjie2
+""".strip()
+
+
+def _mr09_source_inverse(key: str, raw: bytes) -> bytes:
+    if key not in {"widget", "harness"}:
+        return raw
+    if key == "harness":
+        data = raw
+
+        def strip_block(start_tag: bytes, end_tag: bytes) -> None:
+            nonlocal data
+            start_needle = b"\r\n" + start_tag
+            start_at = data.find(start_needle)
+            if start_at < 0:
+                return
+            start = start_at + 2
+            end_needle = b"\r\n" + end_tag
+            end_at = data.find(end_needle, start + len(start_tag))
+            _expect(end_at >= 0, "MR-09 inverse harness block must have a matching end marker.")
+            end = end_at + 2
+            data = data[:start] + data[end + len(end_tag) :]
+
+        for start_tag, end_tag in (
+            (
+                b"        # MR-09-REGISTRATIONS-BEGIN\r\n",
+                b"        # MR-09-REGISTRATIONS-END\r\n",
+            ),
+            (
+                b"    # MR-09-PREDECESSOR-HOOK-BEGIN\r\n",
+                b"    # MR-09-PREDECESSOR-HOOK-END\r\n",
+            ),
+            (b"# MR-09-TESTS-BEGIN\r\n", b"# MR-09-TESTS-END\r\n"),
+        ):
+            strip_block(start_tag, end_tag)
+        return data
+
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    recipes = loads(decompress(b64decode(_MR09_WIDGET_INVERSE_PAYLOAD.encode("ascii"))))
+    recipe = recipes["widget"]
+    if [len(raw), sha256(raw).hexdigest()] != recipe["from"]:
+        return raw
+    data = raw
+    for start, end, digest, old_base64, left_hex, right_hex in reversed(recipe["spans"]):
+        left = bytes.fromhex(left_hex)
+        right = bytes.fromhex(right_hex)
+        _expect(
+            data[start - len(left) : start] == left and data[end : end + len(right)] == right,
+            "MR-09 source inverse anchors: widget",
+        )
+        _expect(sha256(data[start:end]).hexdigest() == digest, "MR-09 source inverse span: widget")
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        "MR-09 source inverse must recover the exact pre-MR-09 widget bytes.",
+    )
+    return data
+
+
+def _test_merchant_rules_mr09_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    pre_mr09 = {
+        "widget": (
+            1784101,
+            "dac8e3f42d203ce559928acf32e895426d1c05dd05b4b3db00878e9a7eda3e0a",
+        ),
+        "harness": (
+            5550638,
+            "e6c755a2c6ed6428dd914e2eea6615d8de10d9071b6f6517e93ded4eb584ecb9",
+        ),
+    }
+    phase5_baseline = {
+        "widget": (
+            1752237,
+            "a32fa991865ed3a739ba4bbaab7c6c5f9f62d2792f1f2cc9bef787b6cb71b9cf",
+        ),
+        "harness": (
+            5481817,
+            "893070e202a02b50743b303faec2c080364255c5e30fb386d860364c3ea4bdef",
+        ),
+    }
+    paths = {
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr09_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == pre_mr09[key],
+            f"MR-09 source inverse must recover the exact pre-MR-09 bytes for {key}.",
+        )
+        _expect(
+            _mr09_source_inverse(key, recovered) == recovered,
+            f"MR-09 source inverse must leave recovered pre-MR-09 bytes unchanged for {key}.",
+        )
+        if key == "harness":
+            _expect(
+                all(
+                    marker not in recovered
+                    for marker in (
+                        b"MR-09-REGISTRATIONS-BEGIN",
+                        b"MR-09-PREDECESSOR-HOOK-BEGIN",
+                        b"MR-09-TESTS-BEGIN",
+                    )
+                ),
+                "MR-09 harness inverse must remove its registration, active predecessor hook, and tests exactly.",
+            )
+        phase5_recovered = _mr01_phase5_source_inverse(key, raw)
+        _expect(
+            (len(phase5_recovered), sha256(phase5_recovered).hexdigest()) == phase5_baseline[key],
+            f"MR-09 must compose into the active Phase-5 predecessor inverse for {key}.",
+        )
+    _expect(
+        _mr09_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-09 source inverse must ignore unrelated paths.",
+    )
+# MR-09-TESTS-END
 
 
 if __name__ == "__main__":

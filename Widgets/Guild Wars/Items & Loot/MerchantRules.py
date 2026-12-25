@@ -7149,6 +7149,7 @@ class MerchantRulesWidget:
         )
         self.pending_destructive_button_key = ""
         self.pending_destructive_button_expires_at_ms = 0
+        self._pending_create_load_blank_profile_confirmation = None
         self.rule_name_edit_key = ""
         self.rule_name_edit_text = ""
         self.manual_model_ids_edit_key = ""
@@ -12063,6 +12064,298 @@ class MerchantRulesWidget:
     def _create_blank_profile(self, scope: str) -> None:
         self._ensure_initialized()
         return self._saved_profile_session.create_blank_profile(scope)
+
+    def _get_create_load_blank_profile_character_live_binding(
+        self,
+        current_payload_serialized: str,
+    ) -> tuple[
+        tuple[tuple[str, str], tuple[str, str], str] | None,
+        str,
+    ]:
+        account_key = str(self._get_account_key() or "").strip()
+        observation = self._get_current_character_observation()
+        resolved_identity = self._character_profile_resolved_identity
+        resolved_observation = self._character_profile_resolved_observation
+        if (
+            not account_key
+            or observation is None
+            or resolved_identity is None
+            or resolved_observation is None
+            or resolved_identity != (account_key, observation[0])
+            or resolved_observation != observation
+        ):
+            return None, "Waiting for this character to finish loading."
+        live_fingerprint = self._shareable_profile_content_fingerprint(current_payload_serialized)
+        return (resolved_identity, resolved_observation, live_fingerprint), ""
+
+    def _get_create_load_blank_profile_confirmation_context(
+        self,
+        scope: str,
+        current_payload_serialized: str,
+    ) -> tuple[
+        tuple[str, str, tuple[str, str], tuple[str, str], str] | None,
+        str,
+    ]:
+        if scope not in PROFILE_SCOPES:
+            return None, "Choose a valid profile type: Account or Shared."
+        busy_message = self._get_profile_application_block_message("creating and loading a blank profile")
+        if busy_message:
+            return None, busy_message
+        character_block_message = self._character_profile_gate_block_reason()
+        if character_block_message:
+            return None, character_block_message
+        binding, binding_message = self._get_create_load_blank_profile_character_live_binding(
+            current_payload_serialized
+        )
+        if binding_message or binding is None:
+            return None, binding_message or "Waiting for this character to finish loading."
+        resolved_identity, resolved_observation, live_fingerprint = binding
+        try:
+            profile_name = self._saved_profile_session.ensure_profile_name_available(
+                scope,
+                self.profile_name_inputs[scope],
+            )
+        except Exception as exc:
+            return None, str(exc)
+        return (scope, profile_name, resolved_identity, resolved_observation, live_fingerprint), ""
+
+    @staticmethod
+    def _create_load_blank_profile_confirmation_key(
+        context: tuple[str, str, tuple[str, str], tuple[str, str], str],
+    ) -> str:
+        scope, profile_name, resolved_identity, resolved_observation, live_fingerprint = context
+        binding = "\0".join(
+            (
+                scope,
+                profile_name,
+                resolved_identity[0],
+                resolved_identity[1],
+                resolved_observation[0],
+                resolved_observation[1],
+                live_fingerprint,
+            )
+        )
+        return "create_load_blank:" + md5(binding.encode("utf-8")).hexdigest()
+
+    def _create_and_load_blank_profile(
+        self,
+        confirmation: tuple[str, str, tuple[str, str], tuple[str, str], str] | None,
+    ) -> bool:
+        self._clear_pending_destructive_button()
+        if confirmation is None:
+            return False
+        scope, expected_name, expected_identity, expected_observation, expected_live_fingerprint = confirmation
+        if scope not in PROFILE_SCOPES:
+            return False
+        busy_message = self._get_profile_application_block_message("creating and loading a blank profile")
+        if busy_message:
+            self.status_message = busy_message
+            self._set_saved_profile_feedback(scope, warning=busy_message)
+            return False
+        character_block_message = self._character_profile_gate_block_reason()
+        if character_block_message:
+            self.status_message = character_block_message
+            self._set_saved_profile_feedback(scope, warning=character_block_message)
+            return False
+        try:
+            self._ensure_initialized()
+        except Exception as exc:
+            warning = f"Could not get Merchant Rules ready to create and load a blank profile. No profile was created or loaded: {exc}"
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        current_payload_serialized = self._serialize_shareable_profile_payload(
+            self._build_shareable_profile_payload()
+        )
+        current_context, block_message = self._get_create_load_blank_profile_confirmation_context(
+            scope,
+            current_payload_serialized,
+        )
+        if block_message:
+            self.status_message = block_message
+            self._set_saved_profile_feedback(scope, warning=block_message)
+            return False
+        if (
+            current_context is None
+            or current_context[1] != expected_name
+            or current_context[2] != expected_identity
+            or current_context[3] != expected_observation
+            or current_context[4] != expected_live_fingerprint
+        ):
+            stale_message = (
+                "The profile name, type, "
+                "character, or current settings changed. Nothing was created or loaded. Review the details and confirm again."
+            )
+            self.status_message = stale_message
+            self._set_saved_profile_feedback(scope, warning=stale_message)
+            return False
+        profile_name = current_context[1]
+        scope_label = self._profile_scope_label(scope)
+        try:
+            created = self._saved_profile_session.create_blank_saved_profile(scope, profile_name)
+        except Exception as exc:
+            warning = (
+                f"Could not finish creating a blank profile in {scope_label} named '{profile_name}'. "
+                f"Loading did not start. No profile was loaded: {exc} Check the profile list before trying again. "
+                "Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        if (
+            not isinstance(created, ProfileSummary)
+            or created.identity.scope != scope
+            or not is_valid_profile_id(created.key)
+            or created.display_name != profile_name
+            or not created.fingerprint
+        ):
+            warning = (
+                f"Merchant Rules saved a blank profile in {scope_label} but could not confirm which profile was created. "
+                "No profile was loaded. Check the profile list before trying again."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        selected_created = self._get_selected_profile(scope)
+        if (
+            selected_created is None
+            or selected_created.identity != created.identity
+            or selected_created.fingerprint != created.fingerprint
+        ):
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but the selected "
+                "profile changed before loading. No profile was loaded. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        try:
+            verified_created = self._resolve_profile_for_action(
+                created.identity,
+                expected_fingerprint=created.fingerprint,
+                reload_shared=True,
+            )
+        except Exception as exc:
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but Merchant Rules "
+                "could not confirm it was still the same profile with the same settings. "
+                f"No profile was loaded: {exc}"
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        if (
+            verified_created.identity != created.identity
+            or verified_created.fingerprint != created.fingerprint
+            or verified_created.display_name != created.display_name
+            or verified_created.serialized_payload != created.serialized_payload
+        ):
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but the new "
+                "profile or its settings changed before loading. No profile was loaded. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        selected_created = self._get_selected_profile(scope)
+        if (
+            selected_created is None
+            or selected_created.identity != created.identity
+            or selected_created.fingerprint != created.fingerprint
+        ):
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but the selected "
+                "profile changed before loading. No profile was loaded. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        post_create_busy_message = self._get_profile_application_block_message(
+            "loading the new blank profile"
+        )
+        post_create_character_block_message = self._character_profile_gate_block_reason()
+        if post_create_busy_message or post_create_character_block_message:
+            block_message = post_create_busy_message or post_create_character_block_message
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but it was not loaded: "
+                f"{block_message} The new profile is still selected. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        post_create_payload_serialized = self._serialize_shareable_profile_payload(
+            self._build_shareable_profile_payload()
+        )
+        post_create_binding, post_create_binding_message = (
+            self._get_create_load_blank_profile_character_live_binding(
+                post_create_payload_serialized
+            )
+        )
+        if (
+            post_create_binding_message
+            or post_create_binding is None
+            or post_create_binding[0] != expected_identity
+            or post_create_binding[1] != expected_observation
+            or post_create_binding[2] != expected_live_fingerprint
+        ):
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but the "
+                "character or current settings changed before loading. No profile was loaded. The new profile "
+                "is still selected. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        self._set_saved_profile_feedback(scope, warning="", notice="")
+        try:
+            load_result = self._load_selected_profile(scope, created.fingerprint)
+        except Exception as exc:
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but loading failed "
+                f"before Merchant Rules could confirm how much of the load was completed: {exc}"
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        if load_result is False:
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but it was not loaded "
+                "because a safety check blocked loading. The new profile is still selected. "
+                "Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        warning = str(self.saved_profile_warnings[scope] or "").strip()
+        if warning:
+            pending_profile = self._character_profile_pending_profile
+            partial = bool(self._character_profile_resolution_error) or (
+                pending_profile is not None and pending_profile.identity == created.identity
+            )
+            outcome = "only partly complete" if partial else "not complete"
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but loading is {outcome}. "
+                + warning
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        loaded_payload_serialized = self._serialize_shareable_profile_payload(
+            self._build_shareable_profile_payload()
+        )
+        if (
+            loaded_payload_serialized != created.serialized_payload
+            or self._character_profile_resolved_profile_identity != created.identity
+        ):
+            warning = (
+                f"Saved a blank profile in {scope_label} named '{created.display_name}', but Merchant Rules "
+                "could not confirm that the settings were applied and the profile was linked to this character. "
+                "The saved profile is still selected. Merchant Rules did not try again automatically."
+            )
+            self.status_message = warning
+            self._set_saved_profile_feedback(scope, warning=warning)
+            return False
+        return True
 
     def _rename_selected_profile(
         self,
@@ -26581,6 +26874,7 @@ class MerchantRulesWidget:
     def _clear_pending_destructive_button(self):
         self.pending_destructive_button_key = ""
         self.pending_destructive_button_expires_at_ms = 0
+        self._pending_create_load_blank_profile_confirmation = None
         self.pending_profile_confirmation_identity = None
         self.pending_profile_confirmation_fingerprint = ""
         self.pending_profile_confirmation_action = ""
@@ -26612,6 +26906,7 @@ class MerchantRulesWidget:
         *,
         small: bool = False,
         disabled_reason: str = "",
+        confirmation_key: str = "",
     ) -> bool:
         if disabled_reason:
             PyImGui.begin_disabled(True)
@@ -26626,7 +26921,7 @@ class MerchantRulesWidget:
         if self.pending_destructive_button_expires_at_ms <= now_ms:
             self._clear_pending_destructive_button()
 
-        key = self._get_destructive_button_key(label)
+        key = str(confirmation_key or "").strip() or self._get_destructive_button_key(label)
         is_armed = bool(key and key == self.pending_destructive_button_key)
         draw_label = self._get_destructive_confirm_label(label) if is_armed else label
 
@@ -36849,12 +37144,61 @@ class MerchantRulesWidget:
             "Renaming does not create a new profile."
         )
 
-        create_blank_clicked = PyImGui.button(
-            f"Create Blank Profile##merchant_rules_{scope_id}_profile_create_blank"
+        create_load_context, create_load_block_message = (
+            self._get_create_load_blank_profile_confirmation_context(
+                scope,
+                current_payload_serialized,
+            )
         )
-        self._draw_hover_tooltip(
-            "Create a new profile with no rules. Your current settings stay unchanged, and the new profile is not loaded."
+        create_load_confirmation_key = (
+            self._create_load_blank_profile_confirmation_key(create_load_context)
+            if create_load_context is not None
+            else ""
         )
+        armed_create_load_context = self._pending_create_load_blank_profile_confirmation
+        armed_create_load_key = (
+            self._create_load_blank_profile_confirmation_key(armed_create_load_context)
+            if armed_create_load_context is not None
+            else ""
+        )
+        now_ms = int(time.time() * 1000)
+        if armed_create_load_context is not None and (
+            armed_create_load_key != create_load_confirmation_key
+            or self.pending_destructive_button_key != armed_create_load_key
+            or self.pending_destructive_button_expires_at_ms <= now_ms
+        ):
+            self._clear_pending_destructive_button()
+            armed_create_load_context = None
+        create_load_confirmed_context = None
+        create_load_clicked = self._draw_confirm_destructive_button(
+            f"Create & Load Blank Profile##merchant_rules_{scope_id}_profile_create_load_blank",
+            disabled_reason=create_load_block_message,
+            confirmation_key=create_load_confirmation_key,
+        )
+        if create_load_clicked:
+            create_load_confirmed_context = armed_create_load_context
+        elif create_load_context is not None and self.pending_destructive_button_key == create_load_confirmation_key:
+            self._pending_create_load_blank_profile_confirmation = create_load_context
+            armed_create_load_context = create_load_context
+        if armed_create_load_context is not None and create_load_confirmed_context is None:
+            create_load_profile_name = armed_create_load_context[1]
+            create_load_character_name = armed_create_load_context[3][1] or "this character"
+            self._draw_warning_text(
+                f"Confirm that you want to create and load '{create_load_profile_name}' in "
+                f"{self._profile_scope_label(scope)}. The current rules and active protections "
+                f"for {create_load_character_name} will be replaced with a blank profile. "
+                "Existing saved profiles are not overwritten."
+            )
+            if PyImGui.small_button(
+                f"Cancel##merchant_rules_{scope_id}_profile_create_load_blank_cancel"
+            ):
+                self._clear_pending_destructive_button()
+                armed_create_load_context = None
+        if create_load_context is not None:
+            self._draw_hover_tooltip(
+                "Create a blank profile with the name you entered and load it for this character after you confirm. "
+                "This replaces your current rules and active protections. Existing saved profiles are not overwritten."
+            )
 
         self._draw_subsection_heading("Save Current Settings")
         self._draw_hover_tooltip(
@@ -36963,9 +37307,9 @@ class MerchantRulesWidget:
                 "The file name stays the same when you rename a profile."
             )
 
-        if create_blank_clicked:
+        if create_load_confirmed_context is not None:
             self._clear_profile_confirmation_state()
-            self._create_blank_profile(scope)
+            self._create_and_load_blank_profile(create_load_confirmed_context)
         if save_new_clicked:
             self._clear_profile_confirmation_state()
             self._save_current_as_new_profile(scope)
