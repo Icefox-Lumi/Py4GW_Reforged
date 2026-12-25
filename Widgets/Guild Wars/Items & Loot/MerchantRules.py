@@ -294,8 +294,19 @@ DESTRUCTIVE_BUTTON_CONFIRM_TIMEOUT_MS = 5000
 WORKSPACE_OVERVIEW = "overview"
 WORKSPACE_PREVIEW_PLAN = "preview_plan"
 WORKSPACE_RULES = "rules"
+WORKSPACE_PROTECTIONS = "protections"
+WORKSPACE_XUNLAI_DEPOSITS = "xunlai_deposits"
 WORKSPACE_PROFILES = "profiles"
 WORKSPACE_MULTIBOX = "multibox"
+WORKSPACE_ORDER: tuple[str, ...] = (
+    WORKSPACE_OVERVIEW,
+    WORKSPACE_PREVIEW_PLAN,
+    WORKSPACE_RULES,
+    WORKSPACE_PROTECTIONS,
+    WORKSPACE_XUNLAI_DEPOSITS,
+    WORKSPACE_PROFILES,
+    WORKSPACE_MULTIBOX,
+)
 PREVIEW_PLAN_WORKSPACE_PLANNED = "planned_actions"
 PREVIEW_PLAN_WORKSPACE_SKIPPED = "skipped_blocked"
 PREVIEW_PLAN_WORKSPACE_ORDER: tuple[str, ...] = (
@@ -313,6 +324,13 @@ RULES_WORKSPACE_CLEANUP = "cleanup"
 RULES_WORKSPACE_DESTROY = "destroy"
 RULES_WORKSPACE_PROTECTIONS = "protections"
 RULES_WORKSPACE_SALVAGE = "salvage"
+RULES_WORKSPACE_ORDER: tuple[str, ...] = (
+    RULES_WORKSPACE_BUY,
+    RULES_WORKSPACE_SELL,
+    RULES_WORKSPACE_IDENTIFY,
+    RULES_WORKSPACE_SALVAGE,
+    RULES_WORKSPACE_DESTROY,
+)
 PROTECTIONS_WORKSPACE_SUMMARY = "summary"
 PROTECTIONS_WORKSPACE_PROTECTED_ITEMS = "protected_items"
 PROTECTIONS_WORKSPACE_SELL = "sell"
@@ -1447,33 +1465,26 @@ HELPER_TOOLTIP_TEXTS: dict[str, dict[str, str]] = {
         "long": "Use Overview as the quick health check before running merchant actions.",
     },
     "workspace_preview_plan": {
-        "short": "Builds and reviews the plan before anything moves or sells.",
-        "long": "Preview Plan shows what Merchant Rules expects to buy, sell, deposit, identify, salvage, or destroy.",
-        "why": "Preview first when you change rules or inventory so Execute uses a plan you have seen.",
+        "short": "Build a plan, then execute it safely.",
+        "long": "Preview & Execute shows what Merchant Rules plans to buy, sell, deposit, identify, salvage, or destroy.",
+        "why": "Preview again after rules or inventory change so Execute uses a plan you have seen.",
     },
     "workspace_rules": {
-        "short": "Edit the rules that decide what Merchant Rules can touch.",
-        "long": (
-            "Rules is where you configure buy targets, sell filters, protections, deposits, identify, "
-            "salvage, and destroy."
-        ),
+        "short": "Edit Buy, Sell, Identify, Salvage, and Destroy rules.",
+        "long": "Protections and Xunlai Deposits have their own tabs.",
     },
     "workspace_profiles": {
         "short": "Save, load, and share named Merchant Rules setups.",
         "long": (
-            "Account and Shared profiles save copies of your Merchant Rules settings. The summary shows which "
-            "profile you last loaded and which saved profiles currently have the same settings."
+            "This Account and All Accounts profiles keep their lists separate. Selecting a profile does not load it."
         ),
         "why": (
-            "Use the Account and Shared tabs to work with one profile list at a time. "
-            "Selecting a profile does not load it."
+            "Use This Account for local profiles and All Accounts for shared profiles."
         ),
     },
     "workspace_multibox": {
-        "short": "Sync rules, preview, and run selected actions on follower accounts.",
-        "long": (
-            "Select active follower accounts here. The current account is handled from the other workspaces."
-        ),
+        "short": "Choose follower accounts and send Merchant Rules actions to them.",
+        "long": "The current account is handled from the other tabs. Actions apply only to selected accounts.",
     },
     "multibox_execution_mode": {
         "short": "Choose how Travel + Execute Selected and Execute Here Selected dispatch accounts.",
@@ -8352,11 +8363,11 @@ class MerchantRulesWidget:
         return bool(confirmed and not is_disabled)
 
     def _show_overview_window(self):
-        self.active_workspace = WORKSPACE_OVERVIEW
+        self._set_active_workspace(WORKSPACE_OVERVIEW)
         self._set_main_window_visible(True, expand_on_show=True)
 
     def _show_preview_plan_window(self):
-        self.active_workspace = WORKSPACE_PREVIEW_PLAN
+        self._set_active_workspace(WORKSPACE_PREVIEW_PLAN)
         self._set_main_window_visible(True, expand_on_show=True)
 
     def _draw_floating_icon_quick_actions_menu(self):
@@ -9195,14 +9206,19 @@ class MerchantRulesWidget:
         destroy_rule_kind: str = "",
         protections_workspace: str = "",
     ):
-        self._set_active_workspace(WORKSPACE_RULES)
-        self._set_active_rules_workspace(rules_workspace)
+        if rules_workspace == RULES_WORKSPACE_CLEANUP:
+            self._set_active_workspace(WORKSPACE_XUNLAI_DEPOSITS)
+        elif rules_workspace == RULES_WORKSPACE_PROTECTIONS:
+            self._set_active_workspace(WORKSPACE_PROTECTIONS)
+        else:
+            self._set_active_workspace(WORKSPACE_RULES)
+            self._set_active_rules_workspace(rules_workspace)
         if sell_rule_kind:
             self._set_active_sell_rule_kind(sell_rule_kind)
         if destroy_rule_kind:
             self.active_destroy_rule_kind = destroy_rule_kind
         if protections_workspace:
-            self.active_protections_workspace = protections_workspace
+            self._set_active_protections_workspace(protections_workspace)
 
     def _apply_inventory_shortcut_protect(self, item: InventoryItemInfo) -> None:
         def unreadable() -> None:
@@ -26871,6 +26887,34 @@ class MerchantRulesWidget:
             PyImGui.pop_style_color(3)
         return bool(clicked)
 
+    def _draw_workspace_navigation_items(
+        self,
+        items: Sequence[tuple[str, bool, tuple[float, float, float, float], Callable[[], None], str]],
+        *,
+        spacing: float = 8.0,
+    ) -> tuple[float, float]:
+        available_width = max(1.0, self._get_available_content_width())
+        row_width = 0.0
+        for item_index, (label, active, color, on_click, tooltip_key) in enumerate(items):
+            estimated_width = self._get_small_button_width(label)
+            if item_index > 0:
+                if row_width + spacing + estimated_width > available_width:
+                    PyImGui.new_line()
+                    row_width = 0.0
+                else:
+                    PyImGui.same_line(0, spacing)
+                    row_width += spacing
+            if self._draw_workspace_button(label, active=active, color=color):
+                on_click()
+            try:
+                item_width = max(0.0, float(PyImGui.get_item_rect_size()[0]))
+            except Exception:
+                item_width = estimated_width
+            row_width += item_width
+            if tooltip_key:
+                self._draw_helper_tooltip(tooltip_key)
+        return row_width, available_width
+
     def _clear_pending_destructive_button(self):
         self.pending_destructive_button_key = ""
         self.pending_destructive_button_expires_at_ms = 0
@@ -27417,14 +27461,25 @@ class MerchantRulesWidget:
             return active_kind
 
         next_active_kind = active_kind if active_kind in kind_order else kind_order[0]
-        for tab_index, kind in enumerate(kind_order):
+
+        def select_kind(selected_kind: str) -> None:
+            nonlocal next_active_kind
+            next_active_kind = selected_kind
+
+        items: list[tuple[str, bool, tuple[float, float, float, float], Callable[[], None], str]] = []
+        for kind in kind_order:
             tab_label = str(tab_labels.get(kind, kind)).strip() or str(kind)
             button_label = f"{tab_label} ({max(0, int(rule_counts.get(kind, 0)))})##{workspace_id}_{kind}"
-            if self._draw_workspace_button(button_label, active=next_active_kind == kind, color=UI_COLOR_INFO):
-                next_active_kind = kind
-            self._draw_helper_tooltip(kind)
-            if tab_index + 1 < len(kind_order):
-                PyImGui.same_line(0, 6)
+            items.append(
+                (
+                    button_label,
+                    next_active_kind == kind,
+                    UI_COLOR_INFO,
+                    lambda selected_kind=kind: select_kind(selected_kind),
+                    kind,
+                )
+            )
+        self._draw_workspace_navigation_items(tuple(items), spacing=6.0)
         return next_active_kind
 
     def _is_actionable_preview_entry(self, entry: ExecutionPlanEntry) -> bool:
@@ -29563,9 +29618,10 @@ class MerchantRulesWidget:
     def _draw_multibox_section(self):
         self._draw_section_heading("Multibox")
         self._draw_secondary_text(
-            "Actions apply to the selected accounts. Sync copies this account's setup to them; "
-            "Preview and execution actions otherwise use each account's own setup."
+            "Choose the accounts to use below. Copy Rules copies this account's setup to them; "
+            "Preview and execute use each account's own setup."
         )
+        self._draw_subsection_heading("Accounts")
         accounts = self._get_multibox_accounts()
         if not accounts:
             self._draw_secondary_text("No other active multibox accounts were detected.")
@@ -29642,7 +29698,7 @@ class MerchantRulesWidget:
                 PyImGui.end_table()
         PyImGui.end_child()
 
-        self._draw_subsection_label("Execution Mode:")
+        self._draw_subsection_heading("Execution Mode")
         PyImGui.begin_disabled(batch_running)
         mode_index = (
             1
@@ -29670,6 +29726,7 @@ class MerchantRulesWidget:
         if not batch_running and next_mode != self.multibox_execution_mode:
             self._set_multibox_execution_mode(next_mode)
 
+        self._draw_subsection_heading("Selected Actions")
         multibox_block_message = self._merchant_rules_lifecycle_block_reason()
         if not multibox_block_message:
             multibox_block_message = self._get_profile_application_block_message("starting another multibox operation")
@@ -29677,7 +29734,7 @@ class MerchantRulesWidget:
         multibox_disabled = no_selection or bool(multibox_block_message)
         PyImGui.begin_disabled(multibox_disabled)
         sync_clicked = self._draw_confirm_destructive_button(
-            "Sync Rules To Selected##merchant_rules_multibox_sync_selected",
+            "Copy Rules To Selected##merchant_rules_multibox_sync_selected",
             disabled_reason=multibox_block_message,
         )
         PyImGui.end_disabled()
@@ -29825,7 +29882,7 @@ class MerchantRulesWidget:
         PyImGui.spacing()
         self._draw_section_heading("Xunlai Deposits")
         if PyImGui.button("Open Xunlai Deposits##guided_open_cleanup"):
-            self._set_active_rules_workspace(RULES_WORKSPACE_CLEANUP)
+            self._set_active_workspace(WORKSPACE_XUNLAI_DEPOSITS)
             return
 
     def _create_overview_display_observation(self) -> OverviewDisplayObservation:
@@ -29908,6 +29965,7 @@ class MerchantRulesWidget:
         self,
         *,
         overview_observation: OverviewDisplayObservation | None = None,
+        compact: bool = False,
     ):
         if overview_observation is None:
             overview_observation = self._create_overview_display_observation()
@@ -29921,6 +29979,8 @@ class MerchantRulesWidget:
         inventory_plus = self._get_inventory_plus_widget()
 
         self._draw_section_heading("Status")
+        if compact and PyImGui.small_button("Open Preview & Execute##merchant_rules_overview_open_preview"):
+            self._set_active_workspace(WORKSPACE_PREVIEW_PLAN)
         self._draw_subsection_label("Map:")
         PyImGui.same_line(0, 6)
         PyImGui.text(f"{current_map_name} ({current_map_id})")
@@ -29960,16 +30020,17 @@ class MerchantRulesWidget:
 
         cleanup_state_label = "On" if self.auto_cleanup_on_outpost_entry else "Off"
         cleanup_state_color = UI_COLOR_SUCCESS if self.auto_cleanup_on_outpost_entry else UI_COLOR_MUTED
+        cleanup_detail = (
+            f"{len(_normalize_cleanup_targets(self.cleanup_targets))} explicit target(s) | "
+            f"{len(_normalize_cleanup_blacklist_model_ids(self.cleanup_blacklist_model_ids))} keep-out item(s) | "
+            f"{len(_normalize_cleanup_protection_sources(self.cleanup_protection_sources))} linked protection rule(s)"
+        )
         self._draw_subsection_label("Deposits:")
         PyImGui.same_line(0, 8)
         self._draw_inline_badge(cleanup_state_label, cleanup_state_color)
-        PyImGui.same_line(0, 8)
-        self._draw_secondary_text(
-            f"{len(_normalize_cleanup_targets(self.cleanup_targets))} explicit target(s) | "
-            f"{len(_normalize_cleanup_blacklist_model_ids(self.cleanup_blacklist_model_ids))} keep-out item(s) | "
-            f"{len(_normalize_cleanup_protection_sources(self.cleanup_protection_sources))} linked protection rule(s)",
-            wrapped=False,
-        )
+        if not compact:
+            PyImGui.same_line(0, 8)
+            self._draw_secondary_text(cleanup_detail, wrapped=False)
         if self.auto_cleanup_running:
             PyImGui.text_colored("Xunlai Deposits is running.", UI_COLOR_INFO)
 
@@ -29987,15 +30048,16 @@ class MerchantRulesWidget:
         if self.auto_sell_to_any_merchant and self._manual_vendor_any_merchant_groups_enabled():
             manual_vendor_modes.append("any merchant sells")
         manual_vendor_enabled = self._manual_vendor_settings_enabled()
+        manual_vendor_modes_text = ", ".join(manual_vendor_modes)
         self._draw_subsection_label("Manual merchant:")
         PyImGui.same_line(0, 8)
         self._draw_inline_badge(
             "On" if manual_vendor_enabled else "Off",
             UI_COLOR_SUCCESS if manual_vendor_enabled else UI_COLOR_MUTED,
         )
-        if manual_vendor_modes:
+        if manual_vendor_modes and not compact:
             PyImGui.same_line(0, 8)
-            self._draw_secondary_text(", ".join(manual_vendor_modes), wrapped=False)
+            self._draw_secondary_text(manual_vendor_modes_text, wrapped=False)
         if self.manual_vendor_running:
             PyImGui.text_colored("Manual merchant automation is running.", UI_COLOR_INFO)
 
@@ -30011,9 +30073,14 @@ class MerchantRulesWidget:
         self._draw_subsection_label("Identify:")
         PyImGui.same_line(0, 8)
         self._draw_inline_badge(identify_state_label, identify_state_color)
-        PyImGui.same_line(0, 8)
         identify_mode_text = f" | {', '.join(identify_modes)}" if identify_modes else ""
-        self._draw_secondary_text(f"{identify_selector_count} selected rarit{'y' if identify_selector_count == 1 else 'ies'}{identify_mode_text}", wrapped=False)
+        identify_detail = (
+            f"{identify_selector_count} selected "
+            f"rarit{'y' if identify_selector_count == 1 else 'ies'}{identify_mode_text}"
+        )
+        if not compact:
+            PyImGui.same_line(0, 8)
+            self._draw_secondary_text(identify_detail, wrapped=False)
         if self.identify_running:
             PyImGui.text_colored("Identify is running.", UI_COLOR_INFO)
         if identify_selector_count > 0 and overview_observation.id_kit_id() <= 0:
@@ -30023,16 +30090,16 @@ class MerchantRulesWidget:
         salvage_ready_rule_count = overview_observation.salvage_ready_rule_count()
         salvage_state_label = "On" if salvage_settings.on_inventory_change else "Off"
         salvage_state_color = UI_COLOR_SUCCESS if salvage_settings.on_inventory_change else UI_COLOR_MUTED
+        salvage_detail = f"{salvage_ready_rule_count} active salvage rule(s)"
         self._draw_subsection_label("Salvage:")
         PyImGui.same_line(0, 8)
         self._draw_inline_badge(salvage_state_label, salvage_state_color)
-        PyImGui.same_line(0, 8)
-        self._draw_secondary_text(f"{salvage_ready_rule_count} active salvage rule(s)", wrapped=False)
+        if not compact:
+            PyImGui.same_line(0, 8)
+            self._draw_secondary_text(salvage_detail, wrapped=False)
         if self.salvage_running:
             PyImGui.text_colored("Salvage is running.", UI_COLOR_INFO)
 
-        self._draw_subsection_label("NPCs:")
-        PyImGui.same_line(0, 8)
         npc_badges = (
             ("Merchant", coords[MERCHANT_TYPE_MERCHANT] is not None),
             ("Materials", coords[MERCHANT_TYPE_MATERIALS] is not None),
@@ -30040,10 +30107,26 @@ class MerchantRulesWidget:
             ("Scroll Trader", coords[MERCHANT_TYPE_SCROLL_TRADER] is not None),
             ("Rare Trader", coords[MERCHANT_TYPE_RARE_MATERIALS] is not None),
         )
-        for badge_index, (label, available) in enumerate(npc_badges):
-            self._draw_inline_badge(label, UI_COLOR_SUCCESS if available else UI_COLOR_MUTED)
-            if badge_index + 1 < len(npc_badges):
-                PyImGui.same_line(0, 6)
+        if compact:
+            if PyImGui.collapsing_header("Status details##merchant_rules_overview_status_details"):
+                self._draw_secondary_text(f"Deposits: {cleanup_detail}", wrapped=False)
+                if manual_vendor_modes_text:
+                    self._draw_secondary_text(f"Manual merchant: {manual_vendor_modes_text}", wrapped=False)
+                self._draw_secondary_text(f"Identify: {identify_detail}", wrapped=False)
+                self._draw_secondary_text(f"Salvage: {salvage_detail}", wrapped=False)
+                self._draw_subsection_label("NPCs:")
+                PyImGui.same_line(0, 8)
+                for badge_index, (label, available) in enumerate(npc_badges):
+                    self._draw_inline_badge(label, UI_COLOR_SUCCESS if available else UI_COLOR_MUTED)
+                    if badge_index + 1 < len(npc_badges):
+                        PyImGui.same_line(0, 6)
+        else:
+            self._draw_subsection_label("NPCs:")
+            PyImGui.same_line(0, 8)
+            for badge_index, (label, available) in enumerate(npc_badges):
+                self._draw_inline_badge(label, UI_COLOR_SUCCESS if available else UI_COLOR_MUTED)
+                if badge_index + 1 < len(npc_badges):
+                    PyImGui.same_line(0, 6)
 
         if not self._has_any_rules(overview_observation=overview_observation):
             self._draw_secondary_text("No merchant rules are configured yet.", wrapped=False)
@@ -30363,8 +30446,18 @@ class MerchantRulesWidget:
             )
         self.sell_protection_jump_target = None
 
+    def _normalize_workspace_id(self, workspace_id: str) -> str:
+        requested_workspace = str(workspace_id or WORKSPACE_OVERVIEW)
+        if requested_workspace == RULES_WORKSPACE_CLEANUP:
+            requested_workspace = WORKSPACE_XUNLAI_DEPOSITS
+        elif requested_workspace == RULES_WORKSPACE_PROTECTIONS:
+            requested_workspace = WORKSPACE_PROTECTIONS
+        if requested_workspace not in WORKSPACE_ORDER:
+            return WORKSPACE_OVERVIEW
+        return requested_workspace
+
     def _set_active_workspace(self, workspace_id: str, *, preserve_sell_protection_jump: bool = False):
-        next_workspace = str(workspace_id or WORKSPACE_OVERVIEW)
+        next_workspace = self._normalize_workspace_id(workspace_id)
         if next_workspace == self.active_workspace:
             return
         self.active_workspace = next_workspace
@@ -30397,6 +30490,20 @@ class MerchantRulesWidget:
 
     def _set_active_rules_workspace(self, workspace_id: str, *, preserve_sell_protection_jump: bool = False):
         next_workspace = str(workspace_id or RULES_WORKSPACE_BUY)
+        if next_workspace == RULES_WORKSPACE_CLEANUP:
+            self._set_active_workspace(
+                WORKSPACE_XUNLAI_DEPOSITS,
+                preserve_sell_protection_jump=preserve_sell_protection_jump,
+            )
+            return
+        if next_workspace == RULES_WORKSPACE_PROTECTIONS:
+            self._set_active_workspace(
+                WORKSPACE_PROTECTIONS,
+                preserve_sell_protection_jump=preserve_sell_protection_jump,
+            )
+            return
+        if next_workspace not in RULES_WORKSPACE_ORDER:
+            next_workspace = RULES_WORKSPACE_BUY
         if next_workspace == self.active_rules_workspace:
             return
         self.active_rules_workspace = next_workspace
@@ -30449,6 +30556,10 @@ class MerchantRulesWidget:
         self._clear_pending_destructive_button()
         if not preserve_sell_protection_jump:
             self._clear_sell_protection_jump(f"protected items workspace changed to {next_workspace}")
+
+    def _open_deposit_protections(self) -> None:
+        self._set_active_workspace(WORKSPACE_PROTECTIONS)
+        self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_CLEANUP)
 
     def _get_sell_protection_jump_target(self) -> SellProtectionJumpTarget | None:
         target = self.sell_protection_jump_target
@@ -30563,8 +30674,7 @@ class MerchantRulesWidget:
             return
         if self.sell_protection_jump_target is not None:
             self._clear_sell_protection_jump("replaced by another jump request")
-        self._set_active_workspace(WORKSPACE_RULES, preserve_sell_protection_jump=True)
-        self._set_active_rules_workspace(RULES_WORKSPACE_PROTECTIONS, preserve_sell_protection_jump=True)
+        self._set_active_workspace(WORKSPACE_PROTECTIONS, preserve_sell_protection_jump=True)
         self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_SELL, preserve_sell_protection_jump=True)
         self._set_active_protected_items_workspace(
             PROTECTED_ITEMS_WORKSPACE_EQUIPMENT,
@@ -30706,21 +30816,26 @@ class MerchantRulesWidget:
     def _draw_protections_workspace_tabs(self):
         if self.active_protections_workspace == PROTECTIONS_WORKSPACE_SELL:
             self.active_protected_items_workspace = PROTECTED_ITEMS_WORKSPACE_EQUIPMENT
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_PROTECTED_ITEMS
+            self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_PROTECTED_ITEMS)
         if self.active_protections_workspace not in PROTECTIONS_WORKSPACE_ORDER:
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_SUMMARY
+            self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_SUMMARY)
 
-        for tab_index, workspace_id in enumerate(PROTECTIONS_WORKSPACE_ORDER):
-            label = PROTECTIONS_WORKSPACE_LABELS.get(workspace_id, workspace_id)
-            button_label = f"{label}##merchant_rules_protections_workspace_{workspace_id}"
-            if self._draw_workspace_button(
-                button_label,
-                active=self.active_protections_workspace == workspace_id,
-                color=UI_COLOR_INFO,
-            ):
-                self._set_active_protections_workspace(workspace_id)
-            if tab_index + 1 < len(PROTECTIONS_WORKSPACE_ORDER):
-                PyImGui.same_line(0, 6)
+        self._draw_workspace_navigation_items(
+            tuple(
+                (
+                    f"{PROTECTIONS_WORKSPACE_LABELS.get(workspace_id, workspace_id)}"
+                    f"##merchant_rules_protections_workspace_{workspace_id}",
+                    self.active_protections_workspace == workspace_id,
+                    UI_COLOR_INFO,
+                    lambda selected_workspace=workspace_id: self._set_active_protections_workspace(
+                        selected_workspace
+                    ),
+                    "",
+                )
+                for workspace_id in PROTECTIONS_WORKSPACE_ORDER
+            ),
+            spacing=6.0,
+        )
 
     def _draw_protected_items_workspace_tabs(self):
         if self._get_sell_protection_jump_target() is not None:
@@ -30729,19 +30844,24 @@ class MerchantRulesWidget:
                 preserve_sell_protection_jump=True,
             )
         if self.active_protected_items_workspace not in PROTECTED_ITEMS_WORKSPACE_ORDER:
-            self.active_protected_items_workspace = PROTECTED_ITEMS_WORKSPACE_EXACT
+            self._set_active_protected_items_workspace(PROTECTED_ITEMS_WORKSPACE_EXACT)
 
-        for tab_index, workspace_id in enumerate(PROTECTED_ITEMS_WORKSPACE_ORDER):
-            label = PROTECTED_ITEMS_WORKSPACE_LABELS.get(workspace_id, workspace_id)
-            button_label = f"{label}##merchant_rules_protected_items_workspace_{workspace_id}"
-            if self._draw_workspace_button(
-                button_label,
-                active=self.active_protected_items_workspace == workspace_id,
-                color=UI_COLOR_INFO,
-            ):
-                self._set_active_protected_items_workspace(workspace_id)
-            if tab_index + 1 < len(PROTECTED_ITEMS_WORKSPACE_ORDER):
-                PyImGui.same_line(0, 6)
+        self._draw_workspace_navigation_items(
+            tuple(
+                (
+                    f"{PROTECTED_ITEMS_WORKSPACE_LABELS.get(workspace_id, workspace_id)}"
+                    f"##merchant_rules_protected_items_workspace_{workspace_id}",
+                    self.active_protected_items_workspace == workspace_id,
+                    UI_COLOR_INFO,
+                    lambda selected_workspace=workspace_id: self._set_active_protected_items_workspace(
+                        selected_workspace
+                    ),
+                    "",
+                )
+                for workspace_id in PROTECTED_ITEMS_WORKSPACE_ORDER
+            ),
+            spacing=6.0,
+        )
 
     def _draw_protections_summary_section(
         self,
@@ -30771,51 +30891,52 @@ class MerchantRulesWidget:
         self._draw_secondary_text(" | ".join(summary_parts), wrapped=False)
 
         PyImGui.spacing()
-        updated_search_text = PyImGui.input_text(
-            "Search Protections##merchant_rules_protections_search",
-            self.protections_search_text,
-        )
-        if updated_search_text != self.protections_search_text:
-            self.protections_search_text = updated_search_text
+        if entries:
+            updated_search_text = PyImGui.input_text(
+                "Search Protections##merchant_rules_protections_search",
+                self.protections_search_text,
+            )
+            if updated_search_text != self.protections_search_text:
+                self.protections_search_text = updated_search_text
 
-        active_only = PyImGui.checkbox(
-            "Active Only##merchant_rules_protections_active_only",
-            bool(self.protections_active_only),
-        )
-        if active_only != self.protections_active_only:
-            self.protections_active_only = active_only
+            active_only = PyImGui.checkbox(
+                "Active Only##merchant_rules_protections_active_only",
+                bool(self.protections_active_only),
+            )
+            if active_only != self.protections_active_only:
+                self.protections_active_only = active_only
 
-        owner_filter_labels = [label for _key, label in PROTECTION_OWNER_FILTER_OPTIONS]
-        owner_filter_keys = [key for key, _label in PROTECTION_OWNER_FILTER_OPTIONS]
-        current_owner_filter_value = self.protections_owner_filter
-        current_owner_filter_index = (
-            owner_filter_keys.index(current_owner_filter_value)
-            if current_owner_filter_value in owner_filter_keys
-            else 0
-        )
-        next_owner_filter_index = PyImGui.combo(
-            "Applies To##merchant_rules_protections_owner_filter",
-            current_owner_filter_index,
-            owner_filter_labels,
-        )
-        if 0 <= next_owner_filter_index < len(owner_filter_keys):
-            self.protections_owner_filter = owner_filter_keys[next_owner_filter_index]
+            owner_filter_labels = [label for _key, label in PROTECTION_OWNER_FILTER_OPTIONS]
+            owner_filter_keys = [key for key, _label in PROTECTION_OWNER_FILTER_OPTIONS]
+            current_owner_filter_value = self.protections_owner_filter
+            current_owner_filter_index = (
+                owner_filter_keys.index(current_owner_filter_value)
+                if current_owner_filter_value in owner_filter_keys
+                else 0
+            )
+            next_owner_filter_index = PyImGui.combo(
+                "Applies To##merchant_rules_protections_owner_filter",
+                current_owner_filter_index,
+                owner_filter_labels,
+            )
+            if 0 <= next_owner_filter_index < len(owner_filter_keys):
+                self.protections_owner_filter = owner_filter_keys[next_owner_filter_index]
 
-        type_filter_labels = [label for _key, label in PROTECTION_TYPE_FILTER_OPTIONS]
-        type_filter_keys = [key for key, _label in PROTECTION_TYPE_FILTER_OPTIONS]
-        current_type_filter_value = self.protections_type_filter
-        current_type_filter_index = (
-            type_filter_keys.index(current_type_filter_value)
-            if current_type_filter_value in type_filter_keys
-            else 0
-        )
-        next_type_filter_index = PyImGui.combo(
-            "Type##merchant_rules_protections_type_filter",
-            current_type_filter_index,
-            type_filter_labels,
-        )
-        if 0 <= next_type_filter_index < len(type_filter_keys):
-            self.protections_type_filter = type_filter_keys[next_type_filter_index]
+            type_filter_labels = [label for _key, label in PROTECTION_TYPE_FILTER_OPTIONS]
+            type_filter_keys = [key for key, _label in PROTECTION_TYPE_FILTER_OPTIONS]
+            current_type_filter_value = self.protections_type_filter
+            current_type_filter_index = (
+                type_filter_keys.index(current_type_filter_value)
+                if current_type_filter_value in type_filter_keys
+                else 0
+            )
+            next_type_filter_index = PyImGui.combo(
+                "Type##merchant_rules_protections_type_filter",
+                current_type_filter_index,
+                type_filter_labels,
+            )
+            if 0 <= next_type_filter_index < len(type_filter_keys):
+                self.protections_type_filter = type_filter_keys[next_type_filter_index]
 
         PyImGui.spacing()
         if not entries:
@@ -31374,13 +31495,13 @@ class MerchantRulesWidget:
         elif self.active_protections_workspace == PROTECTIONS_WORKSPACE_PROTECTED_ITEMS:
             self._draw_protected_items_workspace()
         elif self.active_protections_workspace == PROTECTIONS_WORKSPACE_SELL:
-            self.active_protected_items_workspace = PROTECTED_ITEMS_WORKSPACE_EQUIPMENT
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_PROTECTED_ITEMS
+            self._set_active_protected_items_workspace(PROTECTED_ITEMS_WORKSPACE_EQUIPMENT)
+            self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_PROTECTED_ITEMS)
             self._draw_protected_items_workspace()
         elif self.active_protections_workspace == PROTECTIONS_WORKSPACE_CLEANUP:
             self._draw_cleanup_protections_editor()
         else:
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_SUMMARY
+            self._set_active_protections_workspace(PROTECTIONS_WORKSPACE_SUMMARY)
             entries = self._build_protection_hub_entries()
             filtered_entries = [entry for entry in entries if self._entry_matches_protection_filters(entry)]
             owner_rule_indices = {entry.owner_rule_index for entry in entries}
@@ -31444,14 +31565,26 @@ class MerchantRulesWidget:
             for merchant_stock_target in merchant_stock_targets
         ]
         display_targets = self._sort_targets_by_model_label_for_display(updated_targets)
+        show_check_xunlai_first = any(
+            self._merchant_stock_target_supports_xunlai_first(target.model_id)
+            for target in updated_targets
+        )
+        table_column_count = 6 if show_check_xunlai_first else 5
+        after_purchase_column = 4 if show_check_xunlai_first else 3
+        remove_column = 5 if show_check_xunlai_first else 4
         removed_model_id = 0
         child_height = min(220, 58 + (32 * len(updated_targets)))
         if PyImGui.begin_child(f"buy_merchant_stock_selected_{index}", (0, child_height), True, PyImGui.WindowFlags.NoFlag):
-            if PyImGui.begin_table(f"buy_merchant_stock_selected_table_{index}", 6, self._get_dense_list_table_flags()):
+            if PyImGui.begin_table(
+                f"buy_merchant_stock_selected_table_{index}",
+                table_column_count,
+                self._get_dense_list_table_flags(),
+            ):
                 PyImGui.table_setup_column("Item", PyImGui.TableColumnFlags.WidthStretch)
                 PyImGui.table_setup_column("Target", PyImGui.TableColumnFlags.WidthFixed, 130.0)
                 PyImGui.table_setup_column("Max/Run", PyImGui.TableColumnFlags.WidthFixed, 130.0)
-                PyImGui.table_setup_column("Check Xunlai first", PyImGui.TableColumnFlags.WidthFixed, 135.0)
+                if show_check_xunlai_first:
+                    PyImGui.table_setup_column("Check Xunlai first", PyImGui.TableColumnFlags.WidthFixed, 135.0)
                 PyImGui.table_setup_column("After purchase", PyImGui.TableColumnFlags.WidthFixed, 160.0)
                 PyImGui.table_setup_column("Remove", PyImGui.TableColumnFlags.WidthFixed, 60.0)
 
@@ -31462,11 +31595,12 @@ class MerchantRulesWidget:
                 PyImGui.text("Target")
                 PyImGui.table_set_column_index(2)
                 PyImGui.text("Max/Run")
-                PyImGui.table_set_column_index(3)
-                PyImGui.text("Check Xunlai first")
-                PyImGui.table_set_column_index(4)
+                if show_check_xunlai_first:
+                    PyImGui.table_set_column_index(3)
+                    PyImGui.text("Check Xunlai first")
+                PyImGui.table_set_column_index(after_purchase_column)
                 PyImGui.text("After purchase")
-                PyImGui.table_set_column_index(5)
+                PyImGui.table_set_column_index(remove_column)
                 PyImGui.text("Remove")
 
                 for target_object in display_targets:
@@ -31503,23 +31637,24 @@ class MerchantRulesWidget:
                     PyImGui.pop_item_width()
                     target_row.max_per_run = max(0, int(new_max_per_run))
 
-                    PyImGui.table_set_column_index(3)
-                    if self._merchant_stock_target_supports_xunlai_first(target_row.model_id):
-                        target_row.check_xunlai_first = PyImGui.checkbox(
-                            f"##buy_stock_xunlai_first_{index}_{target_row.model_id}",
-                            bool(target_row.check_xunlai_first),
-                        )
-                        self._draw_helper_tooltip("buy_check_xunlai_first")
-                    else:
-                        PyImGui.text_colored("Not available", UI_COLOR_MUTED)
+                    if show_check_xunlai_first:
+                        PyImGui.table_set_column_index(3)
+                        if self._merchant_stock_target_supports_xunlai_first(target_row.model_id):
+                            target_row.check_xunlai_first = PyImGui.checkbox(
+                                f"##buy_stock_xunlai_first_{index}_{target_row.model_id}",
+                                bool(target_row.check_xunlai_first),
+                            )
+                            self._draw_helper_tooltip("buy_check_xunlai_first")
+                        else:
+                            PyImGui.text_colored("Not available", UI_COLOR_MUTED)
 
-                    PyImGui.table_set_column_index(4)
+                    PyImGui.table_set_column_index(after_purchase_column)
                     target_row.after_purchase = self._draw_after_purchase_action_combo(
                         f"##buy_stock_after_purchase_{index}_{target_row.model_id}",
                         target_row.after_purchase,
                     )
 
-                    PyImGui.table_set_column_index(5)
+                    PyImGui.table_set_column_index(remove_column)
                     if PyImGui.small_button(f"X##buy_stock_remove_{index}_{target_row.model_id}"):
                         removed_model_id = target_row.model_id
                         break
@@ -34359,6 +34494,13 @@ class MerchantRulesWidget:
         target_entry_count = len(target_choice_keys) + len(selected_armor_identifiers)
         selected_option = _resolve_salvage_operation(rule.salvage_option)
         is_auto_upgrade_option = _is_auto_exact_upgrade_salvage_option(rule.salvage_option)
+        show_weapon_targets = bool(selected_option in SALVAGE_UPGRADE_OPTIONS or is_auto_upgrade_option)
+        show_armor_targets = bool(is_auto_upgrade_option)
+        shown_target_entry_count = (
+            (len(target_choice_keys) if show_weapon_targets else 0)
+            + (len(selected_armor_identifiers) if show_armor_targets else 0)
+        )
+        ignored_target_entry_count = max(0, target_entry_count - shown_target_entry_count)
         target_support_available = bool(
             (not target_choice_keys or self._has_salvage_upgrade_support())
             and (
@@ -34389,6 +34531,10 @@ class MerchantRulesWidget:
             self._draw_secondary_text(
                 "This extraction method is unavailable. Matching items remain protected and are skipped."
             )
+        if ignored_target_entry_count > 0:
+            self._draw_secondary_text(
+                f"Ignored saved targets: {ignored_target_entry_count}. They stay saved and return when you switch methods."
+            )
 
         self._draw_subsection_label(f"Target Entries: {target_entry_count}")
         self._draw_helper_tooltip("salvage_specific_upgrade_targets")
@@ -34411,163 +34557,165 @@ class MerchantRulesWidget:
                 selected_variant_threshold_rules = []
             target_choice_keys = build_target_choice_keys()
 
-        self._draw_subsection_label("Weapon Prefixes / Suffixes / Inscriptions")
-        if self._draw_selected_weapon_mod_protections(
-            "salvage_upgrade_targets",
-            index,
-            rule,
-            selected_identifiers=selected_identifiers,
-            threshold_rules=selected_threshold_rules,
-            identifier_setter=self._set_salvage_rule_weapon_mod_identifiers,
-            threshold_setter=self._set_salvage_rule_weapon_mod_thresholds,
-            selected_variants=selected_variant_rules,
-            variant_threshold_rules=selected_variant_threshold_rules,
-            variant_setter=self._set_salvage_rule_weapon_mod_variants,
-            variant_threshold_setter=self._set_salvage_rule_weapon_mod_variant_thresholds,
-            empty_text="No weapon upgrade targets selected.",
-            value_column_label="Target If",
-        ):
-            changed = True
-            selected_identifiers = list(rule.target_weapon_mod_identifiers)
-            selected_threshold_rules = list(rule.target_weapon_mod_thresholds)
-            selected_variant_rules = list(rule.target_weapon_mod_variants)
-            selected_variant_threshold_rules = list(rule.target_weapon_mod_variant_thresholds)
-            target_choice_keys = build_target_choice_keys()
-
-        search_text = self.salvage_weapon_mod_search_cache.get(index, "")
-        updated_search_text = PyImGui.input_text(
-            f"Search Weapon Upgrades##merchant_rules_salvage_upgrade_search_{index}",
-            search_text,
-        )
-        self._draw_hover_tooltip("Search by upgrade name or identifier.")
-        if updated_search_text != search_text:
-            self.salvage_weapon_mod_search_cache[index] = updated_search_text
-
-        picked_identifier, visible_identifiers = self._draw_identifier_search_results(
-            f"merchant_rules_salvage_upgrade_results_{index}",
-            self.salvage_weapon_mod_search_cache.get(index, ""),
-            self.weapon_mod_entries,
-            text_color_for_identifier=self._get_weapon_mod_item_name_text_color,
-        )
-        addable_identifiers = [identifier for identifier in visible_identifiers if identifier not in target_choice_keys]
-        if self._draw_add_all_matches_button(
-            f"merchant_rules_salvage_upgrade_results_add_all_{index}",
-            len(visible_identifiers),
-            len(addable_identifiers),
-        ):
-            next_identifiers = list(selected_identifiers)
-            next_variants = list(selected_variant_rules)
-            for choice_key in addable_identifiers:
-                kind, identifier, target_item_type, component_kind = _parse_weapon_mod_choice_key(choice_key)
-                if kind == WEAPON_MOD_CHOICE_KIND_VARIANT:
-                    next_variants.append(
-                        WeaponModVariantRule(
-                            identifier=identifier,
-                            target_item_type=target_item_type,
-                            component_kind=component_kind,
-                        )
-                    )
-                elif kind == WEAPON_MOD_CHOICE_KIND_GENERIC:
-                    next_identifiers.append(identifier)
-            if self._set_salvage_rule_weapon_mod_identifiers(rule, next_identifiers):
+        if show_weapon_targets:
+            self._draw_subsection_label("Weapon Prefixes / Suffixes / Inscriptions")
+            if self._draw_selected_weapon_mod_protections(
+                "salvage_upgrade_targets",
+                index,
+                rule,
+                selected_identifiers=selected_identifiers,
+                threshold_rules=selected_threshold_rules,
+                identifier_setter=self._set_salvage_rule_weapon_mod_identifiers,
+                threshold_setter=self._set_salvage_rule_weapon_mod_thresholds,
+                selected_variants=selected_variant_rules,
+                variant_threshold_rules=selected_variant_threshold_rules,
+                variant_setter=self._set_salvage_rule_weapon_mod_variants,
+                variant_threshold_setter=self._set_salvage_rule_weapon_mod_variant_thresholds,
+                empty_text="No weapon upgrade targets selected.",
+                value_column_label="Target If",
+            ):
                 changed = True
                 selected_identifiers = list(rule.target_weapon_mod_identifiers)
-            if self._set_salvage_rule_weapon_mod_variants(rule, next_variants):
-                changed = True
+                selected_threshold_rules = list(rule.target_weapon_mod_thresholds)
                 selected_variant_rules = list(rule.target_weapon_mod_variants)
-            target_choice_keys = build_target_choice_keys()
+                selected_variant_threshold_rules = list(rule.target_weapon_mod_variant_thresholds)
+                target_choice_keys = build_target_choice_keys()
 
-        if picked_identifier:
-            if picked_identifier not in target_choice_keys:
-                kind, identifier, target_item_type, component_kind = _parse_weapon_mod_choice_key(picked_identifier)
-                if kind == WEAPON_MOD_CHOICE_KIND_VARIANT:
-                    next_variants = list(selected_variant_rules)
-                    next_variants.append(
-                        WeaponModVariantRule(
-                            identifier=identifier,
-                            target_item_type=target_item_type,
-                            component_kind=component_kind,
-                        )
-                    )
-                    if self._set_salvage_rule_weapon_mod_variants(rule, next_variants):
-                        changed = True
-                        selected_variant_rules = list(rule.target_weapon_mod_variants)
-                elif kind == WEAPON_MOD_CHOICE_KIND_GENERIC:
-                    if self._set_salvage_rule_weapon_mod_identifiers(rule, selected_identifiers + [identifier]):
-                        changed = True
-                        selected_identifiers = list(rule.target_weapon_mod_identifiers)
-            self.salvage_weapon_mod_search_cache[index] = self._get_weapon_mod_choice_label(picked_identifier)
-
-        PyImGui.spacing()
-        self._draw_subsection_label("Armor Runes / Insignias")
-        removed_armor_identifier = self._draw_selected_identifiers(
-            "salvage_armor_upgrade_targets",
-            index,
-            selected_armor_identifiers,
-            self._get_rune_label,
-            text_color_for_identifier=self._get_rune_text_color_for_identifier,
-            tooltip_for_identifier=self._get_rune_tooltip_text,
-        )
-        if removed_armor_identifier:
-            if self._set_salvage_rule_armor_upgrade_identifiers(
-                rule,
-                [
-                    identifier
-                    for identifier in selected_armor_identifiers
-                    if identifier != removed_armor_identifier
-                ],
-            ):
-                changed = True
-                selected_armor_identifiers = list(
-                    rule.target_armor_upgrade_identifiers
-                )
-
-        armor_search_text = self.salvage_armor_upgrade_search_cache.get(index, "")
-        updated_armor_search_text = PyImGui.input_text(
-            f"Search Armor Runes / Insignias##merchant_rules_salvage_armor_upgrade_search_{index}",
-            armor_search_text,
-        )
-        self._draw_hover_tooltip("Search rune or insignia names or identifiers.")
-        if updated_armor_search_text != armor_search_text:
-            self.salvage_armor_upgrade_search_cache[index] = updated_armor_search_text
-
-        picked_armor_identifier, visible_armor_identifiers = self._draw_identifier_search_results(
-            f"merchant_rules_salvage_armor_upgrade_results_{index}",
-            self.salvage_armor_upgrade_search_cache.get(index, ""),
-            self.armor_upgrade_entries,
-            text_color_for_identifier=self._get_rune_text_color_for_identifier,
-            tooltip_for_identifier=self._get_rune_tooltip_text,
-        )
-        addable_armor_identifiers = [
-            identifier
-            for identifier in visible_armor_identifiers
-            if identifier not in selected_armor_identifiers
-        ]
-        if self._draw_add_all_matches_button(
-            f"merchant_rules_salvage_armor_upgrade_results_add_all_{index}",
-            len(visible_armor_identifiers),
-            len(addable_armor_identifiers),
-        ):
-            if self._set_salvage_rule_armor_upgrade_identifiers(
-                rule,
-                selected_armor_identifiers + addable_armor_identifiers,
-            ):
-                changed = True
-                selected_armor_identifiers = list(
-                    rule.target_armor_upgrade_identifiers
-                )
-        if picked_armor_identifier:
-            if (
-                picked_armor_identifier not in selected_armor_identifiers
-                and self._set_salvage_rule_armor_upgrade_identifiers(
-                    rule,
-                    selected_armor_identifiers + [picked_armor_identifier],
-                )
-            ):
-                changed = True
-            self.salvage_armor_upgrade_search_cache[index] = self._get_rune_label(
-                picked_armor_identifier
+            search_text = self.salvage_weapon_mod_search_cache.get(index, "")
+            updated_search_text = PyImGui.input_text(
+                f"Search Weapon Upgrades##merchant_rules_salvage_upgrade_search_{index}",
+                search_text,
             )
+            self._draw_hover_tooltip("Search by upgrade name or identifier.")
+            if updated_search_text != search_text:
+                self.salvage_weapon_mod_search_cache[index] = updated_search_text
+
+            picked_identifier, visible_identifiers = self._draw_identifier_search_results(
+                f"merchant_rules_salvage_upgrade_results_{index}",
+                self.salvage_weapon_mod_search_cache.get(index, ""),
+                self.weapon_mod_entries,
+                text_color_for_identifier=self._get_weapon_mod_item_name_text_color,
+            )
+            addable_identifiers = [identifier for identifier in visible_identifiers if identifier not in target_choice_keys]
+            if self._draw_add_all_matches_button(
+                f"merchant_rules_salvage_upgrade_results_add_all_{index}",
+                len(visible_identifiers),
+                len(addable_identifiers),
+            ):
+                next_identifiers = list(selected_identifiers)
+                next_variants = list(selected_variant_rules)
+                for choice_key in addable_identifiers:
+                    kind, identifier, target_item_type, component_kind = _parse_weapon_mod_choice_key(choice_key)
+                    if kind == WEAPON_MOD_CHOICE_KIND_VARIANT:
+                        next_variants.append(
+                            WeaponModVariantRule(
+                                identifier=identifier,
+                                target_item_type=target_item_type,
+                                component_kind=component_kind,
+                            )
+                        )
+                    elif kind == WEAPON_MOD_CHOICE_KIND_GENERIC:
+                        next_identifiers.append(identifier)
+                if self._set_salvage_rule_weapon_mod_identifiers(rule, next_identifiers):
+                    changed = True
+                    selected_identifiers = list(rule.target_weapon_mod_identifiers)
+                if self._set_salvage_rule_weapon_mod_variants(rule, next_variants):
+                    changed = True
+                    selected_variant_rules = list(rule.target_weapon_mod_variants)
+                target_choice_keys = build_target_choice_keys()
+
+            if picked_identifier:
+                if picked_identifier not in target_choice_keys:
+                    kind, identifier, target_item_type, component_kind = _parse_weapon_mod_choice_key(picked_identifier)
+                    if kind == WEAPON_MOD_CHOICE_KIND_VARIANT:
+                        next_variants = list(selected_variant_rules)
+                        next_variants.append(
+                            WeaponModVariantRule(
+                                identifier=identifier,
+                                target_item_type=target_item_type,
+                                component_kind=component_kind,
+                            )
+                        )
+                        if self._set_salvage_rule_weapon_mod_variants(rule, next_variants):
+                            changed = True
+                            selected_variant_rules = list(rule.target_weapon_mod_variants)
+                    elif kind == WEAPON_MOD_CHOICE_KIND_GENERIC:
+                        if self._set_salvage_rule_weapon_mod_identifiers(rule, selected_identifiers + [identifier]):
+                            changed = True
+                            selected_identifiers = list(rule.target_weapon_mod_identifiers)
+                self.salvage_weapon_mod_search_cache[index] = self._get_weapon_mod_choice_label(picked_identifier)
+
+        if show_armor_targets:
+            PyImGui.spacing()
+            self._draw_subsection_label("Armor Runes / Insignias")
+            removed_armor_identifier = self._draw_selected_identifiers(
+                "salvage_armor_upgrade_targets",
+                index,
+                selected_armor_identifiers,
+                self._get_rune_label,
+                text_color_for_identifier=self._get_rune_text_color_for_identifier,
+                tooltip_for_identifier=self._get_rune_tooltip_text,
+            )
+            if removed_armor_identifier:
+                if self._set_salvage_rule_armor_upgrade_identifiers(
+                    rule,
+                    [
+                        identifier
+                        for identifier in selected_armor_identifiers
+                        if identifier != removed_armor_identifier
+                    ],
+                ):
+                    changed = True
+                    selected_armor_identifiers = list(
+                        rule.target_armor_upgrade_identifiers
+                    )
+
+            armor_search_text = self.salvage_armor_upgrade_search_cache.get(index, "")
+            updated_armor_search_text = PyImGui.input_text(
+                f"Search Armor Runes / Insignias##merchant_rules_salvage_armor_upgrade_search_{index}",
+                armor_search_text,
+            )
+            self._draw_hover_tooltip("Search rune or insignia names or identifiers.")
+            if updated_armor_search_text != armor_search_text:
+                self.salvage_armor_upgrade_search_cache[index] = updated_armor_search_text
+
+            picked_armor_identifier, visible_armor_identifiers = self._draw_identifier_search_results(
+                f"merchant_rules_salvage_armor_upgrade_results_{index}",
+                self.salvage_armor_upgrade_search_cache.get(index, ""),
+                self.armor_upgrade_entries,
+                text_color_for_identifier=self._get_rune_text_color_for_identifier,
+                tooltip_for_identifier=self._get_rune_tooltip_text,
+            )
+            addable_armor_identifiers = [
+                identifier
+                for identifier in visible_armor_identifiers
+                if identifier not in selected_armor_identifiers
+            ]
+            if self._draw_add_all_matches_button(
+                f"merchant_rules_salvage_armor_upgrade_results_add_all_{index}",
+                len(visible_armor_identifiers),
+                len(addable_armor_identifiers),
+            ):
+                if self._set_salvage_rule_armor_upgrade_identifiers(
+                    rule,
+                    selected_armor_identifiers + addable_armor_identifiers,
+                ):
+                    changed = True
+                    selected_armor_identifiers = list(
+                        rule.target_armor_upgrade_identifiers
+                    )
+            if picked_armor_identifier:
+                if (
+                    picked_armor_identifier not in selected_armor_identifiers
+                    and self._set_salvage_rule_armor_upgrade_identifiers(
+                        rule,
+                        selected_armor_identifiers + [picked_armor_identifier],
+                    )
+                ):
+                    changed = True
+                self.salvage_armor_upgrade_search_cache[index] = self._get_rune_label(
+                    picked_armor_identifier
+                )
 
         return changed
 
@@ -34693,13 +34841,24 @@ class MerchantRulesWidget:
         if bool(rule.categories.get(SALVAGE_CATEGORY_OTHER, False)):
             self._draw_warning_text("Other Items may include unexpected salvageable item types. Keep it off unless testing specific drops.")
 
-        if _resolve_salvage_operation(rule.salvage_option) == SALVAGE_OPTION_MATERIALS:
+        selected_operation = _resolve_salvage_operation(rule.salvage_option)
+        if selected_operation == SALVAGE_OPTION_MATERIALS:
             PyImGui.separator()
             changed = self._draw_salvage_common_material_target_editor(index, rule) or changed
-
-        PyImGui.separator()
-        self._draw_subsection_heading("Specific Upgrade Targets")
-        changed = self._draw_salvage_upgrade_target_editor(index, rule) or changed
+            ignored_upgrade_target_count = _get_salvage_rule_upgrade_target_count(rule)
+            if ignored_upgrade_target_count > 0:
+                self._draw_colored_text(
+                    "Specific-upgrade targets are ignored while this rule uses Materials.",
+                    UI_COLOR_WARNING_SOFT,
+                )
+                self._draw_secondary_text(
+                    f"Ignored saved targets: {ignored_upgrade_target_count}. "
+                    "They stay saved and return when you switch methods."
+                )
+        else:
+            PyImGui.separator()
+            self._draw_subsection_heading("Specific Upgrade Targets")
+            changed = self._draw_salvage_upgrade_target_editor(index, rule) or changed
 
         PyImGui.separator()
         self._draw_subsection_heading("Specific Items")
@@ -35294,58 +35453,64 @@ class MerchantRulesWidget:
             automation_changed = True
             gold_automation_changed = True
 
-        PyImGui.push_item_width(150)
-        current_target_platinum = max(0, min(100, int(self.target_carried_gold) // 1000))
-        updated_target_platinum = PyImGui.input_int(
-            "Target carried gold (platinum)##merchant_rules_target_carried_gold",
-            current_target_platinum,
+        show_gold_details = bool(gold_balance_enabled) or PyImGui.collapsing_header(
+            "Carried Gold details##merchant_rules_gold_balance_details"
         )
-        PyImGui.pop_item_width()
-        self._draw_helper_tooltip("gold_balance_target")
-        if updated_target_platinum != current_target_platinum:
-            self.target_carried_gold = _normalize_gold_target(int(updated_target_platinum) * 1000)
-            automation_changed = True
-            gold_automation_changed = True
+        if show_gold_details:
+            PyImGui.push_item_width(150)
+            current_target_platinum = max(0, min(100, int(self.target_carried_gold) // 1000))
+            updated_target_platinum = PyImGui.input_int(
+                "Target carried gold (platinum)##merchant_rules_target_carried_gold",
+                current_target_platinum,
+            )
+            PyImGui.pop_item_width()
+            self._draw_helper_tooltip("gold_balance_target")
+            if updated_target_platinum != current_target_platinum:
+                self.target_carried_gold = _normalize_gold_target(int(updated_target_platinum) * 1000)
+                automation_changed = True
+                gold_automation_changed = True
 
-        gold_entry_enabled = PyImGui.checkbox(
-            "On outpost entry##merchant_rules_gold_balance_on_outpost_entry",
-            bool(self.gold_balance_on_outpost_entry),
-        )
-        self._draw_helper_tooltip("gold_balance_on_outpost_entry")
-        if gold_entry_enabled != self.gold_balance_on_outpost_entry:
-            self.gold_balance_on_outpost_entry = gold_entry_enabled
-            automation_changed = True
-            gold_automation_changed = True
-        post_mr_enabled = PyImGui.checkbox(
-            "After Merchant Rules trading##merchant_rules_gold_balance_after_mr_trading",
-            bool(self.gold_balance_after_mr_trading),
-        )
-        self._draw_helper_tooltip("gold_balance_after_mr_trading")
-        if post_mr_enabled != self.gold_balance_after_mr_trading:
-            self.gold_balance_after_mr_trading = post_mr_enabled
-            automation_changed = True
-            gold_automation_changed = True
-        manual_session_enabled = PyImGui.checkbox(
-            "After manual merchant trading##merchant_rules_gold_balance_after_manual_session",
-            bool(self.gold_balance_after_manual_session),
-        )
-        self._draw_helper_tooltip("gold_balance_after_manual_session")
-        if manual_session_enabled != self.gold_balance_after_manual_session:
-            self.gold_balance_after_manual_session = manual_session_enabled
-            automation_changed = True
-            gold_automation_changed = True
+            gold_entry_enabled = PyImGui.checkbox(
+                "On outpost entry##merchant_rules_gold_balance_on_outpost_entry",
+                bool(self.gold_balance_on_outpost_entry),
+            )
+            self._draw_helper_tooltip("gold_balance_on_outpost_entry")
+            if gold_entry_enabled != self.gold_balance_on_outpost_entry:
+                self.gold_balance_on_outpost_entry = gold_entry_enabled
+                automation_changed = True
+                gold_automation_changed = True
+            post_mr_enabled = PyImGui.checkbox(
+                "After Merchant Rules trading##merchant_rules_gold_balance_after_mr_trading",
+                bool(self.gold_balance_after_mr_trading),
+            )
+            self._draw_helper_tooltip("gold_balance_after_mr_trading")
+            if post_mr_enabled != self.gold_balance_after_mr_trading:
+                self.gold_balance_after_mr_trading = post_mr_enabled
+                automation_changed = True
+                gold_automation_changed = True
+            manual_session_enabled = PyImGui.checkbox(
+                "After manual merchant trading##merchant_rules_gold_balance_after_manual_session",
+                bool(self.gold_balance_after_manual_session),
+            )
+            self._draw_helper_tooltip("gold_balance_after_manual_session")
+            if manual_session_enabled != self.gold_balance_after_manual_session:
+                self.gold_balance_after_manual_session = manual_session_enabled
+                automation_changed = True
+                gold_automation_changed = True
 
-        gold_balance_action_reason = self._get_action_block_reason("gold_balance")
-        PyImGui.begin_disabled(bool(gold_balance_action_reason))
-        balance_gold_clicked = PyImGui.button(
-            "Balance Gold Now##merchant_rules_gold_balance_now"
-        )
-        PyImGui.end_disabled()
-        self._draw_helper_tooltip("gold_balance_manual_now")
-        if gold_balance_action_reason:
-            self._draw_secondary_text(f"Balance Gold Now: {gold_balance_action_reason}")
-        if self.last_gold_balance_summary:
-            self._draw_secondary_text(self.last_gold_balance_summary)
+            gold_balance_action_reason = self._get_action_block_reason("gold_balance")
+            PyImGui.begin_disabled(bool(gold_balance_action_reason))
+            balance_gold_clicked = PyImGui.button(
+                "Balance Gold Now##merchant_rules_gold_balance_now"
+            )
+            PyImGui.end_disabled()
+            self._draw_helper_tooltip("gold_balance_manual_now")
+            if gold_balance_action_reason:
+                self._draw_secondary_text(f"Balance Gold Now: {gold_balance_action_reason}")
+            if self.last_gold_balance_summary:
+                self._draw_secondary_text(self.last_gold_balance_summary)
+        else:
+            balance_gold_clicked = False
 
         PyImGui.separator()
         self._draw_section_heading("Item Deposits")
@@ -35366,10 +35531,6 @@ class MerchantRulesWidget:
         self._draw_helper_tooltip("cleanup_run_now")
 
         self._draw_cleanup_status_badges(cleanup_targets, cleanup_blacklist_model_ids, cleanup_sources)
-        self._draw_secondary_text(
-            f"Deposit targets: {len(cleanup_targets)} | Keep-out items: {len(cleanup_blacklist_model_ids)} | Linked protection rules: {len(cleanup_sources)}",
-            wrapped=False,
-        )
         if run_cleanup_reason:
             self._draw_warning_text(f"Run Deposits Now: {run_cleanup_reason}")
         elif not cleanup_targets and not cleanup_sources:
@@ -35492,8 +35653,6 @@ class MerchantRulesWidget:
                 f"{shown_count} of {len(updated_targets)} deposit item(s) shown.",
                 wrapped=False,
             )
-        else:
-            self._draw_secondary_text(f"{len(updated_targets)} deposit item(s).", wrapped=False)
 
         PyImGui.separator()
         self._draw_subsection_heading("Add Deposit Items")
@@ -35559,19 +35718,16 @@ class MerchantRulesWidget:
         self._draw_secondary_text(
             "Deposit keep-outs and protected-item deposits are managed in Protections.",
         )
-        self._draw_secondary_text(
-            f"{len(cleanup_blacklist_model_ids)} keep-out item(s) | {len(cleanup_sources)} linked Weapons or Armor protection rule(s)",
-            wrapped=False,
-        )
-        if PyImGui.button("Edit Keep-Outs##merchant_rules_cleanup_edit_keepouts"):
-            self._set_active_rules_workspace(RULES_WORKSPACE_PROTECTIONS)
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_CLEANUP
-        self._draw_helper_tooltip("cleanup_keep_outs")
-        PyImGui.same_line(0, 8)
-        if PyImGui.button("Edit Protected Deposits##merchant_rules_cleanup_edit_protected_deposits"):
-            self._set_active_rules_workspace(RULES_WORKSPACE_PROTECTIONS)
-            self.active_protections_workspace = PROTECTIONS_WORKSPACE_CLEANUP
-        self._draw_helper_tooltip("cleanup_protected_deposits")
+        if PyImGui.button("Open Deposit Protections##merchant_rules_cleanup_edit_keepouts"):
+            self._open_deposit_protections()
+        if self.helper_tooltips_enabled:
+            tooltip_parts = [
+                self._get_helper_tooltip_text(tooltip_key)
+                for tooltip_key in ("cleanup_keep_outs", "cleanup_protected_deposits")
+                if self._get_helper_tooltip_text(tooltip_key)
+            ]
+            if tooltip_parts:
+                self._draw_hover_tooltip("\n\n".join(tooltip_parts))
 
         PyImGui.separator()
         self._draw_section_heading("Deposit Preview")
@@ -36236,17 +36392,22 @@ class MerchantRulesWidget:
             PREVIEW_PLAN_WORKSPACE_PLANNED: max(0, int(planned_count)),
             PREVIEW_PLAN_WORKSPACE_SKIPPED: max(0, int(skipped_count)),
         }
-        for tab_index, workspace_id in enumerate(PREVIEW_PLAN_WORKSPACE_ORDER):
-            label = PREVIEW_PLAN_WORKSPACE_LABELS.get(workspace_id, workspace_id)
-            button_label = f"{label} ({counts[workspace_id]})##merchant_rules_preview_workspace_{workspace_id}"
-            if self._draw_workspace_button(
-                button_label,
-                active=self.active_preview_plan_workspace == workspace_id,
-                color=UI_COLOR_INFO,
-            ):
-                self._set_active_preview_plan_workspace(workspace_id)
-            if tab_index + 1 < len(PREVIEW_PLAN_WORKSPACE_ORDER):
-                PyImGui.same_line(0, 6)
+        self._draw_workspace_navigation_items(
+            tuple(
+                (
+                    f"{PREVIEW_PLAN_WORKSPACE_LABELS.get(workspace_id, workspace_id)} ({counts[workspace_id]})"
+                    f"##merchant_rules_preview_workspace_{workspace_id}",
+                    self.active_preview_plan_workspace == workspace_id,
+                    UI_COLOR_INFO,
+                    lambda selected_workspace=workspace_id: self._set_active_preview_plan_workspace(
+                        selected_workspace
+                    ),
+                    "",
+                )
+                for workspace_id in PREVIEW_PLAN_WORKSPACE_ORDER
+            ),
+            spacing=6.0,
+        )
 
     def _group_preview_entries_by_action(
         self,
@@ -36393,7 +36554,7 @@ class MerchantRulesWidget:
         actionable_entries, skipped_entries = self._split_preview_entries(self.preview_plan.entries)
         direct_count, conditional_count, skipped_count = self._get_preview_entry_counts(self.preview_plan.entries)
         availability_here = self._get_preview_here_availability() if self.preview_ready else {}
-        self._draw_section_heading("Preview Plan")
+        self._draw_section_heading("Preview & Execute")
         self._draw_preview_plan_action_bar()
         PyImGui.spacing()
         self._draw_preview_plan_messages(direct_count, conditional_count, skipped_count)
@@ -36633,10 +36794,11 @@ class MerchantRulesWidget:
                 if self.inventory_right_click_shortcuts_enabled
                 else "Inventory right-click shortcuts disabled."
             )
-        self._draw_secondary_text(
-            "Configuration shortcuts update Merchant Rules settings without moving items.",
-            wrapped=False,
-        )
+        if bool(self.inventory_right_click_shortcuts_enabled):
+            self._draw_secondary_text(
+                "Configuration shortcuts update Merchant Rules settings without moving items.",
+                wrapped=False,
+            )
 
         live_enabled = PyImGui.checkbox(
             "Enable live right-click actions##merchant_rules_inventory_right_click_live_actions",
@@ -36651,11 +36813,12 @@ class MerchantRulesWidget:
                 if self.inventory_right_click_live_actions_enabled
                 else "Live inventory right-click actions disabled."
             )
-        self._draw_secondary_text(
-            "Direct Deposit and Destroy actions affect only the clicked item or stack. "
-            "ID and Salvage kit actions target eligible inventory items by rarity.",
-            wrapped=False,
-        )
+        if bool(self.inventory_right_click_live_actions_enabled):
+            self._draw_secondary_text(
+                "Direct Deposit and Destroy actions affect only the clicked item or stack. "
+                "ID and Salvage kit actions target eligible inventory items by rarity.",
+                wrapped=False,
+            )
 
     def _draw_overview_automation_section(self):
         self._draw_inventory_shortcut_settings_section()
@@ -36966,7 +37129,7 @@ class MerchantRulesWidget:
         overview_observation = self._create_overview_display_observation()
         self._draw_overview_attention_section(overview_observation=overview_observation)
         PyImGui.separator()
-        self._draw_status_section(overview_observation=overview_observation)
+        self._draw_status_section(overview_observation=overview_observation, compact=True)
         PyImGui.separator()
         self._draw_travel_summary()
         PyImGui.separator()
@@ -37342,13 +37505,23 @@ class MerchantRulesWidget:
             current_payload_serialized
         )
         PyImGui.separator()
+        self._draw_subsection_heading("Profile Scope")
 
+        account_scope_label = (
+            f"This Account ({len(self.profile_entries[PROFILE_SCOPE_ACCOUNT])})"
+            "##merchant_rules_profiles_scope_account"
+        )
+        shared_scope_label = (
+            f"All Accounts ({len(self.profile_entries[PROFILE_SCOPE_SHARED])})"
+            "##merchant_rules_profiles_scope_shared"
+        )
+        profile_scope_width = (
+            self._get_small_button_width(account_scope_label)
+            + 8.0
+            + self._get_small_button_width(shared_scope_label)
+        )
         if self._draw_workspace_button(
-            (
-                f"ACCOUNT — This Account "
-                f"({len(self.profile_entries[PROFILE_SCOPE_ACCOUNT])})"
-                "##merchant_rules_profiles_scope_account"
-            ),
+            account_scope_label,
             active=self.active_profiles_scope == PROFILE_SCOPE_ACCOUNT,
             color=UI_COLOR_INFO,
         ):
@@ -37357,13 +37530,12 @@ class MerchantRulesWidget:
             "Profiles in this tab are available only to this account. This account also keeps its own "
             "current settings, backup, and record of the last profile loaded."
         )
-        PyImGui.same_line(0, 8)
+        if profile_scope_width > self._get_available_content_width():
+            PyImGui.new_line()
+        else:
+            PyImGui.same_line(0, 8)
         if self._draw_workspace_button(
-            (
-                f"SHARED — All Accounts "
-                f"({len(self.profile_entries[PROFILE_SCOPE_SHARED])})"
-                "##merchant_rules_profiles_scope_shared"
-            ),
+            shared_scope_label,
             active=self.active_profiles_scope == PROFILE_SCOPE_SHARED,
             color=UI_COLOR_INFO,
         ):
@@ -37391,48 +37563,68 @@ class MerchantRulesWidget:
             self._draw_live_config_recovery_section()
 
     def _draw_rules_workspace(self):
+        if self.active_rules_workspace == RULES_WORKSPACE_CLEANUP:
+            self._set_active_workspace(WORKSPACE_XUNLAI_DEPOSITS)
+            return
+        if self.active_rules_workspace == RULES_WORKSPACE_PROTECTIONS:
+            self._set_active_workspace(WORKSPACE_PROTECTIONS)
+            return
+        if self.active_rules_workspace not in RULES_WORKSPACE_ORDER:
+            self._set_active_rules_workspace(RULES_WORKSPACE_BUY)
         if (
             self.active_rules_workspace != RULES_WORKSPACE_IDENTIFY
-            and self.active_rules_workspace != RULES_WORKSPACE_CLEANUP
             and not (self.buy_rules or self.sell_rules or self.destroy_rules)
             and self._has_enabled_identify_settings()
         ):
-            self.active_rules_workspace = RULES_WORKSPACE_IDENTIFY
+            self._set_active_rules_workspace(RULES_WORKSPACE_IDENTIFY)
         if (
-            self.active_rules_workspace != RULES_WORKSPACE_CLEANUP
-            and self.active_rules_workspace != RULES_WORKSPACE_IDENTIFY
+            self.active_rules_workspace != RULES_WORKSPACE_IDENTIFY
             and not (self.buy_rules or self.sell_rules or self.destroy_rules)
             and self._has_cleanup_sources()
         ):
-            self.active_rules_workspace = RULES_WORKSPACE_CLEANUP
+            self._set_active_workspace(WORKSPACE_XUNLAI_DEPOSITS)
+            return
 
-        if self._draw_workspace_button("Buy", active=self.active_rules_workspace == RULES_WORKSPACE_BUY, color=UI_COLOR_INFO):
-            self._set_active_rules_workspace(RULES_WORKSPACE_BUY)
-        self._draw_helper_tooltip("workspace_rules_buy")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button("Sell", active=self.active_rules_workspace == RULES_WORKSPACE_SELL, color=UI_COLOR_INFO):
-            self._set_active_rules_workspace(RULES_WORKSPACE_SELL)
-        self._draw_helper_tooltip("workspace_rules_sell")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button("Identify", active=self.active_rules_workspace == RULES_WORKSPACE_IDENTIFY, color=UI_COLOR_INFO):
-            self._set_active_rules_workspace(RULES_WORKSPACE_IDENTIFY)
-        self._draw_helper_tooltip("workspace_rules_identify")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button(CLEANUP_WORKSPACE_LABEL, active=self.active_rules_workspace == RULES_WORKSPACE_CLEANUP, color=UI_COLOR_INFO):
-            self._set_active_rules_workspace(RULES_WORKSPACE_CLEANUP)
-        self._draw_helper_tooltip("workspace_rules_cleanup")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button("Protections", active=self.active_rules_workspace == RULES_WORKSPACE_PROTECTIONS, color=UI_COLOR_SUCCESS):
-            self._set_active_rules_workspace(RULES_WORKSPACE_PROTECTIONS)
-        self._draw_helper_tooltip("workspace_rules_protections")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button("Salvage", active=self.active_rules_workspace == RULES_WORKSPACE_SALVAGE, color=UI_COLOR_WARNING):
-            self._set_active_rules_workspace(RULES_WORKSPACE_SALVAGE)
-        self._draw_helper_tooltip("workspace_rules_salvage")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button("Destroy", active=self.active_rules_workspace == RULES_WORKSPACE_DESTROY, color=UI_COLOR_DANGER):
-            self._set_active_rules_workspace(RULES_WORKSPACE_DESTROY)
-        self._draw_helper_tooltip("workspace_rules_destroy")
+        self._draw_workspace_navigation_items(
+            (
+                (
+                    "Buy",
+                    self.active_rules_workspace == RULES_WORKSPACE_BUY,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_rules_workspace(RULES_WORKSPACE_BUY),
+                    "workspace_rules_buy",
+                ),
+                (
+                    "Sell",
+                    self.active_rules_workspace == RULES_WORKSPACE_SELL,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_rules_workspace(RULES_WORKSPACE_SELL),
+                    "workspace_rules_sell",
+                ),
+                (
+                    "Identify",
+                    self.active_rules_workspace == RULES_WORKSPACE_IDENTIFY,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_rules_workspace(RULES_WORKSPACE_IDENTIFY),
+                    "workspace_rules_identify",
+                ),
+                (
+                    "Salvage",
+                    self.active_rules_workspace == RULES_WORKSPACE_SALVAGE,
+                    UI_COLOR_WARNING,
+                    lambda: self._set_active_rules_workspace(RULES_WORKSPACE_SALVAGE),
+                    "workspace_rules_salvage",
+                ),
+                (
+                    "Destroy",
+                    self.active_rules_workspace == RULES_WORKSPACE_DESTROY,
+                    UI_COLOR_DANGER,
+                    lambda: self._set_active_rules_workspace(RULES_WORKSPACE_DESTROY),
+                    "workspace_rules_destroy",
+                ),
+            ),
+            spacing=8.0,
+        )
 
         PyImGui.separator()
         if self._should_show_guided_empty_state():
@@ -37461,11 +37653,7 @@ class MerchantRulesWidget:
             self._draw_identify_workspace()
         elif self.active_rules_workspace == RULES_WORKSPACE_SALVAGE:
             self._draw_salvage_workspace()
-        elif self.active_rules_workspace == RULES_WORKSPACE_CLEANUP:
-            self._draw_cleanup_workspace()
-        elif self.active_rules_workspace == RULES_WORKSPACE_PROTECTIONS:
-            self._draw_protections_section()
-        else:
+        elif self.active_rules_workspace == RULES_WORKSPACE_DESTROY:
             diagnostics = self._get_destroy_rule_overlap_diagnostics()
             if diagnostics:
                 self._draw_rule_overlap_diagnostics(
@@ -37474,6 +37662,9 @@ class MerchantRulesWidget:
                 )
                 PyImGui.separator()
             self._draw_destroy_rules_section()
+        else:
+            self._set_active_rules_workspace(RULES_WORKSPACE_BUY)
+            self._draw_buy_rules_section()
 
     def draw(self):
         self._tick_runtime()
@@ -37498,46 +37689,68 @@ class MerchantRulesWidget:
         if not self._draw_main_window():
             return
 
-        if self._draw_workspace_button(
-            "Overview##merchant_rules_workspace_overview",
-            active=self.active_workspace == WORKSPACE_OVERVIEW,
-            color=UI_COLOR_INFO,
-        ):
-            self._set_active_workspace(WORKSPACE_OVERVIEW)
-        self._draw_helper_tooltip("workspace_overview")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button(
-            "Preview Plan##merchant_rules_workspace_preview_plan",
-            active=self.active_workspace == WORKSPACE_PREVIEW_PLAN,
-            color=UI_COLOR_INFO,
-        ):
-            self._set_active_workspace(WORKSPACE_PREVIEW_PLAN)
-        self._draw_helper_tooltip("workspace_preview_plan")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button(
-            "Rules##merchant_rules_workspace_rules",
-            active=self.active_workspace == WORKSPACE_RULES,
-            color=UI_COLOR_INFO,
-        ):
-            self._set_active_workspace(WORKSPACE_RULES)
-        self._draw_helper_tooltip("workspace_rules")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button(
-            "Profiles##merchant_rules_workspace_profiles",
-            active=self.active_workspace == WORKSPACE_PROFILES,
-            color=UI_COLOR_INFO,
-        ):
-            self._set_active_workspace(WORKSPACE_PROFILES)
-        self._draw_helper_tooltip("workspace_profiles")
-        PyImGui.same_line(0, 8)
-        if self._draw_workspace_button(
-            "Multibox##merchant_rules_workspace_multibox",
-            active=self.active_workspace == WORKSPACE_MULTIBOX,
-            color=UI_COLOR_INFO,
-        ):
-            self._set_active_workspace(WORKSPACE_MULTIBOX)
-        self._draw_helper_tooltip("workspace_multibox")
-        PyImGui.same_line(0, 12)
+        normalized_workspace = self._normalize_workspace_id(self.active_workspace)
+        if normalized_workspace != self.active_workspace:
+            self._set_active_workspace(normalized_workspace)
+
+        navigation_row_width, available_width = self._draw_workspace_navigation_items(
+            (
+                (
+                    "Overview##merchant_rules_workspace_overview",
+                    self.active_workspace == WORKSPACE_OVERVIEW,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_OVERVIEW),
+                    "workspace_overview",
+                ),
+                (
+                    "Preview & Execute##merchant_rules_workspace_preview_plan",
+                    self.active_workspace == WORKSPACE_PREVIEW_PLAN,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_PREVIEW_PLAN),
+                    "workspace_preview_plan",
+                ),
+                (
+                    "Rules##merchant_rules_workspace_rules",
+                    self.active_workspace == WORKSPACE_RULES,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_RULES),
+                    "workspace_rules",
+                ),
+                (
+                    "Protections##merchant_rules_workspace_protections",
+                    self.active_workspace == WORKSPACE_PROTECTIONS,
+                    UI_COLOR_SUCCESS,
+                    lambda: self._set_active_workspace(WORKSPACE_PROTECTIONS),
+                    "workspace_rules_protections",
+                ),
+                (
+                    f"{CLEANUP_WORKSPACE_LABEL}##merchant_rules_workspace_xunlai_deposits",
+                    self.active_workspace == WORKSPACE_XUNLAI_DEPOSITS,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_XUNLAI_DEPOSITS),
+                    "workspace_rules_cleanup",
+                ),
+                (
+                    "Profiles##merchant_rules_workspace_profiles",
+                    self.active_workspace == WORKSPACE_PROFILES,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_PROFILES),
+                    "workspace_profiles",
+                ),
+                (
+                    "Multibox##merchant_rules_workspace_multibox",
+                    self.active_workspace == WORKSPACE_MULTIBOX,
+                    UI_COLOR_INFO,
+                    lambda: self._set_active_workspace(WORKSPACE_MULTIBOX),
+                    "workspace_multibox",
+                ),
+            ),
+            spacing=8.0,
+        )
+        if navigation_row_width + 12.0 + self._get_small_button_width("Help Tips") > available_width:
+            PyImGui.new_line()
+        else:
+            PyImGui.same_line(0, 12)
         self._draw_helper_tooltips_toggle()
 
         PyImGui.separator()
@@ -37545,12 +37758,19 @@ class MerchantRulesWidget:
             self._draw_overview_section()
         elif self.active_workspace == WORKSPACE_PREVIEW_PLAN:
             self._draw_preview_plan_workspace()
+        elif self.active_workspace == WORKSPACE_RULES:
+            self._draw_rules_workspace()
+        elif self.active_workspace == WORKSPACE_PROTECTIONS:
+            self._draw_protections_section()
+        elif self.active_workspace == WORKSPACE_XUNLAI_DEPOSITS:
+            self._draw_cleanup_workspace()
         elif self.active_workspace == WORKSPACE_PROFILES:
             self._draw_profiles_workspace()
         elif self.active_workspace == WORKSPACE_MULTIBOX:
             self._draw_multibox_section()
         else:
-            self._draw_rules_workspace()
+            self._set_active_workspace(WORKSPACE_OVERVIEW)
+            self._draw_overview_section()
         PyImGui.end()
 
 
@@ -37574,7 +37794,9 @@ def tooltip():
     PyImGui.bullet_text("Pinned travel targets and searchable outpost selection.")
     PyImGui.bullet_text("Preview projects the full post-travel merchant plan without moving the character.")
     PyImGui.bullet_text("Optional auto-travel to a selected outpost before merchant handling.")
-    PyImGui.bullet_text("Top-level Overview, Preview Plan, Rules, Profiles, and Multibox workspaces.")
+    PyImGui.bullet_text(
+        "Top-level Overview, Preview & Execute, Rules, Protections, Xunlai Deposits, Profiles, and Multibox workspaces."
+    )
     PyImGui.bullet_text("Xunlai Deposits is a separate workspace with explicit stash targets and optional outpost-entry auto deposits.")
     PyImGui.bullet_text("Protected Items and Equipment & Upgrades keep selected models, gear, upgrades, runes, and insignias safe.")
     PyImGui.bullet_text(

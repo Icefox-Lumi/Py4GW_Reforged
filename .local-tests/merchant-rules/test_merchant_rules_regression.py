@@ -101213,6 +101213,30 @@ def main() -> int:
         if os.environ.get("MERCHANT_RULES_MR09_ONLY") == "1":
             tests = [test for test in tests if test[0].startswith("merchant_rules_mr09_")]
         # MR-09-REGISTRATIONS-END
+        # MR-04-REGISTRATIONS-BEGIN
+        tests.extend(
+            [
+                (
+                    "merchant_rules_mr04_navigation_routes_and_wrapping",
+                    lambda: _test_merchant_rules_mr04_navigation_routes_and_wrapping(module),
+                ),
+                (
+                    "merchant_rules_mr04_contextual_disclosures_and_tables",
+                    lambda: _test_merchant_rules_mr04_contextual_disclosures_and_tables(module),
+                ),
+                (
+                    "merchant_rules_mr04_salvage_presentation_only",
+                    lambda: _test_merchant_rules_mr04_salvage_presentation_only(module),
+                ),
+                (
+                    "merchant_rules_mr04_source_inverse",
+                    lambda: _test_merchant_rules_mr04_source_inverse(module),
+                ),
+            ]
+        )
+        if os.environ.get("MERCHANT_RULES_MR04_ONLY") == "1":
+            tests = [test for test in tests if test[0].startswith("merchant_rules_mr04_")]
+        # MR-04-REGISTRATIONS-END
         # MR-01-RESULT-RECOVERY-FILTER-BEGIN
         if os.environ.get("MERCHANT_RULES_MR01_RESULT_RECOVERY_ONLY") == "1":
             recovery_names = {
@@ -117659,6 +117683,9 @@ eNq9VdtyGkcQ/Zd93oeZ6bm1q/wgUIRAjiqSSlxW5YfpuQACJMpIspDL/+5eIRzjpJzkJcDULDDbp/v0
 def _mr09_source_inverse(key: str, raw: bytes) -> bytes:
     if key not in {"widget", "harness"}:
         return raw
+    # MR-04-SUCCESSOR-HOOK-BEGIN
+    raw = _mr04_source_inverse(key, raw)
+    # MR-04-SUCCESSOR-HOOK-END
     if key == "harness":
         data = raw
 
@@ -117775,6 +117802,1290 @@ def _test_merchant_rules_mr09_source_inverse(_module: types.ModuleType) -> None:
         "MR-09 source inverse must ignore unrelated paths.",
     )
 # MR-09-TESTS-END
+# MR-04-TESTS-BEGIN
+def _mr04_imgui_proxy(overrides: Mapping[str, Any], *, inert: Sequence[str] = ()) -> Any:
+    stubs: dict[str, Any] = {}
+    for name in inert:
+        _expect(name not in stubs, f"MR-04 proxy declared inert PyImGui API {name!r} more than once.")
+        stubs[name] = lambda *_args, **_kwargs: None
+    for name, stub in overrides.items():
+        _expect(
+            name not in stubs,
+            f"MR-04 proxy declared PyImGui API {name!r} as both inert and overridden.",
+        )
+        stubs[name] = stub
+
+    class _Proxy:
+        def __getattr__(self, name: str) -> Any:
+            if name in stubs:
+                return stubs[name]
+            declared = ", ".join(sorted(stubs))
+            raise AttributeError(
+                f"Unexpected PyImGui API in MR-04 rendered test: {name}. Declared APIs: {declared}."
+            )
+
+    return _Proxy()
+
+
+def _test_merchant_rules_mr04_navigation_routes_and_wrapping(module: types.ModuleType) -> None:
+    widget = _make_widget(module)
+    restore = _CP8Restoration()
+    events: dict[str, Any] = {
+        "buttons": [],
+        "new_lines": 0,
+        "same_lines": 0,
+        "last_width": 0.0,
+        "click": "",
+    }
+
+    def button(label: str, *_args: object, **_kwargs: object) -> bool:
+        text = str(label)
+        events["buttons"].append(text)
+        visible_label = text.split("##", 1)[0]
+        events["last_width"] = float(len(visible_label) * 7 + 24)
+        return text == events["click"]
+
+    def calc_text_size(text: str, *_args: object, **_kwargs: object) -> tuple[float, float]:
+        return (float(len(str(text)) * 7), 16.0)
+
+    def new_line() -> None:
+        events["new_lines"] += 1
+
+    def same_line(*_args: object, **_kwargs: object) -> None:
+        events["same_lines"] += 1
+
+    imgui = _mr04_imgui_proxy(
+        {
+            "button": button,
+            "calc_text_size": calc_text_size,
+            "get_content_region_avail": lambda: (180.0, 600.0),
+            "get_item_rect_size": lambda: (float(events["last_width"]), 16.0),
+            "ImGuiCol": module.PyImGui.ImGuiCol,
+            "new_line": new_line,
+            "same_line": same_line,
+        },
+        inert=("push_style_color", "pop_style_color", "separator"),
+    )
+    _expect_raises(
+        AttributeError,
+        lambda: _mr04_imgui_proxy({}).unexpected_api,
+        "MR-04 PyImGui proxy must reject undeclared APIs.",
+    )
+    destroy_calls: list[str] = []
+
+    try:
+        restore.binding(module, "PyImGui", imgui)
+        restore.binding(widget, "_draw_buy_rules_section", lambda: None)
+        restore.binding(widget, "_draw_destroy_rules_section", lambda: destroy_calls.append("destroy"))
+        restore.binding(widget, "_get_buy_rule_overlap_diagnostics", lambda: [])
+        restore.binding(widget, "_has_cleanup_sources", lambda: False)
+        restore.binding(widget, "_has_enabled_identify_settings", lambda: False)
+        restore.binding(widget, "_should_show_guided_empty_state", lambda: False)
+        widget.helper_tooltips_enabled = False
+
+        expected_top_level = (
+            "Overview##merchant_rules_workspace_overview",
+            "Preview & Execute##merchant_rules_workspace_preview_plan",
+            "Rules##merchant_rules_workspace_rules",
+            "Protections##merchant_rules_workspace_protections",
+            "Xunlai Deposits##merchant_rules_workspace_xunlai_deposits",
+            "Profiles##merchant_rules_workspace_profiles",
+            "Multibox##merchant_rules_workspace_multibox",
+        )
+        widget._draw_workspace_navigation_items(
+            tuple(
+                (
+                    label,
+                    index == 0,
+                    module.UI_COLOR_INFO,
+                    lambda: None,
+                    "",
+                )
+                for index, label in enumerate(expected_top_level)
+            ),
+            spacing=8.0,
+        )
+        _expect(
+            tuple(events["buttons"]) == expected_top_level,
+            "MR-04 must render all seven top-level tabs with their stable IDs.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 top-level tabs must wrap at the available width.")
+
+        events["buttons"].clear()
+        events["new_lines"] = 0
+        events["same_lines"] = 0
+        buy_kind_counts = {kind: 0 for kind in module.BUY_RULE_WORKSPACE_ORDER}
+        expected_buy_kind_labels = tuple(
+            f"{module.BUY_RULE_WORKSPACE_LABELS.get(kind, kind)} ({buy_kind_counts[kind]})"
+            f"##merchant_rules_buy_kind_{kind}"
+            for kind in module.BUY_RULE_WORKSPACE_ORDER
+        )
+        events["click"] = expected_buy_kind_labels[0]
+        next_buy_kind = widget._draw_rule_kind_tabs(
+            workspace_id="merchant_rules_buy_kind",
+            active_kind=module.BUY_KIND_MATERIAL_TARGET,
+            kind_order=module.BUY_RULE_WORKSPACE_ORDER,
+            tab_labels=module.BUY_RULE_WORKSPACE_LABELS,
+            rule_counts=buy_kind_counts,
+        )
+        _expect(
+            tuple(events["buttons"]) == expected_buy_kind_labels,
+            "MR-04 nested rule-kind tabs must preserve every label, count, and stable ID.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 nested rule-kind tabs must wrap at the available width.")
+        _expect(
+            next_buy_kind == module.BUY_KIND_MERCHANT_STOCK,
+            "MR-04 rule-kind wrapping must preserve same-frame selection for the caller.",
+        )
+
+        events["buttons"].clear()
+        events["new_lines"] = 0
+        events["same_lines"] = 0
+        expected_protection_tabs = tuple(
+            f"{module.PROTECTIONS_WORKSPACE_LABELS.get(workspace_id, workspace_id)}"
+            f"##merchant_rules_protections_workspace_{workspace_id}"
+            for workspace_id in module.PROTECTIONS_WORKSPACE_ORDER
+        )
+        widget.active_protections_workspace = module.PROTECTIONS_WORKSPACE_SUMMARY
+        events["click"] = next(
+            label
+            for workspace_id, label in zip(module.PROTECTIONS_WORKSPACE_ORDER, expected_protection_tabs)
+            if workspace_id == module.PROTECTIONS_WORKSPACE_PROTECTED_ITEMS
+        )
+        widget._draw_protections_workspace_tabs()
+        _expect(
+            tuple(events["buttons"]) == expected_protection_tabs,
+            "MR-04 Protections tabs must preserve their stable IDs.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 Protections tabs must wrap at the available width.")
+        _expect(
+            widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_PROTECTED_ITEMS,
+            "MR-04 Protections wrapping must preserve same-frame selection.",
+        )
+
+        events["buttons"].clear()
+        events["new_lines"] = 0
+        events["same_lines"] = 0
+        expected_protected_item_tabs = tuple(
+            f"{module.PROTECTED_ITEMS_WORKSPACE_LABELS.get(workspace_id, workspace_id)}"
+            f"##merchant_rules_protected_items_workspace_{workspace_id}"
+            for workspace_id in module.PROTECTED_ITEMS_WORKSPACE_ORDER
+        )
+        widget.active_protected_items_workspace = module.PROTECTED_ITEMS_WORKSPACE_EXACT
+        widget.sell_protection_jump_target = None
+        events["click"] = next(
+            label
+            for workspace_id, label in zip(module.PROTECTED_ITEMS_WORKSPACE_ORDER, expected_protected_item_tabs)
+            if workspace_id == module.PROTECTED_ITEMS_WORKSPACE_EQUIPMENT
+        )
+        widget._draw_protected_items_workspace_tabs()
+        _expect(
+            tuple(events["buttons"]) == expected_protected_item_tabs,
+            "MR-04 Protected Items tabs must preserve their stable IDs.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 Protected Items tabs must wrap at the available width.")
+        _expect(
+            widget.active_protected_items_workspace == module.PROTECTED_ITEMS_WORKSPACE_EQUIPMENT,
+            "MR-04 Protected Items wrapping must preserve same-frame selection.",
+        )
+
+        events["buttons"].clear()
+        events["new_lines"] = 0
+        events["same_lines"] = 0
+        expected_preview_tabs = (
+            f"{module.PREVIEW_PLAN_WORKSPACE_LABELS[module.PREVIEW_PLAN_WORKSPACE_PLANNED]} (1)"
+            "##merchant_rules_preview_workspace_"
+            f"{module.PREVIEW_PLAN_WORKSPACE_PLANNED}",
+            f"{module.PREVIEW_PLAN_WORKSPACE_LABELS[module.PREVIEW_PLAN_WORKSPACE_SKIPPED]} (2)"
+            "##merchant_rules_preview_workspace_"
+            f"{module.PREVIEW_PLAN_WORKSPACE_SKIPPED}",
+        )
+        widget.active_preview_plan_workspace = module.PREVIEW_PLAN_WORKSPACE_PLANNED
+        events["click"] = expected_preview_tabs[1]
+        widget._draw_preview_plan_tabs(1, 2)
+        _expect(
+            tuple(events["buttons"]) == expected_preview_tabs,
+            "MR-04 Preview & Execute tabs must preserve their counts and stable IDs.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 Preview & Execute tabs must wrap at the available width.")
+        _expect(
+            widget.active_preview_plan_workspace == module.PREVIEW_PLAN_WORKSPACE_SKIPPED,
+            "MR-04 Preview & Execute wrapping must preserve same-frame selection.",
+        )
+        events["click"] = ""
+
+        events["buttons"].clear()
+        events["new_lines"] = 0
+        events["same_lines"] = 0
+        widget.active_workspace = module.WORKSPACE_RULES
+        widget.active_rules_workspace = module.RULES_WORKSPACE_BUY
+        widget.buy_rules = []
+        widget.sell_rules = []
+        widget.destroy_rules = []
+        widget._draw_rules_workspace()
+        _expect(
+            tuple(events["buttons"]) == ("Buy", "Sell", "Identify", "Salvage", "Destroy"),
+            "MR-04 Rules must show exactly Buy, Sell, Identify, Salvage, and Destroy.",
+        )
+        _expect(events["new_lines"] > 0, "MR-04 Rules tabs must wrap at the available width.")
+        _expect(
+            "Protections" not in events["buttons"] and "Xunlai Deposits" not in events["buttons"],
+            "MR-04 must not render relocated Protections or Xunlai Deposits inside Rules.",
+        )
+
+        _expect(
+            module.WORKSPACE_PREVIEW_PLAN == "preview_plan",
+            "MR-04 must preserve the existing preview_plan workspace key.",
+        )
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget._set_active_workspace(module.RULES_WORKSPACE_CLEANUP)
+        _expect(
+            widget.active_workspace == module.WORKSPACE_XUNLAI_DEPOSITS,
+            "MR-04 must route the relocated cleanup token to Xunlai Deposits.",
+        )
+        widget._set_active_workspace(module.RULES_WORKSPACE_PROTECTIONS)
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS,
+            "MR-04 must route the relocated protections token to the Protections tab.",
+        )
+
+        widget.pending_destructive_button_key = "synthetic-confirmation"
+        widget.pending_destructive_button_expires_at_ms = 123
+        widget.pending_profile_confirmation_action = "synthetic-action"
+        widget._set_active_workspace(module.WORKSPACE_OVERVIEW)
+        _expect(
+            widget.pending_destructive_button_key == ""
+            and widget.pending_destructive_button_expires_at_ms == 0
+            and widget.pending_profile_confirmation_action == "",
+            "MR-04 route changes must preserve destructive and profile confirmation invalidation.",
+        )
+
+        widget.active_workspace = module.WORKSPACE_RULES
+        widget.active_rules_workspace = module.RULES_WORKSPACE_CLEANUP
+        widget._draw_rules_workspace()
+        _expect(
+            widget.active_workspace == module.WORKSPACE_XUNLAI_DEPOSITS and not destroy_calls,
+            "MR-04 stale cleanup state must route to Xunlai Deposits and never fall through to Destroy.",
+        )
+        widget.active_workspace = module.WORKSPACE_RULES
+        widget.active_rules_workspace = module.RULES_WORKSPACE_PROTECTIONS
+        widget._draw_rules_workspace()
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS and not destroy_calls,
+            "MR-04 stale protections state must route to Protections and never fall through to Destroy.",
+        )
+
+        widget.active_workspace = module.WORKSPACE_PROTECTIONS
+        widget.active_protections_workspace = module.PROTECTIONS_WORKSPACE_SUMMARY
+        widget._set_active_protections_workspace(module.PROTECTIONS_WORKSPACE_DESTROY)
+        _expect(
+            widget.active_workspace == module.WORKSPACE_RULES
+            and widget.active_rules_workspace == module.RULES_WORKSPACE_DESTROY,
+            "MR-04 must preserve the explicit Protections Destroy redirect.",
+        )
+
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget.sell_protection_jump_target = None
+        widget._request_jump_to_sell_rule(
+            0,
+            module.SELL_KIND_WEAPONS,
+            subsection_anchor="synthetic-anchor",
+            target_key="synthetic-target",
+            requires_advanced=False,
+        )
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS
+            and widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_PROTECTED_ITEMS
+            and widget.active_protected_items_workspace == module.PROTECTED_ITEMS_WORKSPACE_EQUIPMENT
+            and widget.sell_protection_jump_target is not None,
+            "MR-04 sell-protection jump must reach Protections with its lifecycle state preserved.",
+        )
+
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget._focus_inventory_shortcut_workspace(module.RULES_WORKSPACE_CLEANUP)
+        _expect(
+            widget.active_workspace == module.WORKSPACE_XUNLAI_DEPOSITS,
+            "MR-04 inventory deposit-target shortcut must reach Xunlai Deposits.",
+        )
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget._focus_inventory_shortcut_workspace(
+            module.RULES_WORKSPACE_PROTECTIONS,
+            protections_workspace=module.PROTECTIONS_WORKSPACE_CLEANUP,
+        )
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS
+            and widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_CLEANUP,
+            "MR-04 inventory keep-out shortcut must reach Deposit Protections.",
+        )
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget._open_deposit_protections()
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS
+            and widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_CLEANUP,
+            "MR-04 merged Deposit Safety link must open the shared Deposit Protections destination.",
+        )
+
+        tooltip_bullets: list[str] = []
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy(
+                {
+                    "begin_tooltip": lambda: None,
+                    "end_tooltip": lambda: None,
+                    "text": lambda *_args, **_kwargs: None,
+                    "bullet_text": lambda label, *_args, **_kwargs: tooltip_bullets.append(str(label)),
+                },
+                inert=("separator",),
+            ),
+        )
+        module.tooltip()
+        _expect(
+            "Top-level Overview, Preview & Execute, Rules, Protections, Xunlai Deposits, Profiles, and "
+            "Multibox workspaces." in tooltip_bullets,
+            "MR-04 widget Help Tips must name every current top-level workspace.",
+        )
+
+        preview_headings: list[str] = []
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy({}, inert=("separator", "spacing")),
+        )
+        restore.binding(widget, "_split_preview_entries", lambda entries: ([object()], []))
+        restore.binding(widget, "_get_preview_entry_counts", lambda entries: (1, 0, 0))
+        restore.binding(widget, "_get_preview_here_availability", lambda: {})
+        restore.binding(
+            widget,
+            "_draw_section_heading",
+            lambda label, *_args, **_kwargs: preview_headings.append(str(label)),
+        )
+        restore.binding(widget, "_draw_preview_plan_action_bar", lambda: None)
+        restore.binding(widget, "_draw_preview_plan_messages", lambda *_args: None)
+        restore.binding(widget, "_draw_preview_plan_tabs", lambda *_args: None)
+        restore.binding(widget, "_draw_preview_plan_entries_child", lambda *_args, **_kwargs: None)
+        widget.preview_ready = True
+        widget.active_preview_plan_workspace = module.PREVIEW_PLAN_WORKSPACE_PLANNED
+        widget._draw_preview_plan_workspace()
+        _expect(
+            preview_headings == ["Preview & Execute"],
+            "MR-04 Preview & Execute page heading must match the top-level tab name.",
+        )
+    finally:
+        restore.restore()
+
+
+def _test_merchant_rules_mr04_contextual_disclosures_and_tables(module: types.ModuleType) -> None:
+    widget = _make_widget(module)
+    original_imgui = module.PyImGui
+    restore = _CP8Restoration()
+    try:
+        cleanup_messages: list[str] = []
+        cleanup_warnings: list[str] = []
+        cleanup_events: dict[str, Any] = {
+            "buttons": [],
+            "checkbox": [],
+            "collapse": [],
+            "input_int": [],
+            "input_text": [],
+            "text": [],
+        }
+        mr04_table_flags = types.SimpleNamespace(
+            **vars(module.PyImGui.TableFlags),
+            Resizable=8,
+            ScrollX=16,
+            SizingFixedFit=32,
+            NoSavedSettings=64,
+        )
+
+        def cleanup_button(label: str, *_args: object, **_kwargs: object) -> bool:
+            text = str(label)
+            cleanup_events["buttons"].append(text)
+            return cleanup_events.get("click_safety", False) and text.startswith(
+                "Open Deposit Protections##merchant_rules_cleanup_edit_keepouts"
+            )
+
+        def cleanup_checkbox(label: str, checked: bool, *_args: object, **_kwargs: object) -> bool:
+            cleanup_events["checkbox"].append(str(label))
+            return bool(checked)
+
+        def cleanup_collapsing(label: str, *_args: object, **_kwargs: object) -> bool:
+            cleanup_events["collapse"].append(str(label))
+            return False
+
+        def cleanup_input_int(label: str, value: int, *_args: object, **_kwargs: object) -> int:
+            cleanup_events["input_int"].append(str(label))
+            return int(value)
+
+        def cleanup_input_text(label: str, value: str, *_args: object, **_kwargs: object) -> str:
+            cleanup_events["input_text"].append(str(label))
+            return str(value)
+
+        cleanup_imgui = _mr04_imgui_proxy(
+            {
+                "ImGuiCol": module.PyImGui.ImGuiCol,
+                "TableColumnFlags": module.PyImGui.TableColumnFlags,
+                "TableFlags": mr04_table_flags,
+                "WindowFlags": module.PyImGui.WindowFlags,
+                "button": cleanup_button,
+                "checkbox": cleanup_checkbox,
+                "collapsing_header": cleanup_collapsing,
+                "get_content_region_avail": lambda: (0.0, 0.0),
+                "input_int": cleanup_input_int,
+                "input_text": cleanup_input_text,
+                "text_colored": lambda label, *_args, **_kwargs: cleanup_events["text"].append(str(label)),
+            },
+            inert=(
+                "begin_child",
+                "begin_disabled",
+                "begin_table",
+                "dummy",
+                "end_child",
+                "end_disabled",
+                "end_table",
+                "is_rect_visible",
+                "is_item_hovered",
+                "pop_item_width",
+                "pop_style_color",
+                "push_item_width",
+                "push_style_color",
+                "separator",
+                "small_button",
+                "spacing",
+                "table_next_row",
+                "table_set_column_index",
+                "table_setup_column",
+                "text",
+                "text_wrapped",
+            ),
+        )
+        restore.binding(module, "PyImGui", cleanup_imgui)
+        restore.binding(widget, "_draw_section_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_subsection_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_subsection_label", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_helper_tooltip", lambda *_args, **_kwargs: None)
+        restore.binding(
+            widget,
+            "_draw_secondary_text",
+            lambda message, *_args, **_kwargs: cleanup_messages.append(str(message)),
+        )
+        restore.binding(
+            widget,
+            "_draw_warning_text",
+            lambda message, *_args, **_kwargs: cleanup_warnings.append(str(message)),
+        )
+        restore.binding(widget, "_draw_cleanup_status_badges", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_cleanup_item_type_filter_controls", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_get_cleanup_target_display_state", lambda *_args, **_kwargs: ([], [], []))
+        restore.binding(widget, "_draw_add_filtered_targets_button", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_draw_cleanup_deposit_search_results", lambda *_args, **_kwargs: (None, []))
+        restore.binding(widget, "_draw_add_all_matches_button", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_get_action_block_reason", lambda *_args, **_kwargs: "")
+        restore.binding(widget, "_save_profile", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_mark_preview_dirty", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_queue_cleanup_now", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_queue_manual_gold_balance", lambda *_args, **_kwargs: None)
+
+        widget.gold_balance_enabled = False
+        widget.gold_balance_on_outpost_entry = True
+        widget.gold_balance_after_mr_trading = True
+        widget.gold_balance_after_manual_session = False
+        widget.target_carried_gold = 45000
+        widget.preview_ready = False
+        widget.active_workspace = module.WORKSPACE_XUNLAI_DEPOSITS
+        widget.active_protections_workspace = module.PROTECTIONS_WORKSPACE_SUMMARY
+        cleanup_events["click_safety"] = True
+        widget._draw_cleanup_workspace()
+
+        _expect(
+            "Carried Gold details##merchant_rules_gold_balance_details" in cleanup_events["collapse"],
+            "MR-04 disabled Carried Gold details must be collapsed behind an explicit disclosure.",
+        )
+        _expect(
+            all("Target carried gold" not in str(label) for label in cleanup_events["input_int"]),
+            "MR-04 collapsed Carried Gold details must stay hidden until disclosed.",
+        )
+        _expect(
+            widget.gold_balance_on_outpost_entry is True
+            and widget.gold_balance_after_mr_trading is True
+            and widget.gold_balance_after_manual_session is False
+            and widget.target_carried_gold == 45000,
+            "MR-04 hiding Carried Gold details must preserve every saved value.",
+        )
+        _expect(
+            "Open Deposit Protections##merchant_rules_cleanup_edit_keepouts" in cleanup_events["buttons"]
+            and "Edit Keep-Outs##merchant_rules_cleanup_edit_keepouts" not in cleanup_events["buttons"]
+            and "Edit Protected Deposits##merchant_rules_cleanup_edit_protected_deposits"
+            not in cleanup_events["buttons"],
+            "MR-04 must combine the identical-destination Deposit Safety links.",
+        )
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PROTECTIONS
+            and widget.active_protections_workspace == module.PROTECTIONS_WORKSPACE_CLEANUP,
+            "MR-04 combined Deposit Safety link must open both protections directly.",
+        )
+        _expect(
+            not any(message.startswith("Deposit targets:") for message in cleanup_messages)
+            and not any(
+                message.endswith("deposit item(s).") and " of " not in message
+                for message in cleanup_messages
+            ),
+            "MR-04 must remove only the duplicate unfiltered Deposit count text.",
+        )
+
+        cleanup_events["buttons"].clear()
+        cleanup_events["collapse"].clear()
+        cleanup_events["input_int"].clear()
+        cleanup_messages.clear()
+        widget.active_workspace = module.WORKSPACE_XUNLAI_DEPOSITS
+        widget.cleanup_targets = []
+        widget.gold_balance_enabled = True
+        cleanup_events["click_safety"] = False
+        widget._draw_cleanup_workspace()
+        _expect(
+            "Target carried gold (platinum)##merchant_rules_target_carried_gold"
+            in cleanup_events["input_int"],
+            "MR-04 enabled Carried Gold settings must remain active and visible.",
+        )
+        _expect(
+            "Carried Gold details##merchant_rules_gold_balance_details" not in cleanup_events["collapse"],
+            "MR-04 enabled Carried Gold details must not be hidden behind the disabled disclosure.",
+        )
+
+        protection_controls: list[str] = []
+        protection_messages: list[str] = []
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy(
+                {
+                    "TableColumnFlags": module.PyImGui.TableColumnFlags,
+                    "TableFlags": mr04_table_flags,
+                    "WindowFlags": module.PyImGui.WindowFlags,
+                    "get_content_region_avail": lambda: (0.0, 0.0),
+                    "input_text": lambda _label, value, *_args, **_kwargs: (
+                        protection_controls.append("search"),
+                        value,
+                    )[1],
+                    "checkbox": lambda _label, checked, *_args, **_kwargs: (
+                        protection_controls.append("checkbox"),
+                        bool(checked),
+                    )[1],
+                    "combo": lambda _label, current, *_args, **_kwargs: (
+                        protection_controls.append("combo"),
+                        current,
+                    )[1],
+                },
+                inert=(
+                    "begin_child",
+                    "begin_table",
+                    "end_child",
+                    "end_table",
+                    "is_item_hovered",
+                    "separator",
+                    "small_button",
+                    "spacing",
+                    "table_next_row",
+                    "table_set_column_index",
+                    "table_setup_column",
+                    "text",
+                    "text_colored",
+                ),
+            ),
+        )
+        restore.binding(widget, "_draw_salvage_safety_summary", lambda: None)
+        restore.binding(
+            widget,
+            "_draw_secondary_text",
+            lambda message, *_args, **_kwargs: protection_messages.append(str(message)),
+        )
+        widget._draw_protections_summary_section([], [], set(), set(), {})
+        _expect(
+            not protection_controls,
+            "MR-04 must hide Protection summary filters only when the underlying entries are empty.",
+        )
+        widget._draw_protections_summary_section([object()], [], set(), set(), {})
+        _expect(
+            protection_controls == ["search", "checkbox", "combo", "combo"],
+            "MR-04 must keep Protection summary filters when entries exist even if the current filter matches none.",
+        )
+        _expect(
+            any("No protection entries match" in message for message in protection_messages),
+            "MR-04 filtered-empty Protection state must still explain the empty result.",
+        )
+
+        buy_events: dict[str, Any] = {"columns": [], "counts": []}
+        supports_xunlai = {"value": False}
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy(
+                {
+                    "TableColumnFlags": module.PyImGui.TableColumnFlags,
+                    "TableFlags": mr04_table_flags,
+                    "WindowFlags": module.PyImGui.WindowFlags,
+                    "begin_child": lambda *_args, **_kwargs: True,
+                    "begin_table": lambda _label, columns, *_args, **_kwargs: (
+                        buy_events["counts"].append(int(columns)),
+                        True,
+                    )[1],
+                    "table_setup_column": lambda label, *_args, **_kwargs: buy_events["columns"].append(
+                        str(label)
+                    ),
+                    "table_next_row": lambda *_args, **_kwargs: None,
+                    "table_set_column_index": lambda *_args, **_kwargs: None,
+                    "text": lambda *_args, **_kwargs: None,
+                    "text_colored": lambda *_args, **_kwargs: None,
+                    "input_int": lambda _label, value, *_args, **_kwargs: int(value),
+                    "checkbox": lambda _label, checked, *_args, **_kwargs: bool(checked),
+                    "small_button": lambda *_args, **_kwargs: False,
+                },
+                inert=(
+                    "end_child",
+                    "end_table",
+                    "pop_item_width",
+                    "push_item_width",
+                ),
+            ),
+        )
+        restore.binding(widget, "_draw_confirm_destructive_button", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_draw_subsection_label", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_secondary_text", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_helper_tooltip", lambda *_args, **_kwargs: None)
+        restore.binding(
+            widget,
+            "_merchant_stock_target_supports_xunlai_first",
+            lambda _model_id: bool(supports_xunlai["value"]),
+        )
+        restore.binding(
+            widget,
+            "_sort_targets_by_model_label_for_display",
+            lambda targets: list(targets),
+        )
+        restore.binding(
+            widget,
+            "_draw_after_purchase_action_combo",
+            lambda _label, current: current,
+        )
+        restore.binding(widget, "_set_buy_rule_merchant_stock_targets", lambda *_args, **_kwargs: False)
+        buy_rule = module.BuyRule(
+            kind=module.BUY_KIND_MERCHANT_STOCK,
+            merchant_stock_targets=[
+                module.MerchantStockTarget(
+                    model_id=123,
+                    target_count=1,
+                    max_per_run=1,
+                )
+            ],
+        )
+        widget._draw_buy_rule_merchant_stock_editor(0, buy_rule)
+        _expect(
+            buy_events["counts"][-1] == 5 and "Check Xunlai first" not in buy_events["columns"],
+            "MR-04 must hide the Buy Check Xunlai first column when no row supports it.",
+        )
+        buy_events["columns"].clear()
+        buy_events["counts"].clear()
+        supports_xunlai["value"] = True
+        widget._draw_buy_rule_merchant_stock_editor(0, buy_rule)
+        _expect(
+            buy_events["counts"][-1] == 6 and "Check Xunlai first" in buy_events["columns"],
+            "MR-04 must keep the Buy Check Xunlai first column when a row supports it.",
+        )
+
+        shortcut_events: dict[str, Any] = {"toggles": [], "messages": []}
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy(
+                {
+                    "checkbox": lambda label, checked, *_args, **_kwargs: (
+                        shortcut_events["toggles"].append(str(label)),
+                        bool(checked),
+                    )[1],
+                }
+            ),
+        )
+        restore.binding(widget, "_draw_section_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_helper_tooltip", lambda *_args, **_kwargs: None)
+        restore.binding(
+            widget,
+            "_draw_secondary_text",
+            lambda message, *_args, **_kwargs: shortcut_events["messages"].append(str(message)),
+        )
+        widget.inventory_right_click_shortcuts_enabled = False
+        widget.inventory_right_click_live_actions_enabled = False
+        widget._draw_inventory_shortcut_settings_section()
+        _expect(
+            shortcut_events["toggles"]
+            == [
+                "Enable inventory right-click shortcuts##merchant_rules_inventory_right_click_shortcuts",
+                "Enable live right-click actions##merchant_rules_inventory_right_click_live_actions",
+            ],
+            "MR-04 compact inactive Inventory Shortcuts must keep both toggles and their stable IDs.",
+        )
+        _expect(
+            not shortcut_events["messages"],
+            "MR-04 compact inactive Inventory Shortcuts must hide explanations while both toggles are off.",
+        )
+        shortcut_events["messages"].clear()
+        widget.inventory_right_click_shortcuts_enabled = True
+        widget._draw_inventory_shortcut_settings_section()
+        _expect(
+            shortcut_events["messages"]
+            == ["Configuration shortcuts update Merchant Rules settings without moving items."],
+            "MR-04 Inventory Shortcuts must show only the explanation for the active toggle.",
+        )
+        shortcut_events["messages"].clear()
+        widget.inventory_right_click_live_actions_enabled = True
+        widget._draw_inventory_shortcut_settings_section()
+        _expect(
+            len(shortcut_events["messages"]) == 2
+            and "Direct Deposit and Destroy actions" in shortcut_events["messages"][1],
+            "MR-04 enabling live right-click actions must restore its explanation and safety text.",
+        )
+
+        status_messages: list[str] = []
+        status_warnings: list[str] = []
+        status_labels: list[str] = []
+        status_headers: list[str] = []
+        status_state: dict[str, Any] = {"expanded": False, "preview_clicked": True}
+
+        def status_small_button(label: str, *_args: object, **_kwargs: object) -> bool:
+            text = str(label)
+            status_labels.append(text)
+            return bool(status_state["preview_clicked"]) and text == (
+                "Open Preview & Execute##merchant_rules_overview_open_preview"
+            )
+
+        def status_collapsing_header(label: str, *_args: object, **_kwargs: object) -> bool:
+            text = str(label)
+            status_headers.append(text)
+            return bool(status_state["expanded"]) and text == (
+                "Status details##merchant_rules_overview_status_details"
+            )
+
+        restore.binding(
+            module,
+            "PyImGui",
+            _mr04_imgui_proxy(
+                {
+                    "ImGuiCol": original_imgui.ImGuiCol,
+                    "small_button": status_small_button,
+                    "text_colored": lambda label, *_args, **_kwargs: status_labels.append(str(label)),
+                    "text": lambda label, *_args, **_kwargs: status_labels.append(str(label)),
+                    "same_line": lambda *_args, **_kwargs: None,
+                    "collapsing_header": status_collapsing_header,
+                },
+                inert=("separator",),
+            ),
+        )
+        restore.binding(
+            module,
+            "Map",
+            types.SimpleNamespace(GetMapID=lambda: 0, GetMapName=lambda _map_id: "Unknown"),
+        )
+        restore.binding(
+            widget,
+            "_get_supported_context",
+            lambda **_kwargs: (
+                True,
+                "Synthetic support readiness.",
+                {
+                    module.MERCHANT_TYPE_MERCHANT: (0.0, 0.0),
+                    module.MERCHANT_TYPE_MATERIALS: (0.0, 0.0),
+                    module.MERCHANT_TYPE_RUNE_TRADER: (0.0, 0.0),
+                    module.MERCHANT_TYPE_SCROLL_TRADER: (0.0, 0.0),
+                    module.MERCHANT_TYPE_RARE_MATERIALS: (0.0, 0.0),
+                },
+            ),
+        )
+        restore.binding(
+            widget,
+            "_get_support_state",
+            lambda *_args: ("Supported", module.UI_COLOR_SUCCESS),
+        )
+        restore.binding(
+            widget,
+            "_get_preview_state",
+            lambda: ("Preview ready", module.UI_COLOR_SUCCESS, "Synthetic preview readiness."),
+        )
+        restore.binding(widget, "_split_preview_entries", lambda entries: ([object()], []))
+        restore.binding(widget, "_get_preview_entry_counts", lambda entries: (1, 2, 0))
+        restore.binding(widget, "_get_inventory_plus_widget", lambda: object())
+        restore.binding(widget, "_plan_needs_exact_storage_scan", lambda *_args: False)
+        restore.binding(widget, "_plan_has_conditional_cleanup_actions", lambda *_args: False)
+        restore.binding(widget, "_get_plan_local_action_labels", lambda *_args: [])
+        restore.binding(widget, "_get_manual_vendor_enabled_buy_kinds", lambda: ["Synthetic"])
+        restore.binding(widget, "_get_manual_vendor_enabled_sell_kinds", lambda: ["Synthetic"])
+        restore.binding(widget, "_manual_vendor_any_merchant_groups_enabled", lambda: False)
+        restore.binding(widget, "_manual_vendor_settings_enabled", lambda: True)
+        restore.binding(widget, "_has_any_rules", lambda **_kwargs: True)
+        restore.binding(widget, "_inventory_plus_can_be_paused", lambda *_args: True)
+        restore.binding(widget, "_is_destroy_auto_enabled", lambda: True)
+        restore.binding(widget, "_draw_section_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_subsection_label", lambda *_args, **_kwargs: None)
+        restore.binding(
+            widget,
+            "_draw_secondary_text",
+            lambda message, *_args, **_kwargs: status_messages.append(str(message)),
+        )
+        restore.binding(
+            widget,
+            "_draw_warning_text",
+            lambda message, *_args, **_kwargs: status_warnings.append(str(message)),
+        )
+        widget.preview_ready = True
+        widget.execute_drift_requires_confirmation = False
+        widget.destroy_include_protected_items = True
+        widget.cleanup_targets = [module.CleanupTarget(model_id=1), module.CleanupTarget(model_id=2)]
+        widget.cleanup_blacklist_model_ids = [1]
+        widget.cleanup_protection_sources = [module.CleanupProtectionSource(sell_rule_id="synthetic-rule")]
+        widget.auto_cleanup_on_outpost_entry = True
+        widget.auto_cleanup_running = False
+        widget.auto_sell_on_manual_vendor_interaction = True
+        widget.auto_buy_on_manual_vendor_interaction = True
+        widget.auto_sell_to_any_merchant = False
+        widget.manual_vendor_running = False
+        widget.identify_running = False
+        widget.salvage_running = False
+        widget.last_instant_destroy_summary = "Synthetic destroy result."
+        widget.last_identify_summary = "Synthetic identify result."
+        widget.last_salvage_summary = "Synthetic salvage result."
+        widget.last_cleanup_summary = "Synthetic cleanup result."
+        widget.last_manual_vendor_summary = "Synthetic manual result."
+        widget.last_execution_summary = "Synthetic execution result."
+        widget.profile_warning = ""
+        widget.profile_notice = "Synthetic profile notice."
+        widget.last_error = "Synthetic failure."
+        widget.status_message = "Synthetic status message."
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        overview_observation = types.SimpleNamespace(
+            identify_settings=lambda: types.SimpleNamespace(
+                on_inventory_change=True,
+                before_execute=False,
+            ),
+            identify_selector_count=lambda: 1,
+            id_kit_id=lambda: 0,
+            salvage_settings=lambda: types.SimpleNamespace(on_inventory_change=True),
+            salvage_ready_rule_count=lambda: 3,
+        )
+        widget._draw_status_section(overview_observation=overview_observation, compact=True)
+        _expect(
+            "Status details##merchant_rules_overview_status_details" in status_headers,
+            "MR-04 compact Overview must offer an explicit Status details disclosure.",
+        )
+        _expect(
+            widget.active_workspace == module.WORKSPACE_PREVIEW_PLAN,
+            "MR-04 compact Overview must link directly to Preview & Execute.",
+        )
+        _expect(
+            all(
+                not any(needle in message for message in status_messages)
+                for needle in (
+                    "explicit target(s)",
+                    "auto-sell",
+                    "selected rarity",
+                    "active salvage rule(s)",
+                )
+            )
+            and all(label not in status_labels for label in ("[Merchant]", "[Materials]", "[Rune Trader]")),
+            "MR-04 compact Overview must collapse only purely informational counts and NPC badges.",
+        )
+        _expect(
+            all(
+                warning in status_warnings
+                for warning in (
+                    "No ID kit found for Identify.",
+                    "Inventory Plus will pause while Merchant Rules runs.",
+                    "Salvage on pickup is active.",
+                )
+            )
+            and all(
+                label in status_labels
+                for label in (
+                    "Auto Destroy is active.",
+                    "Destroy can include protected items this session.",
+                    "Last error: Synthetic failure.",
+                )
+            ),
+            "MR-04 compact Overview must keep every critical warning and active override visible.",
+        )
+        _expect(
+            all(
+                message in status_messages
+                for message in (
+                    "Synthetic destroy result.",
+                    "Synthetic identify result.",
+                    "Synthetic salvage result.",
+                    "Synthetic cleanup result.",
+                    "Synthetic manual result.",
+                    "Live Config: Synthetic profile notice.",
+                    "Synthetic status message.",
+                )
+            ),
+            "MR-04 compact Overview must keep result summaries, profile notices, and status visible.",
+        )
+
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget.last_error = ""
+        status_messages.clear()
+        widget._draw_status_section(overview_observation=overview_observation, compact=True)
+        _expect(
+            "Synthetic execution result." in status_messages,
+            "MR-04 compact Overview must keep the execution result summary visible.",
+        )
+
+        status_messages.clear()
+        status_labels.clear()
+        status_state["expanded"] = True
+        status_state["preview_clicked"] = False
+        widget.active_workspace = module.WORKSPACE_OVERVIEW
+        widget._draw_status_section(overview_observation=overview_observation, compact=True)
+        _expect(
+            "Deposits: 2 explicit target(s) | 1 keep-out item(s) | 1 linked protection rule(s)"
+            in status_messages
+            and any(message.startswith("Manual merchant: auto-sell") for message in status_messages)
+            and "Identify: 1 selected rarity | Pickup" in status_messages
+            and "Salvage: 3 active salvage rule(s)" in status_messages
+            and all(label in status_labels for label in ("[Merchant]", "[Materials]", "[Rune Trader]")),
+            "MR-04 expanded Overview details must expose the hidden counts and NPC badges.",
+        )
+
+        overview_calls: list[bool] = []
+        restore.binding(widget, "_create_overview_display_observation", lambda: overview_observation)
+        restore.binding(widget, "_draw_overview_attention_section", lambda **_kwargs: None)
+        restore.binding(
+            widget,
+            "_draw_status_section",
+            lambda *, overview_observation=None, compact=False: overview_calls.append(bool(compact)),
+        )
+        restore.binding(widget, "_draw_travel_summary", lambda: None)
+        restore.binding(widget, "_draw_overview_automation_section", lambda: None)
+        widget._draw_overview_section()
+        _expect(
+            overview_calls == [True],
+            "MR-04 Overview must use the existing status renderer in compact mode.",
+        )
+    finally:
+        restore.restore()
+
+
+def _test_merchant_rules_mr04_salvage_presentation_only(module: types.ModuleType) -> None:
+    widget = _make_widget(module)
+    restore = _CP8Restoration()
+    messages: list[str] = []
+    panels: list[str] = []
+    searches: list[str] = []
+    input_labels: list[str] = []
+    common_calls: list[str] = []
+    upgrade_editor_calls: list[str] = []
+    try:
+        imgui = _mr04_imgui_proxy(
+            {
+                "InputTextFlags": types.SimpleNamespace(ReadOnly=0),
+                "input_text": lambda label, value, *_args, **_kwargs: (
+                    input_labels.append(str(label)),
+                    str(value),
+                )[1],
+                "collapsing_header": lambda *_args, **_kwargs: False,
+                "small_button": lambda *_args, **_kwargs: False,
+            },
+            inert=(
+                "begin_disabled",
+                "end_disabled",
+                "pop_item_width",
+                "push_item_width",
+                "same_line",
+                "separator",
+                "set_next_item_width",
+                "spacing",
+                "tree_pop",
+            ),
+        )
+        restore.binding(module, "PyImGui", imgui)
+        restore.binding(
+            widget,
+            "_draw_secondary_text",
+            lambda message, *_args, **_kwargs: messages.append(str(message)),
+        )
+        restore.binding(
+            widget,
+            "_draw_colored_text",
+            lambda message, *_args, **_kwargs: messages.append(str(message)),
+        )
+        restore.binding(widget, "_draw_subsection_label", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_subsection_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_section_heading", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_helper_tooltip", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_hover_tooltip", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_warning_text", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_draw_confirm_destructive_button", lambda *_args, **_kwargs: False)
+        restore.binding(
+            widget,
+            "_draw_selected_weapon_mod_protections",
+            lambda *_args, **_kwargs: (panels.append("weapon") or False),
+        )
+        restore.binding(
+            widget,
+            "_draw_selected_identifiers",
+            lambda label, *_args, **_kwargs: (panels.append(str(label)) or ""),
+        )
+        restore.binding(
+            widget,
+            "_draw_identifier_search_results",
+            lambda label, *_args, **_kwargs: (searches.append(str(label)) or (None, [])),
+        )
+        restore.binding(widget, "_draw_add_all_matches_button", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_has_salvage_upgrade_support", lambda: False)
+        restore.binding(
+            widget,
+            "_get_armor_salvage_upgrade_support_status",
+            lambda: (False, "synthetic unavailable"),
+        )
+
+        rule = module.SalvageRule(
+            enabled=True,
+            salvage_option=module.SALVAGE_OPTION_PREFIX,
+        )
+        rule.target_weapon_mod_identifiers = ["synthetic_weapon_target"]
+        rule.target_armor_upgrade_identifiers = ["synthetic_armor_target"]
+        widget._draw_salvage_upgrade_target_editor(0, rule)
+        _expect(
+            "weapon" in panels and "salvage_armor_upgrade_targets" not in panels,
+            "MR-04 Prefix presentation must show Weapon targets and hide Armor targets.",
+        )
+        _expect(
+            any("Search Weapon Upgrades" in label for label in input_labels)
+            and all("Search Armor Runes" not in label for label in input_labels),
+            "MR-04 Prefix presentation must render only the relevant target picker.",
+        )
+        _expect(
+            "This extraction method is unavailable. Matching items remain protected and are skipped."
+            in messages
+            and "Ignored saved targets: 1. They stay saved and return when you switch methods." in messages,
+            "MR-04 Salvage must preserve active validation while showing the compact ignored count.",
+        )
+        _expect(
+            rule.target_weapon_mod_identifiers == ["synthetic_weapon_target"]
+            and rule.target_armor_upgrade_identifiers == ["synthetic_armor_target"],
+            "MR-04 Prefix presentation must not normalize or delete hidden saved targets.",
+        )
+
+        panels.clear()
+        searches.clear()
+        input_labels.clear()
+        messages.clear()
+        rule.salvage_option = module.SALVAGE_OPTION_AUTO_UPGRADE
+        widget._draw_salvage_upgrade_target_editor(0, rule)
+        _expect(
+            "weapon" in panels and "salvage_armor_upgrade_targets" in panels,
+            "MR-04 Auto Upgrade must restore both Weapon and Armor target editors.",
+        )
+        _expect(
+            any("Search Armor Runes / Insignias" in label for label in input_labels)
+            and all("Ignored saved targets:" not in message for message in messages),
+            "MR-04 restored Armor targets must be active again with no ignored count.",
+        )
+        _expect(
+            rule.target_armor_upgrade_identifiers == ["synthetic_armor_target"],
+            "MR-04 switching methods must preserve the saved Armor target values.",
+        )
+
+        messages.clear()
+        input_labels.clear()
+        rule.salvage_option = module.SALVAGE_OPTION_MATERIALS
+        restore.binding(widget, "_get_salvage_rule_summary", lambda _rule: ("Materials | synthetic", True))
+        restore.binding(
+            widget,
+            "_get_rule_state_badge",
+            lambda *_args, **_kwargs: ("Ready", module.UI_COLOR_SUCCESS),
+        )
+        restore.binding(
+            widget,
+            "_draw_rule_header_row",
+            lambda *_args, **_kwargs: (True, True, False, "Synthetic Salvage Rule", False),
+        )
+        restore.binding(widget, "_draw_salvage_option_combo", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_draw_salvage_rarity_toggles", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_draw_salvage_category_toggles", lambda *_args, **_kwargs: False)
+        restore.binding(
+            widget,
+            "_draw_salvage_common_material_target_editor",
+            lambda *_args, **_kwargs: (common_calls.append("common") or False),
+        )
+        restore.binding(
+            widget,
+            "_draw_salvage_upgrade_target_editor",
+            lambda *_args, **_kwargs: (upgrade_editor_calls.append("upgrade") or False),
+        )
+        restore.binding(widget, "_draw_selected_model_ids", lambda *_args, **_kwargs: 0)
+        restore.binding(widget, "_draw_search_results", lambda *_args, **_kwargs: (0, []))
+        restore.binding(widget, "_draw_add_all_matches_button", lambda *_args, **_kwargs: False)
+        restore.binding(widget, "_refresh_rule_ui_caches", lambda: None)
+        restore.binding(widget, "_save_profile", lambda: None)
+        restore.binding(widget, "_request_salvage_rescan", lambda: None)
+        restore.binding(widget, "_request_instant_destroy_rescan", lambda: None)
+        restore.binding(widget, "_mark_preview_dirty", lambda *_args, **_kwargs: None)
+        restore.binding(widget, "_is_destroy_auto_enabled", lambda: False)
+
+        settings = types.SimpleNamespace(rules=[rule])
+        widget._draw_salvage_rule_editor(0, rule, settings)
+        _expect(
+            common_calls == ["common"] and not upgrade_editor_calls,
+            "MR-04 Materials presentation must keep common-material targets and collapse upgrade targets.",
+        )
+        _expect(
+            "Specific-upgrade targets are ignored while this rule uses Materials." in messages
+            and "Ignored saved targets: 2. They stay saved and return when you switch methods." in messages,
+            "MR-04 Materials presentation must keep the exact warning and show the ignored saved count.",
+        )
+        _expect(
+            rule.target_weapon_mod_identifiers == ["synthetic_weapon_target"]
+            and rule.target_armor_upgrade_identifiers == ["synthetic_armor_target"],
+            "MR-04 Materials presentation must leave hidden targets saved for restoration.",
+        )
+    finally:
+        restore.restore()
+
+
+
+
+_MR04_WIDGET_INVERSE_PAYLOAD = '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'
+
+
+def _mr04_source_inverse(key: str, raw: bytes) -> bytes:
+    if key not in {"widget", "harness"}:
+        return raw
+    if key == "harness":
+        data = raw
+
+        def strip_block(start_tag: bytes, end_tag: bytes) -> None:
+            nonlocal data
+            start_needle = b"\r\n" + start_tag
+            start_at = data.find(start_needle)
+            if start_at < 0:
+                return
+            start = start_at + 2
+            end_needle = b"\r\n" + end_tag
+            end_at = data.find(end_needle, start + len(start_tag))
+            _expect(end_at >= 0, "MR-04 inverse harness block must have a matching end marker.")
+            end = end_at + 2
+            data = data[:start] + data[end + len(end_tag) :]
+
+        for start_tag, end_tag in (
+            (
+                b"        # MR-04-REGISTRATIONS-BEGIN\r\n",
+                b"        # MR-04-REGISTRATIONS-END\r\n",
+            ),
+            (
+                b"    # MR-04-SUCCESSOR-HOOK-BEGIN\r\n",
+                b"    # MR-04-SUCCESSOR-HOOK-END\r\n",
+            ),
+            (b"# MR-04-TESTS-BEGIN\r\n", b"# MR-04-TESTS-END\r\n"),
+        ):
+            strip_block(start_tag, end_tag)
+        if data == raw:
+            return raw
+        from hashlib import sha256
+
+        _expect(
+            [len(data), sha256(data).hexdigest()]
+            == [
+                5589386,
+                "4c44d609c992b6c1e87282e1bd231a4ba7b883c9c8cdf96544c4c9fc12922198",
+            ],
+            "MR-04 harness inverse must recover the exact pre-MR04 harness bytes.",
+        )
+        return data
+
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    recipes = loads(decompress(b64decode(_MR04_WIDGET_INVERSE_PAYLOAD.encode("ascii"))))
+    recipe = recipes["widget"]
+    if [len(raw), sha256(raw).hexdigest()] != recipe["from"]:
+        return raw
+    data = raw
+    for start, end, digest, old_base64, left_hex, right_hex in reversed(recipe["spans"]):
+        left = bytes.fromhex(left_hex)
+        right = bytes.fromhex(right_hex)
+        _expect(
+            data[start - len(left) : start] == left and data[end : end + len(right)] == right,
+            "MR-04 source inverse anchors: widget",
+        )
+        _expect(sha256(data[start:end]).hexdigest() == digest, "MR-04 source inverse span: widget")
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        "MR-04 source inverse must recover the exact pre-MR04 widget bytes.",
+    )
+    return data
+
+
+def _test_merchant_rules_mr04_source_inverse(_module: types.ModuleType) -> None:
+    from hashlib import sha256
+
+    pre_mr04 = {
+        "widget": (
+            1801624,
+            "0dcfdb5433ed2f04407cfc7d78d29f3ec3537c624ae704f4ba56217945c95c25",
+        ),
+        "harness": (
+            5589386,
+            "4c44d609c992b6c1e87282e1bd231a4ba7b883c9c8cdf96544c4c9fc12922198",
+        ),
+    }
+    phase5_baseline = {
+        "widget": (
+            1752237,
+            "a32fa991865ed3a739ba4bbaab7c6c5f9f62d2792f1f2cc9bef787b6cb71b9cf",
+        ),
+        "harness": (
+            5481817,
+            "893070e202a02b50743b303faec2c080364255c5e30fb386d860364c3ea4bdef",
+        ),
+    }
+    paths = {
+        "widget": MERCHANT_RULES_PATH,
+        "harness": Path(__file__),
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr04_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == pre_mr04[key],
+            f"MR-04 source inverse must recover the exact pre-MR04 bytes for {key}.",
+        )
+        _expect(
+            _mr04_source_inverse(key, recovered) == recovered,
+            f"MR-04 source inverse must leave recovered pre-MR04 bytes unchanged for {key}.",
+        )
+        if key == "harness":
+            _expect(
+                all(
+                    marker not in recovered
+                    for marker in (
+                        b"MR-04-REGISTRATIONS-BEGIN",
+                        b"MR-04-SUCCESSOR-HOOK-BEGIN",
+                        b"MR-04-TESTS-BEGIN",
+                    )
+                ),
+                "MR-04 harness inverse must remove its registration, successor hook, and tests exactly.",
+            )
+        phase5_recovered = _mr01_phase5_source_inverse(key, raw)
+        _expect(
+            (len(phase5_recovered), sha256(phase5_recovered).hexdigest()) == phase5_baseline[key],
+            f"MR-04 must compose into the active Phase-5 predecessor inverse for {key}.",
+        )
+    _expect(
+        _mr04_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-04 source inverse must ignore unrelated paths.",
+    )
+
+
+# MR-04-TESTS-END
 
 
 if __name__ == "__main__":
