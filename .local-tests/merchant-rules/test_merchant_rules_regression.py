@@ -7739,6 +7739,9 @@ def _test_inventory_shortcut_open_xunlai_action_uses_safe_path_and_keeps_popup_o
     had_coroutines = hasattr(module.GLOBAL_CACHE, "Coroutines")
     original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
     original_is_map_ready = module.Map.IsMapReady
+    # MR-12-OPEN-FIXTURE-1-BEGIN
+    original_is_outpost = module.Map.IsOutpost
+    # MR-12-OPEN-FIXTURE-1-END
     try:
         module.GLOBAL_CACHE.Coroutines = []
         module.GLOBAL_CACHE.Inventory = types.SimpleNamespace(
@@ -7746,6 +7749,9 @@ def _test_inventory_shortcut_open_xunlai_action_uses_safe_path_and_keeps_popup_o
             OpenXunlaiWindow=open_xunlai_window,
         )
         module.Map.IsMapReady = lambda: True
+        # MR-12-OPEN-FIXTURE-2-BEGIN
+        module.Map.IsOutpost = lambda: True
+        # MR-12-OPEN-FIXTURE-2-END
         widget._collect_inventory_items = lambda: [material]
         widget._collect_storage_items = lambda: (_ for _ in ()).throw(
             AssertionError("Open Xunlai action should not scan normal Xunlai panes while storage is closed.")
@@ -7822,6 +7828,9 @@ def _test_inventory_shortcut_open_xunlai_action_uses_safe_path_and_keeps_popup_o
     finally:
         module.GLOBAL_CACHE.Inventory = original_inventory
         module.Map.IsMapReady = original_is_map_ready
+        # MR-12-OPEN-FIXTURE-3-BEGIN
+        module.Map.IsOutpost = original_is_outpost
+        # MR-12-OPEN-FIXTURE-3-END
         if had_coroutines:
             module.GLOBAL_CACHE.Coroutines = original_coroutines
         elif hasattr(module.GLOBAL_CACHE, "Coroutines"):
@@ -101237,6 +101246,22 @@ def main() -> int:
         if os.environ.get("MERCHANT_RULES_MR04_ONLY") == "1":
             tests = [test for test in tests if test[0].startswith("merchant_rules_mr04_")]
         # MR-04-REGISTRATIONS-END
+        # MR-12-REGISTRATIONS-BEGIN
+        tests.extend(
+            [
+                (
+                    "merchant_rules_mr12_view_only_xunlai_and_storage_guards",
+                    lambda: _test_merchant_rules_mr12_view_only_xunlai_and_storage_guards(module),
+                ),
+                (
+                    "merchant_rules_mr12_source_inverse",
+                    lambda: _test_merchant_rules_mr12_source_inverse(module),
+                ),
+            ]
+        )
+        if os.environ.get("MERCHANT_RULES_MR12_ONLY") == "1":
+            tests = [test for test in tests if test[0].startswith("merchant_rules_mr12_")]
+        # MR-12-REGISTRATIONS-END
         # MR-01-RESULT-RECOVERY-FILTER-BEGIN
         if os.environ.get("MERCHANT_RULES_MR01_RESULT_RECOVERY_ONLY") == "1":
             recovery_names = {
@@ -118956,6 +118981,9 @@ _MR04_WIDGET_INVERSE_PAYLOAD = 'eNrtvVlXGzvXLvpfcp0LtVXSHuO7iElsTAIrGGyM99gXJakE
 def _mr04_source_inverse(key: str, raw: bytes) -> bytes:
     if key not in {"widget", "harness"}:
         return raw
+    # MR-12-SUCCESSOR-HOOK-BEGIN
+    raw = _mr12_source_inverse(key, raw)
+    # MR-12-SUCCESSOR-HOOK-END
     if key == "harness":
         data = raw
 
@@ -119088,6 +119116,559 @@ def _test_merchant_rules_mr04_source_inverse(_module: types.ModuleType) -> None:
 # MR-04-TESTS-END
 
 
+# MR-12-TESTS-BEGIN
+
+
+_MR12_WIDGET_INVERSE_PAYLOAD = """
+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
+""".strip()
+
+
+def _mr12_source_inverse(key: str, raw: bytes) -> bytes:
+    if key not in {"widget", "harness"}:
+        return raw
+    if key == "harness":
+        from hashlib import sha256
+
+        data = raw
+
+        def strip_block(start_tag: bytes, end_tag: bytes) -> None:
+            nonlocal data
+            start_needle = b"\r\n" + start_tag
+            start_at = data.find(start_needle)
+            if start_at < 0:
+                return
+            start = start_at + 2
+            end_needle = b"\r\n" + end_tag
+            end_at = data.find(end_needle, start + len(start_tag))
+            _expect(end_at >= 0, "MR-12 inverse harness block must have a matching end marker.")
+            end = end_at + 2
+            data = data[:start] + data[end + len(end_tag) :]
+
+        for start_tag, end_tag in (
+            (b"    # MR-12-OPEN-FIXTURE-1-BEGIN\r\n", b"    # MR-12-OPEN-FIXTURE-1-END\r\n"),
+            (b"        # MR-12-OPEN-FIXTURE-2-BEGIN\r\n", b"        # MR-12-OPEN-FIXTURE-2-END\r\n"),
+            (b"        # MR-12-OPEN-FIXTURE-3-BEGIN\r\n", b"        # MR-12-OPEN-FIXTURE-3-END\r\n"),
+            (b"        # MR-12-REGISTRATIONS-BEGIN\r\n", b"        # MR-12-REGISTRATIONS-END\r\n"),
+            (b"    # MR-12-SUCCESSOR-HOOK-BEGIN\r\n", b"    # MR-12-SUCCESSOR-HOOK-END\r\n"),
+            (b"# MR-12-TESTS-BEGIN\r\n", b"# MR-12-TESTS-END\r\n"),
+        ):
+            strip_block(start_tag, end_tag)
+        if data == raw:
+            return raw
+        _expect(
+            [len(data), sha256(data).hexdigest()]
+            == [5670020, "b34323bd3fe0d0e7e1958785e953d74a4ed1a0a09a485a750cd3bfe9054355e5"],
+            "MR-12 harness inverse must recover the exact pre-MR12 harness bytes.",
+        )
+        return data
+    from base64 import b64decode
+    from hashlib import sha256
+    from json import loads
+    from zlib import decompress
+
+    recipes = loads(decompress(b64decode(_MR12_WIDGET_INVERSE_PAYLOAD.encode("ascii"))))
+    recipe = recipes["widget"]
+    if [len(raw), sha256(raw).hexdigest()] != recipe["from"]:
+        return raw
+    data = raw
+    for start, end, digest, old_base64, left_hex, right_hex in reversed(recipe["spans"]):
+        left = bytes.fromhex(left_hex)
+        right = bytes.fromhex(right_hex)
+        _expect(
+            data[start - len(left) : start] == left and data[end : end + len(right)] == right,
+            "MR-12 source inverse anchors: widget",
+        )
+        _expect(sha256(data[start:end]).hexdigest() == digest, "MR-12 source inverse span: widget")
+        data = data[:start] + b64decode(old_base64, validate=True) + data[end:]
+    _expect(
+        [len(data), sha256(data).hexdigest()] == recipe["to"],
+        "MR-12 source inverse must recover the exact pre-MR12 widget bytes.",
+    )
+    return data
+
+
+def _test_merchant_rules_mr12_view_only_xunlai_and_storage_guards(module) -> None:
+    from hashlib import sha256
+    from inspect import Parameter
+    from inspect import signature
+
+    widget = _make_inventory_shortcut_test_widget(module)
+    material = _make_item(
+        module,
+        item_id=941,
+        model_id=921,
+        name="Bone",
+        quantity=20,
+        is_material=True,
+    )
+    map_state = {"ready": True, "kind": "explorable"}
+    storage_open = {"value": False}
+    open_calls: list[str] = []
+
+    def open_xunlai_window() -> None:
+        open_calls.append("open")
+        storage_open["value"] = True
+
+    original_coroutines = getattr(module.GLOBAL_CACHE, "Coroutines", None)
+    had_coroutines = hasattr(module.GLOBAL_CACHE, "Coroutines")
+    original_inventory = getattr(module.GLOBAL_CACHE, "Inventory", None)
+    original_map_methods = {
+        name: getattr(module.Map, name, None)
+        for name in ("IsMapReady", "IsOutpost", "IsGuildHall", "IsExplorable")
+    }
+    original_queue_owned_work = widget._queue_merchant_rules_owned_work
+    original_has_work = widget._merchant_rules_has_pending_or_active_work
+    original_wait_for_lifecycle = widget._wait_for_merchant_rules_lifecycle
+    try:
+        module.GLOBAL_CACHE.Coroutines = []
+        module.GLOBAL_CACHE.Inventory = types.SimpleNamespace(
+            IsStorageOpen=lambda: bool(storage_open["value"]),
+            OpenXunlaiWindow=open_xunlai_window,
+        )
+
+        def is_outpost() -> bool:
+            if map_state["kind"] == "error":
+                raise RuntimeError("synthetic map type failure")
+            return bool(map_state["ready"] and map_state["kind"] == "outpost")
+
+        module.Map.IsMapReady = lambda: bool(map_state["ready"])
+        module.Map.IsOutpost = is_outpost
+        module.Map.IsGuildHall = lambda: bool(map_state["ready"] and map_state["kind"] == "guild_hall")
+        module.Map.IsExplorable = lambda: bool(map_state["ready"] and map_state["kind"] == "explorable")
+
+        for map_kind in ("outpost", "guild_hall", "explorable"):
+            map_state.update({"ready": True, "kind": map_kind})
+            storage_open["value"] = False
+            open_calls.clear()
+            module.GLOBAL_CACHE.Coroutines.clear()
+            widget.icon_xunlai_open_running = False
+            _expect(
+                widget._get_open_xunlai_block_reason() == "",
+                f"MR-12 quick-action view gate should admit settled {map_kind} maps.",
+            )
+            _expect(
+                widget._format_inventory_shortcut_open_xunlai_label() == ("Open Xunlai Storage", True),
+                f"MR-12 inventory view gate should admit settled {map_kind} maps.",
+            )
+            widget._request_open_xunlai_from_icon()
+            _expect(
+                len(module.GLOBAL_CACHE.Coroutines) == 1,
+                f"MR-12 view-only open should queue one owned coroutine in a settled {map_kind} map.",
+            )
+            _drain_generator_return(module.GLOBAL_CACHE.Coroutines.pop(0))
+            _expect(
+                open_calls == ["open"] and storage_open["value"] and widget.status_message == "Xunlai is open.",
+                f"MR-12 view-only open should use the existing native API once in a settled {map_kind} map.",
+            )
+
+        for map_kind in ("unknown", "pvp"):
+            map_state.update({"ready": True, "kind": map_kind})
+            storage_open["value"] = False
+            open_calls.clear()
+            module.GLOBAL_CACHE.Coroutines.clear()
+            block_reason = widget._get_open_xunlai_block_reason()
+            _expect(
+                "outpost, Guild Hall, or explorable" in block_reason,
+                f"MR-12 view-only opening should fail closed for map kind {map_kind!r}: {block_reason!r}.",
+            )
+            label, enabled = widget._format_inventory_shortcut_open_xunlai_label()
+            _expect(
+                not enabled and label == "Open Xunlai Storage (map loading)",
+                f"MR-12 inventory view control should stay disabled for map kind {map_kind!r}.",
+            )
+            widget._request_open_xunlai_from_icon()
+            _expect(
+                not module.GLOBAL_CACHE.Coroutines and not open_calls,
+                f"MR-12 view-only opening must not queue or call native code for map kind {map_kind!r}.",
+            )
+
+        map_state.update({"ready": False, "kind": "outpost"})
+        _expect(
+            "finish loading" in widget._get_open_xunlai_block_reason(),
+            "MR-12 view-only opening must retain map readiness checks.",
+        )
+        module.GLOBAL_CACHE.Coroutines.clear()
+        widget._request_open_xunlai_from_icon()
+        _expect(not module.GLOBAL_CACHE.Coroutines, "MR-12 view-only opening must stay idle while a map loads.")
+
+        map_state.update({"ready": True, "kind": "error"})
+        _expect(
+            "map type could not be verified" in widget._get_open_xunlai_block_reason(),
+            "MR-12 view-only opening must fail closed when map type checks raise.",
+        )
+
+        map_state.update({"ready": True, "kind": "explorable"})
+        storage_open["value"] = False
+        open_calls.clear()
+        wait_calls: list[bool] = []
+
+        def wait_then_become_unknown(*, require_service: bool = True):
+            wait_calls.append(bool(require_service))
+            map_state["kind"] = "unknown"
+            if False:
+                yield None
+            return 1
+
+        widget._wait_for_merchant_rules_lifecycle = wait_then_become_unknown
+        opened = _drain_generator_return(
+            widget._ensure_storage_open(purpose="MR-12 recheck", view_only=True)
+        )
+        _expect(
+            opened is False and not open_calls and wait_calls == [False],
+            "MR-12 view-only open must recheck eligibility immediately before native OpenXunlaiWindow.",
+        )
+
+        def wait_for_default_service(*, require_service: bool = True):
+            wait_calls.append(bool(require_service))
+            if False:
+                yield None
+            return None if require_service else 1
+
+        wait_calls.clear()
+        widget._wait_for_merchant_rules_lifecycle = wait_for_default_service
+        opened = _drain_generator_return(widget._ensure_storage_open(purpose="MR-12 default gate"))
+        _expect(
+            opened is False and wait_calls == [True],
+            "MR-12 _ensure_storage_open default must retain the service-required lifecycle gate.",
+        )
+        widget._wait_for_merchant_rules_lifecycle = original_wait_for_lifecycle
+
+        ensure_parameters = signature(module.MerchantRulesWidget._ensure_storage_open).parameters
+        view_only_parameter = ensure_parameters["view_only"]
+        _expect(
+            view_only_parameter.kind is Parameter.KEYWORD_ONLY and view_only_parameter.default is False,
+            "MR-12 _ensure_storage_open must expose keyword-only view_only=False.",
+        )
+
+        queued: list[tuple[object, dict[str, object]]] = []
+        widget._queue_merchant_rules_owned_work = lambda work, **kwargs: queued.append((work, kwargs))
+        widget.inventory_shortcuts_live_action_running = False
+        map_state.update({"ready": True, "kind": "explorable"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: False
+        guarded_queues = (
+            ("deposit", widget._queue_inventory_shortcut_live_deposit),
+            ("deposit all matching", widget._queue_inventory_shortcut_live_deposit_all_matching),
+            ("Xunlai pane withdraw", widget._queue_inventory_shortcut_live_xunlai_pane_withdraw),
+            ("Material Storage withdraw", widget._queue_inventory_shortcut_live_material_storage_withdraw),
+            ("combined withdraw", widget._queue_inventory_shortcut_live_both_withdraw),
+        )
+        for queue_name, queue_action in guarded_queues:
+            widget.status_message = ""
+            _expect(
+                queue_action(material) is False,
+                f"MR-12 {queue_name} must stay blocked in a settled explorable map.",
+            )
+            _expect(
+                "outpost or guild hall" in widget.status_message.lower(),
+                f"MR-12 {queue_name} should explain the service-map requirement: {widget.status_message!r}.",
+            )
+        _expect(not queued, "MR-12 must not dispatch or queue any of the five storage transfer shortcuts in an explorable map.")
+
+        map_state.update({"ready": True, "kind": "outpost"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: True
+        _expect(
+            widget._queue_inventory_shortcut_live_deposit(material) is False
+            and widget.status_message == "Merchant Rules is already busy."
+            and not queued,
+            "MR-12 storage queue guard must preserve the existing busy check.",
+        )
+
+        map_state.update({"ready": True, "kind": "error"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: False
+        _expect(
+            widget._queue_inventory_shortcut_live_deposit(material) is False
+            and widget.status_message == "Merchant Rules service readiness could not be verified."
+            and not queued,
+            "MR-12 storage queue guard must fail closed when service readiness raises.",
+        )
+
+        widget._is_inventory_shortcut_xunlai_pane_withdraw_candidate = lambda _item: True
+        widget._get_cached_inventory_shortcut_xunlai_withdraw_label_state = lambda _item: (
+            "Withdraw Bone From Xunlai Panes (20 available)",
+            True,
+            20,
+            10,
+        )
+        widget._is_inventory_shortcut_material_withdraw_candidate = lambda _item: True
+        widget._get_inventory_shortcut_material_storage_withdraw_label_state = lambda _item: (
+            "Withdraw Bone From Material Storage (500 last seen)",
+            True,
+            500,
+        )
+        widget._is_inventory_shortcut_all_matching_deposit_candidate = lambda _item: True
+        widget._inventory_shortcut_live_confirmation_matches = lambda _action, _item: False
+        widget._is_inventory_shortcut_deposit_keep_out = lambda _item: False
+        widget._is_inventory_shortcut_protected_item = lambda _item: False
+        widget._get_inventory_shortcut_destroy_protection_state = lambda _item: (False, "")
+        drawn_rows: list[tuple[str, str, bool]] = []
+        drawn_reasons: list[str] = []
+
+        def capture_menu_row(label, _item, action_key, _color=None, enabled=True) -> bool:
+            drawn_rows.append((str(label), str(action_key), bool(enabled)))
+            return False
+
+        widget._draw_inventory_shortcut_live_menu_item = capture_menu_row
+        widget._draw_secondary_text = lambda text, wrapped=True: drawn_reasons.append(str(text))
+
+        def draw_rows() -> dict[str, tuple[str, bool]]:
+            drawn_rows.clear()
+            drawn_reasons.clear()
+            widget._draw_inventory_shortcut_live_actions(material)
+            return {action_key: (label, enabled) for label, action_key, enabled in drawn_rows}
+
+        storage_action_keys = (
+            module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT,
+            module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT_ALL_MATCHING,
+            module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_XUNLAI_PANES,
+            module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_MATERIAL_STORAGE,
+            module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_BOTH,
+        )
+
+        map_state.update({"ready": True, "kind": "outpost"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: True
+        storage_open["value"] = True
+        rows = draw_rows()
+        _expect(
+            all(rows[action_key][1] for action_key in storage_action_keys),
+            "MR-12 must keep the existing town and Guild Hall transaction menu states enabled while busy.",
+        )
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY][1]
+            and not drawn_reasons,
+            "MR-12 must leave unrelated town/Guild Hall actions and reasons unchanged.",
+        )
+
+        map_state.update({"ready": True, "kind": "explorable"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: False
+        storage_open["value"] = True
+        rows = draw_rows()
+        _expect(
+            all(not rows[action_key][1] for action_key in storage_action_keys),
+            "MR-12 must disable exactly the five storage transfer actions in explorable maps.",
+        )
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_REFRESH_MATERIAL_STORAGE_COUNT]
+            == ("Refresh Material Storage Count", True)
+            and rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY][1],
+            "MR-12 must keep read-only count refresh and destroy unchanged in explorable maps.",
+        )
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT_ALL_MATCHING][0] == "Deposit All Bone"
+            and rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_XUNLAI_PANES][0]
+            == "Withdraw Bone From Xunlai Panes (20 available)"
+            and rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_MATERIAL_STORAGE][0]
+            == "Withdraw Bone From Material Storage (500 last seen)"
+            and rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_BOTH][0]
+            == "Withdraw Bone From Both (Xunlai panes: 20 / Material Storage: 500 last seen)",
+            "MR-12 must preserve candidate, quantity and display labels while disabling storage actions.",
+        )
+        _expect(
+            drawn_reasons == ["Storage actions require an outpost or Guild Hall."],
+            "MR-12 must show one simple service-map reason for the disabled storage actions.",
+        )
+
+        widget._inventory_shortcut_live_confirmation_matches = (
+            lambda action, _item: action == module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT
+        )
+        rows = draw_rows()
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT] == ("Confirm Deposit", False),
+            "MR-12 must preserve confirmation labels while disabling explorable storage actions.",
+        )
+
+        widget._inventory_shortcut_live_confirmation_matches = lambda _action, _item: False
+        widget._is_inventory_shortcut_deposit_keep_out = lambda _item: True
+        rows = draw_rows()
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT]
+            == ("Kept Out Of Deposits - Deposit?", False),
+            "MR-12 must preserve deposit protection display state while disabling explorable storage actions.",
+        )
+
+        widget._is_inventory_shortcut_deposit_keep_out = lambda _item: False
+        widget._is_inventory_shortcut_protected_item = lambda _item: True
+        widget._get_inventory_shortcut_destroy_protection_state = lambda _item: (True, "")
+        rows = draw_rows()
+        _expect(
+            rows[module.INVENTORY_SHORTCUT_LIVE_ACTION_DESTROY] == ("Protected Stack - Destroy?", True),
+            "MR-12 must preserve destroy protection display and availability.",
+        )
+
+        map_state.update({"ready": True, "kind": "error"})
+        rows = draw_rows()
+        _expect(
+            all(not rows[action_key][1] for action_key in storage_action_keys)
+            and drawn_reasons == ["Storage actions require an outpost or Guild Hall."],
+            "MR-12 storage action menu gate must fail closed when service readiness raises.",
+        )
+
+        map_state.update({"ready": True, "kind": "explorable"})
+        widget._merchant_rules_has_pending_or_active_work = lambda: False
+        _expect(
+            widget._inventory_shortcut_runtime_block_reason() == ""
+            and widget._inventory_shortcut_storage_action_block_reason() == "Storage actions require an outpost or Guild Hall.",
+            "MR-12 must separate general read-only shortcut runtime readiness from storage transfer service gating.",
+        )
+
+        queued.clear()
+
+        def capture_owned_work(work, **kwargs) -> None:
+            queued.append((work, kwargs))
+            close = getattr(work, "close", None)
+            if callable(close):
+                close()
+
+        widget._queue_merchant_rules_owned_work = capture_owned_work
+        widget.inventory_shortcuts_live_action_running = False
+        _expect(
+            widget._queue_inventory_shortcut_live_material_storage_count_refresh(material) is True
+            and len(queued) == 1
+            and widget.status_message == "Refreshing Material Storage count for Bone...",
+            "MR-12 must keep read-only Material Storage count refresh available in explorable maps.",
+        )
+        widget.inventory_shortcuts_live_action_running = False
+        widget._queue_merchant_rules_owned_work = original_queue_owned_work
+
+        widget_text = MERCHANT_RULES_PATH.read_bytes().decode("utf-8")
+        widget_tree = ast.parse(widget_text)
+        widget_class = next(
+            node
+            for node in widget_tree.body
+            if isinstance(node, ast.ClassDef) and node.name == "MerchantRulesWidget"
+        )
+        methods = {node.name: node for node in widget_class.body if isinstance(node, ast.FunctionDef)}
+
+        unchanged_gate_hashes = {
+            "_get_storage_scan_block_reason": (
+                488,
+                "6d1331d8e21b6a4c711f3bac2ab3476880ab48bbda817ebc9255944ed4376fdf",
+            ),
+            "_merchant_rules_lifecycle_block_reason": (
+                2232,
+                "a75ca6b9c913cc70709d9786cd9ed95d75af294e972afdda09deeb658a75739a",
+            ),
+            "_can_use_local_storage_actions": (
+                131,
+                "0720635800878341f5ca1c0dafd65e770243a7c7ebcbf1855d122bc7ff137b59",
+            ),
+            "_execute_storage_transfers": (
+                16381,
+                "5a90590e635a1e851f8b74f97c0a3abdf3a9d72d4eeb10e0de0bdbabf80d7952",
+            ),
+            "_open_xunlai_and_scan_preview": (
+                1571,
+                "2d735825e0567e3e6df6d8d20258c8dab7ceb0a88d6ab2abc42f40b2a1808a3d",
+            ),
+        }
+        for method_name, expected_identity in unchanged_gate_hashes.items():
+            segment = ast.get_source_segment(widget_text, methods[method_name])
+            if segment is None:
+                raise AssertionError(f"MR-12 could not inspect unchanged gate {method_name}.")
+            segment_bytes = segment.encode("utf-8")
+            actual_identity = (len(segment_bytes), sha256(segment_bytes).hexdigest())
+            _expect(
+                actual_identity == expected_identity,
+                f"MR-12 must leave {method_name} byte-for-byte unchanged.",
+            )
+
+        def callers_of(method_name: str) -> list[str]:
+            return sorted(
+                name
+                for name, node in methods.items()
+                if name != method_name
+                and any(
+                    isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == method_name
+                    for call in ast.walk(node)
+                )
+            )
+
+        _expect(
+            callers_of("_get_view_only_xunlai_block_reason")
+            == [
+                "_ensure_storage_open",
+                "_format_inventory_shortcut_open_xunlai_label",
+                "_get_open_xunlai_block_reason",
+                "_request_open_xunlai_from_icon",
+            ],
+            "MR-12 view eligibility helper must have exactly the four approved callers.",
+        )
+        _expect(
+            callers_of("_inventory_shortcut_storage_action_block_reason")
+            == [
+                "_queue_inventory_shortcut_live_both_withdraw",
+                "_queue_inventory_shortcut_live_deposit",
+                "_queue_inventory_shortcut_live_deposit_all_matching",
+                "_queue_inventory_shortcut_live_material_storage_withdraw",
+                "_queue_inventory_shortcut_live_xunlai_pane_withdraw",
+            ],
+            "MR-12 storage queue blocker must be used by exactly the five approved queue functions.",
+        )
+        _expect(
+            sum(
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "OpenXunlaiWindow"
+                for node in ast.walk(methods["_ensure_storage_open"])
+            )
+            == 1,
+            "MR-12 must retain one native OpenXunlaiWindow call site with no retries.",
+        )
+    finally:
+        widget._queue_merchant_rules_owned_work = original_queue_owned_work
+        widget._merchant_rules_has_pending_or_active_work = original_has_work
+        widget._wait_for_merchant_rules_lifecycle = original_wait_for_lifecycle
+        module.GLOBAL_CACHE.Inventory = original_inventory
+        for method_name, original_method in original_map_methods.items():
+            if original_method is None:
+                delattr(module.Map, method_name)
+            else:
+                setattr(module.Map, method_name, original_method)
+        if had_coroutines:
+            module.GLOBAL_CACHE.Coroutines = original_coroutines
+        elif hasattr(module.GLOBAL_CACHE, "Coroutines"):
+            delattr(module.GLOBAL_CACHE, "Coroutines")
+
+
+def _test_merchant_rules_mr12_source_inverse(_module) -> None:
+    from hashlib import sha256
+
+    pre_mr12 = {
+        "widget": (1811307, "cddfd6ed49afe18108abefeee8a5066b3a387418b2d7e28f28af02de62b7ee7a"),
+        "harness": (5670020, "b34323bd3fe0d0e7e1958785e953d74a4ed1a0a09a485a750cd3bfe9054355e5"),
+    }
+    pre_mr04 = {
+        "widget": (1801624, "0dcfdb5433ed2f04407cfc7d78d29f3ec3537c624ae704f4ba56217945c95c25"),
+        "harness": (5589386, "4c44d609c992b6c1e87282e1bd231a4ba7b883c9c8cdf96544c4c9fc12922198"),
+    }
+    paths = {"widget": MERCHANT_RULES_PATH, "harness": Path(__file__)}
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        recovered = _mr12_source_inverse(key, raw)
+        _expect(
+            (len(recovered), sha256(recovered).hexdigest()) == pre_mr12[key],
+            f"MR-12 source inverse must recover the exact pre-MR12 bytes for {key}.",
+        )
+        _expect(
+            _mr12_source_inverse(key, recovered) == recovered,
+            f"MR-12 source inverse must leave recovered pre-MR12 bytes unchanged for {key}.",
+        )
+        mr04_from_raw = _mr04_source_inverse(key, raw)
+        mr04_from_pre_mr12 = _mr04_source_inverse(key, recovered)
+        _expect(
+            mr04_from_raw == mr04_from_pre_mr12
+            and (len(mr04_from_raw), sha256(mr04_from_raw).hexdigest()) == pre_mr04[key],
+            f"MR-12 must reconstruct the exact prior bytes before the existing MR-04 inverse for {key}.",
+        )
+    _expect(
+        _mr12_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-12 source inverse must ignore unrelated paths.",
+    )
+
+
+# MR-12-TESTS-END
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if len(sys.argv) != 4 or sys.argv[1] not in {

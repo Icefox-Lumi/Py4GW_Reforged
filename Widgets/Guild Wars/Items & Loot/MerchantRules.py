@@ -8201,6 +8201,17 @@ class MerchantRulesWidget:
         except Exception:
             return False
 
+    def _get_view_only_xunlai_block_reason(self) -> str:
+        lifecycle_reason = self._merchant_rules_lifecycle_block_reason(require_service=False)
+        if lifecycle_reason:
+            return lifecycle_reason
+        try:
+            if Map.IsOutpost() or Map.IsGuildHall() or Map.IsExplorable():
+                return ""
+        except Exception:
+            return "Current map type could not be verified."
+        return "Merchant Rules requires an outpost, Guild Hall, or explorable map."
+
     def _request_open_xunlai_from_icon(self):
         if self.icon_xunlai_open_running:
             self.status_message = "Opening Xunlai..."
@@ -8211,9 +8222,9 @@ class MerchantRulesWidget:
         if self._is_storage_open():
             self.status_message = "Xunlai is already open."
             return
-        lifecycle_reason = self._merchant_rules_lifecycle_block_reason(require_service=True)
-        if lifecycle_reason:
-            self.status_message = lifecycle_reason
+        view_block_reason = self._get_view_only_xunlai_block_reason()
+        if view_block_reason:
+            self.status_message = view_block_reason
             return
 
         self.icon_xunlai_open_running = True
@@ -8225,7 +8236,7 @@ class MerchantRulesWidget:
 
     def _open_xunlai_from_icon(self):
         try:
-            opened = yield from self._ensure_storage_open(purpose="right-click icon")
+            opened = yield from self._ensure_storage_open(purpose="right-click icon", view_only=True)
             if opened:
                 self.status_message = "Xunlai is open."
             else:
@@ -8327,7 +8338,7 @@ class MerchantRulesWidget:
             return "Merchant Rules is already busy."
         if self._is_storage_open():
             return ""
-        return self._merchant_rules_lifecycle_block_reason(require_service=True)
+        return self._get_view_only_xunlai_block_reason()
 
     def _get_storage_scan_block_reason(self) -> str:
         if not self.preview_ready:
@@ -8948,7 +8959,7 @@ class MerchantRulesWidget:
             return f"{base_label} (opening)", False
         if self._is_storage_open():
             return f"{base_label} (already open)", False
-        if self._merchant_rules_lifecycle_block_reason(require_service=True):
+        if self._get_view_only_xunlai_block_reason():
             return f"{base_label} (map loading)", False
         return base_label, True
 
@@ -9884,11 +9895,22 @@ class MerchantRulesWidget:
             return "Merchant Rules is already busy."
         return self._merchant_rules_lifecycle_block_reason()
 
+    def _inventory_shortcut_storage_action_block_reason(self) -> str:
+        block_reason = self._inventory_shortcut_runtime_block_reason()
+        if block_reason:
+            return block_reason
+        try:
+            if not self._can_use_local_storage_actions():
+                return "Storage actions require an outpost or Guild Hall."
+        except Exception:
+            return "Merchant Rules service readiness could not be verified."
+        return ""
+
     def _queue_inventory_shortcut_live_deposit(self, item: InventoryItemInfo) -> bool:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        block_reason = self._inventory_shortcut_runtime_block_reason()
+        block_reason = self._inventory_shortcut_storage_action_block_reason()
         if block_reason:
             self.status_message = block_reason
             return False
@@ -9953,7 +9975,7 @@ class MerchantRulesWidget:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        block_reason = self._inventory_shortcut_runtime_block_reason()
+        block_reason = self._inventory_shortcut_storage_action_block_reason()
         if block_reason:
             self.status_message = block_reason
             return False
@@ -10135,7 +10157,7 @@ class MerchantRulesWidget:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        block_reason = self._inventory_shortcut_runtime_block_reason()
+        block_reason = self._inventory_shortcut_storage_action_block_reason()
         if block_reason:
             self.status_message = block_reason
             return False
@@ -10201,7 +10223,7 @@ class MerchantRulesWidget:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        block_reason = self._inventory_shortcut_runtime_block_reason()
+        block_reason = self._inventory_shortcut_storage_action_block_reason()
         if block_reason:
             self.status_message = block_reason
             return False
@@ -10267,7 +10289,7 @@ class MerchantRulesWidget:
         if self.inventory_shortcuts_live_action_running:
             self.status_message = "A right-click inventory action is already running."
             return False
-        block_reason = self._inventory_shortcut_runtime_block_reason()
+        block_reason = self._inventory_shortcut_storage_action_block_reason()
         if block_reason:
             self.status_message = block_reason
             return False
@@ -10781,6 +10803,13 @@ class MerchantRulesWidget:
 
     def _draw_inventory_shortcut_live_actions(self, item: InventoryItemInfo):
         subject = self._get_inventory_shortcut_live_action_subject(item)
+        try:
+            storage_actions_enabled = bool(self._can_use_local_storage_actions())
+        except Exception:
+            storage_actions_enabled = False
+        storage_action_block_reason = (
+            "" if storage_actions_enabled else "Storage actions require an outpost or Guild Hall."
+        )
         open_xunlai_label, open_xunlai_enabled = self._format_inventory_shortcut_open_xunlai_label()
         if self._draw_inventory_shortcut_live_menu_item(
             open_xunlai_label,
@@ -10790,6 +10819,8 @@ class MerchantRulesWidget:
             enabled=open_xunlai_enabled,
         ):
             self._request_open_xunlai_from_icon()
+        if storage_action_block_reason:
+            self._draw_secondary_text(storage_action_block_reason, wrapped=True)
 
         pane_quantity = None
         pane_capacity = None
@@ -10804,7 +10835,7 @@ class MerchantRulesWidget:
                 item,
                 INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_XUNLAI_PANES,
                 UI_COLOR_INFO,
-                enabled=withdraw_enabled,
+                enabled=withdraw_enabled and storage_actions_enabled,
             ):
                 if self._handle_inventory_shortcut_live_xunlai_pane_withdraw_click(item):
                     self._close_inventory_shortcuts_popup(clear_confirmation=True)
@@ -10821,7 +10852,7 @@ class MerchantRulesWidget:
                 item,
                 INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_MATERIAL_STORAGE,
                 UI_COLOR_INFO,
-                enabled=material_storage_enabled,
+                enabled=material_storage_enabled and storage_actions_enabled,
             ):
                 if self._handle_inventory_shortcut_live_material_storage_withdraw_click(item):
                     self._close_inventory_shortcuts_popup(clear_confirmation=True)
@@ -10836,7 +10867,7 @@ class MerchantRulesWidget:
                 item,
                 INVENTORY_SHORTCUT_LIVE_ACTION_WITHDRAW_BOTH,
                 UI_COLOR_INFO,
-                enabled=both_enabled,
+                enabled=both_enabled and storage_actions_enabled,
             ):
                 if self._handle_inventory_shortcut_live_both_withdraw_click(item):
                     self._close_inventory_shortcuts_popup(clear_confirmation=True)
@@ -10868,6 +10899,7 @@ class MerchantRulesWidget:
             item,
             INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT,
             deposit_color,
+            enabled=storage_actions_enabled,
         ):
             if self._handle_inventory_shortcut_live_deposit_click(item):
                 self._close_inventory_shortcuts_popup(clear_confirmation=True)
@@ -10878,6 +10910,7 @@ class MerchantRulesWidget:
                 item,
                 INVENTORY_SHORTCUT_LIVE_ACTION_DEPOSIT_ALL_MATCHING,
                 UI_COLOR_TEAL,
+                enabled=storage_actions_enabled,
             ):
                 if self._handle_inventory_shortcut_live_deposit_all_matching_click(item):
                     self._close_inventory_shortcuts_popup(clear_confirmation=True)
@@ -19061,8 +19094,8 @@ class MerchantRulesWidget:
             yield from Routines.Yield.wait(step_ms)
         return bool(ActionQueueManager().IsEmpty(str(queue_name)))
 
-    def _ensure_storage_open(self, *, purpose: str = "storage access"):
-        lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle(require_service=True)
+    def _ensure_storage_open(self, *, purpose: str = "storage access", view_only: bool = False):
+        lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle(require_service=not view_only)
         if lifecycle_generation is None:
             return False
         storage_api = getattr(GLOBAL_CACHE, "Inventory", None)
@@ -19071,6 +19104,11 @@ class MerchantRulesWidget:
         if storage_api is None or not callable(getattr(storage_api, "OpenXunlaiWindow", None)):
             self._debug_log(f"Xunlai API is unavailable while trying to open storage for {purpose}.")
             return False
+        if view_only:
+            view_block_reason = self._get_view_only_xunlai_block_reason()
+            if view_block_reason:
+                self._debug_log(f"Xunlai view-only opening blocked for {purpose}: {view_block_reason}")
+                return False
 
         self._debug_log(f"Opening Xunlai for {purpose}.")
         storage_api.OpenXunlaiWindow()
