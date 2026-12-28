@@ -66,8 +66,25 @@ TRADE_GOLD_DIRECTIONS: tuple[str, ...] = (
     TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
 )
 
+TRADE_TRUST_SCHEMA = "merchant_rules_trading_trust_v1"
+TRADE_PRIVATE_TRUST_PROFILE_KEYS: tuple[str, ...] = (
+    "trade_trusted_coordinators",
+    "trading_trusted_coordinators",
+    "trade_trust_state",
+    "central_run_context",
+)
+TRADE_CENTRAL_RUN_MAX_TTL_MS = 300_000
+TRADE_CENTRAL_CONTROL_TTL_MS = 20_000
+TRADE_CENTRAL_ADMISSION_TIMEOUT_MS = 15_000
+TRADE_CENTRAL_PAIR_ADMISSION_TIMEOUT_MS = 15_000
+TRADE_CENTRAL_PAIR_RESULT_TIMEOUT_MS = 45_000
+TRADE_CENTRAL_MAX_PAIR_ATTEMPTS = 64
+TRADE_CENTRAL_MAX_COMPLETED_RUNS = 256
+TRADE_CENTRAL_MAX_SEQUENCE = 1_000_000
+
 _SLOT_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _RULE_ID_PATTERN = re.compile(r"[^A-Za-z0-9_.-]+")
+_ACCOUNT_DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -123,6 +140,48 @@ class TradeResolvedParticipant:
     character_name: str
     endpoint_kind: str
     is_local: bool
+
+
+@dataclass(frozen=True)
+class TrustedCoordinatorPermission:
+    """One local account-owned coordinator trust entry without raw account text."""
+
+    account_digest: str
+    allow_gold: bool = False
+    allow_xunlai: bool = False
+
+
+@dataclass(frozen=True)
+class TradeCentralPairSpec:
+    """One immutable expanded rule pair in deterministic coordinator order."""
+
+    pair_index: int
+    pair_id: str
+    rule_id: str
+    sender_slot: str
+    receiver_slot: str
+    sender_account_key: str
+    receiver_account_key: str
+
+
+@dataclass(frozen=True)
+class TradeRunEffectiveContext:
+    """Immutable local run snapshot; this never replaces saved profile state."""
+
+    run_id: str
+    generation: int
+    run_digest: str
+    coordinator_account_key: str
+    coordinator_character_name: str
+    local_account_key: str
+    local_character_name: str
+    rules: tuple[TradeRule, ...]
+    participant_bindings: tuple[TradeParticipantBinding, ...]
+    pair_specs: tuple[TradeCentralPairSpec, ...]
+    expires_at_ms: int
+    accepted_at_ms: int
+    allow_gold: bool
+    allow_xunlai: bool
 
 
 def _is_int(value: object) -> TypeGuard[int]:
@@ -488,12 +547,80 @@ def serialize_trade_participant_bindings(
     ]
 
 
+def normalize_trusted_coordinator_permissions(
+    raw_entries: object,
+) -> list[TrustedCoordinatorPermission]:
+    """Normalize already-validated local trust entries and remove duplicates."""
+
+    if raw_entries is None:
+        return []
+    if not isinstance(raw_entries, (list, tuple)):
+        raise ValueError("Merchant Rules trusted coordinator entries must be a list.")
+    normalized: list[TrustedCoordinatorPermission] = []
+    seen_digests: set[str] = set()
+    for raw_entry in raw_entries:
+        if isinstance(raw_entry, TrustedCoordinatorPermission):
+            entry: Mapping[str, object] = {
+                "account_digest": raw_entry.account_digest,
+                "allow_gold": raw_entry.allow_gold,
+                "allow_xunlai": raw_entry.allow_xunlai,
+            }
+        elif isinstance(raw_entry, Mapping):
+            entry = raw_entry
+        else:
+            raise ValueError("Merchant Rules trusted coordinator entries must be objects.")
+        digest = str(entry.get("account_digest", "") or "").strip().lower()
+        allow_gold = entry.get("allow_gold", False)
+        allow_xunlai = entry.get("allow_xunlai", False)
+        if (
+            _ACCOUNT_DIGEST_PATTERN.fullmatch(digest) is None
+            or not isinstance(allow_gold, bool)
+            or not isinstance(allow_xunlai, bool)
+        ):
+            raise ValueError("Merchant Rules trusted coordinator entry is malformed.")
+        if digest in seen_digests:
+            continue
+        seen_digests.add(digest)
+        normalized.append(
+            TrustedCoordinatorPermission(
+                account_digest=digest,
+                allow_gold=bool(allow_gold),
+                allow_xunlai=bool(allow_xunlai),
+            )
+        )
+    return normalized
+
+
+def serialize_trusted_coordinator_permissions(
+    entries: Iterable[TrustedCoordinatorPermission],
+) -> list[dict[str, object]]:
+    return [
+        {
+            "account_digest": entry.account_digest,
+            "allow_gold": bool(entry.allow_gold),
+            "allow_xunlai": bool(entry.allow_xunlai),
+        }
+        for entry in normalize_trusted_coordinator_permissions(list(entries))
+    ]
+
+
+def strip_private_trade_trust(
+    payload: Mapping[str, object],
+) -> dict[str, object]:
+    """Return a profile copy with local-only trust and run state removed."""
+
+    sanitized = dict(payload)
+    for key in TRADE_PRIVATE_TRUST_PROFILE_KEYS:
+        sanitized.pop(key, None)
+    return sanitized
+
+
 def strip_private_trade_bindings(
     payload: Mapping[str, object],
 ) -> dict[str, object]:
     """Return a profile payload copy without local account or character bindings."""
 
-    shareable = dict(payload)
+    shareable = strip_private_trade_trust(payload)
     shareable["trade_participant_bindings"] = []
     return shareable
 

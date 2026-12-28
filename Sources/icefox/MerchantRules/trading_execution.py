@@ -87,6 +87,11 @@ TRADE_EXECUTION_BLOCKED = "blocked"
 TRADE_EXECUTION_MANUAL_HOLD = "manual_hold"
 TRADE_EXECUTION_QUARANTINED = "quarantined"
 
+TRADE_TERMINAL_OUTCOME_PENDING = ""
+TRADE_TERMINAL_OUTCOME_COMPLETE = "complete"
+TRADE_TERMINAL_OUTCOME_NO_COMMIT = "no_commit"
+TRADE_TERMINAL_OUTCOME_STOPPED = "stopped"
+
 TRADE_TERMINAL_STATES: tuple[str, ...] = (
     TRADE_EXECUTION_COMPLETE,
     TRADE_EXECUTION_SKIPPED,
@@ -603,6 +608,10 @@ class TradeBatchRequest:
     prepare_remote_sender: bool = False
     completed_rule_item_totals: Mapping[int, int] = field(default_factory=dict)
     gold_already_paid: bool = False
+    central_run_digest: str = ""
+    central_run_generation: int = 0
+    central_pair_index: int = -1
+    central_pair_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -637,6 +646,7 @@ class TradeExecutionBindings:
     peer_snapshot_max_age_ms: int = TRADE_PROTOCOL_SNAPSHOT_MAX_AGE_MS
     get_remote_snapshot_result: Callable[[str], TradeRemoteSnapshotLookup] | None = None
     debug_enabled: Callable[[], bool] | None = None
+    central_run_gate: Callable[[TradeBatchRequest, str], tuple[bool, str]] | None = None
 
 
 def exact_identity_text_matches(raw_text: str, expected_name: str) -> bool:
@@ -1711,7 +1721,7 @@ def build_batch_plan_payload(request: TradeBatchRequest) -> dict[str, object]:
         int(batch.gold_amount),
         int(request.rule_gold_total),
     )
-    return {
+    payload: dict[str, object] = {
         "v": 1,
         "run_id": str(request.run_id or ""),
         "session_id": request.session_id,
@@ -1740,6 +1750,16 @@ def build_batch_plan_payload(request: TradeBatchRequest) -> dict[str, object]:
             for stack in batch.items
         ],
     }
+    if request.central_run_digest:
+        payload.update(
+            {
+                "central_run_digest": request.central_run_digest,
+                "central_run_generation": int(request.central_run_generation),
+                "central_pair_index": int(request.central_pair_index),
+                "central_pair_id": request.central_pair_id,
+            }
+        )
+    return payload
 
 
 def _serialize_item_totals(
@@ -1762,7 +1782,7 @@ def build_prepare_request_payload(
         raise TradeProtocolError("A remote prepare request must be marked as a prepare request.")
     batch = request.batch
     sender_account, sender_character, receiver_account, receiver_character = _request_role_accounts(request)
-    return {
+    payload: dict[str, object] = {
         "v": 1,
         "message_type": "prepare_request",
         "run_id": str(request.run_id or ""),
@@ -1785,6 +1805,16 @@ def build_prepare_request_payload(
         "gold_already_paid": bool(request.gold_already_paid),
         "expires_in_ms": max(1, int(request.expires_in_ms)),
     }
+    if request.central_run_digest:
+        payload.update(
+            {
+                "central_run_digest": request.central_run_digest,
+                "central_run_generation": int(request.central_run_generation),
+                "central_pair_index": int(request.central_pair_index),
+                "central_pair_id": request.central_pair_id,
+            }
+        )
+    return payload
 
 
 def _expected_batch_items(
@@ -1820,6 +1850,40 @@ def parse_rule_item_totals(
             return None
         totals[model_id] = totals.get(model_id, 0) + quantity
     return totals
+
+
+def _parse_central_request_fields(
+    payload: Mapping[str, object],
+) -> tuple[bool, str, str, int, int, str]:
+    keys = (
+        "central_run_digest",
+        "central_run_generation",
+        "central_pair_index",
+        "central_pair_id",
+    )
+    present = [key in payload for key in keys]
+    if not any(present):
+        return True, "", "", 0, -1, ""
+    if not all(present):
+        return False, "The central trading request fields are incomplete.", "", 0, -1, ""
+    digest = str(payload.get("central_run_digest", "") or "").lower()
+    generation = payload.get("central_run_generation")
+    pair_index = payload.get("central_pair_index")
+    pair_id = str(payload.get("central_pair_id", "") or "").lower()
+    if (
+        len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest)
+        or not isinstance(generation, int)
+        or isinstance(generation, bool)
+        or generation <= 0
+        or not isinstance(pair_index, int)
+        or isinstance(pair_index, bool)
+        or pair_index < 0
+        or len(pair_id) != 16
+        or any(character not in "0123456789abcdef" for character in pair_id)
+    ):
+        return False, "The central trading request fields are malformed.", "", 0, -1, ""
+    return True, "", digest, int(generation), int(pair_index), pair_id
 
 
 def parse_trade_plan_payload(
@@ -1928,6 +1992,11 @@ def parse_trade_plan_payload(
         gold_amount=gold_amount,
         gold_direction=gold_direction,
     )
+    central_valid, central_reason, central_digest, central_generation, central_pair_index, central_pair_id = (
+        _parse_central_request_fields(plan_payload)
+    )
+    if not central_valid:
+        return None, central_reason
     return (
         TradeBatchRequest(
             session_id=session_id,
@@ -1946,6 +2015,10 @@ def parse_trade_plan_payload(
             rule_gold_total=rule_gold_total,
             rule_batch_count=rule_batch_count,
             run_id=run_id,
+            central_run_digest=central_digest,
+            central_run_generation=central_generation,
+            central_pair_index=central_pair_index,
+            central_pair_id=central_pair_id,
         ),
         "",
     )
@@ -2177,6 +2250,7 @@ class TradeExecutionController:
         self.peer_window_ready_received_at_ms = -1
         self.window_peer_submitted_seen = False
         self._initialized = False
+        self.terminal_outcome = TRADE_TERMINAL_OUTCOME_PENDING
 
     @property
     def peer_character_name(self) -> str:
@@ -2232,6 +2306,21 @@ class TradeExecutionController:
             return bool(enabled())
         except Exception:
             return False
+
+    def _central_run_gate_reason(self, stage: str) -> str:
+        gate = self.bindings.central_run_gate
+        if gate is None:
+            return ""
+        try:
+            allowed, reason = gate(self.request, str(stage))
+        except Exception as exc:
+            return f"Central trading run authorization failed: {type(exc).__name__}."
+        if bool(allowed):
+            return ""
+        return self._safe_reason(
+            reason,
+            "Central trading run authorization is unavailable.",
+        )
 
     def _record_diagnostic_event(
         self,
@@ -2537,6 +2626,9 @@ class TradeExecutionController:
             return False, "Trading session expired."
         if self.action_started_at_ms > 0 and int(now_ms) - self.action_started_at_ms > TRADE_ACTION_RECEIPT_DEADLINE_MS:
             return False, "The queued trade action expired before its game-thread action cut."
+        central_reason = self._central_run_gate_reason("action")
+        if central_reason:
+            return False, central_reason
         if self.commit_started:
             ownership_reason = self._exact_commit_ownership_reason(now_ms)
             if ownership_reason:
@@ -2613,6 +2705,59 @@ class TradeExecutionController:
         return True, ""
 
     def _terminal_skip(self, state: str, reason: str) -> None:
+        if self.terminal_outcome == TRADE_TERMINAL_OUTCOME_PENDING:
+            lowered = str(reason or "").lower()
+            timeout_reason = any(
+                token in lowered
+                for token in (
+                    "expired",
+                    "in time",
+                    "timed out",
+                    "timeout",
+                    "did not return",
+                    "did not complete",
+                    "did not confirm",
+                )
+            )
+            timeout_state = self.state in (
+                TRADE_EXECUTION_WAITING_PREPARED_PLAN,
+                TRADE_EXECUTION_COORDINATOR_WAITING_CONSENT,
+                TRADE_EXECUTION_COORDINATOR_WAITING_READY,
+                TRADE_EXECUTION_RESPONDER_WAITING_CONFIRM,
+            )
+            safe_precommit_state = bool(
+                state in (TRADE_EXECUTION_SKIPPED, TRADE_EXECUTION_BLOCKED)
+                and not self.commit_started
+                and not self.local_submitted
+                and not self.accept_queued
+                and self.unresolved_marker is None
+                and not self.runtime_quarantined
+            )
+            bilateral_no_commit = bool(
+                safe_precommit_state and bool(self.request.central_run_digest) and self.bilateral_closure_confirmed
+            )
+            local_no_commit = bool(
+                safe_precommit_state
+                and not timeout_reason
+                and not timeout_state
+                and (
+                    self.state != TRADE_EXECUTION_WAIT_STORAGE_WITHDRAWAL
+                    and self.window_root_id <= 0
+                    and self.pending_request is None
+                    and (self.action_receipt is None or not self.action_receipt.invoked)
+                )
+            )
+            clean_no_commit = bilateral_no_commit or local_no_commit
+            if clean_no_commit and self.request.central_run_digest:
+                try:
+                    clean_no_commit = bool(
+                        self.bindings.read_unresolved_marker() is None and self._verified_closure_surfaces_absent()
+                    )
+                except Exception:
+                    clean_no_commit = False
+            self.terminal_outcome = (
+                TRADE_TERMINAL_OUTCOME_NO_COMMIT if clean_no_commit else TRADE_TERMINAL_OUTCOME_STOPPED
+            )
         if state in TRADE_FAILURE_STATES or self.primary_failure_reason:
             if not self._record_primary_failure(reason, stage=state):
                 safe_reason = self._safe_reason(
@@ -2623,6 +2768,49 @@ class TradeExecutionController:
                     self._record_secondary_outcome(safe_reason, stage=state)
         self._close_channel(reason)
         self._set_state(state, reason)
+
+    def _handle_precommit_response_timeout(
+        self,
+        reason: str,
+        now_ms: int,
+    ) -> None:
+        channel_usable = bool(
+            self.channel is not None
+            and not self.channel.closed_reason
+            and not self.channel.has_pending_outgoing_message
+            and int(now_ms) < int(self.channel.expires_at_ms)
+        )
+        marker_clean = False
+        if channel_usable and not self.unresolved_marker_written:
+            try:
+                marker_clean = self.bindings.read_unresolved_marker() is None
+            except Exception:
+                marker_clean = False
+        safe_to_close = bool(
+            channel_usable
+            and marker_clean
+            and not self.commit_started
+            and not self.local_submitted
+            and not self.accept_queued
+            and self.unresolved_marker is None
+            and not self.runtime_quarantined
+            and self.window_root_id <= 0
+            and self.pending_request is None
+            and self.action_receipt is None
+            and self._verified_closure_surfaces_absent()
+        )
+        if self.request.central_run_digest and safe_to_close:
+            # Use the existing authenticated stop/closure exchange. It becomes
+            # no_commit only after both sides confirm closure. Ordinary R1
+            # keeps its existing timeout classification.
+            self._handle_precommit_failure(
+                reason,
+                int(now_ms),
+                notify_peer=True,
+                allow_opened_close=False,
+            )
+            return
+        self._terminal_skip(TRADE_EXECUTION_SKIPPED, reason)
 
     def _close_channel(self, reason: str) -> None:
         if self.channel is None:
@@ -2744,6 +2932,27 @@ class TradeExecutionController:
         ):
             return "The trade batch logical participant slots do not match the role-bound pair."
         return ""
+
+    @staticmethod
+    def _central_request_fields(
+        request: TradeBatchRequest,
+    ) -> tuple[str, int, int, str]:
+        return (
+            str(request.central_run_digest or ""),
+            int(request.central_run_generation),
+            int(request.central_pair_index),
+            str(request.central_pair_id or ""),
+        )
+
+    def _central_fields_match_request(
+        self,
+        payload: Mapping[str, object],
+    ) -> bool:
+        valid, _reason, digest, generation, pair_index, pair_id = _parse_central_request_fields(payload)
+        if not valid:
+            return False
+        original = self._central_request_fields(self.request)
+        return original == (digest, generation, pair_index, pair_id)
 
     def _incoming_channel_slot_reason(self, *, bind_unbound_pair: bool) -> str:
         channel = self.channel
@@ -3105,6 +3314,10 @@ class TradeExecutionController:
                 "Trade batch has no items or gold.",
             )
             return False
+        central_reason = self._central_run_gate_reason("admission")
+        if central_reason:
+            self._terminal_skip(TRADE_EXECUTION_BLOCKED, central_reason)
+            return False
         existing_marker = self.bindings.read_unresolved_marker()
         if existing_marker is not None and not (
             self.unresolved_marker_written and self._marker_matches_identity(existing_marker)
@@ -3237,6 +3450,7 @@ class TradeExecutionController:
             and _payload_int(plan_payload, "rule_gold_total")
             == max(int(self.request.batch.gold_amount), int(self.request.rule_gold_total))
             and _payload_int(plan_payload, "rule_batch_count") == max(1, int(self.request.rule_batch_count))
+            and self._central_fields_match_request(plan_payload)
         )
 
     def _send_prepare_rejection(
@@ -3289,6 +3503,7 @@ class TradeExecutionController:
             or str(payload.get("txn_id", "")) != self.request.txn_id
             or str(payload.get("coordinator_account", "")).strip() != self.request.peer_account_key.strip()
             or str(payload.get("coordinator_character", "")).strip() != self.request.peer_character_name.strip()
+            or not self._central_fields_match_request(payload)
         ):
             self._terminal_skip(
                 TRADE_EXECUTION_BLOCKED,
@@ -3397,6 +3612,7 @@ class TradeExecutionController:
             or prepared_request.peer_character_name.strip() != self.request.peer_character_name.strip()
             or str(prepared_request.local_slot or "").strip() != str(self.request.local_slot or "").strip()
             or str(prepared_request.peer_slot or "").strip() != str(self.request.peer_slot or "").strip()
+            or self._central_request_fields(prepared_request) != self._central_request_fields(self.request)
             or bool(prepared_slots_reason)
             or bool(original_slots_reason)
         ):
@@ -3427,6 +3643,10 @@ class TradeExecutionController:
             rule_gold_total=int(prepared_request.rule_gold_total),
             rule_batch_count=max(1, int(prepared_request.rule_batch_count)),
             run_id=str(prepared_request.run_id or ""),
+            central_run_digest=str(prepared_request.central_run_digest or ""),
+            central_run_generation=int(prepared_request.central_run_generation),
+            central_pair_index=int(prepared_request.central_pair_index),
+            central_pair_id=str(prepared_request.central_pair_id or ""),
         )
         binding_now_ms = int(self.bindings.now_ms())
         if binding_now_ms >= expires_at_ms:
@@ -3487,6 +3707,45 @@ class TradeExecutionController:
         payload = message.payload
         if str(payload.get("message_type", "")) == "prepare_rejected":
             reason = _peer_cancel_reason_label(payload.get("reason_code"))
+            # Unlike a timeout, an exact authenticated pre-prepare rejection
+            # establishes a terminal response from the actual sender.
+            if self.request.central_run_digest:
+                exact_rejection = (
+                    set(payload)
+                    == {
+                        "v",
+                        "message_type",
+                        "session_id",
+                        "txn_id",
+                        "run_id",
+                        "rule_id",
+                        "reason_code",
+                        "rejector_account",
+                        "rejector_character",
+                    }
+                    and payload.get("v") == 1
+                    and payload.get("session_id") == self.request.session_id
+                    and payload.get("txn_id") == self.request.txn_id
+                    and payload.get("run_id") == self.request.run_id
+                    and payload.get("rule_id") == self.request.batch.rule_id
+                    and payload.get("rejector_account") == self.request.peer_account_key
+                    and payload.get("rejector_character") == self.request.peer_character_name
+                    and payload.get("reason_code") in TRADE_PEER_CANCEL_REASON_LABELS
+                    and not self._incoming_channel_state_reason(int(now_ms))
+                    and not self.commit_started
+                    and not self.local_submitted
+                    and not self.accept_queued
+                    and self.unresolved_marker is None
+                    and self.window_root_id <= 0
+                    and self.pending_request is None
+                    and self.action_receipt is None
+                )
+                if exact_rejection:
+                    try:
+                        if self.bindings.read_unresolved_marker() is None and self._verified_closure_surfaces_absent():
+                            self.terminal_outcome = TRADE_TERMINAL_OUTCOME_NO_COMMIT
+                    except Exception:
+                        pass
             self._terminal_skip(
                 TRADE_EXECUTION_BLOCKED,
                 reason,
@@ -3579,6 +3838,12 @@ class TradeExecutionController:
         )
         if request is None:
             self._terminal_skip(TRADE_EXECUTION_BLOCKED, parse_reason)
+            return
+        if self._central_request_fields(request) != self._central_request_fields(self.request):
+            self._terminal_skip(
+                TRADE_EXECUTION_BLOCKED,
+                "The prepared central run identity does not match this exact pair.",
+            )
             return
         self.request = request
         now_ms = int(self.bindings.now_ms())
@@ -3741,6 +4006,10 @@ class TradeExecutionController:
                 _payload_int(plan_payload, "rule_batch_count", 1),
             ),
             run_id=str(plan_payload.get("run_id", "") or ""),
+            central_run_digest=str(self.request.central_run_digest or ""),
+            central_run_generation=int(self.request.central_run_generation),
+            central_pair_index=int(self.request.central_pair_index),
+            central_pair_id=str(self.request.central_pair_id or ""),
         )
         ttl_ms = expires_at_ms - now_ms
         claimed, claim_reason = self.bindings.protocol_manager.activate_local_claim(
@@ -4942,6 +5211,7 @@ class TradeExecutionController:
         )
         self._close_channel("Trading batch completed and reconciled.")
         self.reason = ""
+        self.terminal_outcome = TRADE_TERMINAL_OUTCOME_COMPLETE
         self._set_state(TRADE_EXECUTION_COMPLETE)
 
     def storage_withdrawal_completed(self, success: bool, reason: str = "") -> None:
@@ -5786,6 +6056,21 @@ class TradeExecutionController:
             else:
                 self._hold_expired_precommit(current_ms)
             return
+        if (
+            not self.commit_started
+            and not self.cancel_reason
+            and self.state
+            not in (
+                TRADE_EXECUTION_CANCEL_WAIT,
+                TRADE_EXECUTION_CANCEL_QUEUED,
+                TRADE_EXECUTION_CANCEL_VERIFYING,
+                TRADE_EXECUTION_CANCEL_HOLD,
+            )
+        ):
+            central_reason = self._central_run_gate_reason("async")
+            if central_reason:
+                self.cancel(central_reason)
+                return
         if self.state in (
             TRADE_EXECUTION_CANCEL_WAIT,
             TRADE_EXECUTION_CANCEL_QUEUED,
@@ -5960,9 +6245,9 @@ class TradeExecutionController:
             return
         if self.state == TRADE_EXECUTION_WAITING_PREPARED_PLAN:
             if int(current_ms) > self.response_deadline_ms:
-                self._terminal_skip(
-                    TRADE_EXECUTION_SKIPPED,
+                self._handle_precommit_response_timeout(
                     "The remote sender did not return an exact prepared plan in time.",
+                    current_ms,
                 )
             return
         if self.state == TRADE_EXECUTION_COORDINATOR_PLAN_SENDING:
@@ -5991,14 +6276,14 @@ class TradeExecutionController:
         ):
             if int(current_ms) > self.response_deadline_ms:
                 if self.state == TRADE_EXECUTION_RESPONDER_WAITING_CONFIRM:
-                    self._terminal_skip(
-                        TRADE_EXECUTION_SKIPPED,
+                    self._handle_precommit_response_timeout(
                         "The coordinator did not confirm exact consent in time.",
+                        current_ms,
                     )
                 else:
-                    self._terminal_skip(
-                        TRADE_EXECUTION_SKIPPED,
+                    self._handle_precommit_response_timeout(
                         "The peer did not complete exact plan consent in time.",
+                        current_ms,
                     )
             return
         if self.state == TRADE_EXECUTION_RESPONDER_READY_SENDING:

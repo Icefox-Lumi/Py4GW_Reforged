@@ -410,6 +410,26 @@ def _row_desired_quantity(
     return min(max(0, int(row.quantity)), available_quantity)
 
 
+def _zero_quantity_note(
+    row: TradeItemRule,
+    *,
+    available_quantity: int,
+    receiver_count: int,
+    completed_quantity: int,
+) -> str:
+    model_id = int(row.model_id)
+    if row.mode == TRADE_MODE_SEND_QUANTITY:
+        remaining = max(0, int(row.quantity) - max(0, int(completed_quantity)))
+        if remaining <= 0:
+            return f"Model {model_id} Send Quantity is fulfilled for this run."
+    if row.mode == TRADE_MODE_RESTOCK_TARGET:
+        if max(0, int(receiver_count)) >= max(0, int(row.quantity)):
+            return f"Model {model_id} receiver target is met for this run."
+    if row.mode == TRADE_MODE_KEEP_QUANTITY and available_quantity <= 0:
+        return f"Model {model_id} is retained by its keep or protection floor."
+    return f"No eligible unprotected stock remains for model {model_id}."
+
+
 def _select_candidates(
     states: Sequence[_MutableLot],
     desired_quantity: int,
@@ -941,12 +961,17 @@ def plan_trades(context: TradePlanningContext) -> TradePlan:
             if row.model_id in incoming_models.get(sender_slot, set()):
                 row_block_reasons.append("This row would forward an item received in the same run.")
             if selected_quantity <= 0:
-                if row.mode == TRADE_MODE_RESTOCK_TARGET:
-                    row_notes.append(
-                        f"Model {row.model_id} already meets its receiver target or has no eligible stock."
+                row_notes.append(
+                    _zero_quantity_note(
+                        row,
+                        available_quantity=available_total,
+                        receiver_count=receiver_count,
+                        completed_quantity=max(
+                            0,
+                            int(completed_items.get(row.model_id, 0)),
+                        ),
                     )
-                else:
-                    row_notes.append(f"No eligible unprotected stock remains for model {row.model_id}.")
+                )
                 continue
             storage_lots = {
                 state.lot.lot_key for state, _quantity in candidates if state.lot.location != TRADE_LOCATION_INVENTORY

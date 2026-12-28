@@ -19,6 +19,23 @@ import zlib
 
 from Sources.icefox.MerchantRules.trading_rules import TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
 from Sources.icefox.MerchantRules.trading_rules import TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER
+from Sources.icefox.MerchantRules.trading_rules import TRADE_CENTRAL_CONTROL_TTL_MS
+from Sources.icefox.MerchantRules.trading_rules import TRADE_CENTRAL_MAX_PAIR_ATTEMPTS
+from Sources.icefox.MerchantRules.trading_rules import TRADE_CENTRAL_MAX_SEQUENCE
+from Sources.icefox.MerchantRules.trading_rules import TRADE_CENTRAL_RUN_MAX_TTL_MS
+from Sources.icefox.MerchantRules.trading_rules import TRADE_LOCAL_ACCOUNT_SLOT
+from Sources.icefox.MerchantRules.trading_rules import TradeCentralPairSpec
+from Sources.icefox.MerchantRules.trading_rules import TradeParticipantBinding
+from Sources.icefox.MerchantRules.trading_rules import TradeRule
+from Sources.icefox.MerchantRules.trading_rules import detect_trade_cycle_blockers
+from Sources.icefox.MerchantRules.trading_rules import expand_trade_rules
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_gold_direction
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_participant_bindings
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_rules
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_slot
+from Sources.icefox.MerchantRules.trading_rules import serialize_trade_participant_bindings
+from Sources.icefox.MerchantRules.trading_rules import serialize_trade_rules
+from Sources.icefox.MerchantRules.trading_rules import trade_binding_map
 
 TRADE_PROTOCOL_OPCODE = 20
 TRADE_PROTOCOL_MARKER = "MRT1"
@@ -38,6 +55,7 @@ TRADE_PROTOCOL_KIND_CONSENT = "C"
 TRADE_PROTOCOL_KIND_RECEIPT = "R"
 TRADE_PROTOCOL_KIND_CANCEL = "X"
 TRADE_PROTOCOL_KIND_ACK = "K"
+TRADE_PROTOCOL_KIND_RUN = "N"
 
 TRADE_PROTOCOL_DATA_KINDS: tuple[str, ...] = (
     TRADE_PROTOCOL_KIND_HELLO,
@@ -45,6 +63,7 @@ TRADE_PROTOCOL_DATA_KINDS: tuple[str, ...] = (
     TRADE_PROTOCOL_KIND_CONSENT,
     TRADE_PROTOCOL_KIND_RECEIPT,
     TRADE_PROTOCOL_KIND_CANCEL,
+    TRADE_PROTOCOL_KIND_RUN,
 )
 TRADE_PROTOCOL_KINDS: tuple[str, ...] = (
     *TRADE_PROTOCOL_DATA_KINDS,
@@ -56,6 +75,31 @@ _HEX_8 = re.compile(r"^[0-9a-f]{8}$")
 _HEX_24 = re.compile(r"^[0-9a-f]{24}$")
 _HEX_64 = re.compile(r"^[0-9a-f]{64}$")
 _ENCODED_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+_CENTRAL_REASON_PATTERN = re.compile(r"^[a-z0-9_]{0,40}$")
+_CENTRAL_TERMINAL_STATE_PATTERN = re.compile(r"^[a-z0-9_]{1,40}$")
+
+TRADE_CENTRAL_MESSAGE_RUN_OFFER = "central_run_offer"
+TRADE_CENTRAL_MESSAGE_RUN_ADMISSION = "central_run_admission"
+TRADE_CENTRAL_MESSAGE_PAIR_START = "central_pair_start"
+TRADE_CENTRAL_MESSAGE_PAIR_READY = "central_pair_ready"
+TRADE_CENTRAL_MESSAGE_PAIR_GO = "central_pair_go"
+TRADE_CENTRAL_MESSAGE_PAIR_CANCEL = "central_pair_cancel"
+TRADE_CENTRAL_MESSAGE_PAIR_RESULT = "central_pair_result"
+TRADE_CENTRAL_MESSAGE_RUN_FINISH = "central_run_finish"
+TRADE_CENTRAL_MESSAGE_RUN_STOP = "central_run_stop"
+TRADE_CENTRAL_MESSAGE_TYPES: frozenset[str] = frozenset(
+    (
+        TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+        TRADE_CENTRAL_MESSAGE_RUN_ADMISSION,
+        TRADE_CENTRAL_MESSAGE_PAIR_START,
+        TRADE_CENTRAL_MESSAGE_PAIR_READY,
+        TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        TRADE_CENTRAL_MESSAGE_PAIR_CANCEL,
+        TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        TRADE_CENTRAL_MESSAGE_RUN_FINISH,
+        TRADE_CENTRAL_MESSAGE_RUN_STOP,
+    )
+)
 
 
 class TradeProtocolError(ValueError):
@@ -111,6 +155,17 @@ class LocalParticipantClaim:
     session_id: str
     claimed_at_ms: int
     expires_at_ms: int
+
+
+@dataclass(frozen=True)
+class LocalRunClaim:
+    run_id: str
+    run_digest: str
+    generation: int
+    coordinator_account_key: str
+    claimed_at_ms: int
+    expires_at_ms: int
+    manifest: "CentralRunManifest | None" = None
 
 
 class LocalClaimRegistry:
@@ -531,6 +586,7 @@ class TradeProtocolChannel:
         expires_at_ms: int,
         fragment_ack_timeout_ms: int = TRADE_PROTOCOL_FRAGMENT_ACK_TIMEOUT_MS,
         nonce_factory: Callable[[int], str] | None = None,
+        central_pair_authorized: bool = False,
     ) -> None:
         if not _HEX_8_16.fullmatch(str(session_id)):
             raise TradeProtocolError("Trading session ID must be exact lowercase hex.")
@@ -548,6 +604,7 @@ class TradeProtocolChannel:
             raise TradeProtocolError("Trading channel local and peer accounts must differ.")
         self.created_at_ms = int(created_at_ms)
         self.expires_at_ms = int(expires_at_ms)
+        self.central_pair_authorized = bool(central_pair_authorized)
         self.fragment_ack_timeout_ms = max(1, int(fragment_ack_timeout_ms))
         self._nonce_factory = nonce_factory
         self._nonce_counter = 0
@@ -931,9 +988,200 @@ class TradeProtocolManager:
         if not self.local_account_key or not self.local_owner_id:
             raise TradeProtocolError("Trading protocol manager requires exact local identity.")
         self.claims = LocalClaimRegistry()
+        self._run_claim: LocalRunClaim | None = None
+        self._finished_runs: dict[str, tuple[str, int, str]] = {}
         self._channels: dict[tuple[str, str, str], TradeProtocolChannel] = {}
         self._events: list[TradeProtocolEvent] = []
         self._expired_claim_releases: set[tuple[str, str, str]] = set()
+
+    def _retain_finished_run(
+        self,
+        run_id: str,
+        run_digest: str,
+        generation: int,
+        status: str,
+    ) -> None:
+        key = str(run_id or "").strip()
+        if not key:
+            return
+        self._finished_runs[key] = (
+            str(run_digest or ""),
+            int(generation),
+            str(status or ""),
+        )
+
+    def get_finished_run(
+        self,
+        run_id: str,
+    ) -> tuple[str, int, str] | None:
+        return self._finished_runs.get(str(run_id or "").strip())
+
+    def get_run_claim(self, now_ms: int) -> LocalRunClaim | None:
+        claim = self._run_claim
+        if claim is None:
+            return None
+        if int(now_ms) >= int(claim.expires_at_ms):
+            self._run_claim = None
+            self._retain_finished_run(
+                claim.run_id,
+                claim.run_digest,
+                claim.generation,
+                "expired",
+            )
+            return None
+        return claim
+
+    def claim_run(
+        self,
+        *,
+        run_id: str,
+        run_digest: str,
+        generation: int,
+        coordinator_account_key: str,
+        now_ms: int,
+        expires_at_ms: int,
+        manifest: "CentralRunManifest | None" = None,
+    ) -> tuple[bool, str]:
+        normalized_run_id = str(run_id or "").strip()
+        normalized_digest = str(run_digest or "").strip().lower()
+        coordinator = str(coordinator_account_key or "").strip().lower()
+        safe_generation = int(generation)
+        if (
+            not normalized_run_id
+            or not _HEX_64.fullmatch(normalized_digest)
+            or safe_generation <= 0
+            or not coordinator
+            or int(expires_at_ms) <= int(now_ms)
+        ):
+            return False, "run_expired"
+        finished = self._finished_runs.get(normalized_run_id)
+        if finished is not None:
+            status = finished[2]
+            if status == "completed":
+                return False, "run_completed"
+            return False, "run_expired"
+        active = self.get_run_claim(now_ms)
+        if active is not None:
+            if (
+                active.run_id == normalized_run_id
+                and active.run_digest == normalized_digest
+                and int(active.generation) == safe_generation
+                and active.coordinator_account_key == coordinator
+            ):
+                if active.manifest is None and manifest is not None:
+                    self._run_claim = LocalRunClaim(
+                        run_id=active.run_id,
+                        run_digest=active.run_digest,
+                        generation=active.generation,
+                        coordinator_account_key=active.coordinator_account_key,
+                        claimed_at_ms=active.claimed_at_ms,
+                        expires_at_ms=active.expires_at_ms,
+                        manifest=manifest,
+                    )
+                return True, ""
+            return False, "claim_conflict"
+        if self.claims.is_claimed(self.local_account_key, now_ms):
+            return False, "claim_conflict"
+        self._run_claim = LocalRunClaim(
+            run_id=normalized_run_id,
+            run_digest=normalized_digest,
+            generation=safe_generation,
+            coordinator_account_key=coordinator,
+            claimed_at_ms=int(now_ms),
+            expires_at_ms=int(expires_at_ms),
+            manifest=manifest,
+        )
+        return True, ""
+
+    def release_run_claim(
+        self,
+        *,
+        run_id: str,
+        run_digest: str,
+        generation: int,
+        status: str,
+    ) -> bool:
+        claim = self._run_claim
+        if claim is None:
+            return False
+        if (
+            claim.run_id != str(run_id or "").strip()
+            or claim.run_digest != str(run_digest or "").strip().lower()
+            or int(claim.generation) != int(generation)
+        ):
+            return False
+        self._run_claim = None
+        self._retain_finished_run(
+            claim.run_id,
+            claim.run_digest,
+            claim.generation,
+            status,
+        )
+        return True
+
+    def _central_pair_authorization_reason(
+        self,
+        run_claim: LocalRunClaim | None,
+        peer_account_key: str,
+        session_id: str,
+        txn_id: str,
+    ) -> str:
+        if run_claim is None:
+            return "No active central run authorizes this trading pair."
+        manifest = run_claim.manifest
+        if (
+            manifest is None
+            or manifest.run_id != run_claim.run_id
+            or manifest.run_digest != run_claim.run_digest
+            or int(manifest.generation) != int(run_claim.generation)
+        ):
+            return "The active central run does not authorize this trading pair."
+        peer = str(peer_account_key or "").strip().lower()
+        session = str(session_id or "").strip()
+        txn = str(txn_id or "").strip()
+        local_account = self.local_account_key
+        for spec in manifest.pair_specs:
+            for attempt in range(1, TRADE_CENTRAL_MAX_PAIR_ATTEMPTS + 1):
+                pair_session, pair_txn = central_pair_transaction_ids(
+                    manifest.run_digest,
+                    manifest.generation,
+                    spec.pair_index,
+                    attempt,
+                )
+                if pair_session != session or pair_txn != txn:
+                    continue
+                if local_account == spec.sender_account_key and peer == spec.receiver_account_key:
+                    return ""
+                if local_account == spec.receiver_account_key and peer == spec.sender_account_key:
+                    return ""
+                return "The central pair session belongs to different endpoints."
+        return "The trading pair is not authorized by the active central run."
+
+    def _central_session_claim_authorized(
+        self,
+        run_claim: LocalRunClaim | None,
+        session_id: str,
+    ) -> bool:
+        manifest = run_claim.manifest if run_claim is not None else None
+        if manifest is None:
+            return False
+        local_account = self.local_account_key
+        for spec in manifest.pair_specs:
+            if local_account not in (
+                spec.sender_account_key,
+                spec.receiver_account_key,
+            ):
+                continue
+            for attempt in range(1, TRADE_CENTRAL_MAX_PAIR_ATTEMPTS + 1):
+                pair_session, _pair_txn = central_pair_transaction_ids(
+                    manifest.run_digest,
+                    manifest.generation,
+                    spec.pair_index,
+                    attempt,
+                )
+                if pair_session == str(session_id or "").strip():
+                    return True
+        return False
 
     @staticmethod
     def _channel_key(
@@ -961,6 +1209,18 @@ class TradeProtocolManager:
     ) -> TradeProtocolChannel:
         peer_account = str(peer_account_key or "").strip().lower()
         key = self._channel_key(peer_account, session_id, txn_id)
+        active_run = self.get_run_claim(now_ms)
+        central_pair_authorized = False
+        if claim_local and active_run is not None:
+            authorization_reason = self._central_pair_authorization_reason(
+                active_run,
+                peer_account,
+                session_id,
+                txn_id,
+            )
+            if authorization_reason:
+                raise TradeProtocolError(authorization_reason)
+            central_pair_authorized = True
         existing = self._channels.get(key)
         if existing is not None and not existing.is_expired(now_ms) and not existing.closed_reason:
             raise TradeProtocolError("Trading channel is already active.")
@@ -985,6 +1245,7 @@ class TradeProtocolManager:
             peer_slot=peer_slot,
             created_at_ms=now_ms,
             expires_at_ms=expires_at_ms,
+            central_pair_authorized=central_pair_authorized,
         )
         self._channels[key] = channel
         return channel
@@ -1014,6 +1275,14 @@ class TradeProtocolManager:
         now_ms: int,
         ttl_ms: int,
     ) -> tuple[bool, str]:
+        active_run = self.get_run_claim(now_ms)
+        if active_run is not None and not any(
+            channel.local_account_key == self.local_account_key
+            and channel.session_id == session_id
+            and bool(channel.central_pair_authorized)
+            for channel in self._channels.values()
+        ):
+            return False, "A central trading run does not authorize this local session."
         return self.claims.claim(
             self.local_account_key,
             self.local_owner_id,
@@ -1036,6 +1305,7 @@ class TradeProtocolManager:
         receiver_account_key: str,
         envelope: TradeProtocolEnvelope,
         now_ms: int,
+        central_run_context_active: bool = False,
     ) -> TradeProtocolRouteResult:
         sender = str(sender_account_key or "").strip().lower()
         receiver = str(receiver_account_key or "").strip().lower()
@@ -1046,12 +1316,54 @@ class TradeProtocolManager:
         key = self._channel_key(sender, envelope.session_id, envelope.txn_id)
         channel = self._channels.get(key)
         if channel is None:
+            active_run = self.get_run_claim(now_ms)
+            central_pair_authorized = bool(
+                active_run is not None
+                and not self._central_pair_authorization_reason(
+                    active_run,
+                    sender,
+                    envelope.session_id,
+                    envelope.txn_id,
+                )
+            )
             if envelope.kind not in (
                 TRADE_PROTOCOL_KIND_HELLO,
                 TRADE_PROTOCOL_KIND_PLAN,
+                TRADE_PROTOCOL_KIND_RUN,
             ):
                 return TradeProtocolRouteResult(False, "No matching trading session is active.")
-            if self.claims.is_claimed(self.local_account_key, now_ms):
+            if envelope.kind == TRADE_PROTOCOL_KIND_RUN:
+                local_claim = self.claims.get_claim(
+                    self.local_account_key,
+                    now_ms,
+                )
+                if local_claim is not None and not (
+                    active_run is not None
+                    and local_claim.owner_id == self.local_owner_id
+                    and self._central_session_claim_authorized(
+                        active_run,
+                        local_claim.session_id,
+                    )
+                ):
+                    return TradeProtocolRouteResult(
+                        False,
+                        "Local participant is already claimed by another trading session.",
+                    )
+            elif active_run is not None:
+                if not central_pair_authorized:
+                    return TradeProtocolRouteResult(
+                        False,
+                        "A central trading run is active for this account.",
+                    )
+            elif central_run_context_active:
+                return TradeProtocolRouteResult(
+                    False,
+                    "A central trading endpoint or coordinator context is still active.",
+                )
+            elif self.claims.is_claimed(
+                self.local_account_key,
+                now_ms,
+            ):
                 return TradeProtocolRouteResult(
                     False,
                     "Local participant is already claimed by another trading session.",
@@ -1065,6 +1377,7 @@ class TradeProtocolManager:
                 peer_slot="",
                 created_at_ms=now_ms,
                 expires_at_ms=int(now_ms) + TRADE_PROTOCOL_MAX_ASSEMBLY_MS,
+                central_pair_authorized=central_pair_authorized,
             )
             self._channels[key] = channel
         result = channel.receive_envelope(envelope, now_ms)
@@ -1478,6 +1791,1856 @@ def reconcile_bilateral_receipts(
     if receiver_gold_delta != expected_receiver_gold_delta:
         return TradeBilateralReconciliation(False, "Receiver gold delta does not match.")
     return TradeBilateralReconciliation(True, "")
+
+
+def _central_account_text(value: object, *, label: str) -> str:
+    text = str(value or "").strip()
+    if not text or len(text) > 254 or any(ord(character) < 32 for character in text):
+        raise TradeProtocolError(f"{label} is malformed.")
+    return text
+
+
+def _central_account_key(value: object, *, label: str) -> str:
+    return _central_account_text(value, label=label).lower()
+
+
+def _central_hex_value(
+    value: object,
+    *,
+    minimum: int,
+    maximum: int,
+    label: str,
+) -> str:
+    text = str(value or "").strip().lower()
+    if len(text) < minimum or len(text) > maximum or any(character not in "0123456789abcdef" for character in text):
+        raise TradeProtocolError(f"{label} is malformed.")
+    return text
+
+
+def _central_reason_code(value: object) -> str:
+    text = str(value or "").strip().lower()
+    if _CENTRAL_REASON_PATTERN.fullmatch(text) is None:
+        raise TradeProtocolError("Central run reason code is malformed.")
+    return text
+
+
+def _central_exact_int(
+    payload: Mapping[str, object],
+    key: str,
+    *,
+    minimum: int,
+    maximum: int | None = None,
+) -> int:
+    value = payload.get(key)
+    if (
+        not isinstance(value, int)
+        or isinstance(value, bool)
+        or value < minimum
+        or (maximum is not None and value > maximum)
+    ):
+        raise TradeProtocolError(f"Central run {key} is malformed.")
+    return int(value)
+
+
+def _central_exact_bool(
+    payload: Mapping[str, object],
+    key: str,
+) -> bool:
+    value = payload.get(key)
+    if not isinstance(value, bool):
+        raise TradeProtocolError(f"Central run {key} is malformed.")
+    return bool(value)
+
+
+@dataclass(frozen=True)
+class CentralRunManifest:
+    run_id: str
+    generation: int
+    run_digest: str
+    coordinator_account_key: str
+    coordinator_character_name: str
+    rules: tuple[TradeRule, ...]
+    participant_bindings: tuple[TradeParticipantBinding, ...]
+    pair_specs: tuple[TradeCentralPairSpec, ...]
+
+    def participants(self) -> tuple[str, ...]:
+        accounts: list[str] = []
+        for pair in self.pair_specs:
+            for account in (
+                pair.sender_account_key,
+                pair.receiver_account_key,
+            ):
+                if account not in accounts:
+                    accounts.append(account)
+        return tuple(accounts)
+
+
+@dataclass(frozen=True)
+class CentralPairDescriptor:
+    pair_index: int
+    pair_id: str
+    rule_id: str
+    sender_slot: str
+    receiver_slot: str
+    sender_account_key: str
+    receiver_account_key: str
+    sender_character_name: str
+    receiver_character_name: str
+    attempt: int
+    pair_session_id: str
+    pair_txn_id: str
+
+
+@dataclass(frozen=True)
+class CentralRunAdmissionResponse:
+    participant_account_key: str
+    participant_character_name: str
+    admitted: bool
+    reason_code: str
+    allow_gold: bool
+    allow_xunlai: bool
+    sequence: int
+
+
+@dataclass(frozen=True)
+class CentralPairReadyResponse:
+    participant_account_key: str
+    participant_character_name: str
+    pair_index: int
+    pair_id: str
+    rule_id: str
+    sender_slot: str
+    receiver_slot: str
+    sender_account_key: str
+    receiver_account_key: str
+    attempt: int
+    pair_session_id: str
+    pair_txn_id: str
+    ready: bool
+    needs_action: bool
+    reason_code: str
+    sequence: int
+
+
+@dataclass(frozen=True)
+class CentralPairProof:
+    participant_account_key: str
+    participant_character_name: str
+    pair_index: int
+    pair_id: str
+    rule_id: str
+    sender_slot: str
+    receiver_slot: str
+    sender_account_key: str
+    receiver_account_key: str
+    attempt: int
+    pair_session_id: str
+    pair_txn_id: str
+    role: str
+    plan_digest: str
+    outcome: str
+    terminal_state: str
+    reason_code: str
+    item_totals: tuple[tuple[int, int], ...]
+    gold_amount: int
+    gold_direction: str
+    needs_replan: bool
+    bilateral_verified: bool
+    closure_verified: bool
+    sequence: int
+
+
+class CentralSequenceGuard:
+    """Accept one strict ordered sequence and idempotent exact repeats."""
+
+    def __init__(self) -> None:
+        self._next_sequence = 1
+        self._seen: dict[int, str] = {}
+
+    def accept(
+        self,
+        sequence: int,
+        fingerprint: str,
+    ) -> tuple[bool, bool, str]:
+        if (
+            not isinstance(sequence, int)
+            or isinstance(sequence, bool)
+            or sequence <= 0
+            or sequence > TRADE_CENTRAL_MAX_SEQUENCE
+        ):
+            return False, False, "Central control sequence is malformed."
+        safe_fingerprint = str(fingerprint or "")
+        existing = self._seen.get(int(sequence))
+        if existing is not None:
+            if existing == safe_fingerprint:
+                return True, True, ""
+            return False, False, "Central control sequence fingerprint changed."
+        if int(sequence) != self._next_sequence:
+            return False, False, "Central control sequence is stale or out of order."
+        self._seen[int(sequence)] = safe_fingerprint
+        self._next_sequence += 1
+        return True, False, ""
+
+
+def central_item_totals_tuple(
+    item_totals: object,
+) -> tuple[tuple[int, int], ...]:
+    normalized: dict[int, int] = {}
+    if isinstance(item_totals, Mapping):
+        for raw_model, raw_quantity in item_totals.items():
+            model_id = int(raw_model)
+            quantity = int(raw_quantity)
+            if model_id <= 0 or quantity <= 0:
+                continue
+            normalized[model_id] = normalized.get(model_id, 0) + quantity
+    elif isinstance(item_totals, list):
+        for entry in item_totals:
+            if not isinstance(entry, Mapping):
+                raise TradeProtocolError("Central item totals are malformed.")
+            model_id = entry.get("model_id")
+            quantity = entry.get("quantity")
+            if (
+                not isinstance(model_id, int)
+                or isinstance(model_id, bool)
+                or model_id <= 0
+                or not isinstance(quantity, int)
+                or isinstance(quantity, bool)
+                or quantity <= 0
+            ):
+                raise TradeProtocolError("Central item totals are malformed.")
+            normalized[int(model_id)] = normalized.get(int(model_id), 0) + int(quantity)
+    else:
+        raise TradeProtocolError("Central item totals are malformed.")
+    return tuple(sorted(normalized.items()))
+
+
+def _central_item_totals_payload(
+    item_totals: tuple[tuple[int, int], ...],
+) -> list[dict[str, int]]:
+    return [{"model_id": int(model_id), "quantity": int(quantity)} for model_id, quantity in item_totals]
+
+
+class CentralRunLedger:
+    """Stable in-memory run/rule/pair/model ledger with replay idempotency."""
+
+    def __init__(self) -> None:
+        self._completed_batches: dict[
+            tuple[str, str, str],
+            tuple[tuple[tuple[int, int], ...], int, str],
+        ] = {}
+        self._item_totals: dict[tuple[str, str, str, int], int] = {}
+        self._gold_totals: dict[tuple[str, str, str], tuple[int, str]] = {}
+        self._pair_results: dict[
+            tuple[str, int, int, str],
+            tuple[str, str, str, str, str],
+        ] = {}
+        self._terminal_pairs: dict[tuple[str, str, str], str] = {}
+
+    def record_completed_batch(
+        self,
+        *,
+        run_id: str,
+        rule_id: str,
+        pair_id: str,
+        pair_session_id: str,
+        pair_txn_id: str,
+        item_totals: Mapping[int, int] | list[dict[str, int]],
+        gold_amount: int,
+        gold_direction: str,
+    ) -> tuple[bool, bool, str]:
+        normalized_items = central_item_totals_tuple(item_totals)
+        safe_gold = int(gold_amount)
+        safe_direction = normalize_trade_gold_direction(gold_direction)
+        if safe_gold < 0:
+            return False, False, "Central completed gold amount is invalid."
+        session_key = (
+            str(run_id or "").strip(),
+            str(pair_session_id or "").strip(),
+            str(pair_txn_id or "").strip(),
+        )
+        if not all(session_key) or (not normalized_items and safe_gold <= 0):
+            return False, False, "Central completed batch identity is incomplete."
+        existing_batch = self._completed_batches.get(session_key)
+        if existing_batch is not None:
+            if existing_batch == (
+                normalized_items,
+                safe_gold,
+                safe_direction,
+            ):
+                return True, True, ""
+            return False, False, "Central completed batch replay changed."
+        gold_key = (
+            session_key[0],
+            str(rule_id or "").strip(),
+            str(pair_id or "").strip(),
+        )
+        if not gold_key[1] or not gold_key[2]:
+            return False, False, "Central completed rule identity is incomplete."
+        existing_gold = self._gold_totals.get(gold_key)
+        if safe_gold > 0 and existing_gold is not None:
+            if existing_gold != (safe_gold, safe_direction):
+                return False, False, "Central completed gold replay changed."
+            safe_gold = 0
+        self._completed_batches[session_key] = (
+            normalized_items,
+            int(gold_amount),
+            safe_direction,
+        )
+        for model_id, quantity in normalized_items:
+            item_key = (
+                session_key[0],
+                gold_key[1],
+                gold_key[2],
+                int(model_id),
+            )
+            self._item_totals[item_key] = self._item_totals.get(item_key, 0) + int(quantity)
+        if safe_gold > 0:
+            self._gold_totals[gold_key] = (safe_gold, safe_direction)
+        return True, False, ""
+
+    def record_pair_result(
+        self,
+        *,
+        run_id: str,
+        pair_index: int,
+        attempt: int,
+        role: str,
+        outcome: str,
+        reason_code: str,
+        pair_session_id: str,
+        pair_txn_id: str,
+        plan_digest: str,
+    ) -> tuple[bool, bool, str]:
+        key = (
+            str(run_id or "").strip(),
+            int(pair_index),
+            int(attempt),
+            str(role or "").strip(),
+        )
+        value = (
+            str(outcome or ""),
+            str(reason_code or ""),
+            str(pair_session_id or ""),
+            str(pair_txn_id or ""),
+            str(plan_digest or ""),
+        )
+        existing = self._pair_results.get(key)
+        if existing is not None:
+            if existing == value:
+                return True, True, ""
+            return False, False, "Central pair result replay changed."
+        self._pair_results[key] = value
+        if outcome in ("complete", "no_commit"):
+            self._terminal_pairs[
+                (
+                    key[0],
+                    str(pair_session_id or ""),
+                    str(pair_txn_id or ""),
+                )
+            ] = str(outcome)
+        return True, False, ""
+
+    def pair_transaction_recorded(
+        self,
+        run_id: str,
+        pair_session_id: str,
+        pair_txn_id: str,
+    ) -> bool:
+        return (
+            str(run_id or "").strip(),
+            str(pair_session_id or "").strip(),
+            str(pair_txn_id or "").strip(),
+        ) in self._terminal_pairs
+
+    def completed_item_totals(
+        self,
+        run_id: str,
+        rule_id: str,
+        pair_id: str,
+    ) -> dict[int, int]:
+        totals: dict[int, int] = {}
+        normalized_run = str(run_id or "").strip()
+        normalized_rule = str(rule_id or "").strip()
+        normalized_pair = str(pair_id or "").strip()
+        for (entry_run, entry_rule, entry_pair, model_id), quantity in self._item_totals.items():
+            if (
+                entry_run == normalized_run
+                and entry_rule == normalized_rule
+                and entry_pair == normalized_pair
+                and quantity > 0
+            ):
+                totals[int(model_id)] = totals.get(int(model_id), 0) + int(quantity)
+        return totals
+
+    def completed_rule_totals(
+        self,
+        run_id: str,
+    ) -> dict[str, dict[int, int]]:
+        totals: dict[str, dict[int, int]] = {}
+        normalized_run = str(run_id or "").strip()
+        for (entry_run, rule_id, _pair_id, model_id), quantity in self._item_totals.items():
+            if entry_run != normalized_run or quantity <= 0:
+                continue
+            rule_totals = totals.setdefault(rule_id, {})
+            rule_totals[int(model_id)] = rule_totals.get(int(model_id), 0) + int(quantity)
+        return totals
+
+    def gold_paid(
+        self,
+        run_id: str,
+        rule_id: str,
+        pair_id: str,
+    ) -> tuple[int, str]:
+        return self._gold_totals.get(
+            (
+                str(run_id or "").strip(),
+                str(rule_id or "").strip(),
+                str(pair_id or "").strip(),
+            ),
+            (0, ""),
+        )
+
+    def paid_gold_rule_ids(self, run_id: str) -> frozenset[str]:
+        normalized_run = str(run_id or "").strip()
+        return frozenset(
+            rule_id
+            for (entry_run, rule_id, _pair_id), (amount, _direction) in self._gold_totals.items()
+            if entry_run == normalized_run and amount > 0
+        )
+
+
+@dataclass
+class CentralRunEndpointContext:
+    manifest: CentralRunManifest
+    local_account_key: str
+    local_character_name: str
+    coordinator_account_key: str
+    coordinator_character_name: str
+    accepted_at_ms: int
+    expires_at_ms: int
+    allow_gold: bool
+    allow_xunlai: bool
+    pairs: tuple[TradeCentralPairSpec, ...]
+    inbound_sequence: CentralSequenceGuard = field(default_factory=CentralSequenceGuard)
+    response_sequences: dict[str, int] = field(default_factory=dict)
+    admission_payload: dict[str, object] | None = None
+    pair_responses: dict[tuple[str, int, int], dict[str, object]] = field(default_factory=dict)
+    pair_result_payloads: dict[tuple[str, str, int], dict[str, object]] = field(default_factory=dict)
+    stopped: bool = False
+    stop_reason_code: str = ""
+    owns_inventory_pause: bool = False
+    boundary_outcome: str = ""
+    boundary_reason_code: str = ""
+    boundary_released: bool = False
+
+
+@dataclass
+class CentralRunCoordinatorState:
+    manifest: CentralRunManifest
+    local_account_key: str
+    expires_at_ms: int
+    admitted: dict[str, CentralRunAdmissionResponse] = field(default_factory=dict)
+    outbound_sequences: dict[str, int] = field(default_factory=dict)
+    inbound_sequence: dict[str, CentralSequenceGuard] = field(default_factory=dict)
+    phase: str = "waiting_admissions"
+    pair_index: int = 0
+    pair_attempts: dict[int, int] = field(default_factory=dict)
+    pair_ready: dict[str, CentralPairReadyResponse] = field(default_factory=dict)
+    pair_results: dict[str, CentralPairProof] = field(default_factory=dict)
+    pair_records: dict[
+        tuple[int, int],
+        dict[str, object],
+    ] = field(default_factory=dict)
+    finished_pairs: dict[int, str] = field(default_factory=dict)
+    current_attempt: int = 0
+    current_pair_session_id: str = ""
+    current_pair_txn_id: str = ""
+    pair_go_sent: bool = False
+    deadline_ms: int = 0
+    next_action_at_ms: int = 0
+    phase_deadline_ms: int = 0
+    boundary_deadline_ms: int = 0
+    replan_same_pair: bool = False
+    terminal: bool = False
+    terminal_outcome: str = ""
+    terminal_reason_code: str = ""
+    completed_count: int = 0
+    skipped_count: int = 0
+    participant_denials: dict[str, str] = field(default_factory=dict)
+    outbound_payloads: dict[str, dict[str, object]] = field(default_factory=dict)
+    control_sent_at_ms: dict[str, int] = field(default_factory=dict)
+    boundary_payloads: dict[str, dict[str, object]] = field(default_factory=dict)
+    ledger: CentralRunLedger = field(default_factory=CentralRunLedger)
+
+
+@dataclass
+class CentralPairAssignment:
+    descriptor: CentralPairDescriptor
+    rule: TradeRule
+    local_role: str
+    controller_started: bool = False
+    reported_result: bool = False
+
+
+def _central_pair_id(rule_id: str, sender_slot: str, receiver_slot: str) -> str:
+    value = f"{rule_id}|{sender_slot}|{receiver_slot}"
+    return sha256(value.encode("utf-8")).hexdigest()[:16]
+
+
+def central_pair_transaction_ids(
+    run_digest: str,
+    generation: int,
+    pair_index: int,
+    attempt: int,
+) -> tuple[str, str]:
+    root = f"{str(run_digest).lower()}|{int(generation)}|" f"{int(pair_index)}|{int(attempt)}"
+    session_id = sha256(f"session|{root}".encode("utf-8")).hexdigest()[:12]
+    txn_id = sha256(f"txn|{root}".encode("utf-8")).hexdigest()[:12]
+    return session_id, txn_id
+
+
+def central_control_identifiers(
+    *,
+    run_digest: str,
+    generation: int,
+    message_type: str,
+    sender_account_key: str,
+    receiver_account_key: str,
+    sequence: int,
+) -> tuple[str, str]:
+    root = (
+        f"{str(run_digest).lower()}|{int(generation)}|"
+        f"{str(message_type)}|{str(sender_account_key).strip().lower()}|"
+        f"{str(receiver_account_key).strip().lower()}|{int(sequence)}"
+    )
+    session_id = sha256(f"control-session|{root}".encode("utf-8")).hexdigest()[:12]
+    txn_id = sha256(f"control-txn|{root}".encode("utf-8")).hexdigest()[:12]
+    return session_id, txn_id
+
+
+def _central_pair_specs(
+    rules: list[TradeRule],
+    bindings: list[TradeParticipantBinding],
+) -> tuple[TradeCentralPairSpec, ...]:
+    expanded = expand_trade_rules(rules)
+    blockers = detect_trade_cycle_blockers(expanded)
+    binding_map = trade_binding_map(bindings)
+    specs: list[TradeCentralPairSpec] = []
+    for index, rule in enumerate(expanded):
+        if not rule.enabled or not rule.has_requests or index in blockers:
+            continue
+        sender_slot = normalize_trade_slot(rule.sender_slot)
+        receiver_slot = normalize_trade_slot(rule.receiver_slot)
+        if (
+            not sender_slot
+            or not receiver_slot
+            or sender_slot != rule.sender_slot
+            or receiver_slot != rule.receiver_slot
+            or sender_slot == TRADE_LOCAL_ACCOUNT_SLOT
+            or receiver_slot == TRADE_LOCAL_ACCOUNT_SLOT
+            or sender_slot == receiver_slot
+        ):
+            raise TradeProtocolError("Central trading rules require explicit logical participant slots.")
+        sender_binding = binding_map.get(sender_slot)
+        receiver_binding = binding_map.get(receiver_slot)
+        if (
+            sender_binding is None
+            or receiver_binding is None
+            or not sender_binding.account_key
+            or not receiver_binding.account_key
+        ):
+            raise TradeProtocolError("Central trading rules require exact saved participant bindings.")
+        sender_account = sender_binding.account_key.strip().lower()
+        receiver_account = receiver_binding.account_key.strip().lower()
+        if sender_account == receiver_account:
+            raise TradeProtocolError("Central trading pair participants must use distinct accounts.")
+        specs.append(
+            TradeCentralPairSpec(
+                pair_index=len(specs),
+                pair_id=_central_pair_id(
+                    rule.rule_id,
+                    sender_slot,
+                    receiver_slot,
+                ),
+                rule_id=rule.rule_id,
+                sender_slot=sender_slot,
+                receiver_slot=receiver_slot,
+                sender_account_key=sender_account,
+                receiver_account_key=receiver_account,
+            )
+        )
+    return tuple(specs)
+
+
+def _central_manifest_payload(
+    *,
+    run_id: str,
+    generation: int,
+    coordinator_account_key: str,
+    coordinator_character_name: str,
+    rules: tuple[TradeRule, ...],
+    bindings: tuple[TradeParticipantBinding, ...],
+) -> dict[str, object]:
+    return {
+        "v": 1,
+        "run_id": run_id,
+        "generation": int(generation),
+        "coordinator_account": coordinator_account_key,
+        "coordinator_character": coordinator_character_name,
+        "rules": serialize_trade_rules(rules),
+        "participant_bindings": serialize_trade_participant_bindings(bindings),
+    }
+
+
+def build_central_run_manifest(
+    *,
+    rules: list[TradeRule] | tuple[TradeRule, ...],
+    bindings: list[TradeParticipantBinding] | tuple[TradeParticipantBinding, ...],
+    run_id: str,
+    generation: int,
+    coordinator_account_key: str,
+    coordinator_character_name: str,
+) -> CentralRunManifest:
+    normalized_run_id = _central_hex_value(
+        run_id,
+        minimum=16,
+        maximum=64,
+        label="Central run identifier",
+    )
+    safe_generation = int(generation)
+    if safe_generation <= 0:
+        raise TradeProtocolError("Central run generation must be positive.")
+    coordinator_account = _central_account_key(
+        coordinator_account_key,
+        label="Central coordinator account",
+    )
+    coordinator_character = _central_account_text(
+        coordinator_character_name,
+        label="Central coordinator character",
+    )
+    normalized_rules = [rule for rule in normalize_trade_rules(list(rules)) if rule.enabled and rule.has_requests]
+    if not normalized_rules:
+        raise TradeProtocolError("Central run has no enabled trading rules.")
+    normalized_bindings = normalize_trade_participant_bindings(list(bindings))
+    binding_map = trade_binding_map(normalized_bindings)
+    referenced_slots: list[str] = []
+    selected_accounts: dict[str, str] = {}
+    for rule in normalized_rules:
+        sender_slots = rule.sender_slots or (rule.sender_slot,)
+        receiver_slots = rule.receiver_slots or (rule.receiver_slot,)
+        for slot in (*sender_slots, *receiver_slots):
+            normalized_slot = normalize_trade_slot(slot)
+            if not normalized_slot or normalized_slot == TRADE_LOCAL_ACCOUNT_SLOT or normalized_slot not in binding_map:
+                raise TradeProtocolError("Central run bindings do not resolve every selected participant.")
+            binding = binding_map[normalized_slot]
+            account = str(binding.account_key or "").strip().lower()
+            if not account:
+                raise TradeProtocolError("Central run bindings require exact coordinator accounts.")
+            prior_slot = selected_accounts.get(account)
+            if prior_slot is not None and prior_slot != normalized_slot:
+                raise TradeProtocolError("Central run participant slots use the same account more than once.")
+            selected_accounts[account] = normalized_slot
+            if normalized_slot not in referenced_slots:
+                referenced_slots.append(normalized_slot)
+    filtered_bindings = tuple(binding for binding in normalized_bindings if binding.slot_id in referenced_slots)
+    pair_specs = _central_pair_specs(normalized_rules, list(filtered_bindings))
+    if not pair_specs:
+        raise TradeProtocolError("Central run has no valid ordered trading pairs.")
+    safe_rules = tuple(normalized_rules)
+    manifest_payload = _central_manifest_payload(
+        run_id=normalized_run_id,
+        generation=safe_generation,
+        coordinator_account_key=coordinator_account,
+        coordinator_character_name=coordinator_character,
+        rules=safe_rules,
+        bindings=filtered_bindings,
+    )
+    digest = compute_trade_plan_digest(manifest_payload)
+    return CentralRunManifest(
+        run_id=normalized_run_id,
+        generation=safe_generation,
+        run_digest=digest,
+        coordinator_account_key=coordinator_account,
+        coordinator_character_name=coordinator_character,
+        rules=safe_rules,
+        participant_bindings=filtered_bindings,
+        pair_specs=pair_specs,
+    )
+
+
+def verify_central_run_manifest_payload(
+    raw_manifest: object,
+    *,
+    expected_run_digest: str,
+    expected_coordinator_account: str,
+    expected_run_id: str = "",
+    expected_generation: int | None = None,
+) -> tuple[bool, str, CentralRunManifest | None]:
+    if not isinstance(raw_manifest, Mapping):
+        return False, "Central run manifest is missing.", None
+    expected_keys = {
+        "v",
+        "run_id",
+        "generation",
+        "coordinator_account",
+        "coordinator_character",
+        "rules",
+        "participant_bindings",
+    }
+    if set(raw_manifest.keys()) != expected_keys or raw_manifest.get("v") != 1:
+        return False, "Central run manifest shape is malformed.", None
+    try:
+        rules_raw = raw_manifest.get("rules")
+        bindings_raw = raw_manifest.get("participant_bindings")
+        if not isinstance(rules_raw, list) or not isinstance(bindings_raw, list):
+            raise TradeProtocolError("Central run manifest fields are malformed.")
+        normalized_rules = normalize_trade_rules(rules_raw)
+        normalized_bindings = normalize_trade_participant_bindings(bindings_raw)
+        manifest = build_central_run_manifest(
+            rules=normalized_rules,
+            bindings=normalized_bindings,
+            run_id=str(raw_manifest.get("run_id", "")),
+            generation=int(raw_manifest.get("generation", 0)),
+            coordinator_account_key=str(raw_manifest.get("coordinator_account", "")),
+            coordinator_character_name=str(raw_manifest.get("coordinator_character", "")),
+        )
+        exact_payload = _central_manifest_payload(
+            run_id=manifest.run_id,
+            generation=manifest.generation,
+            coordinator_account_key=manifest.coordinator_account_key,
+            coordinator_character_name=manifest.coordinator_character_name,
+            rules=manifest.rules,
+            bindings=manifest.participant_bindings,
+        )
+    except (TradeProtocolError, ValueError, TypeError) as exc:
+        return False, str(exc) or "Central run manifest is malformed.", None
+    if exact_payload != dict(raw_manifest):
+        return False, "Central run manifest is not normalized.", None
+    declared_digest = str(expected_run_digest or "").strip().lower()
+    if not _HEX_64.fullmatch(declared_digest) or declared_digest != manifest.run_digest:
+        return False, "Central run digest does not match.", None
+    if manifest.coordinator_account_key != str(expected_coordinator_account or "").strip().lower():
+        return False, "Central run coordinator does not match.", None
+    if expected_run_id and manifest.run_id != expected_run_id:
+        return False, "Central run identifier does not match.", None
+    if expected_generation is not None and manifest.generation != int(expected_generation):
+        return False, "Central run generation does not match.", None
+    return True, "", manifest
+
+
+_CENTRAL_COMMON_KEYS = frozenset(
+    (
+        "v",
+        "message_type",
+        "session_id",
+        "txn_id",
+        "run_id",
+        "run_digest",
+        "generation",
+        "coordinator_account",
+        "coordinator_character",
+        "expires_at_ms",
+        "run_expires_at_ms",
+        "sequence",
+    )
+)
+
+
+def _central_common_payload(
+    *,
+    message_type: str,
+    session_id: str,
+    txn_id: str,
+    manifest: CentralRunManifest,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+    sequence: int,
+) -> dict[str, object]:
+    if message_type not in TRADE_CENTRAL_MESSAGE_TYPES:
+        raise TradeProtocolError("Central control message type is unknown.")
+    _central_hex_value(
+        session_id,
+        minimum=8,
+        maximum=16,
+        label="Central control session",
+    )
+    _central_hex_value(
+        txn_id,
+        minimum=8,
+        maximum=16,
+        label="Central control transaction",
+    )
+    safe_expiry = int(expires_at_ms)
+    safe_run_expiry = int(run_expires_at_ms)
+    safe_sequence = int(sequence)
+    if (
+        safe_expiry <= 0
+        or safe_run_expiry <= 0
+        or safe_expiry > safe_run_expiry + TRADE_CENTRAL_RUN_MAX_TTL_MS
+        or safe_sequence <= 0
+        or safe_sequence > TRADE_CENTRAL_MAX_SEQUENCE
+    ):
+        raise TradeProtocolError("Central control lifetime or sequence is invalid.")
+    return {
+        "v": 1,
+        "message_type": message_type,
+        "session_id": str(session_id).lower(),
+        "txn_id": str(txn_id).lower(),
+        "run_id": manifest.run_id,
+        "run_digest": manifest.run_digest,
+        "generation": manifest.generation,
+        "coordinator_account": manifest.coordinator_account_key,
+        "coordinator_character": manifest.coordinator_character_name,
+        "expires_at_ms": safe_expiry,
+        "run_expires_at_ms": safe_run_expiry,
+        "sequence": safe_sequence,
+    }
+
+
+def verify_central_control_deadlines(
+    payload: Mapping[str, object],
+    *,
+    now_ms: int,
+    allow_after_run_expiry: bool = False,
+) -> tuple[bool, str, int, int]:
+    try:
+        expires_at_ms = _central_exact_int(
+            payload,
+            "expires_at_ms",
+            minimum=1,
+        )
+        run_expires_at_ms = _central_exact_int(
+            payload,
+            "run_expires_at_ms",
+            minimum=1,
+        )
+    except TradeProtocolError as exc:
+        return False, str(exc), 0, 0
+    if int(now_ms) < 0:
+        return False, "Central control clock is invalid.", 0, 0
+    if int(expires_at_ms) > int(now_ms) + TRADE_CENTRAL_CONTROL_TTL_MS:
+        return False, "Central control delivery deadline is not bounded.", 0, 0
+    if int(run_expires_at_ms) > int(now_ms) + TRADE_CENTRAL_RUN_MAX_TTL_MS:
+        return False, "Central run deadline is not bounded.", 0, 0
+    if int(now_ms) >= int(expires_at_ms):
+        return False, "Central control message expired.", 0, 0
+    if not allow_after_run_expiry and int(now_ms) >= int(run_expires_at_ms):
+        return False, "Central trading run expired.", 0, 0
+    return True, "", expires_at_ms, run_expires_at_ms
+
+
+def _verify_central_common(
+    payload: Mapping[str, object],
+    *,
+    expected_message_type: str,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_run_id: str,
+    expected_run_digest: str,
+    expected_generation: int,
+    expected_coordinator_account: str,
+    expected_coordinator_character: str = "",
+    actual_sender_account: str,
+    actual_recipient_account: str,
+    now_ms: int,
+    allow_after_run_expiry: bool = False,
+) -> tuple[bool, str]:
+    if not set(_CENTRAL_COMMON_KEYS).issubset(payload.keys()):
+        return False, "Central control header is incomplete."
+    if payload.get("v") != 1:
+        return False, "Central control version is unsupported."
+    if str(payload.get("message_type", "")) != expected_message_type:
+        return False, "Central control message type does not match."
+    try:
+        sequence = _central_exact_int(
+            payload,
+            "sequence",
+            minimum=1,
+            maximum=TRADE_CENTRAL_MAX_SEQUENCE,
+        )
+    except TradeProtocolError as exc:
+        return False, str(exc)
+    derived_session, derived_txn = central_control_identifiers(
+        run_digest=str(payload.get("run_digest", "")).lower(),
+        generation=expected_generation,
+        message_type=expected_message_type,
+        sender_account_key=actual_sender_account,
+        receiver_account_key=actual_recipient_account,
+        sequence=sequence,
+    )
+    if (
+        str(expected_session_id).lower() != derived_session
+        or str(expected_txn_id).lower() != derived_txn
+        or str(payload.get("session_id", "")).lower() != derived_session
+        or str(payload.get("txn_id", "")).lower() != derived_txn
+    ):
+        return False, "Central control session or transaction does not match its authenticated route."
+    if (
+        str(payload.get("run_id", "")) != str(expected_run_id)
+        or str(payload.get("run_digest", "")).lower() != str(expected_run_digest).lower()
+        or payload.get("generation") != int(expected_generation)
+    ):
+        return False, "Central control run identity does not match."
+    if str(payload.get("coordinator_account", "")).strip().lower() != str(expected_coordinator_account).strip().lower():
+        return False, "Central control coordinator does not match."
+    if expected_coordinator_character and (
+        str(payload.get("coordinator_character", "")).strip() != str(expected_coordinator_character).strip()
+    ):
+        return False, "Central control coordinator character does not match."
+    deadlines_valid, deadlines_reason, _expires_at_ms, _run_expires_at_ms = verify_central_control_deadlines(
+        payload,
+        now_ms=now_ms,
+        allow_after_run_expiry=allow_after_run_expiry,
+    )
+    if not deadlines_valid:
+        return False, deadlines_reason
+    return True, ""
+
+
+def build_central_run_offer_payload(
+    *,
+    manifest: CentralRunManifest,
+    recipient_account_key: str,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    payload = _central_common_payload(
+        message_type=TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload["recipient_account"] = _central_account_key(
+        recipient_account_key,
+        label="Central recipient account",
+    )
+    payload["manifest"] = _central_manifest_payload(
+        run_id=manifest.run_id,
+        generation=manifest.generation,
+        coordinator_account_key=manifest.coordinator_account_key,
+        coordinator_character_name=manifest.coordinator_character_name,
+        rules=manifest.rules,
+        bindings=manifest.participant_bindings,
+    )
+    return payload
+
+
+def verify_central_run_offer_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_sender_account: str,
+    expected_recipient_account: str,
+    now_ms: int,
+) -> tuple[bool, str, CentralRunManifest | None, int]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "recipient_account",
+        "manifest",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central run offer shape is malformed.", None, 0
+    try:
+        run_id = _central_hex_value(
+            payload.get("run_id"),
+            minimum=16,
+            maximum=64,
+            label="Central run identifier",
+        )
+        run_digest = _central_hex_value(
+            payload.get("run_digest"),
+            minimum=64,
+            maximum=64,
+            label="Central run digest",
+        )
+        generation = _central_exact_int(payload, "generation", minimum=1)
+        sequence = _central_exact_int(payload, "sequence", minimum=1)
+        if sequence != 1:
+            raise TradeProtocolError("Central run offer must have the first sequence.")
+    except TradeProtocolError as exc:
+        return False, str(exc), None, 0
+    valid, reason, manifest = verify_central_run_manifest_payload(
+        payload.get("manifest"),
+        expected_run_digest=run_digest,
+        expected_coordinator_account=expected_sender_account,
+        expected_run_id=run_id,
+        expected_generation=generation,
+    )
+    if not valid or manifest is None:
+        return False, reason, None, 0
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=run_id,
+        expected_run_digest=run_digest,
+        expected_generation=generation,
+        expected_coordinator_account=expected_sender_account,
+        expected_coordinator_character=manifest.coordinator_character_name,
+        actual_sender_account=expected_sender_account,
+        actual_recipient_account=expected_recipient_account,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=False,
+    )
+    if not common_valid:
+        return False, common_reason, None, 0
+    if (
+        _central_account_key(
+            payload.get("recipient_account"),
+            label="Central recipient account",
+        )
+        != str(expected_recipient_account).strip().lower()
+    ):
+        return False, "Central run offer recipient does not match.", None, 0
+    run_expires_at_ms = _central_exact_int(
+        payload,
+        "run_expires_at_ms",
+        minimum=1,
+    )
+    return True, "", manifest, run_expires_at_ms
+
+
+def build_central_run_admission_payload(
+    *,
+    manifest: CentralRunManifest,
+    participant_account_key: str,
+    participant_character_name: str,
+    admitted: bool,
+    reason_code: str,
+    allow_gold: bool,
+    allow_xunlai: bool,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    payload = _central_common_payload(
+        message_type=TRADE_CENTRAL_MESSAGE_RUN_ADMISSION,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload.update(
+        {
+            "participant_account": _central_account_key(
+                participant_account_key,
+                label="Central participant account",
+            ),
+            "participant_character": (
+                _central_account_text(
+                    participant_character_name,
+                    label="Central participant character",
+                )
+                if admitted
+                else str(participant_character_name or "").strip()[:80]
+            ),
+            "admitted": bool(admitted),
+            "reason_code": _central_reason_code(reason_code),
+            "allow_gold": bool(allow_gold),
+            "allow_xunlai": bool(allow_xunlai),
+        }
+    )
+    return payload
+
+
+def verify_central_run_admission_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_run_id: str,
+    expected_run_digest: str,
+    expected_generation: int,
+    expected_coordinator_account: str,
+    expected_coordinator_character: str,
+    expected_participant_account: str,
+    now_ms: int,
+) -> tuple[bool, str, CentralRunAdmissionResponse | None]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "participant_account",
+        "participant_character",
+        "admitted",
+        "reason_code",
+        "allow_gold",
+        "allow_xunlai",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central run admission shape is malformed.", None
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=TRADE_CENTRAL_MESSAGE_RUN_ADMISSION,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=expected_run_id,
+        expected_run_digest=expected_run_digest,
+        expected_generation=expected_generation,
+        expected_coordinator_account=expected_coordinator_account,
+        expected_coordinator_character=expected_coordinator_character,
+        actual_sender_account=expected_participant_account,
+        actual_recipient_account=expected_coordinator_account,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=False,
+    )
+    if not common_valid:
+        return False, common_reason, None
+    try:
+        participant_account = _central_account_key(
+            payload.get("participant_account"),
+            label="Central participant account",
+        )
+        participant_character = str(payload.get("participant_character", "") or "").strip()
+        admitted = _central_exact_bool(payload, "admitted")
+        allow_gold = _central_exact_bool(payload, "allow_gold")
+        allow_xunlai = _central_exact_bool(payload, "allow_xunlai")
+        reason_code = _central_reason_code(payload.get("reason_code"))
+        sequence = _central_exact_int(payload, "sequence", minimum=1)
+    except TradeProtocolError as exc:
+        return False, str(exc), None
+    if participant_account != str(expected_participant_account).strip().lower():
+        return False, "Central admission participant does not match.", None
+    if admitted and (not participant_character or len(participant_character) > 80 or len(participant_character) > 254):
+        return False, "Central admitted participant character is invalid.", None
+    if admitted and reason_code:
+        return False, "Central admitted response has a denial reason.", None
+    if not admitted and not reason_code:
+        return False, "Central denied response is missing its reason.", None
+    return (
+        True,
+        "",
+        CentralRunAdmissionResponse(
+            participant_account_key=participant_account,
+            participant_character_name=participant_character,
+            admitted=admitted,
+            reason_code=reason_code,
+            allow_gold=allow_gold,
+            allow_xunlai=allow_xunlai,
+            sequence=sequence,
+        ),
+    )
+
+
+def _central_pair_identifier_fields(
+    *,
+    pair_index: int,
+    pair_id: str,
+    rule_id: str,
+    sender_slot: str,
+    receiver_slot: str,
+    sender_account_key: str,
+    receiver_account_key: str,
+    attempt: int,
+    pair_session_id: str,
+    pair_txn_id: str,
+) -> dict[str, object]:
+    return {
+        "pair_index": int(pair_index),
+        "pair_id": str(pair_id),
+        "rule_id": str(rule_id),
+        "sender_slot": str(sender_slot),
+        "receiver_slot": str(receiver_slot),
+        "sender_account": str(sender_account_key).strip().lower(),
+        "receiver_account": str(receiver_account_key).strip().lower(),
+        "attempt": int(attempt),
+        "pair_session_id": str(pair_session_id),
+        "pair_txn_id": str(pair_txn_id),
+    }
+
+
+def _central_pair_descriptor_from_payload(
+    payload: Mapping[str, object],
+    *,
+    run_digest: str,
+    generation: int,
+    include_characters: bool,
+) -> tuple[bool, str, CentralPairDescriptor | None]:
+    try:
+        pair_index = _central_exact_int(payload, "pair_index", minimum=0)
+        attempt = _central_exact_int(
+            payload,
+            "attempt",
+            minimum=1,
+            maximum=TRADE_CENTRAL_MAX_PAIR_ATTEMPTS,
+        )
+        pair_id = _central_hex_value(
+            payload.get("pair_id"),
+            minimum=16,
+            maximum=16,
+            label="Central pair identifier",
+        )
+        rule_id = str(payload.get("rule_id", "") or "")
+        sender_slot = normalize_trade_slot(payload.get("sender_slot"))
+        receiver_slot = normalize_trade_slot(payload.get("receiver_slot"))
+        sender_account = _central_account_key(
+            payload.get("sender_account"),
+            label="Central sender account",
+        )
+        receiver_account = _central_account_key(
+            payload.get("receiver_account"),
+            label="Central receiver account",
+        )
+        pair_session_id = _central_hex_value(
+            payload.get("pair_session_id"),
+            minimum=12,
+            maximum=12,
+            label="Central pair session",
+        )
+        pair_txn_id = _central_hex_value(
+            payload.get("pair_txn_id"),
+            minimum=12,
+            maximum=12,
+            label="Central pair transaction",
+        )
+        sender_character = (
+            _central_account_text(
+                payload.get("sender_character"),
+                label="Central sender character",
+            )
+            if include_characters
+            else ""
+        )
+        receiver_character = (
+            _central_account_text(
+                payload.get("receiver_character"),
+                label="Central receiver character",
+            )
+            if include_characters
+            else ""
+        )
+    except (TradeProtocolError, ValueError, TypeError) as exc:
+        return False, str(exc) or "Central pair descriptor is malformed.", None
+    if (
+        not rule_id
+        or len(rule_id) > 72
+        or not sender_slot
+        or not receiver_slot
+        or sender_slot == receiver_slot
+        or sender_slot == TRADE_LOCAL_ACCOUNT_SLOT
+        or receiver_slot == TRADE_LOCAL_ACCOUNT_SLOT
+        or sender_account == receiver_account
+    ):
+        return False, "Central pair descriptor roles are invalid.", None
+    expected_pair_id = _central_pair_id(rule_id, sender_slot, receiver_slot)
+    expected_session_id, expected_txn_id = central_pair_transaction_ids(
+        run_digest,
+        generation,
+        pair_index,
+        attempt,
+    )
+    if pair_id != expected_pair_id or pair_session_id != expected_session_id or pair_txn_id != expected_txn_id:
+        return False, "Central pair identity does not match the immutable run.", None
+    return (
+        True,
+        "",
+        CentralPairDescriptor(
+            pair_index=pair_index,
+            pair_id=pair_id,
+            rule_id=rule_id,
+            sender_slot=sender_slot,
+            receiver_slot=receiver_slot,
+            sender_account_key=sender_account,
+            receiver_account_key=receiver_account,
+            sender_character_name=sender_character,
+            receiver_character_name=receiver_character,
+            attempt=attempt,
+            pair_session_id=pair_session_id,
+            pair_txn_id=pair_txn_id,
+        ),
+    )
+
+
+def build_central_pair_control_payload(
+    *,
+    message_type: str,
+    manifest: CentralRunManifest,
+    descriptor: CentralPairDescriptor,
+    recipient_account_key: str,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    if message_type not in (
+        TRADE_CENTRAL_MESSAGE_PAIR_START,
+        TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        TRADE_CENTRAL_MESSAGE_PAIR_CANCEL,
+    ):
+        raise TradeProtocolError("Central pair control message type is invalid.")
+    payload = _central_common_payload(
+        message_type=message_type,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload["recipient_account"] = _central_account_key(
+        recipient_account_key,
+        label="Central pair recipient account",
+    )
+    payload.update(
+        _central_pair_identifier_fields(
+            pair_index=descriptor.pair_index,
+            pair_id=descriptor.pair_id,
+            rule_id=descriptor.rule_id,
+            sender_slot=descriptor.sender_slot,
+            receiver_slot=descriptor.receiver_slot,
+            sender_account_key=descriptor.sender_account_key,
+            receiver_account_key=descriptor.receiver_account_key,
+            attempt=descriptor.attempt,
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+        )
+    )
+    payload["sender_character"] = descriptor.sender_character_name
+    payload["receiver_character"] = descriptor.receiver_character_name
+    return payload
+
+
+def verify_central_pair_control_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_message_type: str,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_manifest: CentralRunManifest,
+    expected_recipient_account: str,
+    now_ms: int,
+) -> tuple[bool, str, CentralPairDescriptor | None, int]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "recipient_account",
+        "pair_index",
+        "pair_id",
+        "rule_id",
+        "sender_slot",
+        "receiver_slot",
+        "sender_account",
+        "receiver_account",
+        "sender_character",
+        "receiver_character",
+        "attempt",
+        "pair_session_id",
+        "pair_txn_id",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central pair control shape is malformed.", None, 0
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=expected_message_type,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=expected_manifest.run_id,
+        expected_run_digest=expected_manifest.run_digest,
+        expected_generation=expected_manifest.generation,
+        expected_coordinator_account=expected_manifest.coordinator_account_key,
+        expected_coordinator_character=expected_manifest.coordinator_character_name,
+        actual_sender_account=expected_manifest.coordinator_account_key,
+        actual_recipient_account=expected_recipient_account,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=(expected_message_type == TRADE_CENTRAL_MESSAGE_PAIR_CANCEL),
+    )
+    if not common_valid:
+        return False, common_reason, None, 0
+    if (
+        _central_account_key(
+            payload.get("recipient_account"),
+            label="Central pair recipient account",
+        )
+        != str(expected_recipient_account).strip().lower()
+    ):
+        return False, "Central pair control recipient does not match.", None, 0
+    valid, reason, descriptor = _central_pair_descriptor_from_payload(
+        payload,
+        run_digest=expected_manifest.run_digest,
+        generation=expected_manifest.generation,
+        include_characters=True,
+    )
+    if not valid or descriptor is None:
+        return False, reason, None, 0
+    expires_at_ms = _central_exact_int(
+        payload,
+        "expires_at_ms",
+        minimum=1,
+    )
+    return True, "", descriptor, expires_at_ms
+
+
+def build_central_pair_ready_payload(
+    *,
+    manifest: CentralRunManifest,
+    descriptor: CentralPairDescriptor,
+    participant_account_key: str,
+    participant_character_name: str,
+    ready: bool,
+    needs_action: bool,
+    reason_code: str,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    payload = _central_common_payload(
+        message_type=TRADE_CENTRAL_MESSAGE_PAIR_READY,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload["participant_account"] = _central_account_key(
+        participant_account_key,
+        label="Central pair participant account",
+    )
+    payload["participant_character"] = _central_account_text(
+        participant_character_name,
+        label="Central pair participant character",
+    )
+    payload.update(
+        _central_pair_identifier_fields(
+            pair_index=descriptor.pair_index,
+            pair_id=descriptor.pair_id,
+            rule_id=descriptor.rule_id,
+            sender_slot=descriptor.sender_slot,
+            receiver_slot=descriptor.receiver_slot,
+            sender_account_key=descriptor.sender_account_key,
+            receiver_account_key=descriptor.receiver_account_key,
+            attempt=descriptor.attempt,
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+        )
+    )
+    payload.update(
+        {
+            "ready": bool(ready),
+            "needs_action": bool(needs_action),
+            "reason_code": _central_reason_code(reason_code),
+        }
+    )
+    return payload
+
+
+def verify_central_pair_ready_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_manifest: CentralRunManifest,
+    expected_participant_account: str,
+    now_ms: int,
+) -> tuple[bool, str, CentralPairReadyResponse | None]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "participant_account",
+        "participant_character",
+        "pair_index",
+        "pair_id",
+        "rule_id",
+        "sender_slot",
+        "receiver_slot",
+        "sender_account",
+        "receiver_account",
+        "attempt",
+        "pair_session_id",
+        "pair_txn_id",
+        "ready",
+        "needs_action",
+        "reason_code",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central pair ready shape is malformed.", None
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=TRADE_CENTRAL_MESSAGE_PAIR_READY,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=expected_manifest.run_id,
+        expected_run_digest=expected_manifest.run_digest,
+        expected_generation=expected_manifest.generation,
+        expected_coordinator_account=expected_manifest.coordinator_account_key,
+        expected_coordinator_character=expected_manifest.coordinator_character_name,
+        actual_sender_account=expected_participant_account,
+        actual_recipient_account=expected_manifest.coordinator_account_key,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=False,
+    )
+    if not common_valid:
+        return False, common_reason, None
+    valid, reason, descriptor = _central_pair_descriptor_from_payload(
+        payload,
+        run_digest=expected_manifest.run_digest,
+        generation=expected_manifest.generation,
+        include_characters=False,
+    )
+    if not valid or descriptor is None:
+        return False, reason, None
+    try:
+        participant_account = _central_account_key(
+            payload.get("participant_account"),
+            label="Central pair participant account",
+        )
+        participant_character = _central_account_text(
+            payload.get("participant_character"),
+            label="Central pair participant character",
+        )
+        ready = _central_exact_bool(payload, "ready")
+        needs_action = _central_exact_bool(payload, "needs_action")
+        reason_code = _central_reason_code(payload.get("reason_code"))
+        sequence = _central_exact_int(payload, "sequence", minimum=1)
+    except TradeProtocolError as exc:
+        return False, str(exc), None
+    if participant_account != str(expected_participant_account).strip().lower():
+        return False, "Central pair ready participant does not match.", None
+    if ready and reason_code:
+        return False, "Central ready response has an unexpected reason.", None
+    if not ready and not reason_code:
+        return False, "Central not-ready response is missing its reason.", None
+    return (
+        True,
+        "",
+        CentralPairReadyResponse(
+            participant_account_key=participant_account,
+            participant_character_name=participant_character,
+            pair_index=descriptor.pair_index,
+            pair_id=descriptor.pair_id,
+            rule_id=descriptor.rule_id,
+            sender_slot=descriptor.sender_slot,
+            receiver_slot=descriptor.receiver_slot,
+            sender_account_key=descriptor.sender_account_key,
+            receiver_account_key=descriptor.receiver_account_key,
+            attempt=descriptor.attempt,
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+            ready=ready,
+            needs_action=needs_action,
+            reason_code=reason_code,
+            sequence=sequence,
+        ),
+    )
+
+
+def build_central_pair_result_payload(
+    *,
+    manifest: CentralRunManifest,
+    descriptor: CentralPairDescriptor,
+    participant_account_key: str,
+    participant_character_name: str,
+    role: str,
+    plan_digest: str,
+    outcome: str,
+    terminal_state: str,
+    reason_code: str,
+    item_totals: Mapping[int, int] | list[dict[str, int]],
+    gold_amount: int,
+    gold_direction: str,
+    needs_replan: bool,
+    bilateral_verified: bool,
+    closure_verified: bool,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    payload = _central_common_payload(
+        message_type=TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload["participant_account"] = _central_account_key(
+        participant_account_key,
+        label="Central result participant account",
+    )
+    payload["participant_character"] = _central_account_text(
+        participant_character_name,
+        label="Central result participant character",
+    )
+    payload.update(
+        _central_pair_identifier_fields(
+            pair_index=descriptor.pair_index,
+            pair_id=descriptor.pair_id,
+            rule_id=descriptor.rule_id,
+            sender_slot=descriptor.sender_slot,
+            receiver_slot=descriptor.receiver_slot,
+            sender_account_key=descriptor.sender_account_key,
+            receiver_account_key=descriptor.receiver_account_key,
+            attempt=descriptor.attempt,
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+        )
+    )
+    payload.update(
+        {
+            "role": str(role),
+            "plan_digest": str(plan_digest or "").lower(),
+            "outcome": str(outcome),
+            "terminal_state": str(terminal_state),
+            "reason_code": _central_reason_code(reason_code),
+            "item_totals": _central_item_totals_payload(central_item_totals_tuple(item_totals)),
+            "gold_amount": max(0, int(gold_amount)),
+            "gold_direction": normalize_trade_gold_direction(gold_direction),
+            "needs_replan": bool(needs_replan),
+            "bilateral_verified": bool(bilateral_verified),
+            "closure_verified": bool(closure_verified),
+        }
+    )
+    return payload
+
+
+def verify_central_pair_result_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_manifest: CentralRunManifest,
+    expected_participant_account: str,
+    expected_role: str,
+    now_ms: int,
+) -> tuple[bool, str, CentralPairProof | None]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "participant_account",
+        "participant_character",
+        "pair_index",
+        "pair_id",
+        "rule_id",
+        "sender_slot",
+        "receiver_slot",
+        "sender_account",
+        "receiver_account",
+        "attempt",
+        "pair_session_id",
+        "pair_txn_id",
+        "role",
+        "plan_digest",
+        "outcome",
+        "terminal_state",
+        "reason_code",
+        "item_totals",
+        "gold_amount",
+        "gold_direction",
+        "needs_replan",
+        "bilateral_verified",
+        "closure_verified",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central pair result shape is malformed.", None
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=expected_manifest.run_id,
+        expected_run_digest=expected_manifest.run_digest,
+        expected_generation=expected_manifest.generation,
+        expected_coordinator_account=expected_manifest.coordinator_account_key,
+        expected_coordinator_character=expected_manifest.coordinator_character_name,
+        actual_sender_account=expected_participant_account,
+        actual_recipient_account=expected_manifest.coordinator_account_key,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=True,
+    )
+    if not common_valid:
+        return False, common_reason, None
+    valid, reason, descriptor = _central_pair_descriptor_from_payload(
+        payload,
+        run_digest=expected_manifest.run_digest,
+        generation=expected_manifest.generation,
+        include_characters=False,
+    )
+    if not valid or descriptor is None:
+        return False, reason, None
+    try:
+        participant_account = _central_account_key(
+            payload.get("participant_account"),
+            label="Central result participant account",
+        )
+        participant_character = _central_account_text(
+            payload.get("participant_character"),
+            label="Central result participant character",
+        )
+        role = str(payload.get("role", ""))
+        if role not in ("sender", "receiver") or role != expected_role:
+            return False, "Central pair result role does not match.", None
+        plan_digest = str(payload.get("plan_digest", "") or "").lower()
+        outcome = str(payload.get("outcome", ""))
+        terminal_state = str(payload.get("terminal_state", ""))
+        reason_code = _central_reason_code(payload.get("reason_code"))
+        item_totals = central_item_totals_tuple(payload.get("item_totals"))
+        gold_amount = _central_exact_int(payload, "gold_amount", minimum=0)
+        gold_direction = str(payload.get("gold_direction", ""))
+        if gold_direction not in (
+            TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        ):
+            raise TradeProtocolError("Central result gold direction is malformed.")
+        needs_replan = _central_exact_bool(payload, "needs_replan")
+        bilateral_verified = _central_exact_bool(payload, "bilateral_verified")
+        closure_verified = _central_exact_bool(payload, "closure_verified")
+        sequence = _central_exact_int(payload, "sequence", minimum=1)
+    except TradeProtocolError as exc:
+        return False, str(exc), None
+    if participant_account != str(expected_participant_account).strip().lower():
+        return False, "Central pair result participant does not match.", None
+    if (
+        outcome not in ("complete", "no_commit", "stopped")
+        or _CENTRAL_TERMINAL_STATE_PATTERN.fullmatch(terminal_state) is None
+    ):
+        return False, "Central pair terminal outcome is malformed.", None
+    if outcome == "complete":
+        if (
+            not _HEX_64.fullmatch(plan_digest)
+            or not item_totals
+            and gold_amount <= 0
+            or not bilateral_verified
+            or not closure_verified
+        ):
+            return False, "Central completed proof is incomplete.", None
+    elif outcome == "no_commit":
+        if item_totals or gold_amount != 0 or bilateral_verified or not closure_verified:
+            return False, "Central no-commit proof is invalid.", None
+        needs_replan = False
+    elif bilateral_verified or closure_verified or item_totals or gold_amount != 0:
+        return False, "Central stopped proof is invalid.", None
+    return (
+        True,
+        "",
+        CentralPairProof(
+            participant_account_key=participant_account,
+            participant_character_name=participant_character,
+            pair_index=descriptor.pair_index,
+            pair_id=descriptor.pair_id,
+            rule_id=descriptor.rule_id,
+            sender_slot=descriptor.sender_slot,
+            receiver_slot=descriptor.receiver_slot,
+            sender_account_key=descriptor.sender_account_key,
+            receiver_account_key=descriptor.receiver_account_key,
+            attempt=descriptor.attempt,
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+            role=role,
+            plan_digest=plan_digest,
+            outcome=outcome,
+            terminal_state=terminal_state,
+            reason_code=reason_code,
+            item_totals=item_totals,
+            gold_amount=gold_amount,
+            gold_direction=gold_direction,
+            needs_replan=needs_replan,
+            bilateral_verified=bilateral_verified,
+            closure_verified=closure_verified,
+            sequence=sequence,
+        ),
+    )
+
+
+def build_central_run_boundary_payload(
+    *,
+    message_type: str,
+    manifest: CentralRunManifest,
+    recipient_account_key: str,
+    outcome: str,
+    reason_code: str,
+    session_id: str,
+    txn_id: str,
+    sequence: int,
+    expires_at_ms: int,
+    run_expires_at_ms: int,
+) -> dict[str, object]:
+    if message_type not in (
+        TRADE_CENTRAL_MESSAGE_RUN_FINISH,
+        TRADE_CENTRAL_MESSAGE_RUN_STOP,
+    ):
+        raise TradeProtocolError("Central run boundary message type is invalid.")
+    payload = _central_common_payload(
+        message_type=message_type,
+        session_id=session_id,
+        txn_id=txn_id,
+        manifest=manifest,
+        expires_at_ms=expires_at_ms,
+        run_expires_at_ms=run_expires_at_ms,
+        sequence=sequence,
+    )
+    payload.update(
+        {
+            "recipient_account": _central_account_key(
+                recipient_account_key,
+                label="Central run boundary recipient",
+            ),
+            "outcome": str(outcome),
+            "reason_code": _central_reason_code(reason_code),
+        }
+    )
+    return payload
+
+
+def verify_central_run_boundary_payload(
+    payload: Mapping[str, object],
+    *,
+    expected_message_type: str,
+    expected_session_id: str,
+    expected_txn_id: str,
+    expected_manifest: CentralRunManifest,
+    expected_recipient_account: str,
+    now_ms: int,
+) -> tuple[bool, str, str, str]:
+    expected_keys = set(_CENTRAL_COMMON_KEYS) | {
+        "recipient_account",
+        "outcome",
+        "reason_code",
+    }
+    if set(payload.keys()) != expected_keys:
+        return False, "Central run boundary shape is malformed.", "", ""
+    common_valid, common_reason = _verify_central_common(
+        payload,
+        expected_message_type=expected_message_type,
+        expected_session_id=expected_session_id,
+        expected_txn_id=expected_txn_id,
+        expected_run_id=expected_manifest.run_id,
+        expected_run_digest=expected_manifest.run_digest,
+        expected_generation=expected_manifest.generation,
+        expected_coordinator_account=expected_manifest.coordinator_account_key,
+        expected_coordinator_character=expected_manifest.coordinator_character_name,
+        actual_sender_account=expected_manifest.coordinator_account_key,
+        actual_recipient_account=expected_recipient_account,
+        now_ms=int(now_ms),
+        allow_after_run_expiry=True,
+    )
+    if not common_valid:
+        return False, common_reason, "", ""
+    try:
+        recipient = _central_account_key(
+            payload.get("recipient_account"),
+            label="Central run boundary recipient",
+        )
+        outcome = str(payload.get("outcome", ""))
+        reason_code = _central_reason_code(payload.get("reason_code"))
+        _central_exact_int(payload, "sequence", minimum=1)
+    except TradeProtocolError as exc:
+        return False, str(exc), "", ""
+    if recipient != str(expected_recipient_account).strip().lower():
+        return False, "Central run boundary recipient does not match.", "", ""
+    if expected_message_type == TRADE_CENTRAL_MESSAGE_RUN_FINISH:
+        if outcome not in ("complete", "skipped"):
+            return False, "Central run finish outcome is invalid.", "", ""
+    elif outcome != "stopped":
+        return False, "Central run stop outcome is invalid.", "", ""
+    return True, "", outcome, reason_code
 
 
 def trade_protocol_payload_type_name(value: Any) -> str:

@@ -30,6 +30,7 @@ from Sources.icefox.MerchantRules.trading_rules import normalize_trade_participa
 from Sources.icefox.MerchantRules.trading_rules import normalize_trade_rules
 from Sources.icefox.MerchantRules.trading_rules import serialize_trade_participant_bindings
 from Sources.icefox.MerchantRules.trading_rules import serialize_trade_rules
+from Sources.icefox.MerchantRules.trading_rules import strip_private_trade_trust
 
 if TYPE_CHECKING:
     from Sources.icefox.MerchantRules.inventory_evidence import InventoryItemInfo
@@ -2003,6 +2004,7 @@ class RuleNormalizer:
 
         if not isinstance(raw_payload, dict):
             raise ValueError("Merchant Rules profile must be a JSON object.")
+        raw_payload = strip_private_trade_trust(raw_payload)
 
         buy_rules_raw = raw_payload.get("buy_rules", [asdict(rule) for rule in default_buy_rules()])
         if not isinstance(buy_rules_raw, list):

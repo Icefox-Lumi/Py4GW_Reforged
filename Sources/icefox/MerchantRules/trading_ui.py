@@ -22,6 +22,7 @@ from Sources.icefox.MerchantRules.trading_rules import TRADE_MODES
 from Sources.icefox.MerchantRules.trading_rules import TradeItemRule
 from Sources.icefox.MerchantRules.trading_rules import TradeParticipantBinding
 from Sources.icefox.MerchantRules.trading_rules import TradeRule
+from Sources.icefox.MerchantRules.trading_rules import TrustedCoordinatorPermission
 from Sources.icefox.MerchantRules.trading_rules import make_trade_rule_id
 from Sources.icefox.MerchantRules.trading_rules import normalize_trade_gold_direction
 
@@ -85,6 +86,50 @@ class TradingUIHost(Protocol):
     def run_trading_now_from_ui(self) -> None: ...
 
     def cancel_trading_now_from_ui(self) -> None: ...
+
+    def get_trading_trust_status_line(self) -> str: ...
+
+    def get_trading_trust_account_options(self) -> list[tuple[str, str]]: ...
+
+    def get_trading_trust_draft(self) -> tuple[str, bool, bool]: ...
+
+    def select_trading_trust_draft_account(self, account_digest: str) -> None: ...
+
+    def clear_trading_trust_draft(self) -> None: ...
+
+    def set_trading_trust_draft_permissions(
+        self,
+        *,
+        allow_gold: bool,
+        allow_xunlai: bool,
+    ) -> None: ...
+
+    def get_trading_trusted_coordinators(
+        self,
+    ) -> list[TrustedCoordinatorPermission]: ...
+
+    def get_trading_trust_label(self, account_digest: str) -> str: ...
+
+    def save_trading_trusted_coordinator(
+        self,
+        account_digest: str,
+        *,
+        allow_gold: bool,
+        allow_xunlai: bool,
+    ) -> None: ...
+
+    def set_trading_trusted_coordinator_permissions(
+        self,
+        account_digest: str,
+        *,
+        allow_gold: bool,
+        allow_xunlai: bool,
+    ) -> None: ...
+
+    def revoke_trading_trusted_coordinator(
+        self,
+        account_digest: str,
+    ) -> None: ...
 
 
 def _safe_int(raw: str, default: int = 0) -> int:
@@ -189,6 +234,94 @@ def _draw_binding_editor(
         changed = True
     if changed:
         host.set_trading_bindings(updated)
+
+
+def _draw_trust_editor(
+    imgui: Any,
+    host: TradingUIHost,
+) -> None:
+    imgui.text_wrapped(host.get_trading_trust_status_line())
+    account_options = [
+        (str(digest or "").strip().lower(), str(label or "Coordinator"))
+        for digest, label in host.get_trading_trust_account_options()
+        if str(digest or "").strip()
+    ]
+    option_digests = [""]
+    option_digests.extend(digest for digest, _label in account_options)
+    option_labels = ["Choose an active coordinator account"]
+    option_labels.extend(label for _digest, label in account_options)
+    draft_digest, allow_gold, allow_xunlai = host.get_trading_trust_draft()
+    selected_index = option_digests.index(draft_digest) if draft_digest in option_digests else 0
+    chosen_index = int(
+        imgui.combo(
+            "Trusted coordinator account##mr_trade_trust_account",
+            selected_index,
+            option_labels,
+        )
+    )
+    if not 0 <= chosen_index < len(option_digests):
+        host.clear_trading_trust_draft()
+        draft_digest, allow_gold, allow_xunlai = host.get_trading_trust_draft()
+    else:
+        chosen_digest = option_digests[chosen_index]
+        if chosen_digest != draft_digest:
+            if chosen_digest:
+                host.select_trading_trust_draft_account(chosen_digest)
+            else:
+                host.clear_trading_trust_draft()
+            draft_digest, allow_gold, allow_xunlai = host.get_trading_trust_draft()
+    if draft_digest:
+        selected_gold = bool(
+            imgui.checkbox(
+                "Allow approved gold transfers##mr_trade_trust_add_gold",
+                allow_gold,
+            )
+        )
+        selected_xunlai = bool(
+            imgui.checkbox(
+                "Allow approved regular Xunlai withdrawals##mr_trade_trust_add_xunlai",
+                allow_xunlai,
+            )
+        )
+        if selected_gold != allow_gold or selected_xunlai != allow_xunlai:
+            host.set_trading_trust_draft_permissions(
+                allow_gold=selected_gold,
+                allow_xunlai=selected_xunlai,
+            )
+            draft_digest, allow_gold, allow_xunlai = host.get_trading_trust_draft()
+        if imgui.button("Save Trusted Coordinator##mr_trade_trust_add") and draft_digest:
+            host.save_trading_trusted_coordinator(
+                draft_digest,
+                allow_gold=selected_gold,
+                allow_xunlai=selected_xunlai,
+            )
+
+    trusted = host.get_trading_trusted_coordinators()
+    if not trusted:
+        return
+    for index, entry in enumerate(trusted):
+        imgui.separator()
+        imgui.text_wrapped(f"{index + 1}. {host.get_trading_trust_label(entry.account_digest)}")
+        gold_changed = bool(
+            imgui.checkbox(
+                f"Allow gold##mr_trade_trust_gold_{index}",
+                bool(entry.allow_gold),
+            )
+        )
+        xunlai_changed = bool(
+            imgui.checkbox(
+                f"Allow regular Xunlai##mr_trade_trust_xunlai_{index}",
+                bool(entry.allow_xunlai),
+            )
+        )
+        if gold_changed != bool(entry.allow_gold) or xunlai_changed != bool(entry.allow_xunlai):
+            host.set_trading_trusted_coordinator_permissions(
+                entry.account_digest,
+                allow_gold=gold_changed,
+                allow_xunlai=xunlai_changed,
+            )
+        if imgui.button(f"Revoke Trusted Coordinator##mr_trade_trust_revoke_{index}"):
+            host.revoke_trading_trusted_coordinator(entry.account_digest)
 
 
 def _selected_rule_slots(
@@ -414,6 +547,9 @@ def draw_trading_workspace(host: TradingUIHost) -> None:
     for status_line in host.get_trading_ui_status_lines():
         if status_line:
             imgui.text_wrapped(status_line)
+    imgui.separator()
+    imgui.separator_text("Central Run Permissions")
+    _draw_trust_editor(imgui, host)
     imgui.separator()
     imgui.separator_text("Participant Bindings")
     bindings = host.get_trading_bindings()

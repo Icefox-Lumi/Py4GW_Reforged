@@ -7,6 +7,7 @@ from typing import Literal
 from typing import Protocol
 
 from Sources.icefox.MerchantRules.item_values import safe_int
+from Sources.icefox.MerchantRules.trading_rules import strip_private_trade_trust
 
 if TYPE_CHECKING:
     from Py4GWCoreLib.py4gwcorelib_src.JsonFactory import JsonFactory
@@ -2331,7 +2332,8 @@ class LiveProfileSession:
         include_remote_dispatch: bool = True,
         include_pending_reload: bool = True,
     ) -> None:
-        normalized_payload = self._configuration.normalize_profile_payload(self._bindings.copy_payload()(payload))
+        incoming_payload = self._bindings.copy_payload()(payload)
+        normalized_payload = self._configuration.normalize_profile_payload(strip_private_trade_trust(incoming_payload))
         normalized_payload_serialized = self._serialize_profile_payload(normalized_payload)
         if expected_serialized_payload != normalized_payload_serialized:
             raise RuntimeError(
