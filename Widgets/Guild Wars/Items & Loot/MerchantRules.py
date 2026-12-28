@@ -18,10 +18,12 @@ import traceback
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
+from collections.abc import Mapping
 from collections.abc import Sequence
 from copy import deepcopy
 from functools import partial
 from hashlib import md5
+from hashlib import sha256
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 from typing import Literal
@@ -81,6 +83,11 @@ from Sources.icefox.MerchantRules import salvage_options as _salvage_options
 from Sources.icefox.MerchantRules import shortcut_storage as _shortcut_storage
 from Sources.icefox.MerchantRules import storage_transfers as _storage_transfers
 from Sources.icefox.MerchantRules import trader_sales as _trader_sales
+from Sources.icefox.MerchantRules import trading_execution as _trading_execution
+from Sources.icefox.MerchantRules import trading_planning as _trading_planning
+from Sources.icefox.MerchantRules import trading_protocol as _trading_protocol
+from Sources.icefox.MerchantRules import trading_rules as _trading_rules
+from Sources.icefox.MerchantRules import trading_ui as _trading_ui
 from Sources.icefox.MerchantRules import xunlai_sales as _xunlai_sales
 from Sources.icefox.MerchantRules.profiles import ACCOUNT_PROFILES_DOC_NAME as ACCOUNT_PROFILES_DOC_NAME
 from Sources.icefox.MerchantRules.profiles import BACKUP_DOC_NAME
@@ -296,6 +303,7 @@ WORKSPACE_PREVIEW_PLAN = "preview_plan"
 WORKSPACE_RULES = "rules"
 WORKSPACE_PROTECTIONS = "protections"
 WORKSPACE_XUNLAI_DEPOSITS = "xunlai_deposits"
+WORKSPACE_TRADING = "trading"
 WORKSPACE_PROFILES = "profiles"
 WORKSPACE_MULTIBOX = "multibox"
 WORKSPACE_ORDER: tuple[str, ...] = (
@@ -304,6 +312,7 @@ WORKSPACE_ORDER: tuple[str, ...] = (
     WORKSPACE_RULES,
     WORKSPACE_PROTECTIONS,
     WORKSPACE_XUNLAI_DEPOSITS,
+    WORKSPACE_TRADING,
     WORKSPACE_PROFILES,
     WORKSPACE_MULTIBOX,
 )
@@ -1348,6 +1357,26 @@ MERCHANT_RULES_OPCODE_EXECUTE = 3
 MERCHANT_RULES_OPCODE_EXECUTE_HERE = 4
 MERCHANT_RULES_OPCODE_RUN_DEPOSITS = 5
 MERCHANT_RULES_OPCODE_QUERY_RESULT = 6
+MERCHANT_RULES_OPCODE_TRADE_PROTOCOL = _trading_protocol.TRADE_PROTOCOL_OPCODE
+TRADING_LIVE_EXECUTION_ENABLED = True
+TRADING_PREVIEW_REFRESH_INTERVAL_MS = 200
+TRADING_RECOVERY_DOCUMENT_PREFIX = "Widgets/MerchantRules/TradingRecovery/"
+TRADING_RECOVERY_CLEARED_STATE: dict[str, object] = {
+    "schema": "merchant_rules_trading_recovery_v1",
+    "state": "cleared",
+}
+TRADING_RECOVERY_MARKER_KEYS = frozenset(
+    {
+        "session_id",
+        "txn_id",
+        "batch_index",
+        "plan_digest",
+        "stage",
+        "reason",
+        "created_at_ms",
+    }
+)
+TRADING_RECOVERY_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MERCHANT_RULES_EXECUTION_OPCODES = (
     MERCHANT_RULES_OPCODE_EXECUTE,
     MERCHANT_RULES_OPCODE_EXECUTE_HERE,
@@ -6907,6 +6936,27 @@ class MerchantRulesWidget:
         self._active_configuration.protected_item_targets = value
 
     @property
+    def trade_rules(self) -> list[_trading_rules.TradeRule]:
+        return self._active_configuration.trade_rules
+
+    @trade_rules.setter
+    def trade_rules(self, value: list[_trading_rules.TradeRule]) -> None:
+        self._active_configuration.trade_rules = value
+
+    @property
+    def trade_participant_bindings(
+        self,
+    ) -> list[_trading_rules.TradeParticipantBinding]:
+        return self._active_configuration.trade_participant_bindings
+
+    @trade_participant_bindings.setter
+    def trade_participant_bindings(
+        self,
+        value: list[_trading_rules.TradeParticipantBinding],
+    ) -> None:
+        self._active_configuration.trade_participant_bindings = value
+
+    @property
     def multibox_statuses(self) -> dict[str, MultiboxAccountStatus]:
         return self._multibox_batch.statuses
 
@@ -7071,6 +7121,10 @@ class MerchantRulesWidget:
                 get_protected_models_serializer=lambda: _serialize_protected_item_model_ids,
                 get_protected_targets_serializer=lambda: _serialize_protected_item_targets,
                 get_outpost_normalizer=lambda: self._normalize_outpost_ids,
+                get_trade_rules_normalizer=lambda: _trading_rules.normalize_trade_rules,
+                get_trade_rules_serializer=lambda: _trading_rules.serialize_trade_rules,
+                get_trade_bindings_normalizer=lambda: _trading_rules.normalize_trade_participant_bindings,
+                get_trade_bindings_serializer=lambda: _trading_rules.serialize_trade_participant_bindings,
             ),
         )
         self._ranked_catalog_search = RankedCatalogSearch(
@@ -7175,6 +7229,48 @@ class MerchantRulesWidget:
         self.cleanup_protection_sources = []
         self.protected_item_model_ids = []
         self.protected_item_targets = []
+        self.trade_rules = []
+        self.trade_participant_bindings = []
+        self.trading_plan = _trading_planning.TradePlan()
+        self.trading_status_message = "Trading is disabled by default."
+        self.trading_running = False
+        self._trading_last_failure_reason = ""
+        self._trading_last_debug_state: tuple[str, str] | None = None
+        self._trading_last_failure_log_key: tuple[str, str, str, str, str] | None = None
+        self._trading_plan_dirty = True
+        self._trading_plan_input_signature_cache: object | None = None
+        self._trading_planning_reservations_active = False
+        self._trading_planning_reserved_item_ids: set[int] = set()
+        self._trading_planning_reserved_gold = 0
+        self._trading_last_inventory_scan_valid = False
+        self._trading_incoming_pause_handle: _InventoryPlusPauseHandle | None = None
+        self._trading_runtime_quarantined = False
+        self._trading_recovery_initialization_attempts: set[str] = set()
+        self._trading_cancel_requested = False
+        self._trading_generator_running = False
+        self._trading_protocol_manager: _trading_protocol.TradeProtocolManager | None = None
+        self._trading_execution_controller: _trading_execution.TradeExecutionController | None = None
+        self._trading_seen_plan_sessions: dict[tuple[str, str, str], int] = {}
+        self.trading_item_picker_rule_id = ""
+        self.trading_item_search_text = ""
+        self.trading_reconciliation_armed = False
+        self._trading_paid_gold_rules: set[str] = set()
+        self._trading_paid_gold_run_rules: set[tuple[str, str]] = set()
+        self._trading_skipped_pairs: set[tuple[str, str, str]] = set()
+        self._trading_replan_counts: dict[tuple[str, str, str], int] = {}
+        self._trading_run_active = False
+        self._trading_run_completed_any = False
+        self._trading_completed_run_rule_items: dict[
+            tuple[str, str],
+            dict[int, int],
+        ] = {}
+        self._trading_completed_received_items: dict[tuple[int, str], int] = {}
+        self._trading_recorded_outcome_keys: set[tuple[str, str, int]] = set()
+        self._trading_execution_phase_active = False
+        self._trading_phase_completed_invocation_id = 0
+        self._trading_run_id = ""
+        self._trading_next_batch_at_ms = 0
+        self._trading_storage_generator: Generator[object, None, tuple[bool, str]] | None = None
         self.auto_cleanup_on_outpost_entry = False
         self.gold_balance_enabled = False
         self.gold_balance_on_outpost_entry = False
@@ -7357,8 +7453,8 @@ class MerchantRulesWidget:
             read_destroy_rules=lambda: self.destroy_rules,
             read_auto_travel=lambda: self.auto_travel_enabled,
             read_target_outpost=lambda: self.target_outpost_id,
-            read_reservation_active=lambda: getattr(self, "execute_reservation_scope_active", False),
-            read_reserved_item_ids=lambda: getattr(self, "execute_reserved_item_ids", set()),
+            read_reservation_active=self._planning_reservations_active,
+            read_reserved_item_ids=self._planning_reserved_item_ids,
             read_sale_planner=lambda: self._sale_planner,
             read_buy_planner=lambda: self._buy_planner,
             read_cleanup_planner=lambda: self._cleanup_planner,
@@ -7367,9 +7463,9 @@ class MerchantRulesWidget:
             read_destroy_planner=lambda: self._destroy_planner,
             read_policy=lambda: self._protection_policy,
             get_inventory_items=lambda: self._collect_inventory_items,
-            get_storage_items=lambda: self._collect_storage_items,
-            get_reliable_storage_items=lambda: self._collect_storage_items_with_reliability,
-            get_material_storage_items=lambda: self._collect_material_storage_items,
+            get_storage_items=lambda: self._collect_planning_storage_items,
+            get_reliable_storage_items=lambda: self._collect_planning_storage_items_with_reliability,
+            get_material_storage_items=lambda: self._collect_planning_material_storage_items,
             get_supported_context=lambda: self._get_supported_context,
             get_local_storage_ready=lambda: self._can_use_local_storage_actions,
             get_storage_open=lambda: self._planning_storage_open,
@@ -7557,7 +7653,7 @@ class MerchantRulesWidget:
             dye_model=lambda: int(ModelID.Vial_Of_Dye.value),
             title_rank=lambda title_id: self._get_title_rank_info(title_id),
             skill_points=lambda: Player.GetSkillPointData(),
-            carried_gold=lambda: GLOBAL_CACHE.Inventory.GetGoldOnCharacter(),
+            carried_gold=self._planning_available_carried_gold,
             stored_gold=lambda: GLOBAL_CACHE.Inventory.GetGoldInStorage(),
             material_storage=lambda model_id: self._get_material_storage_quantity_and_slot(model_id),
             free_slots=lambda: self._get_inventory_free_slot_count(),
@@ -7680,6 +7776,9 @@ class MerchantRulesWidget:
         self._selected_model_id_display_order_cache_generation = -1
         self.outpost_entries: list[dict[str, object]] = []
         self.shared_profile_refresh_timer = ThrottledTimer(SHARED_PROFILE_REFRESH_INTERVAL_MS)
+        self._trading_preview_refresh_timer = ThrottledTimer(
+            TRADING_PREVIEW_REFRESH_INTERVAL_MS
+        )
         self._runtime_inventory_signature_provider: Callable[[], tuple[tuple[int, int], ...]] | None = None
         self.instant_destroy_poll_timer = ThrottledTimer(INSTANT_DESTROY_POLL_MS)
         self.instant_destroy_rescan_requested = False
@@ -11072,6 +11171,19 @@ class MerchantRulesWidget:
         self._clear_inventory_shortcut_xunlai_display_cache()
         self._set_main_window_visible(False, expand_on_show=True)
 
+    def on_disable(self):
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return
+        self._trading_cancel_requested = True
+        controller = self._trading_execution_controller
+        if controller is not None and not controller.terminal:
+            controller.shutdown_for_lifecycle("Merchant Rules was disabled while trading was active.")
+            self.trading_status_message = (
+                f"Trading is {controller.state}: {controller.reason}"
+                if controller.reason
+                else f"Trading is {controller.state}."
+            )
+
     def _merchant_rules_is_generation_current(self, generation: int | None = None) -> bool:
         return self._owned_work_session.profile_is_current(generation)
 
@@ -11694,35 +11806,72 @@ class MerchantRulesWidget:
             generator, generation, lifecycle_generation, allow_initial_lifecycle_transition
         )
 
+    def _merchant_rules_pending_or_active_work_reasons(
+        self,
+        *,
+        include_remote_dispatch: bool = True,
+        include_pending_reload: bool = True,
+        ignore_active_trading_phase: bool = False,
+    ) -> tuple[str, ...]:
+        reasons: list[str] = []
+
+        def add(label: str) -> None:
+            if label not in reasons:
+                reasons.append(label)
+
+        if not ignore_active_trading_phase:
+            if int(self.merchant_rules_owned_work_count) > 0:
+                add("owned_merchant_rules_work")
+            if int(self.merchant_rules_owned_action_count) > 0:
+                add("owned_merchant_rules_actions")
+        if include_remote_dispatch and int(self.merchant_rules_remote_dispatch_count) > 0:
+            add("remote_merchant_rules_dispatch")
+        if not ignore_active_trading_phase and self.execution_running:
+            add("merchant_rules_execution")
+        if self.travel_preview_running:
+            add("travel_preview")
+        if self.identify_running:
+            add("identify")
+        if self.instant_destroy_running:
+            add("instant_destroy")
+        if self.salvage_running:
+            add("salvage")
+        if self.storage_scan_running:
+            add("storage_scan")
+        if self.auto_cleanup_running:
+            add("auto_cleanup")
+        if self.gold_balance_running:
+            add("gold_balance")
+        if self.manual_vendor_running:
+            add("manual_vendor")
+        if self.icon_xunlai_open_running:
+            add("icon_xunlai_open")
+        if self.inventory_shortcuts_live_action_running:
+            add("inventory_shortcuts_live_action")
+        if self._is_multibox_batch_running():
+            add("multibox_batch")
+        if bool(self.multibox_pending_accounts):
+            add("multibox_pending_accounts")
+        if bool(self.multibox_running_email):
+            add("multibox_running_account")
+        if include_pending_reload and self.pending_multibox_profile_reload is not None:
+            add("pending_profile_reload")
+            if self.pending_multibox_profile_reload in self._merchant_rules_staged_multibox_reload_requests:
+                add("staged_profile_reload")
+        return tuple(reasons)
+
     def _merchant_rules_has_pending_or_active_work(
         self,
         *,
         include_remote_dispatch: bool = True,
         include_pending_reload: bool = True,
+        ignore_active_trading_phase: bool = False,
     ) -> bool:
         return bool(
-            int(self.merchant_rules_owned_work_count) > 0
-            or int(self.merchant_rules_owned_action_count) > 0
-            or (include_remote_dispatch and int(self.merchant_rules_remote_dispatch_count) > 0)
-            or self.execution_running
-            or self.travel_preview_running
-            or self.identify_running
-            or self.instant_destroy_running
-            or self.salvage_running
-            or self.storage_scan_running
-            or self.auto_cleanup_running
-            or self.gold_balance_running
-            or self.manual_vendor_running
-            or self.icon_xunlai_open_running
-            or self.inventory_shortcuts_live_action_running
-            or self._is_multibox_batch_running()
-            or bool(self.multibox_pending_accounts)
-            or bool(self.multibox_running_email)
-            or (include_pending_reload and self.pending_multibox_profile_reload is not None)
-            or (
-                include_pending_reload
-                and self.pending_multibox_profile_reload is not None
-                and self.pending_multibox_profile_reload in self._merchant_rules_staged_multibox_reload_requests
+            self._merchant_rules_pending_or_active_work_reasons(
+                include_remote_dispatch=include_remote_dispatch,
+                include_pending_reload=include_pending_reload,
+                ignore_active_trading_phase=ignore_active_trading_phase,
             )
         )
 
@@ -11914,10 +12063,29 @@ class MerchantRulesWidget:
         return self._profile_payload_normalizer(raw_payload)
 
     def _apply_profile_payload(self, payload: dict[str, object]) -> None:
+        existing_trade_bindings = list(self.trade_participant_bindings)
+        incoming_trade_bindings = payload.get(
+            "trade_participant_bindings",
+            [],
+        )
+        preserve_local_trade_bindings = bool(
+            existing_trade_bindings
+            and (
+                incoming_trade_bindings is None
+                or (
+                    isinstance(incoming_trade_bindings, (list, tuple))
+                    and len(incoming_trade_bindings) == 0
+                )
+            )
+        )
         result = self._active_configuration.apply_payload(payload)
+        if preserve_local_trade_bindings:
+            self.trade_participant_bindings = existing_trade_bindings
+        self._trading_plan_dirty = True
         self._finalize_configuration_apply(result)
 
     def _finalize_configuration_apply(self, result: _configuration.ConfigurationApplyResult) -> None:
+        self._trading_plan_dirty = True
         if result.cleanup_targets_changed:
             self._cleanup_targets_revision += 1
         self._invalidate_cleanup_target_display_cache()
@@ -11947,7 +12115,10 @@ class MerchantRulesWidget:
             return ""
 
     def _build_shareable_profile_payload(self) -> dict[str, object]:
-        return self._normalize_profile_payload(self._build_profile_payload())
+        normalized_payload = self._normalize_profile_payload(
+            self._build_profile_payload()
+        )
+        return _trading_rules.strip_private_trade_bindings(normalized_payload)
 
     def _serialize_shareable_profile_payload(self, payload: dict[str, object]) -> str:
         return self._profile_store.serialize_profile_payload(payload)
@@ -12006,10 +12177,15 @@ class MerchantRulesWidget:
         saved_at_unix_ms: int | None = None,
         saved_at_label: str | None = None,
     ) -> dict[str, object]:
+        safe_payload = payload
+        if safe_payload is not None:
+            safe_payload = _trading_rules.strip_private_trade_bindings(
+                self._normalize_profile_payload(safe_payload)
+            )
         return self._saved_profile_session.build_shared_profile_wrapper(
             display_name,
             profile_id=profile_id,
-            payload=payload,
+            payload=safe_payload,
             saved_at_unix_ms=saved_at_unix_ms,
             saved_at_label=saved_at_label,
         )
@@ -12720,6 +12896,8 @@ class MerchantRulesWidget:
             if self._merchant_rules_has_pending_or_active_work(include_pending_reload=False):
                 self._debug_log("Deferred account profile application until Merchant Rules work is idle.")
                 return
+            self.trade_participant_bindings = []
+            self._trading_plan_dirty = True
             self.account_key = current_account
             self._load_multibox_execution_mode()
             self._saved_profile_session.reset_account()
@@ -17367,6 +17545,46 @@ class MerchantRulesWidget:
     def _collect_material_storage_items(self) -> list[InventoryItemInfo]:
         return self._inventory_evidence.collect_material_storage_items()
 
+    def _planning_reservations_active(self) -> bool:
+        return bool(
+            getattr(self, "execute_reservation_scope_active", False)
+            or getattr(self, "_trading_planning_reservations_active", False)
+        )
+
+    def _planning_reserved_item_ids(self) -> set[int]:
+        reserved: set[int] = set()
+        if bool(getattr(self, "execute_reservation_scope_active", False)):
+            reserved.update(getattr(self, "execute_reserved_item_ids", set()) or set())
+        if bool(getattr(self, "_trading_planning_reservations_active", False)):
+            reserved.update(getattr(self, "_trading_planning_reserved_item_ids", set()) or set())
+        return reserved
+
+    def _filter_planning_reserved_items(
+        self,
+        items: list[InventoryItemInfo],
+    ) -> list[InventoryItemInfo]:
+        reserved = self._planning_reserved_item_ids()
+        if not reserved:
+            return items
+        return [item for item in items if _safe_int(getattr(item, "item_id", 0), 0) not in reserved]
+
+    def _collect_planning_storage_items(self) -> list[InventoryItemInfo]:
+        return self._filter_planning_reserved_items(self._collect_storage_items())
+
+    def _collect_planning_storage_items_with_reliability(
+        self,
+    ) -> tuple[list[InventoryItemInfo], bool]:
+        items, reliable = self._collect_storage_items_with_reliability()
+        return self._filter_planning_reserved_items(items), bool(reliable)
+
+    def _collect_planning_material_storage_items(self) -> list[InventoryItemInfo]:
+        return self._filter_planning_reserved_items(self._collect_material_storage_items())
+
+    def _planning_available_carried_gold(self) -> int:
+        carried = max(0, _safe_int(GLOBAL_CACHE.Inventory.GetGoldOnCharacter(), 0))
+        reserved = max(0, _safe_int(getattr(self, "_trading_planning_reserved_gold", 0), 0))
+        return max(0, carried - reserved)
+
     def _get_standalone_rune_identifiers_for_item_id(self, item_id: int) -> tuple[str, ...]:
         item_info = self._build_inventory_item_info(int(item_id))
         if item_info is None or item_info.standalone_kind != RUNE_STANDALONE_KIND:
@@ -18663,7 +18881,17 @@ class MerchantRulesWidget:
         return self._plan_composer.has_cleanup_sources()
 
     def _has_enabled_rules(self) -> bool:
-        return self._plan_composer.has_enabled_rules()
+        return bool(
+            self._plan_composer.has_enabled_rules()
+            or (
+                TRADING_LIVE_EXECUTION_ENABLED
+                and _trading_rules.has_enabled_trade_rules(
+                    _trading_rules.normalize_trade_rules(
+                        list(self.trade_rules)
+                    )
+                )
+            )
+        )
 
     def _find_inventory_empty_slot(self, inventory_items: list[InventoryItemInfo] | None = None) -> DestroySplitDestination | None:
         if inventory_items is None:
@@ -18821,20 +19049,125 @@ class MerchantRulesWidget:
         supported_context_override: tuple[bool, str, dict[str, tuple[float, float] | None]] | None = None,
         bypass_xunlai_first: bool = False,
     ) -> PlanResult:
-        return self._plan_composer.build_plan(
-            execution_context=execution_context,
-            cleanup_only=cleanup_only,
-            projected_preview=projected_preview,
-            ignore_travel_target=ignore_travel_target,
-            projected_target_override_outpost_id=projected_target_override_outpost_id,
-            allow_consumable_multi_stop=allow_consumable_multi_stop,
-            consumable_crafter_only=consumable_crafter_only,
-            exclude_consumable_crafter=exclude_consumable_crafter,
-            buy_action_rule_kinds=buy_action_rule_kinds,
-            sell_action_rule_kinds=sell_action_rule_kinds,
-            supported_context_override=supported_context_override,
-            bypass_xunlai_first=bypass_xunlai_first,
+        if (
+            TRADING_LIVE_EXECUTION_ENABLED
+            and bool(getattr(self, "execute_reservation_scope_active", False))
+        ):
+            self._trading_reserve_completed_received_item_ids()
+        trade_plan: _trading_planning.TradePlan | None = None
+        previous_active = bool(getattr(self, "_trading_planning_reservations_active", False))
+        previous_ids = set(getattr(self, "_trading_planning_reserved_item_ids", set()) or set())
+        previous_gold = max(0, _safe_int(getattr(self, "_trading_planning_reserved_gold", 0), 0))
+        try:
+            if TRADING_LIVE_EXECUTION_ENABLED:
+                normalized_trade_rules = _trading_rules.normalize_trade_rules(
+                    list(self.trade_rules)
+                )
+                if _trading_rules.has_enabled_trade_rules(normalized_trade_rules):
+                    trade_plan = self._trading_build_plan()
+                    local_slots = self._trading_local_participant_slots()
+                    reserved_ids = _trading_planning.outgoing_reservation_item_ids_for_participants(
+                        trade_plan,
+                        local_slots,
+                    )
+                    reserved_ids.update(
+                        self._trading_incoming_reservation_item_ids(trade_plan)
+                    )
+                    reserved_gold = _trading_planning.outgoing_reserved_gold_amount(
+                        trade_plan,
+                        local_slots,
+                    )
+                    if bool(getattr(self, "execute_reservation_scope_active", False)):
+                        self._reserve_execute_item_ids(reserved_ids)
+                    if reserved_ids or reserved_gold > 0:
+                        self._trading_planning_reservations_active = True
+                        self._trading_planning_reserved_item_ids = set(reserved_ids)
+                        self._trading_planning_reserved_gold = reserved_gold
+            plan = self._plan_composer.build_plan(
+                execution_context=execution_context,
+                cleanup_only=cleanup_only,
+                projected_preview=projected_preview,
+                ignore_travel_target=ignore_travel_target,
+                projected_target_override_outpost_id=projected_target_override_outpost_id,
+                allow_consumable_multi_stop=allow_consumable_multi_stop,
+                consumable_crafter_only=consumable_crafter_only,
+                exclude_consumable_crafter=exclude_consumable_crafter,
+                buy_action_rule_kinds=buy_action_rule_kinds,
+                sell_action_rule_kinds=sell_action_rule_kinds,
+                supported_context_override=supported_context_override,
+                bypass_xunlai_first=bypass_xunlai_first,
+            )
+        finally:
+            self._trading_planning_reservations_active = previous_active
+            self._trading_planning_reserved_item_ids = previous_ids
+            self._trading_planning_reserved_gold = previous_gold
+        self._append_trading_plan_entries(plan, trade_plan=trade_plan)
+        return plan
+
+    def _append_trading_plan_entries(
+        self,
+        plan: PlanResult,
+        *,
+        trade_plan: _trading_planning.TradePlan | None = None,
+    ) -> None:
+        if (
+            not TRADING_LIVE_EXECUTION_ENABLED
+            or bool(getattr(self, "execution_running", False))
+        ):
+            return
+        normalized_rules = _trading_rules.normalize_trade_rules(
+            list(self.trade_rules)
         )
+        if not _trading_rules.has_enabled_trade_rules(normalized_rules):
+            return
+        if trade_plan is None:
+            trade_plan = self._trading_build_plan(force=True)
+        expanded_by_id = {
+            rule.rule_id: rule
+            for rule in _trading_rules.expand_trade_rules(normalized_rules)
+        }
+        for result in trade_plan.rule_results:
+            rule = expanded_by_id.get(result.rule_id)
+            direction_label = ""
+            if rule is not None and result.gold_amount > 0:
+                direction_label = (
+                    ", receiver pays sender"
+                    if rule.gold_direction
+                    == _trading_rules.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+                    else ", sender pays receiver"
+                )
+            quantity = int(result.item_quantity)
+            if quantity <= 0 and result.gold_amount > 0:
+                quantity = 1
+            reason = result.reason
+            state = PLAN_STATE_SKIPPED
+            if (
+                result.status == _trading_planning.TRADE_PLAN_STATUS_PLANNED
+                and TRADING_LIVE_EXECUTION_ENABLED
+            ):
+                state = PLAN_STATE_WILL_EXECUTE
+            elif result.provisional or result.status == _trading_planning.TRADE_PLAN_STATUS_PROVISIONAL:
+                state = PLAN_STATE_CONDITIONAL
+            label = (
+                f"Trade {result.name or result.rule_id}: "
+                f"{result.sender_slot} -> {result.receiver_slot} "
+                f"({result.item_quantity} {'estimated ' if result.provisional else ''}item(s), "
+                f"{result.gold_amount} gold"
+                f"{direction_label})"
+            )
+            plan.entries.append(
+                ExecutionPlanEntry(
+                    action_type="trade",
+                    merchant_type="trade",
+                    label=label,
+                    quantity=quantity,
+                    state=state,
+                    reason=reason,
+                    status_hint="trading",
+                )
+            )
+            if state == PLAN_STATE_WILL_EXECUTE:
+                plan.has_actions = True
 
     def _get_inventory_plus_widget(self) -> object | None:
         try:
@@ -23271,11 +23604,93 @@ class MerchantRulesWidget:
             self.status_message = "Execution stopped because the current map was not ready."
             self.last_execution_invocation_status = "failed"
             return
+        conflicting_work = bool(
+            self.trading_running
+            or self._merchant_rules_has_pending_or_active_work(
+                include_remote_dispatch=False,
+                ignore_active_trading_phase=True,
+            )
+        )
+        marker_block = (
+            self._trading_unresolved_marker_admission_block(
+                allow_initialize=not conflicting_work,
+            )
+            if TRADING_LIVE_EXECUTION_ENABLED
+            else ""
+        )
+        if self.trading_running or bool(marker_block):
+            if marker_block == "marker_unverified":
+                self.status_message = (
+                    "Execution stopped because the unresolved-trade marker status could not be verified. "
+                    "Nothing was cleared or overwritten."
+                )
+            elif self.trading_running:
+                self.status_message = "Execution stopped because trading is already active."
+            elif conflicting_work:
+                self.status_message = (
+                    "Execution stopped because other Merchant Rules work is still active."
+                )
+            else:
+                self.status_message = (
+                    "Execution stopped because an unresolved trading transaction requires reconciliation."
+                )
+            self.last_execution_invocation_status = "failed"
+            return
 
         owned_reservation_scope = self._begin_execute_reservation_scope()
         if post_gold_balance:
             self.execution_currency_changing_work_completed = False
         self.execution_completed_successfully = False
+        paused_inventory_plus = None
+        invocation_owner = getattr(_execution_invocation, "_owner", None)
+        invocation_identity = int(
+            getattr(invocation_owner, "invocation_id", 0) or 0
+        )
+        if invocation_identity <= 0 and invocation_owner is not None:
+            invocation_identity = id(invocation_owner)
+        trading_phase_enabled = bool(
+            TRADING_LIVE_EXECUTION_ENABLED
+            and _trading_rules.has_enabled_trade_rules(
+                _trading_rules.normalize_trade_rules(list(self.trade_rules))
+            )
+        )
+        run_trading_phase = bool(
+            trading_phase_enabled
+            and self._trading_phase_completed_invocation_id
+            != invocation_identity
+        )
+        trading_outcome = "no_trade"
+        if run_trading_phase:
+            paused_inventory_plus = self._pause_inventory_plus()
+            if paused_inventory_plus is not None:
+                self._debug_log("Trading phase: paused Inventory Plus.")
+            try:
+                trading_outcome = yield from self._execute_trading_phase()
+            except BaseException:
+                if paused_inventory_plus is not None:
+                    paused_inventory_plus.resume()
+                self._end_execute_reservation_scope(owned_reservation_scope)
+                raise
+            self._trading_phase_completed_invocation_id = invocation_identity
+            if trading_outcome in ("quarantined", "marker_unverified"):
+                if paused_inventory_plus is not None:
+                    paused_inventory_plus.resume()
+                self.status_message = (
+                    "Execution stopped because the unresolved-trade marker status could not be verified. "
+                    "Nothing was cleared or overwritten."
+                    if trading_outcome == "marker_unverified"
+                    else "Execution stopped after trading entered an uncertain state. "
+                    "Reconcile the local unresolved-trade marker before running again."
+                )
+                self.last_execution_invocation_status = "failed"
+                self._end_execute_reservation_scope(owned_reservation_scope)
+                return
+        if trading_outcome == "completed":
+            self.status_message = "Trading phase completed and was bilaterally reconciled."
+        elif trading_outcome == "skipped":
+            self.status_message = (
+                "Trading phase had no safe batch to run; eligible holdings stayed reserved."
+            )
         if (
             allow_multi_stop
             and not local_only
@@ -23288,13 +23703,14 @@ class MerchantRulesWidget:
                     _execution_invocation=_execution_invocation,
                 )
             finally:
+                if paused_inventory_plus is not None:
+                    paused_inventory_plus.resume()
                 self._end_execute_reservation_scope(owned_reservation_scope)
             return
 
         self.execution_running = True
         self.last_execution_phase_durations_ms = {}
         self._clear_preview_inventory_diff()
-        paused_inventory_plus = None
         phase_summaries: list[str] = []
         blocked_xunlai_first_models: set[int] = set()
         reported_xunlai_first_failures: set[tuple[int, str]] = set()
@@ -25243,6 +25659,8 @@ class MerchantRulesWidget:
         self.execute_reserved_item_ids.clear()
         self.execute_xunlai_first_keep_by_model.clear()
         self.execute_reservation_scope_active = False
+        if TRADING_LIVE_EXECUTION_ENABLED:
+            self._trading_completed_received_items.clear()
 
     def _get_active_salvage_popup(self) -> _MerchantRulesActiveSalvagePopup | None:
         try:
@@ -28337,7 +28755,40 @@ class MerchantRulesWidget:
         own_district = _safe_int(Map.GetDistrict(), 0)
         own_language = _safe_int(Map.GetLanguage()[0] if Map.GetLanguage() else 0, 0)
         account_map = self._get_account_map_tuple(account)
-        return account_map == (own_map, own_region, own_district, own_language)
+        own_map_tuple = (own_map, own_region, own_district, own_language)
+        if account_map == own_map_tuple:
+            return True
+        try:
+            guild_hall_check = getattr(Map, "IsGuildHall", None)
+            if not (
+                callable(guild_hall_check)
+                and bool(Map.IsMapReady())
+                and bool(Map.IsOutpost())
+                and bool(guild_hall_check())
+            ):
+                return False
+        except Exception:
+            return False
+        if (
+            own_map <= 0
+            or account_map[0] != own_map
+            or account_map[2] != own_district
+            or account_map[3] != own_language
+        ):
+            return False
+        agent_data = getattr(account, "AgentData", None)
+        account_email = _normalize_multibox_account_email(getattr(account, "AccountEmail", ""))
+        character_name = str(getattr(agent_data, "CharacterName", "") or "").strip()
+        agent_id = _safe_int(getattr(agent_data, "AgentID", 0), 0)
+        if not account_email or not character_name or agent_id <= 0:
+            return False
+        return bool(
+            self._trading_verify_live_peer(
+                account_email,
+                character_name,
+                agent_id,
+            )[0]
+        )
 
     def _is_same_party_as_account(self, account) -> bool:
         own_party_id = _safe_int(GLOBAL_CACHE.Party.GetPartyID(), 0)
@@ -29260,10 +29711,13 @@ class MerchantRulesWidget:
         )
         requested_include_protected = uses_destroy_safety and str(extra2 or "").strip() == "1"
         requested_instant_destroy = uses_destroy_safety and str(extra3 or "").strip() == "1"
-        self._debug_log(
-            f"Merchant Rules multibox receive: sender={sender_email or '<missing>'} receiver={receiver_email or '<missing>'} "
-            f"opcode={int(opcode)} request_id={request_id}"
-        )
+        if opcode == MERCHANT_RULES_OPCODE_TRADE_PROTOCOL:
+            self._debug_log(f"Merchant Rules trading transport receive: opcode={int(opcode)}")
+        else:
+            self._debug_log(
+                f"Merchant Rules multibox receive: sender={sender_email or '<missing>'} "
+                f"receiver={receiver_email or '<missing>'} opcode={int(opcode)} request_id={request_id}"
+            )
         try:
             primary_count = _safe_int(message.Params[1], 0)
         except Exception:
@@ -29311,6 +29765,10 @@ class MerchantRulesWidget:
                 sender_email=sender_email,
                 receiver_email=receiver_email,
             )
+            return
+
+        if opcode == MERCHANT_RULES_OPCODE_TRADE_PROTOCOL:
+            self._trading_handle_protocol_message(message)
             return
 
         recognized_action_opcode = opcode == MERCHANT_RULES_OPCODE_PREVIEW or opcode in MERCHANT_RULES_EXECUTION_OPCODES
@@ -37527,6 +37985,4546 @@ class MerchantRulesWidget:
         if overwrite_clicked:
             self._save_current_over_selected_profile(scope, overwrite_fingerprint)
 
+    def _trading_now_ms(self) -> int:
+        return int(time.monotonic() * 1000)
+
+    @staticmethod
+    def _trading_account_key(value: object) -> str:
+        return str(value or "").strip().lower()
+
+    def _trading_local_snapshot(self) -> _trading_execution.TradeLocalSnapshot | None:
+        try:
+            account_key = self._trading_account_key(Player.GetAccountEmail())
+            character_name = str(Player.GetName() or "").strip()
+            agent_id = int(Player.GetAgentID() or 0)
+            map_ready = bool(Map.IsMapReady())
+            in_outpost = bool(Map.IsOutpost()) if map_ready else False
+            region_tuple = Map.GetRegion() if map_ready else (0, "")
+            language_tuple = Map.GetLanguage() if map_ready else (0, "")
+            region = _safe_int(region_tuple[0] if region_tuple else 0, 0)
+            language = _safe_int(language_tuple[0] if language_tuple else 0, 0)
+            district = _safe_int(Map.GetDistrict() if map_ready else 0, 0)
+            map_id = _safe_int(Map.GetMapID() if map_ready else 0, 0)
+            ready_guild_hall = False
+            if map_ready and in_outpost:
+                guild_hall_check = getattr(Map, "IsGuildHall", None)
+                ready_guild_hall = bool(callable(guild_hall_check) and guild_hall_check())
+            party_id = _safe_int(GLOBAL_CACHE.Party.GetPartyID(), 0)
+            group_id = _safe_int(
+                GLOBAL_CACHE.ShMem.GetAccountGroupByEmail(account_key)
+                if account_key
+                else 0,
+                0,
+            )
+            try:
+                isolated = bool(GLOBAL_CACHE.ShMem.IsAccountIsolated(account_key))
+            except Exception:
+                isolated = True
+            gold = int(GLOBAL_CACHE.Inventory.GetGoldOnCharacter())
+            free_slots = int(GLOBAL_CACHE.Inventory.GetFreeSlotCount())
+            storage_open = bool(GLOBAL_CACHE.Inventory.IsStorageOpen())
+            storage_reliable = False
+            if storage_open:
+                try:
+                    storage_items = GLOBAL_CACHE.ItemArray.GetRawItemArray(
+                        list(range(8, 22))
+                    )
+                    storage_reliable = storage_items is not None
+                except Exception:
+                    storage_reliable = False
+            return _trading_execution.TradeLocalSnapshot(
+                account_key=account_key,
+                character_name=character_name,
+                agent_id=agent_id,
+                map_id=map_id,
+                region=region,
+                district=district,
+                language=language,
+                party_id=party_id,
+                group_id=group_id,
+                isolated=isolated,
+                map_ready=map_ready,
+                in_outpost=in_outpost,
+                gold=gold,
+                bag_free_slots=free_slots,
+                storage_open=storage_open,
+                storage_reliable=storage_reliable,
+                ready_guild_hall=ready_guild_hall,
+            )
+        except Exception:
+            return None
+
+    def _trading_remote_snapshot_result(
+        self,
+        account_key: str,
+    ) -> _trading_execution.TradeRemoteSnapshotLookup:
+        normalized = self._trading_account_key(account_key)
+        if not normalized:
+            return _trading_execution.TradeRemoteSnapshotLookup(
+                snapshot=None,
+                reason=_trading_execution.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE,
+            )
+        try:
+            account = GLOBAL_CACHE.ShMem.GetAccountDataFromEmail(normalized)
+            if account is None:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason=_trading_execution.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE,
+                )
+            actual_account = self._trading_account_key(
+                getattr(account, "AccountEmail", "")
+            )
+            if not actual_account:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer account is missing from the shared-memory identity.",
+                )
+            if actual_account != normalized:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="Peer account does not match the planned participant.",
+                )
+            agent_data = getattr(account, "AgentData", None)
+            map_data = getattr(agent_data, "Map", None)
+            party_data = getattr(account, "AgentPartyData", None)
+            if agent_data is None:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer agent identity is missing or invalid.",
+                )
+            if map_data is None:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer map identity is missing or invalid.",
+                )
+            if party_data is None:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer party information is unavailable.",
+                )
+            character_name = str(
+                getattr(agent_data, "CharacterName", "") or ""
+            ).strip()
+            agent_id = _safe_int(getattr(agent_data, "AgentID", 0), 0)
+            map_id = _safe_int(getattr(map_data, "MapID", 0), 0)
+            region = _safe_int(getattr(map_data, "Region", 0), 0)
+            district = _safe_int(getattr(map_data, "District", 0), 0)
+            language = _safe_int(getattr(map_data, "Language", 0), 0)
+            party_id = _safe_int(getattr(party_data, "PartyID", 0), 0)
+            isolated = bool(getattr(account, "IsIsolated", True))
+            slot_active = bool(getattr(account, "IsSlotActive", False))
+            is_account = bool(getattr(account, "IsAccount", False))
+            is_hero = bool(getattr(account, "IsHero", True))
+            is_pet = bool(getattr(account, "IsPet", True))
+            is_npc = bool(getattr(account, "IsNPC", True))
+            # The email lookup returns 0 both for a valid ungrouped account
+            # and when its slot is missing. Read the already located record instead.
+            try:
+                group_id = getattr(account, "IsolationGroupID", None)
+            except Exception:
+                group_id = None
+            if (
+                not isinstance(group_id, int)
+                or isinstance(group_id, bool)
+                or not 0 <= group_id <= 0xFFFFFFFF
+            ):
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer group information is unavailable.",
+                )
+            if self._trading_account_key(getattr(account, "AccountEmail", "")) != normalized:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="Peer account does not match the planned participant.",
+                )
+            last_updated = getattr(account, "LastUpdated", None)
+            if (
+                not isinstance(last_updated, int)
+                or isinstance(last_updated, bool)
+                or not 0 <= last_updated <= 0xFFFFFFFF
+            ):
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason="The peer publication time is invalid.",
+                )
+            try:
+                # Older development worktrees do not have this runtime helper.
+                # Import only the exact current supported module during trading.
+                clock_module = __import__(
+                    "Py4GWCoreLib.GlobalCache.shared_memory_src.IntentSync",
+                    fromlist=("get_uncached_tick_count64",),
+                )
+                uncached_clock = getattr(clock_module, "get_uncached_tick_count64")
+                current_tick = uncached_clock()
+                if (
+                    not isinstance(current_tick, int)
+                    or isinstance(current_tick, bool)
+                    or current_tick < 0
+                ):
+                    raise ValueError("Invalid uncached clock value.")
+            except Exception:
+                return _trading_execution.TradeRemoteSnapshotLookup(
+                    snapshot=None,
+                    reason=_trading_execution.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE,
+                )
+            snapshot = _trading_execution.TradeRemoteSnapshot(
+                account_key=actual_account,
+                character_name=character_name,
+                agent_id=agent_id,
+                map_id=map_id,
+                region=region,
+                district=district,
+                language=language,
+                party_id=party_id,
+                group_id=group_id,
+                isolated=isolated,
+                map_ready=bool(map_id > 0),
+                in_outpost=False,
+                slot_active=slot_active,
+                is_account=is_account,
+                is_hero=is_hero,
+                is_pet=is_pet,
+                is_npc=is_npc,
+                last_updated_tick=last_updated,
+                current_tick=current_tick,
+            )
+            return _trading_execution.TradeRemoteSnapshotLookup(snapshot=snapshot)
+        except Exception:
+            return _trading_execution.TradeRemoteSnapshotLookup(
+                snapshot=None,
+                reason=_trading_execution.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE,
+            )
+
+    def _trading_remote_snapshot(
+        self,
+        account_key: str,
+    ) -> _trading_execution.TradeRemoteSnapshot | None:
+        return self._trading_remote_snapshot_result(account_key).snapshot
+
+    def _trading_verify_live_peer(
+        self,
+        account_key: str,
+        character_name: str,
+        agent_id: int,
+    ) -> tuple[bool, str]:
+        safe_account = self._trading_account_key(account_key)
+        safe_character = str(character_name or "").strip()
+        safe_agent_id = _safe_int(agent_id, 0)
+        if not safe_account or not safe_character or safe_agent_id <= 0:
+            return False, "The intended peer identity is incomplete."
+        try:
+            from Py4GWCoreLib import Agent
+            from Py4GWCoreLib import AgentArray
+
+            live_agent_ids = {
+                _safe_int(value, 0)
+                for value in (AgentArray.GetAgentArray() or [])
+            }
+            if safe_agent_id not in live_agent_ids:
+                return False, "The intended peer agent is not in the current local agent list."
+            live_name = str(Agent.GetNameByID(safe_agent_id) or "").strip()
+            if live_name != safe_character:
+                return False, "The current local agent name no longer exactly matches the peer."
+            return True, ""
+        except Exception as exc:
+            return False, f"Live peer verification failed: {type(exc).__name__}."
+
+    def _trading_verify_open_peer(
+        self,
+        agent_id: int,
+        expected_character_name: str,
+    ) -> tuple[bool, str]:
+        return self._trading_verify_live_peer(
+            "open-target",
+            expected_character_name,
+            agent_id,
+        )
+
+    def _trading_incoming_lifecycle_block_reason(self) -> str:
+        try:
+            return str(
+                self._merchant_rules_lifecycle_block_reason(
+                    require_service=True,
+                    require_character_profile=True,
+                )
+                or ""
+            ).strip()
+        except Exception as exc:
+            return f"Incoming trading lifecycle could not be verified: {type(exc).__name__}."
+
+    def _trading_item_variant_key(
+        self,
+        item_id: int,
+        model_id: int,
+    ) -> str:
+        try:
+            if bool(GLOBAL_CACHE.Item.Properties.IsStackable(int(item_id))):
+                return f"model:{int(model_id)}:stack"
+            raw_modifiers = GLOBAL_CACHE.Item.Mods.GetModifiers(int(item_id))
+            parts: list[tuple[int, int, int, int]] = []
+            for modifier in raw_modifiers or []:
+                parts.append(
+                    (
+                        int(modifier.GetIdentifier()),
+                        int(modifier.GetArg()),
+                        int(modifier.GetArg1()),
+                        int(modifier.GetArg2()),
+                    )
+                )
+            parts.sort()
+            digest = md5(repr(parts).encode("ascii")).hexdigest()[:10]
+            return f"model:{int(model_id)}:mods:{digest}"
+        except Exception:
+            return ""
+
+    def _trading_item_eligible(self, item_id: int) -> bool:
+        try:
+            safe_item_id = int(item_id)
+            if safe_item_id <= 0:
+                return False
+            model_id = int(GLOBAL_CACHE.Item.GetModelID(safe_item_id))
+            quantity = int(GLOBAL_CACHE.Item.Properties.GetQuantity(safe_item_id))
+            if model_id <= 0 or quantity <= 0:
+                return False
+            if bool(GLOBAL_CACHE.Item.Properties.IsEquipped(safe_item_id)):
+                return False
+            if bool(GLOBAL_CACHE.Item.Properties.IsCustomized(safe_item_id)):
+                return False
+            if not bool(GLOBAL_CACHE.Item.Properties.IsTradable(safe_item_id)):
+                return False
+            return bool(self._trading_item_variant_key(safe_item_id, model_id))
+        except Exception:
+            return False
+
+    def _trading_protected_quantity(
+        self,
+        item_id: int,
+        model_id: int,
+        quantity: int,
+    ) -> int:
+        if model_id in set(self.protected_item_model_ids):
+            return quantity
+        for target in self.protected_item_targets:
+            if _safe_int(getattr(target, "model_id", 0), 0) == model_id:
+                return quantity
+        try:
+            live_item = self._build_inventory_item_info(item_id)
+            if live_item is None:
+                return quantity
+            assessment = self._get_hard_protection_assessment(
+                live_item,
+                self._collect_enabled_sell_rules(),
+            )
+            if getattr(assessment, "state", "uncertain") != "unprotected":
+                return quantity
+            return 0
+        except Exception:
+            return quantity
+
+    def _trading_scan_lots(
+        self,
+        *,
+        include_storage: bool,
+    ) -> tuple[list[_trading_planning.TradeInventoryLot], dict[int, int]]:
+        self._trading_last_inventory_scan_valid = False
+        lots: list[_trading_planning.TradeInventoryLot] = []
+        stack_capacities: dict[int, int] = {}
+        scan_groups: list[tuple[list[int], str]] = [
+            (list(INVENTORY_BAG_IDS), _trading_rules.TRADE_LOCATION_INVENTORY)
+        ]
+        if include_storage:
+            scan_groups.append(
+                (list(range(8, 22)), _trading_rules.TRADE_LOCATION_XUNLAI)
+            )
+        for bag_ids, location in scan_groups:
+            try:
+                raw_items = GLOBAL_CACHE.ItemArray.GetRawItemArray(bag_ids)
+            except Exception:
+                if location == _trading_rules.TRADE_LOCATION_XUNLAI:
+                    continue
+                return [], {}
+            if raw_items is None:
+                if location == _trading_rules.TRADE_LOCATION_XUNLAI:
+                    continue
+                return [], {}
+            if location == _trading_rules.TRADE_LOCATION_INVENTORY:
+                self._trading_last_inventory_scan_valid = True
+            for sort_index, raw_item in enumerate(raw_items or []):
+                item_id = _safe_int(getattr(raw_item, "item_id", 0), 0)
+                if item_id <= 0:
+                    continue
+                try:
+                    model_id = int(GLOBAL_CACHE.Item.GetModelID(item_id))
+                    quantity = int(GLOBAL_CACHE.Item.Properties.GetQuantity(item_id))
+                    stack_capacity = (
+                        250
+                        if bool(GLOBAL_CACHE.Item.Properties.IsStackable(item_id))
+                        else 1
+                    )
+                except Exception:
+                    continue
+                if model_id <= 0 or quantity <= 0:
+                    continue
+                stack_capacities[model_id] = min(
+                    stack_capacities.get(model_id, stack_capacity),
+                    stack_capacity,
+                )
+                variant_key = self._trading_item_variant_key(item_id, model_id)
+                if not variant_key:
+                    continue
+                eligible = self._trading_item_eligible(item_id)
+                protected = (
+                    self._trading_protected_quantity(
+                        item_id,
+                        model_id,
+                        quantity,
+                    )
+                    if eligible
+                    else quantity
+                )
+                lots.append(
+                    _trading_planning.TradeInventoryLot(
+                        lot_key=f"{location}:{item_id}",
+                        item_id=item_id,
+                        model_id=model_id,
+                        quantity=quantity,
+                        location=location,
+                        eligible=eligible,
+                        variant_key=variant_key,
+                        protected_quantity=protected,
+                        sort_index=sort_index,
+                    )
+                )
+        return lots, stack_capacities
+
+    def _trading_offer_candidates(
+        self,
+    ) -> tuple[_trading_execution.TradeOfferCandidate, ...]:
+        lots, _capacities = self._trading_scan_lots(include_storage=False)
+        candidates: list[_trading_execution.TradeOfferCandidate] = []
+        for lot in lots:
+            available = max(0, int(lot.quantity) - int(lot.protected_quantity))
+            if not lot.eligible or available <= 0:
+                continue
+            candidates.append(
+                _trading_execution.TradeOfferCandidate(
+                    item_id=int(lot.item_id),
+                    model_id=int(lot.model_id),
+                    variant_key=str(lot.variant_key),
+                    quantity=available,
+                    eligible=True,
+                )
+            )
+        return tuple(candidates)
+
+    def _trading_inventory_state(
+        self,
+    ) -> _trading_execution.TradeInventoryState | None:
+        try:
+            counts: dict[tuple[int, str], int] = {}
+            raw_items = GLOBAL_CACHE.ItemArray.GetRawItemArray(
+                list(INVENTORY_BAG_IDS)
+            )
+            for raw_item in raw_items or []:
+                item_id = _safe_int(getattr(raw_item, "item_id", 0), 0)
+                if item_id <= 0:
+                    continue
+                model_id = int(GLOBAL_CACHE.Item.GetModelID(item_id))
+                quantity = int(GLOBAL_CACHE.Item.Properties.GetQuantity(item_id))
+                if model_id <= 0 or quantity <= 0:
+                    continue
+                variant_key = self._trading_item_variant_key(item_id, model_id)
+                if not variant_key:
+                    return None
+                key = (model_id, variant_key)
+                counts[key] = counts.get(key, 0) + quantity
+            gold = int(GLOBAL_CACHE.Inventory.GetGoldOnCharacter())
+            return _trading_execution.TradeInventoryState(
+                item_counts=counts,
+                gold=gold,
+            )
+        except Exception:
+            return None
+
+    def _trading_account_inventory_data(
+        self,
+        account: object,
+    ) -> tuple[dict[int, int], int | None]:
+        counts: dict[int, int] = {}
+        free_slots = 0
+        try:
+            bags = getattr(account, "InventoryBags", None)
+            if bags is None:
+                return counts, None
+            for bag in bags.iter_bags():
+                size = max(0, int(getattr(bag, "Size", 0) or 0))
+                slots = list(getattr(bag, "Slots", ()) or ())
+                for slot in slots[:size]:
+                    model_id = _safe_int(getattr(slot, "ModelID", 0), 0)
+                    quantity = _safe_int(getattr(slot, "Quantity", 0), 0)
+                    if model_id > 0 and quantity > 0:
+                        counts[model_id] = counts.get(model_id, 0) + quantity
+                    elif model_id <= 0:
+                        free_slots += 1
+            return counts, free_slots
+        except Exception:
+            return {}, None
+
+    def _trading_planning_peers(
+        self,
+        local_snapshot: _trading_execution.TradeLocalSnapshot,
+        rules: Sequence[_trading_rules.TradeRule],
+        stack_capacities: Mapping[int, int],
+        local_model_counts: Mapping[int, int],
+    ) -> dict[str, _trading_planning.TradePeerSnapshot]:
+        requested_models = {
+            int(item.model_id)
+            for rule in rules
+            for item in rule.items
+            if int(item.model_id) > 0
+        }
+        local_capacity_by_model: dict[int, int] = {}
+        if local_snapshot.bag_free_slots is not None:
+            for model_id in requested_models:
+                local_capacity_by_model[model_id] = int(
+                    local_snapshot.bag_free_slots
+                ) * max(1, int(stack_capacities.get(model_id, 1)))
+        peers: dict[str, _trading_planning.TradePeerSnapshot] = {
+            _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT: _trading_planning.TradePeerSnapshot(
+                slot_id=_trading_rules.TRADE_LOCAL_ACCOUNT_SLOT,
+                account_key=local_snapshot.account_key,
+                character_name=local_snapshot.character_name,
+                inventory_counts=dict(local_model_counts),
+                capacity_by_model=local_capacity_by_model,
+                bag_free_slots=local_snapshot.bag_free_slots,
+                storage_open=local_snapshot.storage_open,
+                storage_reliable=local_snapshot.storage_reliable,
+                gold=local_snapshot.gold,
+                gold_reserved=0,
+                gold_cap=_trading_rules.TRADE_MAX_CARRIED_GOLD,
+            )
+        }
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        for binding in bindings:
+            if not binding.account_key:
+                continue
+            is_local_binding = (
+                self._trading_account_key(binding.account_key)
+                == self._trading_account_key(local_snapshot.account_key)
+            )
+            try:
+                account = GLOBAL_CACHE.ShMem.GetAccountDataFromEmail(
+                    binding.account_key
+                )
+            except Exception:
+                account = None
+            if not is_local_binding and account is None:
+                continue
+            capacity_by_model: dict[int, int] = {}
+            freshness_state = _trading_planning.TRADE_PEER_FRESHNESS_FRESH
+            freshness_reason = ""
+            if is_local_binding:
+                counts = dict(local_model_counts)
+                free_slots = local_snapshot.bag_free_slots
+                capacity_by_model = dict(local_capacity_by_model)
+                character_name = local_snapshot.character_name
+                storage_open = local_snapshot.storage_open
+                storage_reliable = local_snapshot.storage_reliable
+                gold = local_snapshot.gold
+            else:
+                counts, free_slots = self._trading_account_inventory_data(account)
+                if free_slots is not None:
+                    for model_id in requested_models:
+                        capacity_by_model[model_id] = free_slots * max(
+                            1,
+                            int(stack_capacities.get(model_id, 1)),
+                        )
+                character_name = str(
+                    getattr(getattr(account, "AgentData", None), "CharacterName", "")
+                    or ""
+                ).strip()
+                storage_open = False
+                storage_reliable = False
+                gold = None
+                lookup = self._trading_remote_snapshot_result(binding.account_key)
+                if lookup.snapshot is None:
+                    lookup_reason = str(lookup.reason or "").strip()
+                    lower_reason = lookup_reason.lower()
+                    freshness_state = (
+                        _trading_planning.TRADE_PEER_FRESHNESS_STALE
+                        if "stale" in lower_reason
+                        else _trading_planning.TRADE_PEER_FRESHNESS_UNAVAILABLE
+                    )
+                    freshness_reason = lookup_reason or "The peer live snapshot is unavailable."
+            peers[binding.slot_id] = _trading_planning.TradePeerSnapshot(
+                slot_id=binding.slot_id,
+                account_key=binding.account_key,
+                character_name=character_name,
+                inventory_counts=counts,
+                capacity_by_model=capacity_by_model,
+                bag_free_slots=free_slots,
+                storage_open=storage_open,
+                storage_reliable=storage_reliable,
+                gold=gold,
+                gold_reserved=0,
+                gold_cap=_trading_rules.TRADE_MAX_CARRIED_GOLD,
+                freshness_state=freshness_state,
+                freshness_reason=freshness_reason,
+            )
+        return peers
+
+    def _trading_record_completed_batch(
+        self,
+        controller: _trading_execution.TradeExecutionController,
+    ) -> None:
+        request = controller.request
+        batch = request.batch
+        run_id = str(request.run_id or "")
+        rule_items = self._trading_completed_run_rule_items.setdefault(
+            (run_id, batch.rule_id),
+            {},
+        )
+        for stack in batch.items:
+            model_id = int(stack.model_id)
+            quantity = max(0, int(stack.quantity))
+            if model_id <= 0 or quantity <= 0:
+                continue
+            rule_items[model_id] = rule_items.get(model_id, 0) + quantity
+            if request.local_role == _trading_execution.TRADE_ROLE_RECEIVER:
+                variant_key = str(stack.variant_key or "")
+                if variant_key:
+                    received_key = (model_id, variant_key)
+                    self._trading_completed_received_items[received_key] = (
+                        self._trading_completed_received_items.get(
+                            received_key,
+                            0,
+                        )
+                        + quantity
+                    )
+        while len(self._trading_completed_run_rule_items) > 256:
+            oldest_key = next(iter(self._trading_completed_run_rule_items))
+            self._trading_completed_run_rule_items.pop(oldest_key, None)
+
+    def _trading_reserve_completed_received_item_ids(self) -> None:
+        if not self._trading_completed_received_items:
+            return
+        lots, _capacities = self._trading_scan_lots(include_storage=False)
+        remaining = dict(self._trading_completed_received_items)
+        for lot in lots:
+            item_key = (int(lot.model_id), str(lot.variant_key or ""))
+            needed = max(0, int(remaining.get(item_key, 0)))
+            if needed <= 0:
+                continue
+            self._reserve_execute_item_ids((int(lot.item_id),))
+            remaining[item_key] = max(
+                0,
+                needed - max(0, int(lot.quantity)),
+            )
+
+    def _trading_local_participant_slots(self) -> set[str]:
+        slots = {_trading_rules.TRADE_LOCAL_ACCOUNT_SLOT}
+        try:
+            local_account = self._trading_account_key(Player.GetAccountEmail())
+        except Exception:
+            local_account = ""
+        if not local_account:
+            return slots
+        for binding in _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        ):
+            if (
+                binding.account_key
+                and self._trading_account_key(binding.account_key) == local_account
+            ):
+                slots.add(binding.slot_id)
+        return slots
+
+    def _trading_incoming_reservation_item_ids(
+        self,
+        trade_plan: _trading_planning.TradePlan,
+    ) -> set[int]:
+        local_slots = self._trading_local_participant_slots()
+        required = _trading_planning.incoming_reservation_requirements(
+            trade_plan,
+            local_slots,
+        )
+        for item_key, quantity in getattr(
+            self,
+            "_trading_completed_received_items",
+            {},
+        ).items():
+            required[item_key] = required.get(item_key, 0) + max(0, int(quantity))
+        if not any(quantity > 0 for quantity in required.values()):
+            return set()
+        lots, _capacities = self._trading_scan_lots(include_storage=False)
+        if not self._trading_last_inventory_scan_valid:
+            return set()
+        reserved: set[int] = set()
+        remaining = dict(required)
+        for lot in lots:
+            if lot.location != _trading_rules.TRADE_LOCATION_INVENTORY:
+                continue
+            item_key = (int(lot.model_id), str(lot.variant_key or ""))
+            needed = max(0, int(remaining.get(item_key, 0)))
+            if needed <= 0 or int(lot.item_id) <= 0:
+                continue
+            reserved.add(int(lot.item_id))
+            remaining[item_key] = max(
+                0,
+                needed - max(0, int(lot.quantity)),
+            )
+            if not any(quantity > 0 for quantity in remaining.values()):
+                break
+        return reserved
+
+    def _trading_remote_plan_signature(
+        self,
+        local_snapshot: _trading_execution.TradeLocalSnapshot,
+        bindings: Sequence[_trading_rules.TradeParticipantBinding],
+    ) -> tuple[object, ...]:
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        rows: list[object] = []
+        for binding in bindings:
+            account_key = self._trading_account_key(binding.account_key)
+            if not account_key or account_key == local_account:
+                continue
+            try:
+                account = GLOBAL_CACHE.ShMem.GetAccountDataFromEmail(account_key)
+            except Exception:
+                account = None
+            if account is None:
+                rows.append(
+                    (
+                        binding.slot_id,
+                        account_key,
+                        binding.endpoint_kind,
+                        binding.character_name,
+                        False,
+                        "missing",
+                        (),
+                        None,
+                    )
+                )
+                continue
+            lookup = self._trading_remote_snapshot_result(account_key)
+            reason_text = str(lookup.reason or "").lower()
+            freshness_state = (
+                "fresh" if lookup.snapshot is not None else ("stale" if "stale" in reason_text else "unavailable")
+            )
+            counts, free_slots = self._trading_account_inventory_data(account)
+            agent_data = getattr(account, "AgentData", None)
+            map_data = getattr(agent_data, "Map", None)
+            party_data = getattr(account, "AgentPartyData", None)
+            try:
+                group_id = getattr(account, "IsolationGroupID", None)
+            except Exception:
+                group_id = None
+            identity = (
+                self._trading_account_key(getattr(account, "AccountEmail", "")),
+                str(getattr(agent_data, "CharacterName", "") or "").strip(),
+                _safe_int(getattr(agent_data, "AgentID", 0), 0),
+                _safe_int(getattr(map_data, "MapID", 0), 0),
+                _safe_int(getattr(map_data, "Region", 0), 0),
+                _safe_int(getattr(map_data, "District", 0), 0),
+                _safe_int(getattr(map_data, "Language", 0), 0),
+                _safe_int(getattr(party_data, "PartyID", 0), 0),
+                group_id if isinstance(group_id, int) and not isinstance(group_id, bool) else None,
+                bool(getattr(account, "IsIsolated", True)),
+                bool(getattr(account, "IsSlotActive", False)),
+                bool(getattr(account, "IsAccount", False)),
+                bool(getattr(account, "IsHero", True)),
+                bool(getattr(account, "IsPet", True)),
+                bool(getattr(account, "IsNPC", True)),
+            )
+            rows.append(
+                (
+                    binding.slot_id,
+                    account_key,
+                    binding.endpoint_kind,
+                    binding.character_name,
+                    True,
+                    freshness_state,
+                    identity,
+                    tuple(sorted(counts.items())),
+                    free_slots,
+                )
+            )
+        return tuple(rows)
+
+    def _trading_plan_input_signature(self) -> object:
+        local_snapshot = self._trading_local_snapshot()
+        inventory_signature = self._get_inventory_signature()
+        normalized_bindings = _trading_rules.normalize_trade_participant_bindings(list(self.trade_participant_bindings))
+        protected_models = tuple(
+            sorted(
+                {
+                    _safe_int(model_id, 0)
+                    for model_id in (self.protected_item_model_ids or [])
+                    if _safe_int(model_id, 0) > 0
+                }
+            )
+        )
+        protected_targets = tuple(
+            sorted(
+                str(getattr(target, "model_id", "") or "")
+                for target in (self.protected_item_targets or [])
+            )
+        )
+        return (
+            int(self.merchant_rules_lifecycle_generation),
+            int(self.merchant_rules_profile_generation),
+            str(self._trading_run_id or ""),
+            repr(_trading_rules.serialize_trade_rules(list(self.trade_rules))),
+            repr(_trading_rules.serialize_trade_participant_bindings(normalized_bindings)),
+            protected_models,
+            protected_targets,
+            inventory_signature,
+            tuple(sorted(getattr(self, "_trading_paid_gold_rules", set()))),
+            tuple(
+                sorted(
+                    (
+                        str(run_id),
+                        str(rule_id),
+                        tuple(sorted((int(model), int(quantity)) for model, quantity in counts.items())),
+                    )
+                    for (run_id, rule_id), counts in self._trading_completed_run_rule_items.items()
+                    if run_id == self._trading_run_id
+                )
+            ),
+            (
+                None
+                if local_snapshot is None
+                else (
+                    str(local_snapshot.account_key or ""),
+                    str(local_snapshot.character_name or ""),
+                    int(local_snapshot.agent_id),
+                    bool(local_snapshot.map_ready),
+                    bool(local_snapshot.in_outpost),
+                    int(local_snapshot.map_id),
+                    int(local_snapshot.region),
+                    int(local_snapshot.district),
+                    int(local_snapshot.language),
+                    int(local_snapshot.party_id),
+                    int(local_snapshot.group_id),
+                    bool(local_snapshot.isolated),
+                    local_snapshot.gold,
+                    local_snapshot.bag_free_slots,
+                    bool(local_snapshot.storage_open),
+                    bool(local_snapshot.storage_reliable),
+                )
+            ),
+            (
+                ()
+                if local_snapshot is None
+                else self._trading_remote_plan_signature(
+                    local_snapshot,
+                    normalized_bindings,
+                )
+            ),
+        )
+
+    def _trading_build_plan(
+        self,
+        *,
+        force: bool = False,
+    ) -> _trading_planning.TradePlan:
+        refresh_timer = getattr(self, "_trading_preview_refresh_timer", None)
+        cached_signature = getattr(self, "_trading_plan_input_signature_cache", None)
+        if (
+            not force
+            and not bool(getattr(self, "_trading_plan_dirty", True))
+            and cached_signature is not None
+            and refresh_timer is not None
+            and not refresh_timer.IsExpired()
+        ):
+            return self.trading_plan
+        input_signature = self._trading_plan_input_signature()
+        if (
+            not force
+            and not bool(getattr(self, "_trading_plan_dirty", True))
+            and input_signature == cached_signature
+        ):
+            if refresh_timer is not None:
+                refresh_timer.Reset()
+            return self.trading_plan
+        self._trading_plan_dirty = False
+        self._trading_plan_input_signature_cache = input_signature
+        if refresh_timer is not None:
+            refresh_timer.Reset()
+        normalized_rules = _trading_rules.normalize_trade_rules(
+            list(self.trade_rules)
+        )
+        self.trade_rules = normalized_rules
+        if not _trading_rules.has_enabled_trade_rules(normalized_rules):
+            self.trading_plan = _trading_planning.TradePlan()
+            self.trading_status_message = "No enabled trading rules."
+            return self.trading_plan
+        local_snapshot = self._trading_local_snapshot()
+        if local_snapshot is None or not local_snapshot.map_ready or not local_snapshot.in_outpost:
+            self.trading_plan = _trading_planning.TradePlan()
+            self.trading_status_message = "Trading preview requires a ready outpost and exact local character identity."
+            return self.trading_plan
+        include_storage = bool(
+            local_snapshot.storage_open and local_snapshot.storage_reliable
+        )
+        lots, stack_capacities = self._trading_scan_lots(
+            include_storage=include_storage
+        )
+        inventory_scan_valid = bool(self._trading_last_inventory_scan_valid)
+        local_model_counts: dict[int, int] = {}
+        for lot in lots:
+            if lot.location != _trading_rules.TRADE_LOCATION_INVENTORY:
+                continue
+            local_model_counts[int(lot.model_id)] = (
+                local_model_counts.get(int(lot.model_id), 0)
+                + max(0, int(lot.quantity))
+            )
+        normalized_bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_binding_slots = {
+            binding.slot_id
+            for binding in normalized_bindings
+            if self._trading_account_key(binding.account_key) == local_account
+        }
+        remote_sender_slots = frozenset(
+            binding.slot_id
+            for binding in normalized_bindings
+            if binding.account_key
+            and self._trading_account_key(binding.account_key) != local_account
+        )
+        peers = self._trading_planning_peers(
+            local_snapshot,
+            normalized_rules,
+            stack_capacities,
+            local_model_counts,
+        )
+        lots_by_slot: dict[str, tuple[_trading_planning.TradeInventoryLot, ...]] = {}
+        if inventory_scan_valid:
+            lots_by_slot[_trading_rules.TRADE_LOCAL_ACCOUNT_SLOT] = tuple(lots)
+            for slot_id in local_binding_slots:
+                lots_by_slot[slot_id] = tuple(lots)
+        completed_rule_item_totals: dict[str, dict[int, int]] = {}
+        if self._trading_run_id:
+            for (run_id, rule_id), counts in (
+                self._trading_completed_run_rule_items.items()
+            ):
+                if run_id == self._trading_run_id:
+                    completed_rule_item_totals[rule_id] = dict(counts)
+        context = _trading_planning.TradePlanningContext(
+            rules=tuple(normalized_rules),
+            participant_bindings=tuple(normalized_bindings),
+            local_account_key=local_snapshot.account_key,
+            local_character_name=local_snapshot.character_name,
+            lots_by_slot=lots_by_slot,
+            peers=peers,
+            stack_capacity_by_model=stack_capacities,
+            allowed_storage_locations=tuple(
+                _trading_rules.TRADE_ALLOWED_STORAGE_LOCATIONS
+            ),
+            paid_gold_rule_ids=frozenset(
+                getattr(self, "_trading_paid_gold_rules", set())
+            ),
+            completed_rule_item_totals=completed_rule_item_totals,
+            remote_sender_slots=remote_sender_slots,
+        )
+        self.trading_plan = _trading_planning.plan_trades(context)
+        planned_count = len(self.trading_plan.batches)
+        blocked_count = sum(
+            1
+            for result in self.trading_plan.rule_results
+            if result.status == _trading_planning.TRADE_PLAN_STATUS_BLOCKED
+        )
+        provisional_count = sum(
+            1
+            for result in self.trading_plan.rule_results
+            if result.provisional
+        )
+        self.trading_status_message = (
+            f"Trading preview: {planned_count} batch(es), {provisional_count} provisional rule(s), "
+            f"{blocked_count} blocked rule(s)."
+        )
+        return self.trading_plan
+
+    def get_trading_rules(self) -> list[_trading_rules.TradeRule]:
+        return list(self.trade_rules)
+
+    def set_trading_rules(self, rules: list[_trading_rules.TradeRule]) -> None:
+        self.trade_rules = _trading_rules.normalize_trade_rules(list(rules))
+        self._trading_plan_dirty = True
+        self._trading_build_plan()
+
+    def get_trading_bindings(self) -> list[_trading_rules.TradeParticipantBinding]:
+        return list(self.trade_participant_bindings)
+
+    def set_trading_bindings(
+        self,
+        bindings: list[_trading_rules.TradeParticipantBinding],
+    ) -> None:
+        self.trade_participant_bindings = (
+            _trading_rules.normalize_trade_participant_bindings(list(bindings))
+        )
+        self._trading_plan_dirty = True
+        self._trading_build_plan()
+
+    def _trading_controller_status_reason(
+        self,
+        controller: _trading_execution.TradeExecutionController,
+        fallback: str,
+    ) -> str:
+        request = controller.request
+        return _trading_execution.sanitize_trade_reason(
+            controller.reason,
+            private_values=(
+                request.local_account_key,
+                request.local_character_name,
+                request.peer_account_key,
+                request.peer_character_name,
+                request.session_id,
+                request.txn_id,
+                controller.plan_digest,
+            ),
+            default=fallback,
+            max_chars=160,
+        )
+
+    def _trading_log_controller_state(
+        self,
+        controller: _trading_execution.TradeExecutionController,
+    ) -> None:
+        debug_enabled = bool(getattr(self, "debug_logging", True))
+        primary_reason = str(getattr(controller, "primary_failure_reason", "") or "")
+        primary_code = str(getattr(controller, "primary_failure_code", "") or "")
+        primary_stage = str(getattr(controller, "primary_failure_stage", "") or controller.state)
+        request = getattr(controller, "request", None)
+        correlation = _trading_execution.trade_correlation_label(getattr(request, "txn_id", ""))
+        failure_key = (
+            str(getattr(request, "session_id", "") or ""),
+            str(getattr(request, "txn_id", "") or ""),
+            primary_stage,
+            primary_code,
+            primary_reason,
+        )
+        primary_logged = False
+
+        if debug_enabled:
+            pop_events = getattr(controller, "pop_diagnostic_events", None)
+            events = pop_events() if callable(pop_events) else []
+            if not isinstance(events, list):
+                events = []
+            for event in events:
+                parts = [
+                    "Merchant Rules trading",
+                    f"txn={correlation}",
+                    f"event={event.event}",
+                    f"stage={event.stage}",
+                ]
+                if event.failure_code:
+                    parts.append(f"code={event.failure_code}")
+                if int(event.model_id) > 0:
+                    parts.append(f"model_id={int(event.model_id)}")
+                if int(event.planned_quantity) > 0:
+                    parts.append(f"planned_quantity={int(event.planned_quantity)}")
+                if int(event.elapsed_ms) >= 0:
+                    parts.append(f"elapsed_ms={int(event.elapsed_ms)}")
+                if event.primary_flag is not None:
+                    parts.append(f"primary_flag={'true' if event.primary_flag else 'false'}")
+                if event.secondary_flag is not None:
+                    parts.append(f"secondary_flag={'true' if event.secondary_flag else 'false'}")
+                if event.detail:
+                    parts.append(f"detail={event.detail}")
+                message = " ".join(parts)
+                if event.event == "primary_failure":
+                    console_log = globals().get("ConsoleLog")
+                    console_type = getattr(
+                        getattr(globals().get("Console"), "MessageType", None),
+                        "Warning",
+                        None,
+                    )
+                    if callable(console_log):
+                        console_log(
+                            globals().get("MODULE_NAME", "Merchant Rules"),
+                            message,
+                            console_type,
+                        )
+                    else:
+                        self._debug_log(message)
+                    self._trading_last_failure_log_key = failure_key
+                    primary_logged = True
+                else:
+                    self._debug_log(message)
+
+        if primary_reason and not primary_logged:
+            last_failure_key = getattr(
+                self,
+                "_trading_last_failure_log_key",
+                None,
+            )
+            if last_failure_key != failure_key:
+                message = (
+                    f"Merchant Rules trading FAILED txn={correlation} "
+                    f"stage={primary_stage} code={primary_code or 'unspecified'} "
+                    f"reason={primary_reason}"
+                )
+                console_log = globals().get("ConsoleLog")
+                console_type = getattr(
+                    getattr(globals().get("Console"), "MessageType", None),
+                    "Warning",
+                    None,
+                )
+                if callable(console_log):
+                    console_log(
+                        globals().get("MODULE_NAME", "Merchant Rules"),
+                        message,
+                        console_type,
+                    )
+                else:
+                    self._debug_log(message)
+                self._trading_last_failure_log_key = failure_key
+                primary_logged = True
+            else:
+                primary_logged = True
+
+        if primary_logged:
+            return
+        if not debug_enabled:
+            return
+        if not (
+            controller.state
+            in (
+                _trading_execution.TRADE_EXECUTION_CANCEL_HOLD,
+                _trading_execution.TRADE_EXECUTION_MANUAL_HOLD,
+                _trading_execution.TRADE_EXECUTION_QUARANTINED,
+            )
+            or (
+                controller.terminal
+                and controller.state
+                in (
+                    _trading_execution.TRADE_EXECUTION_SKIPPED,
+                    _trading_execution.TRADE_EXECUTION_BLOCKED,
+                )
+            )
+        ):
+            return
+        safe_reason = self._trading_controller_status_reason(
+            controller,
+            "Trading stopped before the exchange.",
+        )
+        state_key = (controller.state, safe_reason)
+        if state_key == getattr(self, "_trading_last_debug_state", None):
+            return
+        self._trading_last_debug_state = state_key
+        self._debug_log(f"Merchant Rules trading txn={correlation} " f"state={controller.state}: {safe_reason}")
+
+    def get_trading_ui_status_lines(self) -> list[str]:
+        lines = [self.trading_status_message]
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            lines.append(
+                "Live trading execution is disabled in this build. Preview and profile editing are inert."
+            )
+        controller = self._trading_execution_controller
+        if controller is not None and not controller.terminal:
+            controller_reason = self._trading_controller_status_reason(
+                controller,
+                "",
+            )
+            lines.append(
+                f"Trading execution: {controller.state}" + (f" - {controller_reason}" if controller_reason else "")
+            )
+        if TRADING_LIVE_EXECUTION_ENABLED:
+            _doc, marker, state = self._trading_inspect_unresolved_marker()
+            runtime_quarantined = bool(
+                getattr(self, "_trading_runtime_quarantined", False)
+            )
+            if state in ("read_failed", "malformed"):
+                detail = (
+                    marker.reason
+                    if marker is not None and marker.reason
+                    else "The local unresolved-trade marker could not be read safely."
+                )
+                category = (
+                    "The marker data is malformed."
+                    if state == "malformed"
+                    else "The marker read did not complete."
+                )
+                lines.append(
+                    f"Unresolved-trade marker status could not be verified. {category} {detail} "
+                    "Trading remains blocked, and no marker was cleared or overwritten."
+                )
+                if runtime_quarantined:
+                    lines.append(
+                        "An in-memory trading quarantine also remains active until the marker status can be verified."
+                    )
+            elif state == "uninitialized":
+                lines.append(
+                    "Trading recovery has not been initialized yet. Trading will verify it before a run starts."
+                )
+                if runtime_quarantined:
+                    lines.append(
+                        "An in-memory trading quarantine remains active until recovery storage is verified."
+                    )
+            elif state == "present" or runtime_quarantined:
+                lines.append(
+                    "An unresolved submitted or accepted trade is quarantined until explicit reconciliation."
+                )
+        return lines
+
+    def has_trading_unresolved_marker(self) -> bool:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return False
+        _doc, _marker, state = self._trading_inspect_unresolved_marker()
+        if state in ("read_failed", "malformed", "uninitialized"):
+            return False
+        return state == "present" or bool(
+            getattr(self, "_trading_runtime_quarantined", False)
+        )
+
+    def is_trading_reconciliation_armed(self) -> bool:
+        return bool(self.trading_reconciliation_armed)
+
+    def arm_trading_reconciliation(self) -> None:
+        if self.is_trading_ui_busy() or not self.has_trading_unresolved_marker():
+            return
+        self.trading_reconciliation_armed = True
+        self.trading_status_message = (
+            "Review both accounts in the game, then confirm the marker clear. "
+            "Nothing will be retried automatically."
+        )
+
+    def cancel_trading_reconciliation(self) -> None:
+        self.trading_reconciliation_armed = False
+
+    def confirm_trading_reconciliation(self) -> None:
+        if (
+            not TRADING_LIVE_EXECUTION_ENABLED
+            or not self.trading_reconciliation_armed
+            or self.is_trading_ui_busy()
+        ):
+            return
+        _doc, marker, state = self._trading_inspect_unresolved_marker()
+        runtime_quarantined = bool(
+            getattr(self, "_trading_runtime_quarantined", False)
+        )
+        if state == "present" and marker is not None:
+            cleared = self._trading_clear_unresolved_marker(
+                marker.session_id,
+                marker.txn_id,
+            )
+            _readback_doc, readback_marker, readback_state = (
+                self._trading_inspect_unresolved_marker()
+            )
+            self.trading_reconciliation_armed = False
+            if (
+                cleared
+                and readback_state == "clean"
+                and readback_marker is None
+            ):
+                self._trading_runtime_quarantined = False
+                self._trading_execution_controller = None
+                self.trading_status_message = (
+                    "The reviewed unresolved-trade marker was cleared without retrying any trade."
+                )
+            else:
+                self.trading_status_message = (
+                    "The unresolved-trade marker could not be cleared and remains in place."
+                )
+            return
+        if state == "clean" and runtime_quarantined:
+            self._trading_runtime_quarantined = False
+            self._trading_execution_controller = None
+            self.trading_reconciliation_armed = False
+            self.trading_status_message = (
+                "The reviewed in-memory quarantine was cleared without retrying any trade."
+            )
+            return
+        self.trading_reconciliation_armed = False
+        if state in ("read_failed", "malformed", "uninitialized") or runtime_quarantined:
+            self.trading_status_message = (
+                "The unresolved-trade marker status could not be verified, so nothing was cleared. "
+                "No marker was changed, and trading remains blocked."
+            )
+
+    def get_trading_ui_preview_lines(self) -> list[str]:
+        plan = self._trading_build_plan()
+        expanded_rules = {
+            rule.rule_id: rule
+            for rule in _trading_rules.expand_trade_rules(
+                list(self.trade_rules)
+            )
+        }
+        lines: list[str] = []
+        for result in plan.rule_results:
+            name = result.name or result.rule_id
+            if result.provisional or result.status == _trading_planning.TRADE_PLAN_STATUS_PROVISIONAL:
+                line = (
+                    f"{name}: provisional estimate only, about {result.item_quantity} item(s); "
+                    "the remote sender must provide the exact batch"
+                )
+            else:
+                line = (
+                    f"{name}: {result.status}, {result.item_quantity} item(s), "
+                    f"{result.gold_amount} gold"
+                )
+            if result.gold_amount > 0:
+                matched_rule = expanded_rules.get(result.rule_id)
+                if matched_rule is not None:
+                    direction_label = (
+                        "receiver pays sender"
+                        if matched_rule.gold_direction
+                        == _trading_rules.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+                        else "sender pays receiver"
+                    )
+                    line += f" ({direction_label})"
+            if result.reason:
+                line += f" - {result.reason}"
+            lines.append(line)
+        return lines[:16]
+
+    def get_trading_model_label(self, model_id: int) -> str:
+        try:
+            return self._format_model_label_short(int(model_id))
+        except Exception:
+            return f"Model {int(model_id)}"
+
+    def get_trading_account_options(self) -> list[tuple[str, str]]:
+        options: list[tuple[str, str]] = []
+        seen_keys: set[str] = set()
+
+        def append_account(
+            account_key: str,
+            label: str,
+        ) -> None:
+            normalized = self._trading_account_key(account_key)
+            if not normalized or normalized in seen_keys:
+                return
+            seen_keys.add(normalized)
+            options.append((normalized, label))
+
+        try:
+            local_account = self._trading_account_key(Player.GetAccountEmail())
+            local_character = str(Player.GetName() or "").strip()
+            if local_account:
+                append_account(
+                    local_account,
+                    f"{local_character or 'Current character'} (this account)",
+                )
+        except Exception:
+            pass
+        try:
+            for index, account in enumerate(self._get_multibox_accounts(), start=1):
+                account_key = str(getattr(account, "AccountEmail", "") or "").strip()
+                character_name = str(
+                    getattr(getattr(account, "AgentData", None), "CharacterName", "")
+                    or ""
+                ).strip()
+                append_account(
+                    account_key,
+                    character_name or f"Active account {index}",
+                )
+        except Exception:
+            pass
+        for binding in _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        ):
+            append_account(
+                binding.account_key,
+                "Saved participant (not currently visible)",
+            )
+        return options
+
+    def get_trading_item_picker_rule_id(self) -> str:
+        return str(getattr(self, "trading_item_picker_rule_id", "") or "")
+
+    def set_trading_item_picker_rule_id(self, rule_id: str) -> None:
+        self.trading_item_picker_rule_id = (
+            _trading_rules.normalize_trade_rule_id(rule_id)
+        )
+
+    def get_trading_item_search_text(self) -> str:
+        return str(getattr(self, "trading_item_search_text", "") or "")
+
+    def set_trading_item_search_text(self, text: str) -> None:
+        self.trading_item_search_text = str(text or "").strip()[:80]
+
+    def search_trading_catalog(
+        self,
+        query: str,
+        limit: int = 40,
+    ) -> list[tuple[int, str]]:
+        search_text = str(query or "").strip()
+        if not search_text:
+            return []
+        try:
+            entries = self._search_catalog(
+                search_text,
+                limit=max(1, min(int(limit), SEARCH_RESULT_LIMIT)),
+            )
+        except Exception:
+            return []
+        results: list[tuple[int, str]] = []
+        seen_model_ids: set[int] = set()
+        for entry in entries:
+            model_id = _safe_int(entry.get("model_id", 0), 0)
+            if model_id <= 0 or model_id in seen_model_ids:
+                continue
+            seen_model_ids.add(model_id)
+            label = self.get_trading_model_label(model_id)
+            entry_name = str(entry.get("name", "") or "").strip()
+            if entry_name and entry_name.lower() not in label.lower():
+                label = f"{label} ({entry_name})"
+            results.append((model_id, label))
+        return results
+
+    def is_trading_ui_busy(self) -> bool:
+        return bool(
+            self.trading_running
+            or self._is_multibox_batch_running()
+            or bool(getattr(self, "execution_running", False))
+            or (
+                self._trading_execution_controller is not None
+                and not self._trading_execution_controller.terminal
+            )
+        )
+
+    def _draw_trading_workspace(self) -> None:
+        _trading_ui.draw_trading_workspace(self)
+
+    def _trading_recovery_identity_key(self) -> str:
+        """Return the normalized current account email for recovery storage."""
+
+        try:
+            if not bool(Map.IsMapReady()) or not bool(Player.IsPlayerLoaded()):
+                return ""
+            account_email = Player.GetAccountEmail()
+        except Exception:
+            return ""
+        if not isinstance(account_email, str):
+            return ""
+        normalized = account_email.strip().lower()
+        if (
+            not normalized
+            or normalized.endswith("@py4gw")
+            or TRADING_RECOVERY_EMAIL_PATTERN.fullmatch(normalized) is None
+        ):
+            return ""
+        widget_identity = str(getattr(self, "account_key", "") or "").strip().lower()
+        if not widget_identity or widget_identity != normalized:
+            return ""
+        protocol_manager = getattr(self, "_trading_protocol_manager", None)
+        if protocol_manager is not None:
+            protocol_identity = getattr(protocol_manager, "local_account_key", None)
+            if protocol_identity is not None and str(protocol_identity or "").strip().lower() != normalized:
+                return ""
+        controller = getattr(self, "_trading_execution_controller", None)
+        if controller is not None:
+            request = getattr(controller, "request", None)
+            controller_identity = getattr(request, "local_account_key", None)
+            if controller_identity is not None and str(controller_identity or "").strip().lower() != normalized:
+                return ""
+        return normalized
+
+    def _trading_unresolved_doc(self) -> JsonFactory:
+        identity_key = self._trading_recovery_identity_key()
+        if not identity_key:
+            raise ValueError("A verified current account email is required for trading recovery.")
+        digest = sha256(identity_key.encode("utf-8")).hexdigest()
+        return JsonFactory(
+            f"{TRADING_RECOVERY_DOCUMENT_PREFIX}{digest}.json",
+            "global",
+        )
+
+    def _trading_unresolved_marker_failure(
+        self,
+        stage: str,
+        reason: str,
+    ) -> _trading_execution.TradeUnresolvedMarker:
+        return _trading_execution.TradeUnresolvedMarker(
+            session_id="",
+            txn_id="",
+            batch_index=-1,
+            plan_digest="",
+            stage=stage,
+            reason=reason,
+            created_at_ms=self._trading_now_ms(),
+        )
+
+    def _trading_parse_unresolved_marker_root(
+        self,
+        raw: object,
+    ) -> tuple[
+        _trading_execution.TradeUnresolvedMarker | None,
+        str,
+    ]:
+        if isinstance(raw, dict):
+            if raw == {}:
+                return None, "clean"
+            if raw == TRADING_RECOVERY_CLEARED_STATE:
+                return None, "clean"
+            if set(raw.keys()) != set(TRADING_RECOVERY_MARKER_KEYS):
+                return (
+                    self._trading_unresolved_marker_failure(
+                        "malformed",
+                        "The local unresolved-trade marker has missing, unknown, or extra fields.",
+                    ),
+                    "malformed",
+                )
+            raw_batch_index = raw.get("batch_index")
+            raw_created_at = raw.get("created_at_ms")
+            if (
+                not isinstance(raw.get("session_id"), str)
+                or not raw.get("session_id")
+                or not isinstance(raw.get("txn_id"), str)
+                or not raw.get("txn_id")
+                or not isinstance(raw_batch_index, int)
+                or isinstance(raw_batch_index, bool)
+                or int(raw_batch_index) < 0
+                or not isinstance(raw.get("plan_digest"), str)
+                or not raw.get("plan_digest")
+                or not isinstance(raw.get("stage"), str)
+                or not raw.get("stage")
+                or not isinstance(raw.get("reason"), str)
+                or not isinstance(raw_created_at, int)
+                or isinstance(raw_created_at, bool)
+                or int(raw_created_at) < 0
+            ):
+                return (
+                    self._trading_unresolved_marker_failure(
+                        "malformed",
+                        "The local unresolved-trade marker has invalid fields.",
+                    ),
+                    "malformed",
+                )
+            return (
+                _trading_execution.TradeUnresolvedMarker(
+                    session_id=str(raw["session_id"]),
+                    txn_id=str(raw["txn_id"]),
+                    batch_index=int(raw_batch_index),
+                    plan_digest=str(raw["plan_digest"]),
+                    stage=str(raw["stage"]),
+                    reason=str(raw["reason"]),
+                    created_at_ms=int(raw_created_at),
+                ),
+                "present",
+            )
+        return (
+            self._trading_unresolved_marker_failure(
+                "malformed",
+                "The local unresolved-trade marker is malformed.",
+            ),
+            "malformed",
+        )
+
+    def _trading_inspect_unresolved_marker(
+        self,
+    ) -> tuple[
+        JsonFactory | None,
+        _trading_execution.TradeUnresolvedMarker | None,
+        str,
+    ]:
+        """Read marker state without creating or changing recovery storage."""
+
+        if not self._trading_recovery_identity_key():
+            return (
+                None,
+                self._trading_unresolved_marker_failure(
+                    "read_failed",
+                    "The current verified account binding is unavailable.",
+                ),
+                "read_failed",
+            )
+        doc: JsonFactory | None = None
+        try:
+            doc = self._trading_unresolved_doc()
+            if not bool(doc.is_ready()):
+                return (
+                    doc,
+                    self._trading_unresolved_marker_failure(
+                        "read_failed",
+                        "The local unresolved-trade marker is not bound to this account.",
+                    ),
+                    "read_failed",
+                )
+            if not bool(doc.reload()):
+                if not self._trading_recovery_identity_key():
+                    return (
+                        doc,
+                        self._trading_unresolved_marker_failure(
+                            "read_failed",
+                            "The current account identity changed while reading the local unresolved-trade marker.",
+                        ),
+                        "read_failed",
+                    )
+                cached = doc.get_json("", None)
+                if not isinstance(cached, dict) or cached != {}:
+                    return (
+                        doc,
+                        self._trading_unresolved_marker_failure(
+                            "read_failed",
+                            "The local unresolved-trade marker has unverified in-memory data "
+                            "that could not be reloaded from disk.",
+                        ),
+                        "read_failed",
+                    )
+                return doc, None, "uninitialized"
+            if not self._trading_recovery_identity_key():
+                return (
+                    doc,
+                    self._trading_unresolved_marker_failure(
+                        "read_failed",
+                        "The current account identity changed while reading the local unresolved-trade marker.",
+                    ),
+                    "read_failed",
+                )
+            raw = doc.get_json("", None)
+            marker, state = self._trading_parse_unresolved_marker_root(raw)
+            return doc, marker, state
+        except Exception:
+            return (
+                doc,
+                self._trading_unresolved_marker_failure(
+                    "read_failed",
+                    "The local unresolved-trade marker could not be read safely.",
+                ),
+                "read_failed",
+            )
+
+    def _trading_read_unresolved_marker(
+        self,
+    ) -> _trading_execution.TradeUnresolvedMarker | None:
+        _doc, marker, state = self._trading_inspect_unresolved_marker()
+        if state == "clean":
+            return None
+        if marker is not None:
+            return marker
+        return self._trading_unresolved_marker_failure(
+            "read_failed",
+            "The local unresolved-trade marker has not been verified clean.",
+        )
+
+    def _trading_unresolved_marker_admission_block(self, *, allow_initialize: bool = False) -> str:
+        doc, _marker, state = self._trading_inspect_unresolved_marker()
+        runtime_quarantined = bool(
+            getattr(self, "_trading_runtime_quarantined", False)
+        )
+        if state in ("read_failed", "malformed"):
+            return "marker_unverified"
+        if state == "present" or runtime_quarantined:
+            return "reconciliation_required"
+        if state == "clean":
+            return ""
+        if (
+            state != "uninitialized"
+            or not allow_initialize
+            or runtime_quarantined
+            or doc is None
+            or not bool(doc.is_ready())
+        ):
+            return "marker_unverified"
+        cached = doc.get_json("", None)
+        if not isinstance(cached, dict) or cached != {}:
+            return "marker_unverified"
+        if not self._trading_recovery_identity_key():
+            return "marker_unverified"
+        recovery_key = str(getattr(doc, "name", "") or "")
+        if not recovery_key:
+            return "marker_unverified"
+        attempted = self._trading_recovery_initialization_attempts
+        if recovery_key in attempted:
+            return "marker_unverified"
+        attempted.add(recovery_key)
+        try:
+            if not bool(doc.save()):
+                return "marker_unverified"
+            if not self._trading_recovery_identity_key():
+                return "marker_unverified"
+            if not bool(doc.reload()):
+                return "marker_unverified"
+            if not self._trading_recovery_identity_key():
+                return "marker_unverified"
+            _verified_marker, verified_state = (
+                self._trading_parse_unresolved_marker_root(
+                    doc.get_json("", None),
+                )
+            )
+        except Exception:
+            return "marker_unverified"
+        if verified_state == "present":
+            return "reconciliation_required"
+        if verified_state == "clean":
+            self.trading_status_message = "Trading recovery is ready."
+            return ""
+        return "marker_unverified"
+
+    def _trading_in_flight_acceptance_block(
+        self,
+        context: object,
+    ) -> str:
+        if not isinstance(
+            context,
+            _trading_execution.TradeInFlightAcceptanceContext,
+        ):
+            return "Trading acceptance reauthorization context is missing or invalid."
+        controller = getattr(self, "_trading_execution_controller", None)
+        if controller is None or id(controller) != int(context.controller_identity):
+            return "Trading acceptance reauthorization is not owned by the active " "local controller."
+        if bool(getattr(self, "_trading_runtime_quarantined", False)) or bool(
+            getattr(controller, "runtime_quarantined", False)
+        ):
+            return "Trading acceptance reauthorization is blocked because the local " "controller is quarantined."
+        if bool(getattr(controller, "terminal", True)):
+            return "Trading acceptance reauthorization is blocked because the local controller is no longer active."
+        request = getattr(controller, "request", None)
+        if request is None:
+            return "Trading acceptance reauthorization is missing the exact local request."
+        if (
+            context.session_id != request.session_id
+            or context.txn_id != request.txn_id
+            or int(context.batch_index) != int(request.batch.batch_index)
+            or context.plan_digest != getattr(controller, "plan_digest", "")
+            or context.local_role != _trading_execution.TRADE_ROLE_RECEIVER
+            or request.local_role != _trading_execution.TRADE_ROLE_RECEIVER
+            or context.local_slot != request.local_slot
+            or context.peer_slot != request.peer_slot
+            or context.local_account_key != request.local_account_key
+            or context.local_character_name != request.local_character_name
+            or context.peer_account_key != request.peer_account_key
+            or context.peer_character_name != request.peer_character_name
+        ):
+            return "Trading acceptance reauthorization controller ownership did not match this exact request."
+        if (
+            not bool(context.local_submitted)
+            or not bool(context.peer_submitted)
+            or not bool(getattr(controller, "local_submitted", False))
+            or not bool(getattr(controller, "peer_submitted", False))
+        ):
+            return (
+                "Trading acceptance reauthorization is blocked because both exact "
+                "submission receipts are not verified."
+            )
+        if getattr(controller, "state", "") != _trading_execution.TRADE_EXECUTION_WAITING_PEER_SUBMIT:
+            return (
+                "Trading acceptance reauthorization is blocked because the local "
+                "controller is not at the exact submitted acceptance stage."
+            )
+        local_snapshot = self._trading_local_snapshot()
+        if local_snapshot is None:
+            return "Trading acceptance reauthorization could not verify the current local account and character."
+        local_account = self._trading_account_key(getattr(local_snapshot, "account_key", ""))
+        local_character = str(getattr(local_snapshot, "character_name", "") or "").strip()
+        if (
+            not local_account
+            or not local_character
+            or local_account != request.local_account_key.strip().lower()
+            or local_character != request.local_character_name
+        ):
+            return "Trading acceptance reauthorization no longer matches the current local account or character."
+        manager = getattr(self, "_trading_protocol_manager", None)
+        channel = getattr(controller, "channel", None)
+        if manager is None or channel is None:
+            return "Trading acceptance reauthorization lost its exact trading channel."
+        now_ms = int(self._trading_now_ms())
+        ownership_reason = controller._exact_commit_ownership_reason(now_ms)
+        if ownership_reason:
+            return f"Trading acceptance reauthorization blocked: {ownership_reason}"
+        if int(channel.created_at_ms) != int(context.channel_created_at_ms) or int(channel.expires_at_ms) != int(
+            context.channel_expires_at_ms
+        ):
+            return "Trading acceptance reauthorization channel expiry changed or expired."
+        claim = manager.claims.get_claim(manager.local_account_key, now_ms)
+        if claim is None:
+            return "Trading acceptance reauthorization lost the exact local trade claim."
+        if claim.owner_id != manager.local_owner_id or claim.owner_id != context.claim_owner_id:
+            return "Trading acceptance reauthorization local claim ownership changed."
+        if claim.session_id != request.session_id or claim.session_id != context.claim_session_id:
+            return "Trading acceptance reauthorization local claim belongs to another session."
+        if int(now_ms) >= int(claim.expires_at_ms) or int(claim.expires_at_ms) != int(context.claim_expires_at_ms):
+            return "Trading acceptance reauthorization local claim expiry changed or expired."
+        if int(context.window_root_id) <= 0 or int(getattr(controller, "window_root_id", 0)) != int(
+            context.window_root_id
+        ):
+            return "Trading acceptance reauthorization no longer owns the exact trade window."
+        if getattr(controller, "window_phase", "") != _trading_execution.TRADE_WINDOW_PHASE_PEER_SUBMITTED or not bool(
+            getattr(controller, "window_peer_submitted_seen", False)
+        ):
+            return "Trading acceptance reauthorization exact submitted trade window is no longer verified."
+        expected_marker = context.expected_marker
+        active_marker = getattr(controller, "unresolved_marker", None)
+        if (
+            expected_marker is None
+            or not bool(getattr(controller, "unresolved_marker_written", False))
+            or active_marker != expected_marker
+        ):
+            return "Trading acceptance reauthorization lost ownership of the active recovery marker."
+        if (
+            expected_marker.session_id != request.session_id
+            or expected_marker.txn_id != request.txn_id
+            or int(expected_marker.batch_index) != int(request.batch.batch_index)
+            or expected_marker.plan_digest != getattr(controller, "plan_digest", "")
+        ):
+            return "Trading acceptance reauthorization recovery marker belongs to another transaction."
+        if expected_marker.stage != "submit_precommit":
+            return (
+                "Trading acceptance reauthorization requires the exact preceding "
+                "submit_precommit recovery marker stage."
+            )
+        _doc, disk_marker, marker_state = self._trading_inspect_unresolved_marker()
+        if marker_state in ("read_failed", "uninitialized"):
+            return "Trading acceptance reauthorization recovery marker read failed."
+        if marker_state == "malformed":
+            return "Trading acceptance reauthorization recovery marker is malformed."
+        if marker_state != "present" or disk_marker is None:
+            return "Trading acceptance reauthorization recovery marker is missing from disk."
+        if (
+            disk_marker.session_id != request.session_id
+            or disk_marker.txn_id != request.txn_id
+            or int(disk_marker.batch_index) != int(request.batch.batch_index)
+            or disk_marker.plan_digest != getattr(controller, "plan_digest", "")
+        ):
+            return "Trading acceptance reauthorization recovery marker on disk belongs to another transaction."
+        if disk_marker.stage != expected_marker.stage:
+            return (
+                "Trading acceptance reauthorization recovery marker on disk is not "
+                "at the exact submit_precommit stage."
+            )
+        if disk_marker != expected_marker:
+            return "Trading acceptance reauthorization recovery marker changed after it was verified."
+        work_reasons = self._merchant_rules_pending_or_active_work_reasons(
+            ignore_active_trading_phase=bool(getattr(self, "_trading_execution_phase_active", False)),
+        )
+        if work_reasons:
+            return (
+                "Trading acceptance reauthorization is blocked by unrelated "
+                "lifecycle work: " + ", ".join(work_reasons) + "."
+            )
+        lifecycle_reason = self._trading_incoming_lifecycle_block_reason()
+        if lifecycle_reason:
+            return "Trading acceptance reauthorization is blocked by lifecycle " f"cleanup: {lifecycle_reason}"
+        return ""
+
+    def _trading_write_unresolved_marker(
+        self,
+        marker: _trading_execution.TradeUnresolvedMarker,
+    ) -> bool:
+        expected = {
+            "session_id": marker.session_id,
+            "txn_id": marker.txn_id,
+            "batch_index": int(marker.batch_index),
+            "plan_digest": marker.plan_digest,
+            "stage": marker.stage,
+            "reason": marker.reason,
+            "created_at_ms": int(marker.created_at_ms),
+        }
+        try:
+            doc, existing_marker, state = (
+                self._trading_inspect_unresolved_marker()
+            )
+            if state == "read_failed" or doc is None:
+                self.trading_status_message = (
+                    "The local unresolved-trade marker could not be verified before writing, "
+                    "so it was not changed."
+                )
+                return False
+            if state == "malformed":
+                self.trading_status_message = (
+                    "The existing unresolved-trade marker is malformed and was not overwritten."
+                )
+                return False
+            if state == "present":
+                if (
+                    existing_marker is None
+                    or existing_marker.session_id != expected["session_id"]
+                    or existing_marker.txn_id != expected["txn_id"]
+                    or int(existing_marker.batch_index)
+                    != int(expected["batch_index"])
+                    or existing_marker.plan_digest != expected["plan_digest"]
+                ):
+                    self.trading_status_message = (
+                        "A different unresolved-trade marker is already persisted; it was not overwritten."
+                    )
+                    return False
+            elif state != "clean":
+                self.trading_status_message = (
+                    "The local unresolved-trade marker state was not recognized and was not changed."
+                )
+                return False
+            if not self._trading_recovery_identity_key():
+                self.trading_status_message = (
+                    "The current account identity changed, so the local unresolved-trade marker was not changed."
+                )
+                return False
+            doc.set_json("", expected)
+            if not self._trading_recovery_identity_key():
+                try:
+                    doc.reload()
+                except Exception:
+                    pass
+                self.trading_status_message = (
+                    "The current account identity changed before the local unresolved-trade marker could be saved."
+                )
+                return False
+            if not bool(doc.save()):
+                try:
+                    doc.reload()
+                except Exception:
+                    pass
+                self.trading_status_message = "Failed to save the local unresolved-trade marker."
+                return False
+            if not self._trading_recovery_identity_key():
+                self.trading_status_message = (
+                    "The current account identity changed before the local unresolved-trade marker could be verified."
+                )
+                return False
+            if not bool(doc.reload()):
+                self.trading_status_message = "Failed to read back the local unresolved-trade marker."
+                return False
+            if not self._trading_recovery_identity_key():
+                self.trading_status_message = (
+                    "The current account identity changed while the local unresolved-trade marker was read back."
+                )
+                return False
+            readback = doc.get_json("", None)
+            if (
+                not isinstance(readback, dict)
+                or set(readback.keys()) != set(expected.keys())
+                or any(
+                    type(readback.get(key)) is not type(value)
+                    or readback.get(key) != value
+                    for key, value in expected.items()
+                )
+            ):
+                self.trading_status_message = "The local unresolved-trade marker readback did not match."
+                return False
+            return True
+        except Exception:
+            self.trading_status_message = "Failed to preserve the local unresolved-trade marker."
+            return False
+
+    def _trading_clear_unresolved_marker(
+        self,
+        session_id: str,
+        txn_id: str,
+        expected_marker: _trading_execution.TradeUnresolvedMarker | None = None,
+    ) -> bool:
+        _doc, marker, state = self._trading_inspect_unresolved_marker()
+        if state == "clean":
+            return expected_marker is None
+        if state != "present" or marker is None:
+            return False
+        if marker.session_id != session_id or marker.txn_id != txn_id:
+            return False
+        if expected_marker is not None:
+            if (
+                expected_marker.stage != "accept_precommit"
+                or marker != expected_marker
+                or expected_marker.session_id != session_id
+                or expected_marker.txn_id != txn_id
+            ):
+                return False
+        try:
+            doc, verified_marker, verified_state = (
+                self._trading_inspect_unresolved_marker()
+            )
+            if verified_state == "clean":
+                return expected_marker is None
+            if (
+                verified_state != "present"
+                or verified_marker is None
+                or verified_marker != marker
+                or doc is None
+                or (expected_marker is not None and verified_marker != expected_marker)
+            ):
+                return False
+            if not self._trading_recovery_identity_key():
+                return False
+            doc.set_json("", dict(TRADING_RECOVERY_CLEARED_STATE))
+            if not self._trading_recovery_identity_key():
+                try:
+                    doc.reload()
+                except Exception:
+                    pass
+                return False
+            if not bool(doc.save()):
+                try:
+                    doc.reload()
+                except Exception:
+                    pass
+                return False
+            if not self._trading_recovery_identity_key():
+                return False
+            if not bool(doc.reload()):
+                return False
+            if not self._trading_recovery_identity_key():
+                return False
+            readback = doc.get_json("", None)
+            return isinstance(readback, dict) and readback == TRADING_RECOVERY_CLEARED_STATE
+        except Exception:
+            return False
+
+    def _trading_get_protocol_manager(
+        self,
+    ) -> _trading_protocol.TradeProtocolManager | None:
+        account_key = self._trading_account_key(
+            Player.GetAccountEmail()
+            if callable(getattr(Player, "GetAccountEmail", None))
+            else ""
+        )
+        if not account_key:
+            return None
+        if (
+            self._trading_protocol_manager is None
+            or self._trading_protocol_manager.local_account_key != account_key
+        ):
+            self._trading_protocol_manager = (
+                _trading_protocol.TradeProtocolManager(
+                    account_key,
+                    f"merchant-rules:{account_key}",
+                )
+            )
+        return self._trading_protocol_manager
+
+    def _trading_send_envelope(
+        self,
+        peer_account_key: str,
+        envelope: _trading_protocol.TradeProtocolEnvelope,
+    ) -> bool:
+        try:
+            local_account = str(Player.GetAccountEmail() or "").strip()
+            if not local_account or not peer_account_key:
+                return False
+            wire = _trading_protocol.encode_trade_envelope(envelope)
+            message_index = GLOBAL_CACHE.ShMem.SendMessage(
+                local_account,
+                peer_account_key,
+                SharedCommandType.MerchantRules,
+                wire.params,
+                wire.extra_data,
+            )
+            return int(message_index) >= 0
+        except Exception:
+            return False
+
+    def _trading_handle_protocol_message(self, message) -> None:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return
+        try:
+            opcode = self._get_multibox_message_opcode(message)
+            extras = self._extract_multibox_message_extra_data(message)
+            envelope = _trading_protocol.decode_trade_envelope(opcode, extras)
+            sender = self._trading_account_key(
+                getattr(message, "SenderEmail", "")
+            )
+            receiver = self._trading_account_key(
+                getattr(message, "ReceiverEmail", "")
+            )
+            manager = self._trading_get_protocol_manager()
+            if manager is None:
+                return
+            result = manager.route_envelope(
+                sender_account_key=sender,
+                receiver_account_key=receiver,
+                envelope=envelope,
+                now_ms=self._trading_now_ms(),
+            )
+            if result.ack_envelope is not None:
+                self._trading_send_envelope(sender, result.ack_envelope)
+            if self.debug_logging and not result.accepted:
+                safe_reason = _trading_execution.sanitize_trade_reason(
+                    result.reason,
+                    private_values=(
+                        sender,
+                        receiver,
+                        self._trading_account_key(getattr(manager, "local_account_key", "")),
+                    ),
+                    default="Trading protocol rejected the message.",
+                    max_chars=160,
+                )
+                self._debug_log(
+                    f"Merchant Rules trading transport rejected: "
+                    f"txn={_trading_execution.trade_correlation_label(envelope.txn_id)} "
+                    f"reason={safe_reason}"
+                )
+            self._trading_process_protocol_events()
+        except Exception as exc:
+            self._debug_log(
+                f"Merchant Rules trading protocol message failed: {type(exc).__name__}"
+            )
+
+    def _trading_process_protocol_events(self) -> None:
+        manager = self._trading_protocol_manager
+        if manager is None:
+            return
+        for event in manager.pop_events():
+            controller = self._trading_execution_controller
+            if (
+                controller is not None
+                and controller.terminal
+                and not controller.request.coordinator
+                and event.message.kind == _trading_protocol.TRADE_PROTOCOL_KIND_PLAN
+            ):
+                self._trading_execution_controller = None
+                controller = None
+            if controller is None:
+                if event.message.kind != _trading_protocol.TRADE_PROTOCOL_KIND_PLAN:
+                    continue
+                controller = self._trading_create_incoming_controller(event)
+                if controller is None:
+                    continue
+                self._trading_execution_controller = controller
+                self.trading_running = not controller.terminal
+            controller.handle_protocol_event(event)
+
+    @staticmethod
+    def _trading_parse_item_totals_list(
+        raw_entries: object,
+        *,
+        allow_empty: bool,
+    ) -> dict[int, int] | None:
+        if not isinstance(raw_entries, list):
+            return None
+        totals: dict[int, int] = {}
+        for raw_entry in raw_entries:
+            if not isinstance(raw_entry, Mapping):
+                return None
+            model_id = _safe_int(raw_entry.get("model_id", 0), 0)
+            quantity = _safe_int(raw_entry.get("quantity", -1), -1)
+            if model_id <= 0 or quantity < 0:
+                return None
+            if quantity > 0:
+                totals[model_id] = totals.get(model_id, 0) + quantity
+        if not totals and not allow_empty:
+            return None
+        return totals
+
+    def _trading_prepare_remote_plan(
+        self,
+        prepare_payload: Mapping[str, object],
+        local_role: str,
+        local_slot: str,
+        peer_slot: str,
+        session_id: str,
+        txn_id: str,
+    ) -> _trading_execution.TradePrepareResult:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Live trading execution is disabled in this build.",
+            )
+        if local_role != _trading_execution.TRADE_ROLE_SENDER:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Only the intended remote sender can prepare a sender-owned batch.",
+            )
+        lifecycle_reason = self._trading_incoming_lifecycle_block_reason()
+        if lifecycle_reason:
+            return _trading_execution.TradePrepareResult(False, lifecycle_reason)
+        pending_or_active = self._merchant_rules_has_pending_or_active_work(
+            ignore_active_trading_phase=bool(
+                getattr(self, "_trading_execution_phase_active", False)
+            ),
+        )
+        marker_block = self._trading_unresolved_marker_admission_block(
+            allow_initialize=not pending_or_active,
+        )
+        if pending_or_active or bool(marker_block):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The unresolved-trade marker status could not be verified, so preparation is blocked "
+                "without changing the marker."
+                if marker_block == "marker_unverified"
+                else "Local Merchant Rules work, lifecycle cleanup, or an unresolved trade blocks preparation.",
+            )
+        local_snapshot = self._trading_local_snapshot()
+        if (
+            local_snapshot is None
+            or not local_snapshot.map_ready
+            or not local_snapshot.in_outpost
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Fresh local character and outpost identity are required to prepare a batch.",
+            )
+        normalized_local_slot = _trading_rules.normalize_trade_slot(local_slot)
+        normalized_peer_slot = _trading_rules.normalize_trade_slot(peer_slot)
+        if (
+            normalized_local_slot
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or normalized_peer_slot
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or normalized_local_slot == normalized_peer_slot
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Preparing a remote batch requires exact shared logical participant slots.",
+            )
+        payload = prepare_payload
+        run_id = str(payload.get("run_id", "") or "")
+        rule_id = str(payload.get("rule_id", "") or "")
+        if (
+            payload.get("v") != 1
+            or str(payload.get("message_type", "")) != "prepare_request"
+            or str(payload.get("session_id", "")) != session_id
+            or str(payload.get("txn_id", "")) != txn_id
+            or len(run_id) < 16
+            or len(run_id) > 64
+            or any(character not in "0123456789abcdef" for character in run_id)
+            or not rule_id
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The remote prepare request header is malformed.",
+            )
+        expires_in_ms = payload.get("expires_in_ms")
+        if (
+            not isinstance(expires_in_ms, int)
+            or isinstance(expires_in_ms, bool)
+            or expires_in_ms <= 0
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The remote prepare request expiry is invalid.",
+            )
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        local_binding = binding_map.get(normalized_local_slot)
+        peer_binding = binding_map.get(normalized_peer_slot)
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        if (
+            not local_account
+            or not local_character
+            or local_binding is None
+            or peer_binding is None
+            or not peer_binding.account_key
+            or self._trading_account_key(local_binding.account_key)
+            != local_account
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The explicit participant bindings do not resolve to this sender and peer.",
+            )
+        if (
+            local_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and local_binding.character_name != local_character
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The local exact-character binding does not match the current character.",
+            )
+        peer_account = self._trading_account_key(peer_binding.account_key)
+        remote_snapshot = self._trading_remote_snapshot(peer_account)
+        if remote_snapshot is None:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Fresh remote participant presence is unavailable.",
+            )
+        peer_character = str(remote_snapshot.character_name or "").strip()
+        live_peer_ok, live_peer_reason = self._trading_verify_live_peer(
+            peer_account,
+            peer_character,
+            int(remote_snapshot.agent_id),
+        )
+        if (
+            not live_peer_ok
+            or self._trading_account_key(remote_snapshot.account_key) != peer_account
+            or not peer_character
+            or (
+                peer_binding.endpoint_kind
+                == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+                and peer_binding.character_name != peer_character
+            )
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                live_peer_reason or "The remote character does not match exact live presence.",
+            )
+        payload_sender_account = self._trading_account_key(
+            payload.get("sender_account", "")
+        )
+        payload_receiver_account = self._trading_account_key(
+            payload.get("receiver_account", "")
+        )
+        payload_sender_character = str(
+            payload.get("sender_character", "") or ""
+        ).strip()
+        payload_receiver_character = str(
+            payload.get("receiver_character", "") or ""
+        ).strip()
+        if (
+            str(payload.get("sender_slot", "") or "") != normalized_local_slot
+            or str(payload.get("receiver_slot", "") or "") != normalized_peer_slot
+            or payload_sender_account != local_account
+            or payload_receiver_account != peer_account
+            or payload_sender_character != local_character
+            or payload_receiver_character != peer_character
+            or self._trading_account_key(payload.get("coordinator_account", ""))
+            != peer_account
+            or str(payload.get("coordinator_character", "") or "").strip()
+            != peer_character
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request roles, accounts, or characters do not match exact local bindings.",
+            )
+        requested_items = self._trading_parse_item_totals_list(
+            payload.get("requested_items"),
+            allow_empty=True,
+        )
+        completed_items = self._trading_parse_item_totals_list(
+            payload.get("completed_rule_items"),
+            allow_empty=True,
+        )
+        if requested_items is None or completed_items is None:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request quantity hints are malformed.",
+            )
+        local_completed = {
+            int(model_id): max(0, int(quantity))
+            for model_id, quantity in self._trading_completed_run_rule_items.get(
+                (run_id, rule_id),
+                {},
+            ).items()
+            if int(quantity) > 0
+        }
+        if completed_items != local_completed:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request completed quantities do not match the sender's local run record.",
+            )
+        gold_already_paid_flag = payload.get("gold_already_paid")
+        if not isinstance(gold_already_paid_flag, bool):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request gold payment state is malformed.",
+            )
+        local_gold_paid = (run_id, rule_id) in self._trading_paid_gold_run_rules
+        if gold_already_paid_flag != local_gold_paid:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request gold payment state does not match the sender's local run record.",
+            )
+        expanded_rules = _trading_rules.expand_trade_rules(list(self.trade_rules))
+        matching_rule = next(
+            (
+                rule
+                for rule in expanded_rules
+                if rule.rule_id == rule_id
+                and rule.enabled
+                and rule.sender_slot == normalized_local_slot
+                and rule.receiver_slot == normalized_peer_slot
+            ),
+            None,
+        )
+        if matching_rule is None:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request does not resolve to an enabled exact local trading rule.",
+            )
+        gold_direction = _trading_rules.normalize_trade_gold_direction(
+            matching_rule.gold_direction
+        )
+        if (
+            str(payload.get("gold_direction", "") or "") != gold_direction
+            or _safe_int(payload.get("rule_gold_total", -1), -1)
+            != int(matching_rule.gold_amount)
+        ):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request gold direction or total does not match the enabled local rule.",
+            )
+        rule_models = {int(item.model_id) for item in matching_rule.items}
+        if not set(requested_items).issubset(rule_models):
+            return _trading_execution.TradePrepareResult(
+                False,
+                "The prepare request asks for models outside the enabled local rule.",
+            )
+        item_rules_by_model = {
+            int(item.model_id): item for item in matching_rule.items
+        }
+        adjusted_items: list[_trading_rules.TradeItemRule] = []
+        for model_id, requested_quantity in requested_items.items():
+            item_rule = item_rules_by_model[model_id]
+            if item_rule.mode == _trading_rules.TRADE_MODE_ALL or requested_quantity > max(
+                0, int(item_rule.quantity)
+            ):
+                return _trading_execution.TradePrepareResult(
+                    False,
+                    "The requested remaining amount exceeds the enabled local rule bound.",
+                )
+        for item_rule in matching_rule.items:
+            model_id = int(item_rule.model_id)
+            if item_rule.mode == _trading_rules.TRADE_MODE_RESTOCK_TARGET:
+                adjusted_items.append(
+                    replace(
+                        item_rule,
+                        quantity=max(0, int(requested_items.get(model_id, 0))),
+                    )
+                )
+            elif item_rule.mode == _trading_rules.TRADE_MODE_SEND_QUANTITY:
+                expected_remaining = max(
+                    0,
+                    int(item_rule.quantity)
+                    - max(0, int(completed_items.get(model_id, 0))),
+                )
+                if int(requested_items.get(model_id, 0)) != expected_remaining:
+                    return _trading_execution.TradePrepareResult(
+                        False,
+                        "The requested remaining send quantity does not match the local rule.",
+                    )
+                adjusted_items.append(item_rule)
+            else:
+                adjusted_items.append(item_rule)
+        planning_rule = replace(
+            matching_rule,
+            items=tuple(adjusted_items),
+        )
+        include_storage = bool(
+            local_snapshot.storage_open and local_snapshot.storage_reliable
+        )
+        lots, stack_capacities = self._trading_scan_lots(
+            include_storage=include_storage
+        )
+        inventory_scan_valid = bool(self._trading_last_inventory_scan_valid)
+        if planning_rule.items and not inventory_scan_valid:
+            return _trading_execution.TradePrepareResult(
+                False,
+                "Fresh sender inventory lots could not be scanned safely.",
+            )
+        local_model_counts: dict[int, int] = {}
+        for lot in lots:
+            if lot.location != _trading_rules.TRADE_LOCATION_INVENTORY:
+                continue
+            local_model_counts[int(lot.model_id)] = (
+                local_model_counts.get(int(lot.model_id), 0)
+                + max(0, int(lot.quantity))
+            )
+        peers = self._trading_planning_peers(
+            local_snapshot,
+            (planning_rule,),
+            stack_capacities,
+            local_model_counts,
+        )
+        restock_models = {
+            int(item.model_id)
+            for item in planning_rule.items
+            if item.mode == _trading_rules.TRADE_MODE_RESTOCK_TARGET
+        }
+        if restock_models and normalized_peer_slot in peers:
+            peer_snapshot = peers[normalized_peer_slot]
+            peer_counts = dict(peer_snapshot.inventory_counts)
+            for model_id in restock_models:
+                peer_counts.pop(model_id, None)
+            peers[normalized_peer_slot] = replace(
+                peer_snapshot,
+                inventory_counts=peer_counts,
+            )
+        lots_by_slot: dict[
+            str,
+            tuple[_trading_planning.TradeInventoryLot, ...],
+        ] = {}
+        if inventory_scan_valid:
+            lots_by_slot[_trading_rules.TRADE_LOCAL_ACCOUNT_SLOT] = tuple(lots)
+            lots_by_slot[normalized_local_slot] = tuple(lots)
+        context = _trading_planning.TradePlanningContext(
+            rules=(planning_rule,),
+            participant_bindings=tuple(bindings),
+            local_account_key=local_snapshot.account_key,
+            local_character_name=local_snapshot.character_name,
+            lots_by_slot=lots_by_slot,
+            peers=peers,
+            stack_capacity_by_model=stack_capacities,
+            allowed_storage_locations=tuple(
+                _trading_rules.TRADE_ALLOWED_STORAGE_LOCATIONS
+            ),
+            paid_gold_rule_ids=frozenset(
+                {rule_id} if gold_already_paid_flag else set()
+            ),
+            completed_rule_item_totals={rule_id: dict(local_completed)},
+        )
+        local_plan = _trading_planning.plan_trades(context)
+        rule_batches = _trading_planning.planned_batches_for_pair(
+            local_plan,
+            normalized_local_slot,
+            normalized_peer_slot,
+        )
+        if not rule_batches:
+            result_reason = next(
+                (
+                    result.reason
+                    for result in local_plan.rule_results
+                    if result.rule_id == rule_id and result.reason
+                ),
+                "The sender has no exact protected batch available for this request.",
+            )
+            return _trading_execution.TradePrepareResult(False, result_reason)
+        rule_item_totals: dict[int, int] = {}
+        for batch in rule_batches:
+            for stack in batch.items:
+                model_id = int(stack.model_id)
+                rule_item_totals[model_id] = (
+                    rule_item_totals.get(model_id, 0)
+                    + int(stack.quantity)
+                )
+        first_batch = rule_batches[0]
+        requires_storage = bool(first_batch.storage_withdrawals)
+        prepared_request = _trading_execution.TradeBatchRequest(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_role=_trading_execution.TRADE_ROLE_SENDER,
+            coordinator=False,
+            local_slot=normalized_local_slot,
+            peer_slot=normalized_peer_slot,
+            local_account_key=local_snapshot.account_key,
+            local_character_name=local_snapshot.character_name,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=replace(
+                first_batch,
+                batch_index=0,
+            ),
+            expires_in_ms=int(expires_in_ms),
+            requires_storage_withdrawal=requires_storage,
+            rule_item_totals=rule_item_totals,
+            rule_gold_total=max(0, int(matching_rule.gold_amount)),
+            rule_batch_count=max(1, len(rule_batches)),
+            run_id=run_id,
+        )
+        if not bool(getattr(self, "_trading_execution_phase_active", False)):
+            if not self._trading_pause_inventory_plus():
+                return _trading_execution.TradePrepareResult(
+                    False,
+                    self.trading_status_message
+                    or "Inventory Plus could not be paused safely for remote preparation.",
+                )
+        return _trading_execution.TradePrepareResult(
+            True,
+            "",
+            prepared_request,
+        )
+
+    def _trading_authorize_incoming_plan(
+        self,
+        plan_payload: Mapping[str, object],
+        local_role: str,
+        local_slot: str,
+        peer_slot: str,
+        in_flight_acceptance: _trading_execution.TradeInFlightAcceptanceContext | None = None,
+    ) -> _trading_execution.TradePlanAuthorization:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "Live trading execution is disabled in this build.",
+            )
+        if local_role not in (
+            _trading_execution.TRADE_ROLE_SENDER,
+            _trading_execution.TRADE_ROLE_RECEIVER,
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The incoming trading role is invalid.",
+            )
+        if in_flight_acceptance is not None:
+            acceptance_block = self._trading_in_flight_acceptance_block(in_flight_acceptance)
+            if acceptance_block:
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    acceptance_block,
+                )
+        lifecycle_reason = self._trading_incoming_lifecycle_block_reason()
+        if lifecycle_reason:
+            return _trading_execution.TradePlanAuthorization(False, lifecycle_reason)
+        if in_flight_acceptance is None:
+            work_reason_builder = getattr(
+                self,
+                "_merchant_rules_pending_or_active_work_reasons",
+                None,
+            )
+            if callable(work_reason_builder):
+                pending_or_active = bool(
+                    work_reason_builder(
+                        ignore_active_trading_phase=bool(getattr(self, "_trading_execution_phase_active", False)),
+                    )
+                )
+            else:
+                pending_or_active = self._merchant_rules_has_pending_or_active_work(
+                    ignore_active_trading_phase=bool(getattr(self, "_trading_execution_phase_active", False)),
+                )
+            marker_block = self._trading_unresolved_marker_admission_block(
+                allow_initialize=not pending_or_active,
+            )
+            if pending_or_active or bool(marker_block):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    (
+                        "The unresolved-trade marker status could not be verified, so this request is blocked "
+                        "without changing the marker."
+                        if marker_block == "marker_unverified"
+                        else "Local Merchant Rules work, lifecycle cleanup, or an unresolved trade blocks this request."
+                    ),
+                )
+        local_snapshot = self._trading_local_snapshot()
+        if (
+            local_snapshot is None
+            or not local_snapshot.map_ready
+            or not local_snapshot.in_outpost
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "Fresh local character and outpost identity are required.",
+            )
+        normalized_local_slot = _trading_rules.normalize_trade_slot(local_slot)
+        normalized_peer_slot = _trading_rules.normalize_trade_slot(peer_slot)
+        if (
+            normalized_local_slot == ""
+            or normalized_peer_slot == ""
+            or normalized_local_slot == _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT
+            or normalized_peer_slot == _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT
+            or normalized_local_slot == normalized_peer_slot
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "Trading coordination requires explicit shared logical participant slots.",
+            )
+        sender_slot = _trading_rules.normalize_trade_slot(
+            plan_payload.get("sender_slot", "")
+        )
+        receiver_slot = _trading_rules.normalize_trade_slot(
+            plan_payload.get("receiver_slot", "")
+        )
+        if local_role == _trading_execution.TRADE_ROLE_SENDER:
+            expected_sender_slot = normalized_local_slot
+            expected_receiver_slot = normalized_peer_slot
+        else:
+            expected_sender_slot = normalized_peer_slot
+            expected_receiver_slot = normalized_local_slot
+        if (
+            sender_slot != expected_sender_slot
+            or receiver_slot != expected_receiver_slot
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed sender and receiver slots do not match the local roles.",
+            )
+
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        local_binding = binding_map.get(normalized_local_slot)
+        peer_binding = binding_map.get(normalized_peer_slot)
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        if (
+            not local_account
+            or not local_character
+            or local_binding is None
+            or peer_binding is None
+            or self._trading_account_key(local_binding.account_key)
+            != local_account
+            or not peer_binding.account_key
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The explicit participant bindings do not resolve to this account and peer.",
+            )
+        if (
+            local_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and local_binding.character_name != local_character
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The local exact-character binding does not match the current character.",
+            )
+        peer_account = self._trading_account_key(peer_binding.account_key)
+        plan_sender_account = self._trading_account_key(
+            plan_payload.get("sender_account", "")
+        )
+        plan_receiver_account = self._trading_account_key(
+            plan_payload.get("receiver_account", "")
+        )
+        plan_sender_character = str(
+            plan_payload.get("sender_character", "") or ""
+        ).strip()
+        plan_receiver_character = str(
+            plan_payload.get("receiver_character", "") or ""
+        ).strip()
+        if local_role == _trading_execution.TRADE_ROLE_SENDER:
+            expected_sender_account = local_account
+            expected_sender_character = local_character
+            expected_receiver_account = peer_account
+            expected_receiver_character = plan_receiver_character
+        else:
+            expected_sender_account = peer_account
+            expected_sender_character = plan_sender_character
+            expected_receiver_account = local_account
+            expected_receiver_character = local_character
+        if (
+            plan_sender_account != expected_sender_account
+            or plan_receiver_account != expected_receiver_account
+            or plan_sender_character != expected_sender_character
+            or plan_receiver_character != expected_receiver_character
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed account and character identities do not match the exact roles.",
+            )
+        remote_snapshot = self._trading_remote_snapshot(peer_account)
+        if remote_snapshot is None:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "Fresh remote participant presence is unavailable.",
+            )
+        peer_character = str(remote_snapshot.character_name or "").strip()
+        if (
+            self._trading_account_key(remote_snapshot.account_key) != peer_account
+            or not peer_character
+            or (
+                peer_binding.endpoint_kind
+                == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+                and peer_binding.character_name != peer_character
+            )
+            or (
+                local_role == _trading_execution.TRADE_ROLE_RECEIVER
+                and plan_sender_character != peer_character
+            )
+            or (
+                local_role == _trading_execution.TRADE_ROLE_SENDER
+                and plan_receiver_character != peer_character
+            )
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The remote character does not match the exact live binding.",
+            )
+
+        rule_id = str(plan_payload.get("rule_id", "") or "")
+        rules = _trading_rules.expand_trade_rules(list(self.trade_rules))
+        candidates = [
+            rule
+            for rule in rules
+            if rule.rule_id == rule_id
+            and rule.enabled
+            and rule.sender_slot == sender_slot
+            and rule.receiver_slot == receiver_slot
+        ]
+        if not candidates:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed trading rule is not enabled in this local profile.",
+            )
+        matching_rule = candidates[0]
+        if not matching_rule.has_requests:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The matching trading rule has no requests.",
+            )
+        raw_items = plan_payload.get("items")
+        if not isinstance(raw_items, list):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed trade item list is malformed.",
+            )
+        totals = _trading_execution.parse_rule_item_totals(plan_payload)
+        if totals is None:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed aggregate rule quantities are malformed.",
+            )
+        batch_by_model: dict[int, int] = {}
+        for raw_item in raw_items:
+            if not isinstance(raw_item, Mapping):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The proposed trade item entry is malformed.",
+                )
+            model_id = _safe_int(raw_item.get("model_id", 0), 0)
+            quantity = _safe_int(raw_item.get("quantity", 0), 0)
+            variant_key = str(raw_item.get("variant_key", "") or "")
+            if model_id <= 0 or quantity <= 0 or not variant_key:
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The proposed trade item quantity is invalid.",
+                )
+            batch_by_model[model_id] = (
+                batch_by_model.get(model_id, 0) + quantity
+            )
+        rule_items = {int(item.model_id): item for item in matching_rule.items}
+        if (
+            not set(totals).issubset(rule_items)
+            or any(
+                batch_by_model.get(model_id, 0) > quantity
+                for model_id, quantity in totals.items()
+            )
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed batch quantities exceed the configured rule totals.",
+            )
+        if matching_rule.items and not totals:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "An item rule request is missing its aggregate quantities.",
+            )
+        if matching_rule.is_gold_only and totals:
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "A gold-only rule request cannot include items.",
+            )
+        completed_rule_items = self._trading_completed_run_rule_items.get(
+            (
+                str(plan_payload.get("run_id", "") or ""),
+                rule_id,
+            ),
+            {},
+        )
+        for model_id, total_quantity in totals.items():
+            item_rule = rule_items[model_id]
+            if (
+                item_rule.mode
+                in (
+                    _trading_rules.TRADE_MODE_SEND_QUANTITY,
+                    _trading_rules.TRADE_MODE_RESTOCK_TARGET,
+                )
+                and int(completed_rule_items.get(model_id, 0))
+                + total_quantity
+                > int(item_rule.quantity)
+            ):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The proposed aggregate item quantity exceeds the rule limit.",
+                )
+
+        raw_gold_direction = str(
+            plan_payload.get("gold_direction", "") or ""
+        )
+        run_id = str(plan_payload.get("run_id", "") or "")
+        if (
+            len(run_id) < 16
+            or len(run_id) > 64
+            or any(character not in "0123456789abcdef" for character in run_id)
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed trading run identifier is invalid.",
+            )
+        paid_gold_in_run = (
+            run_id,
+            rule_id,
+        ) in self._trading_paid_gold_run_rules
+        rule_gold_total = plan_payload.get("rule_gold_total", -1)
+        batch_gold = plan_payload.get("gold_amount", -1)
+        if (
+            raw_gold_direction
+            != _trading_rules.normalize_trade_gold_direction(
+                matching_rule.gold_direction
+            )
+            or not isinstance(rule_gold_total, int)
+            or isinstance(rule_gold_total, bool)
+            or rule_gold_total < 0
+            or not isinstance(batch_gold, int)
+            or isinstance(batch_gold, bool)
+            or batch_gold < 0
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed gold direction or amounts are invalid.",
+            )
+        if (
+            raw_gold_direction
+            != _trading_rules.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+            and raw_gold_direction
+            != _trading_rules.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER
+        ):
+            return _trading_execution.TradePlanAuthorization(
+                False,
+                "The proposed gold direction is unknown.",
+            )
+        if int(matching_rule.gold_amount) <= 0:
+            if rule_gold_total != 0 or batch_gold != 0:
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "This rule does not authorize a gold transfer.",
+                )
+        else:
+            if rule_gold_total != int(matching_rule.gold_amount):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The proposed aggregate gold differs from the enabled rule.",
+                )
+            if batch_gold not in (0, int(matching_rule.gold_amount)):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The proposed batch gold is not an exact one-time payment.",
+                )
+            if (
+                batch_gold == 0
+                and not paid_gold_in_run
+            ):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "This run has not yet completed the rule's required gold payment.",
+                )
+            if (
+                batch_gold > 0
+                and paid_gold_in_run
+            ):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "The rule's gold payment was already completed in this run.",
+                )
+            if batch_gold > 0:
+                receiver_pays = (
+                    raw_gold_direction
+                    == _trading_rules.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+                )
+                local_is_payer = (
+                    local_role == _trading_execution.TRADE_ROLE_RECEIVER
+                    if receiver_pays
+                    else local_role == _trading_execution.TRADE_ROLE_SENDER
+                )
+                if local_snapshot.gold is None:
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        "A fresh local gold balance is required.",
+                    )
+                if local_is_payer:
+                    if int(local_snapshot.gold) < batch_gold:
+                        return _trading_execution.TradePlanAuthorization(
+                            False,
+                            "The local payer does not have enough carried gold.",
+                        )
+                elif (
+                    int(local_snapshot.gold) + batch_gold
+                    > _trading_rules.TRADE_MAX_CARRIED_GOLD
+                ):
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        "The local payee cannot hold the agreed gold amount.",
+                    )
+
+        requires_storage = False
+        if local_role == _trading_execution.TRADE_ROLE_SENDER:
+            local_lots, _caps = self._trading_scan_lots(include_storage=True)
+            inventory_available: dict[int, int] = {}
+            storage_available: dict[int, int] = {}
+            storage_lot_quantities: dict[int, list[int]] = {}
+            for lot in local_lots:
+                available = max(0, int(lot.quantity) - int(lot.protected_quantity))
+                if available <= 0 or not lot.eligible:
+                    continue
+                if lot.location == _trading_rules.TRADE_LOCATION_INVENTORY:
+                    inventory_available[lot.model_id] = (
+                        inventory_available.get(lot.model_id, 0)
+                        + available
+                    )
+                elif (
+                    lot.location == _trading_rules.TRADE_LOCATION_XUNLAI
+                    and local_snapshot.storage_open
+                    and local_snapshot.storage_reliable
+                ):
+                    storage_available[lot.model_id] = (
+                        storage_available.get(lot.model_id, 0)
+                        + available
+                    )
+                    storage_lot_quantities.setdefault(lot.model_id, []).append(
+                        available
+                    )
+            for model_id, total_quantity in totals.items():
+                item_rule = rule_items[model_id]
+                inventory_quantity = inventory_available.get(model_id, 0)
+                storage_quantity = (
+                    storage_available.get(model_id, 0)
+                    if bool(item_rule.from_xunlai)
+                    else 0
+                )
+                available = inventory_quantity + storage_quantity
+                if total_quantity > available:
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        "The local sender lacks verified unprotected stock for the proposed total.",
+                    )
+                if (
+                    item_rule.mode == _trading_rules.TRADE_MODE_KEEP_QUANTITY
+                    and available - total_quantity < int(item_rule.quantity)
+                ):
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        "The proposed total would violate the local sender keep floor.",
+                    )
+                if bool(item_rule.from_xunlai) and total_quantity > inventory_quantity:
+                    if not (
+                        local_snapshot.storage_open
+                        and local_snapshot.storage_reliable
+                    ):
+                        return _trading_execution.TradePlanAuthorization(
+                            False,
+                            "Required Xunlai storage is not open with a reliable scan.",
+                        )
+                    deficit = total_quantity - inventory_quantity
+                    required_lots = 0
+                    for lot_quantity in sorted(
+                        storage_lot_quantities.get(model_id, []),
+                        reverse=True,
+                    ):
+                        if deficit <= 0:
+                            break
+                        deficit -= lot_quantity
+                        required_lots += 1
+                    if deficit > 0:
+                        return _trading_execution.TradePlanAuthorization(
+                            False,
+                            "The planned storage quantity is not available.",
+                        )
+                    if (
+                        local_snapshot.bag_free_slots is None
+                        or int(local_snapshot.bag_free_slots) < required_lots
+                    ):
+                        return _trading_execution.TradePlanAuthorization(
+                            False,
+                            "There are not enough verified free bag slots for the withdrawal.",
+                        )
+                    requires_storage = True
+        else:
+            local_lots, stack_capacities = self._trading_scan_lots(
+                include_storage=False
+            )
+            if not bool(self._trading_last_inventory_scan_valid):
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "Fresh local receiver inventory could not be scanned safely.",
+                )
+            local_counts: dict[int, int] = {}
+            for lot in local_lots:
+                if lot.location != _trading_rules.TRADE_LOCATION_INVENTORY:
+                    continue
+                local_counts[int(lot.model_id)] = (
+                    local_counts.get(int(lot.model_id), 0)
+                    + max(0, int(lot.quantity))
+                )
+            for model_id, total_quantity in totals.items():
+                item_rule = rule_items[model_id]
+                if item_rule.mode != _trading_rules.TRADE_MODE_RESTOCK_TARGET:
+                    continue
+                current_quantity = max(0, int(local_counts.get(model_id, 0)))
+                remaining_deficit = max(
+                    0,
+                    int(item_rule.quantity) - current_quantity,
+                )
+                if int(total_quantity) > remaining_deficit:
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        (
+                            f"Fresh receiver stock leaves a deficit of {remaining_deficit} "
+                            f"for model {model_id}, but the plan would send {int(total_quantity)}."
+                        ),
+                    )
+            if local_snapshot.bag_free_slots is None:
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    "Fresh local bag capacity is unavailable.",
+                )
+            for model_id, total_quantity in totals.items():
+                stack_capacity = max(
+                    1,
+                    int(stack_capacities.get(model_id, 1)),
+                )
+                if total_quantity > int(local_snapshot.bag_free_slots) * stack_capacity:
+                    return _trading_execution.TradePlanAuthorization(
+                        False,
+                        "The local receiver does not have verified capacity for the proposed total.",
+                    )
+        if not bool(getattr(self, "_trading_execution_phase_active", False)):
+            if not self._trading_pause_inventory_plus():
+                return _trading_execution.TradePlanAuthorization(
+                    False,
+                    self.trading_status_message
+                    or "Inventory Plus could not be paused safely for incoming trading.",
+                )
+        return _trading_execution.TradePlanAuthorization(
+            True,
+            "",
+            requires_storage_withdrawal=requires_storage,
+        )
+
+    def _trading_create_prepare_responder_controller(
+        self,
+        event: _trading_protocol.TradeProtocolEvent,
+    ) -> _trading_execution.TradeExecutionController | None:
+        local_snapshot = self._trading_local_snapshot()
+        if local_snapshot is None:
+            return None
+        payload = event.message.payload
+        run_id = str(payload.get("run_id", "") or "")
+        if (
+            payload.get("v") != 1
+            or str(payload.get("message_type", "")) != "prepare_request"
+            or str(payload.get("session_id", "")) != event.session_id
+            or str(payload.get("txn_id", "")) != event.txn_id
+            or len(run_id) < 16
+            or len(run_id) > 64
+            or any(character not in "0123456789abcdef" for character in run_id)
+        ):
+            return None
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        sender_account = self._trading_account_key(
+            payload.get("sender_account", "")
+        )
+        receiver_account = self._trading_account_key(
+            payload.get("receiver_account", "")
+        )
+        sender_character = str(
+            payload.get("sender_character", "") or ""
+        ).strip()
+        receiver_character = str(
+            payload.get("receiver_character", "") or ""
+        ).strip()
+        if (
+            not local_account
+            or not local_character
+            or sender_account != local_account
+            or sender_character != local_character
+            or not receiver_account
+            or not receiver_character
+            or self._trading_account_key(payload.get("coordinator_account", ""))
+            != receiver_account
+            or str(payload.get("coordinator_character", "") or "").strip()
+            != receiver_character
+        ):
+            return None
+        sender_slot = _trading_rules.normalize_trade_slot(
+            payload.get("sender_slot", "")
+        )
+        receiver_slot = _trading_rules.normalize_trade_slot(
+            payload.get("receiver_slot", "")
+        )
+        if (
+            sender_slot
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or receiver_slot
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or sender_slot == receiver_slot
+        ):
+            return None
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        sender_binding = binding_map.get(sender_slot)
+        receiver_binding = binding_map.get(receiver_slot)
+        if (
+            sender_binding is None
+            or receiver_binding is None
+            or self._trading_account_key(sender_binding.account_key)
+            != local_account
+            or self._trading_account_key(receiver_binding.account_key)
+            != receiver_account
+        ):
+            return None
+        if (
+            sender_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and sender_binding.character_name != local_character
+        ):
+            return None
+        remote_snapshot = self._trading_remote_snapshot(receiver_account)
+        if (
+            remote_snapshot is None
+            or self._trading_account_key(remote_snapshot.account_key)
+            != receiver_account
+            or str(remote_snapshot.character_name or "").strip()
+            != receiver_character
+        ):
+            return None
+        if (
+            receiver_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and receiver_binding.character_name != receiver_character
+        ):
+            return None
+        requested_items = self._trading_parse_item_totals_list(
+            payload.get("requested_items"),
+            allow_empty=True,
+        )
+        completed_items = self._trading_parse_item_totals_list(
+            payload.get("completed_rule_items"),
+            allow_empty=True,
+        )
+        gold_direction = str(payload.get("gold_direction", "") or "")
+        if (
+            requested_items is None
+            or completed_items is None
+            or gold_direction not in _trading_rules.TRADE_GOLD_DIRECTIONS
+        ):
+            return None
+        expires_in_ms = _safe_int(payload.get("expires_in_ms", 0), 0)
+        if expires_in_ms <= 0:
+            return None
+        batch = _trading_planning.TradePlannedBatch(
+            batch_index=0,
+            rule_id=str(payload.get("rule_id", "") or ""),
+            sender_slot=sender_slot,
+            receiver_slot=receiver_slot,
+            items=(),
+            gold_amount=0,
+            gold_direction=gold_direction,
+        )
+        request = _trading_execution.TradeBatchRequest(
+            session_id=event.session_id,
+            txn_id=event.txn_id,
+            local_role=_trading_execution.TRADE_ROLE_SENDER,
+            coordinator=False,
+            local_slot=sender_slot,
+            peer_slot=receiver_slot,
+            local_account_key=local_snapshot.account_key,
+            local_character_name=local_snapshot.character_name,
+            peer_account_key=receiver_account,
+            peer_character_name=receiver_character,
+            batch=batch,
+            expires_in_ms=max(
+                1,
+                min(expires_in_ms, _trading_execution.TRADE_EXECUTION_SESSION_TTL_MS),
+            ),
+            rule_item_totals=requested_items,
+            rule_gold_total=max(0, _safe_int(payload.get("rule_gold_total", 0), 0)),
+            rule_batch_count=1,
+            run_id=run_id,
+            prepare_remote_sender=True,
+            completed_rule_item_totals=completed_items,
+            gold_already_paid=bool(payload.get("gold_already_paid", False)),
+        )
+        replay_key = (
+            self._trading_account_key(receiver_account),
+            event.session_id,
+            event.txn_id,
+        )
+        if replay_key in self._trading_seen_plan_sessions:
+            return None
+        bindings_runtime = self._trading_controller_bindings()
+        if bindings_runtime is None:
+            return None
+        controller = _trading_execution.TradeExecutionController(
+            request,
+            bindings_runtime,
+        )
+        self._trading_last_debug_state = None
+        self._trading_last_failure_log_key = None
+        if len(self._trading_seen_plan_sessions) >= 128:
+            oldest_key = next(iter(self._trading_seen_plan_sessions))
+            self._trading_seen_plan_sessions.pop(oldest_key, None)
+        self._trading_seen_plan_sessions[replay_key] = self._trading_now_ms()
+        if not controller.start():
+            self._trading_log_controller_state(controller)
+            self.trading_status_message = controller.reason
+            return None
+        return controller
+
+    def _trading_create_incoming_controller(
+        self,
+        event: _trading_protocol.TradeProtocolEvent,
+    ) -> _trading_execution.TradeExecutionController | None:
+        if (
+            event.message.kind == _trading_protocol.TRADE_PROTOCOL_KIND_PLAN
+            and str(event.message.payload.get("message_type", ""))
+            == "prepare_request"
+        ):
+            return self._trading_create_prepare_responder_controller(event)
+        local_snapshot = self._trading_local_snapshot()
+        if local_snapshot is None:
+            return None
+        payload = event.message.payload
+        raw_plan = payload.get("plan")
+        if not isinstance(raw_plan, Mapping):
+            return None
+        raw_items = raw_plan.get("items")
+        if not isinstance(raw_items, list):
+            return None
+        run_id = str(raw_plan.get("run_id", "") or "")
+        if (
+            len(run_id) < 16
+            or len(run_id) > 64
+            or any(character not in "0123456789abcdef" for character in run_id)
+        ):
+            return None
+        totals = _trading_execution.parse_rule_item_totals(raw_plan)
+        if totals is None:
+            return None
+        gold_direction = str(raw_plan.get("gold_direction", "") or "")
+        if gold_direction not in _trading_rules.TRADE_GOLD_DIRECTIONS:
+            return None
+        rule_gold_total = raw_plan.get("rule_gold_total")
+        rule_batch_count = raw_plan.get("rule_batch_count")
+        if (
+            not isinstance(rule_gold_total, int)
+            or isinstance(rule_gold_total, bool)
+            or rule_gold_total < 0
+            or not isinstance(rule_batch_count, int)
+            or isinstance(rule_batch_count, bool)
+            or rule_batch_count < 1
+        ):
+            return None
+        sender_account = self._trading_account_key(
+            raw_plan.get("sender_account", "")
+        )
+        receiver_account = self._trading_account_key(
+            raw_plan.get("receiver_account", "")
+        )
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        if not local_account or not local_character:
+            return None
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        if local_account == sender_account:
+            local_role = _trading_execution.TRADE_ROLE_SENDER
+            local_slot = str(raw_plan.get("sender_slot", "") or "")
+            peer_slot = str(raw_plan.get("receiver_slot", "") or "")
+            peer_account = receiver_account
+            planned_local_character = str(
+                raw_plan.get("sender_character", "") or ""
+            ).strip()
+            peer_character = str(
+                raw_plan.get("receiver_character", "") or ""
+            ).strip()
+        elif local_account == receiver_account:
+            local_role = _trading_execution.TRADE_ROLE_RECEIVER
+            local_slot = str(raw_plan.get("receiver_slot", "") or "")
+            peer_slot = str(raw_plan.get("sender_slot", "") or "")
+            peer_account = sender_account
+            planned_local_character = str(
+                raw_plan.get("receiver_character", "") or ""
+            ).strip()
+            peer_character = str(
+                raw_plan.get("sender_character", "") or ""
+            ).strip()
+        else:
+            return None
+        if (
+            _trading_rules.normalize_trade_slot(local_slot)
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or _trading_rules.normalize_trade_slot(peer_slot)
+            in ("", _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT)
+            or local_slot == peer_slot
+            or planned_local_character != local_character
+        ):
+            return None
+        local_binding = binding_map.get(local_slot)
+        peer_binding = binding_map.get(peer_slot)
+        if (
+            local_binding is None
+            or peer_binding is None
+            or self._trading_account_key(local_binding.account_key)
+            != local_account
+            or self._trading_account_key(peer_binding.account_key)
+            != peer_account
+        ):
+            return None
+        if (
+            local_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and local_binding.character_name != local_character
+        ):
+            return None
+        if (
+            peer_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and peer_binding.character_name != peer_character
+        ):
+            return None
+        remote_snapshot = self._trading_remote_snapshot(peer_account)
+        if (
+            remote_snapshot is None
+            or self._trading_account_key(remote_snapshot.account_key)
+            != peer_account
+            or str(remote_snapshot.character_name or "").strip()
+            != peer_character
+        ):
+            return None
+        offer_stacks: list[_trading_planning.TradeOfferStack] = []
+        batch_by_model: dict[int, int] = {}
+        for raw_item in raw_items:
+            if not isinstance(raw_item, Mapping):
+                return None
+            model_id = _safe_int(raw_item.get("model_id", 0), 0)
+            quantity = _safe_int(raw_item.get("quantity", 0), 0)
+            variant_key = str(raw_item.get("variant_key", "") or "")
+            if model_id <= 0 or quantity <= 0 or not variant_key:
+                return None
+            batch_by_model[model_id] = batch_by_model.get(model_id, 0) + quantity
+            offer_stacks.append(
+                _trading_planning.TradeOfferStack(
+                    lot_key="",
+                    item_id=0,
+                    model_id=model_id,
+                    variant_key=variant_key,
+                    quantity=quantity,
+                    source_location=_trading_rules.TRADE_LOCATION_INVENTORY,
+                )
+            )
+        if any(
+            totals.get(model_id, 0) < quantity
+            for model_id, quantity in batch_by_model.items()
+        ):
+            return None
+        raw_batch_index = raw_plan.get("batch_index")
+        raw_batch_gold = raw_plan.get("gold_amount")
+        if (
+            not isinstance(raw_batch_index, int)
+            or isinstance(raw_batch_index, bool)
+            or raw_batch_index < 0
+            or not isinstance(raw_batch_gold, int)
+            or isinstance(raw_batch_gold, bool)
+            or raw_batch_gold < 0
+        ):
+            return None
+        batch = _trading_planning.TradePlannedBatch(
+            batch_index=raw_batch_index,
+            rule_id=str(raw_plan.get("rule_id", "") or ""),
+            sender_slot=str(raw_plan.get("sender_slot", "") or ""),
+            receiver_slot=str(raw_plan.get("receiver_slot", "") or ""),
+            items=tuple(offer_stacks),
+            gold_amount=raw_batch_gold,
+            gold_direction=gold_direction,
+        )
+        expires_in_ms = _safe_int(payload.get("expires_in_ms", 0), 0)
+        request = _trading_execution.TradeBatchRequest(
+            session_id=event.session_id,
+            txn_id=event.txn_id,
+            local_role=local_role,
+            coordinator=False,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            local_account_key=local_account,
+            local_character_name=local_snapshot.character_name,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=batch,
+            expires_in_ms=max(1, expires_in_ms),
+            approved_plan_payload=dict(raw_plan),
+            rule_item_totals=totals,
+            rule_gold_total=rule_gold_total,
+            rule_batch_count=rule_batch_count,
+            run_id=run_id,
+        )
+        replay_key = (
+            self._trading_account_key(peer_account),
+            event.session_id,
+            event.txn_id,
+        )
+        if replay_key in self._trading_seen_plan_sessions:
+            return None
+        bindings = self._trading_controller_bindings()
+        if bindings is None:
+            return None
+        controller = _trading_execution.TradeExecutionController(
+            request,
+            bindings,
+        )
+        self._trading_last_debug_state = None
+        self._trading_last_failure_log_key = None
+        if len(self._trading_seen_plan_sessions) >= 128:
+            oldest_key = next(iter(self._trading_seen_plan_sessions))
+            self._trading_seen_plan_sessions.pop(oldest_key, None)
+        self._trading_seen_plan_sessions[replay_key] = self._trading_now_ms()
+        if not controller.start():
+            self._trading_log_controller_state(controller)
+            self.trading_status_message = controller.reason
+            return None
+        return controller
+
+    def _trading_click_verified_cancel(self, expected_root_id: int) -> bool:
+        """Click only the supported Cancel control of the verified trade root."""
+        try:
+            root = Frame(FrameId.TradeWindow)
+            if not root.is_usable or int(root.frame_id) != int(expected_root_id) or int(expected_root_id) <= 0:
+                return False
+            cancel = Frame(FrameId.CancelButton)
+            if not cancel.is_usable or not root.is_ancestor_of(cancel):
+                return False
+            if not root.is_usable or int(root.frame_id) != int(expected_root_id):
+                return False
+            cancel.click()
+            return True
+        except Exception:
+            return False
+
+    def _trading_click_verified_accept(self, expected_root_id: int) -> bool:
+        """Click only the supported Accept control inside the verified trade root."""
+        try:
+            root = Frame(FrameId.TradeWindow)
+            if not root.is_usable or int(root.frame_id) != int(expected_root_id) or int(expected_root_id) <= 0:
+                return False
+            accept = Frame(FrameId.AcceptButton)
+            if not accept.is_usable or not root.is_ancestor_of(accept):
+                return False
+            if not root.is_usable or int(root.frame_id) != int(expected_root_id):
+                return False
+            accept.click()
+            return True
+        except Exception:
+            return False
+
+    def _trading_controller_bindings(
+        self,
+    ) -> _trading_execution.TradeExecutionBindings | None:
+        manager = self._trading_get_protocol_manager()
+        if manager is None:
+            return None
+
+        def observe_request() -> _trading_execution.TradeRequestObservation:
+            try:
+                root = Frame(FrameId.TradeWindow)
+                root_usable = bool(root.is_usable)
+                root_id = int(root.frame_id) if root_usable else 0
+                view = Frame(FrameId.ViewButton)
+                view_usable = bool(view.is_usable)
+                view_id = int(view.frame_id) if view_usable else 0
+                caption = Frame(FrameId.Caption)
+                caption_usable = bool(caption.is_usable)
+                caption_id = int(caption.frame_id) if caption_usable else 0
+                decline = Frame(FrameId.DeclineButton)
+                decline_usable = bool(decline.is_usable)
+                decline_id = int(decline.frame_id) if decline_usable else 0
+                offered = Frame(FrameId.OfferedItems2)
+                offered_usable = bool(offered.is_usable)
+                your_offer = Frame(FrameId.YourOfferLabel)
+                your_offer_usable = bool(your_offer.is_usable)
+                partner = Frame(FrameId.TradePartner)
+                partner_usable = bool(partner.is_usable)
+                caption_inside = bool(root_usable and caption_usable and root.is_ancestor_of(caption))
+                view_inside = bool(root_usable and view_usable and root.is_ancestor_of(view))
+                decline_inside = bool(root_usable and decline_usable and root.is_ancestor_of(decline))
+                caption_text = caption.text() if caption_inside else ""
+                related = bool(
+                    root_usable
+                    and view_usable
+                    and caption_usable
+                    and decline_usable
+                    and view_inside
+                    and caption_inside
+                    and decline_inside
+                )
+                return _trading_execution.TradeRequestObservation(
+                    trade_window_usable=root_usable,
+                    view_button_usable=view_usable,
+                    caption_usable=caption_usable,
+                    caption_text=caption_text,
+                    related_valid=related,
+                    view_frame_id=view_id,
+                    caption_frame_id=caption_id,
+                    root_frame_id=root_id,
+                    decline_button_usable=decline_usable,
+                    decline_frame_id=decline_id,
+                    offered_items_usable=offered_usable,
+                    your_offer_label_usable=your_offer_usable,
+                    observation_available=True,
+                    trade_partner_usable=partner_usable,
+                )
+            except Exception:
+                return _trading_execution.TradeRequestObservation(
+                    trade_window_usable=False,
+                    view_button_usable=False,
+                    caption_usable=False,
+                    caption_text="",
+                    related_valid=False,
+                    view_frame_id=0,
+                    caption_frame_id=0,
+                    root_frame_id=0,
+                    decline_button_usable=False,
+                    decline_frame_id=0,
+                    offered_items_usable=False,
+                    your_offer_label_usable=False,
+                    observation_available=False,
+                    trade_partner_usable=False,
+                )
+
+        def observe_window() -> _trading_execution.TradeWindowObservation:
+            try:
+                root = Frame(FrameId.TradeWindow)
+                root_usable = bool(root.is_usable)
+                root_id = int(root.frame_id) if root_usable else 0
+                offered = Frame(FrameId.OfferedItems2)
+                offered_usable = bool(offered.is_usable)
+                inside = bool(
+                    root_usable
+                    and offered_usable
+                    and root.is_ancestor_of(offered)
+                )
+                offered_text = offered.text() if inside else ""
+                your_offer = Frame(FrameId.YourOfferLabel)
+                your_offer_usable = bool(your_offer.is_usable)
+                your_offer_inside = bool(root_usable and your_offer_usable and root.is_ancestor_of(your_offer))
+                partner = Frame(FrameId.TradePartner)
+                partner_usable = bool(partner.is_usable)
+                partner_inside = bool(root_usable and partner_usable and root.is_ancestor_of(partner))
+                partner_text = partner.text() if partner_inside else ""
+                partner_id = int(partner.frame_id) if partner_usable else 0
+                view = Frame(FrameId.ViewButton)
+                caption = Frame(FrameId.Caption)
+                decline = Frame(FrameId.DeclineButton)
+                return _trading_execution.TradeWindowObservation(
+                    root_usable=root_usable,
+                    root_frame_id=root_id,
+                    offered_items_usable=offered_usable,
+                    offered_items_text=offered_text,
+                    offered_items_usable_inside_root=inside,
+                    your_offer_label_usable=your_offer_usable,
+                    your_offer_label_usable_inside_root=your_offer_inside,
+                    request_view_usable=bool(view.is_usable),
+                    request_caption_usable=bool(caption.is_usable),
+                    observation_available=True,
+                    request_decline_usable=bool(decline.is_usable),
+                    trade_partner_usable=partner_usable,
+                    trade_partner_text=partner_text,
+                    trade_partner_usable_inside_root=partner_inside,
+                    trade_partner_frame_id=partner_id,
+                )
+            except Exception:
+                return _trading_execution.TradeWindowObservation(
+                    root_usable=False,
+                    root_frame_id=0,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=False,
+                    your_offer_label_usable_inside_root=False,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=False,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+
+        def click_frame(frame_key: str) -> bool:
+            try:
+                frame_id = {
+                    "ViewButton": FrameId.ViewButton,
+                    "DeclineButton": FrameId.DeclineButton,
+                    "SubmitOfferButton": FrameId.SubmitOfferButton,
+                    "AcceptButton": FrameId.AcceptButton,
+                }.get(frame_key)
+                if frame_id is None:
+                    return False
+                frame = Frame(frame_id)
+                if not frame.is_usable:
+                    return False
+                frame.click()
+                return True
+            except Exception:
+                return False
+
+        def py_trade_call(name: str, args: tuple[int, ...]) -> bool:
+            try:
+                import PyTrade
+
+                function = getattr(PyTrade, name)
+                return bool(function(*args))
+            except Exception:
+                return False
+
+        def is_item_offered(item_id: int) -> bool:
+            try:
+                import PyTrade
+
+                return bool(PyTrade.is_item_offered(int(item_id)))
+            except Exception:
+                return False
+
+        def is_item_offered_in_trade(item_id: int) -> bool:
+            try:
+                return bool(
+                    GLOBAL_CACHE.Item.Properties.IsOfferedInTrade(int(item_id))
+                )
+            except Exception:
+                return False
+
+        def enqueue_game_thread(callback: Callable[[], None]) -> None:
+            import PyGameThread
+
+            PyGameThread.enqueue(callback)
+
+        runtime = _trading_execution.TradeLiveActionRuntime(
+            enqueue_game_thread=enqueue_game_thread,
+            observe_request=observe_request,
+            observe_trade_window=observe_window,
+            click_frame=click_frame,
+            py_trade_call=py_trade_call,
+            is_item_eligible=self._trading_item_eligible,
+            is_item_offered=is_item_offered,
+            is_item_offered_in_trade=is_item_offered_in_trade,
+            verify_open_peer=self._trading_verify_open_peer,
+            now_ms=self._trading_now_ms,
+            click_verified_cancel=self._trading_click_verified_cancel,
+            click_verified_accept=self._trading_click_verified_accept,
+        )
+        adapter = _trading_execution.LiveTradeActionAdapter(runtime)
+        return _trading_execution.TradeExecutionBindings(
+            now_ms=self._trading_now_ms,
+            get_local_snapshot=self._trading_local_snapshot,
+            get_remote_snapshot=self._trading_remote_snapshot,
+            get_remote_snapshot_result=self._trading_remote_snapshot_result,
+            get_offer_candidates=self._trading_offer_candidates,
+            capture_inventory_state=self._trading_inventory_state,
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=self._trading_authorize_incoming_plan,
+            prepare_remote_plan=self._trading_prepare_remote_plan,
+            verify_live_peer=self._trading_verify_live_peer,
+            incoming_lifecycle_block_reason=self._trading_incoming_lifecycle_block_reason,
+            read_unresolved_marker=self._trading_read_unresolved_marker,
+            write_unresolved_marker=self._trading_write_unresolved_marker,
+            clear_unresolved_marker=self._trading_clear_unresolved_marker,
+            debug_enabled=lambda: self.debug_logging,
+        )
+
+    def _trading_request_for_coordinator_batch(
+        self,
+        batch: _trading_planning.TradePlannedBatch,
+        plan: _trading_planning.TradePlan,
+    ) -> tuple[_trading_execution.TradeBatchRequest | None, str]:
+        local_snapshot = self._trading_local_snapshot()
+        if (
+            local_snapshot is None
+            or not local_snapshot.map_ready
+            or not local_snapshot.in_outpost
+        ):
+            return None, "Fresh local character and outpost identity are required."
+        if (
+            batch.sender_slot == _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT
+            or batch.receiver_slot == _trading_rules.TRADE_LOCAL_ACCOUNT_SLOT
+        ):
+            return (
+                None,
+                "Use explicit shared logical participant bindings instead of the legacy local_account slot.",
+            )
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        sender_binding = binding_map.get(batch.sender_slot)
+        receiver_binding = binding_map.get(batch.receiver_slot)
+        if sender_binding is None or receiver_binding is None:
+            return None, "Both participants require explicit local bindings."
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        sender_account = self._trading_account_key(sender_binding.account_key)
+        receiver_account = self._trading_account_key(receiver_binding.account_key)
+        if (
+            not local_account
+            or not local_character
+            or not sender_account
+            or not receiver_account
+            or sender_account == receiver_account
+        ):
+            return None, "The participant bindings do not resolve to two distinct accounts."
+        if sender_account == local_account and receiver_account != local_account:
+            local_role = _trading_execution.TRADE_ROLE_SENDER
+            local_slot = batch.sender_slot
+            peer_slot = batch.receiver_slot
+            peer_binding = receiver_binding
+            peer_account = receiver_account
+            local_binding = sender_binding
+        elif receiver_account == local_account and sender_account != local_account:
+            local_role = _trading_execution.TRADE_ROLE_RECEIVER
+            local_slot = batch.receiver_slot
+            peer_slot = batch.sender_slot
+            peer_binding = sender_binding
+            peer_account = sender_account
+            local_binding = receiver_binding
+        else:
+            return None, "This batch does not include exactly one resolved local participant."
+        if (
+            local_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and local_binding.character_name != local_character
+        ):
+            return None, "The local exact-character binding does not match the current character."
+        remote_snapshot = self._trading_remote_snapshot(peer_account)
+        if remote_snapshot is None:
+            return None, "The peer does not have fresh exact live presence."
+        peer_character = str(remote_snapshot.character_name or "").strip()
+        if (
+            self._trading_account_key(remote_snapshot.account_key) != peer_account
+            or not peer_character
+            or (
+                peer_binding.endpoint_kind
+                == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+                and peer_binding.character_name != peer_character
+            )
+        ):
+            return None, "The peer live character does not match its exact binding."
+        expanded_rules = _trading_rules.expand_trade_rules(list(self.trade_rules))
+        matching_rule = next(
+            (
+                rule
+                for rule in expanded_rules
+                if rule.rule_id == batch.rule_id
+                and rule.enabled
+                and rule.sender_slot == batch.sender_slot
+                and rule.receiver_slot == batch.receiver_slot
+            ),
+            None,
+        )
+        if matching_rule is None:
+            return None, "The planned batch does not resolve to an enabled local rule."
+        rule_batches = [
+            candidate
+            for candidate in plan.batches
+            if candidate.rule_id == batch.rule_id
+            and candidate.sender_slot == batch.sender_slot
+            and candidate.receiver_slot == batch.receiver_slot
+        ]
+        rule_item_totals: dict[int, int] = {}
+        for rule_batch in rule_batches:
+            for stack in rule_batch.items:
+                model_id = int(stack.model_id)
+                rule_item_totals[model_id] = (
+                    rule_item_totals.get(model_id, 0)
+                    + int(stack.quantity)
+                )
+        rule_gold_total = max(0, int(matching_rule.gold_amount))
+        run_id = str(self._trading_run_id or "")
+        paid_gold = (
+            bool(run_id)
+            and (run_id, batch.rule_id) in self._trading_paid_gold_run_rules
+        )
+        if int(batch.gold_amount) > 0 and paid_gold:
+            return None, "This trading rule gold payment was already completed in this run."
+        if int(batch.gold_amount) == 0 and rule_gold_total > 0 and not paid_gold:
+            return None, "The first planned item batch for this rule must carry its one-time gold payment."
+        try:
+            import secrets
+
+            session_id = secrets.token_hex(6)
+            txn_id = secrets.token_hex(6)
+        except Exception:
+            return None, "A fresh trading session identifier could not be created."
+        requires_storage = any(
+            stack.source_location != _trading_rules.TRADE_LOCATION_INVENTORY
+            for stack in batch.items
+        )
+        return (
+            _trading_execution.TradeBatchRequest(
+                session_id=session_id,
+                txn_id=txn_id,
+                local_role=local_role,
+                coordinator=True,
+                local_slot=local_slot,
+                peer_slot=peer_slot,
+                local_account_key=local_snapshot.account_key,
+                local_character_name=local_snapshot.character_name,
+                peer_account_key=peer_account,
+                peer_character_name=peer_character,
+                batch=batch,
+                expires_in_ms=_trading_execution.TRADE_EXECUTION_SESSION_TTL_MS,
+                requires_storage_withdrawal=requires_storage,
+                rule_item_totals=rule_item_totals,
+                rule_gold_total=rule_gold_total,
+                rule_batch_count=max(1, len(rule_batches)),
+                run_id=run_id,
+            ),
+            "",
+        )
+
+    def _trading_request_for_remote_prepare(
+        self,
+        rule_result: _trading_planning.TradeRulePlan,
+        plan: _trading_planning.TradePlan,
+    ) -> tuple[_trading_execution.TradeBatchRequest | None, str]:
+        del plan
+        if not rule_result.provisional:
+            return None, "This trading rule does not require remote sender preparation."
+        local_snapshot = self._trading_local_snapshot()
+        if (
+            local_snapshot is None
+            or not local_snapshot.map_ready
+            or not local_snapshot.in_outpost
+        ):
+            return None, "Fresh local character and outpost identity are required."
+        bindings = _trading_rules.normalize_trade_participant_bindings(
+            list(self.trade_participant_bindings)
+        )
+        binding_map = _trading_rules.trade_binding_map(bindings)
+        sender_slot = _trading_rules.normalize_trade_slot(
+            rule_result.sender_slot
+        )
+        receiver_slot = _trading_rules.normalize_trade_slot(
+            rule_result.receiver_slot
+        )
+        sender_binding = binding_map.get(sender_slot)
+        receiver_binding = binding_map.get(receiver_slot)
+        local_account = self._trading_account_key(local_snapshot.account_key)
+        local_character = str(local_snapshot.character_name or "").strip()
+        if (
+            sender_binding is None
+            or receiver_binding is None
+            or self._trading_account_key(receiver_binding.account_key)
+            != local_account
+            or not sender_binding.account_key
+        ):
+            return None, "Only the bound local receiver may coordinate remote sender preparation."
+        if (
+            receiver_binding.endpoint_kind
+            == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+            and receiver_binding.character_name != local_character
+        ):
+            return None, "The local exact-character binding does not match the current character."
+        sender_account = self._trading_account_key(sender_binding.account_key)
+        if sender_account == local_account:
+            return None, "The remote sender must be a different account."
+        remote_snapshot = self._trading_remote_snapshot(sender_account)
+        if remote_snapshot is None:
+            return None, "The remote sender does not have fresh exact live presence."
+        sender_character = str(remote_snapshot.character_name or "").strip()
+        live_ok, live_reason = self._trading_verify_live_peer(
+            sender_account,
+            sender_character,
+            int(remote_snapshot.agent_id),
+        )
+        if (
+            not live_ok
+            or self._trading_account_key(remote_snapshot.account_key)
+            != sender_account
+            or not sender_character
+            or (
+                sender_binding.endpoint_kind
+                == _trading_rules.TRADE_ENDPOINT_EXACT_CHARACTER
+                and sender_binding.character_name != sender_character
+            )
+        ):
+            return None, live_reason or "The remote sender live character does not match its exact binding."
+        matching_rule = next(
+            (
+                rule
+                for rule in _trading_rules.expand_trade_rules(list(self.trade_rules))
+                if rule.rule_id == rule_result.rule_id
+                and rule.enabled
+                and rule.sender_slot == sender_slot
+                and rule.receiver_slot == receiver_slot
+            ),
+            None,
+        )
+        if matching_rule is None:
+            return None, "The provisional rule no longer resolves to an enabled local rule."
+        run_id = str(self._trading_run_id or "")
+        if not run_id:
+            return None, "A trading run identifier is required before remote preparation."
+        completed_items = {
+            int(model_id): max(0, int(quantity))
+            for model_id, quantity in self._trading_completed_run_rule_items.get(
+                (run_id, rule_result.rule_id),
+                {},
+            ).items()
+            if int(quantity) > 0
+        }
+        gold_already_paid = (
+            run_id,
+            rule_result.rule_id,
+        ) in self._trading_paid_gold_run_rules
+        requested_items: dict[int, int] = {}
+        local_counts: dict[int, int] = {}
+        if matching_rule.items:
+            local_lots, _stack_capacities = self._trading_scan_lots(
+                include_storage=False
+            )
+            if not self._trading_last_inventory_scan_valid:
+                return None, "Fresh local receiver inventory could not be scanned safely."
+            for lot in local_lots:
+                if lot.location != _trading_rules.TRADE_LOCATION_INVENTORY:
+                    continue
+                local_counts[int(lot.model_id)] = (
+                    local_counts.get(int(lot.model_id), 0)
+                    + max(0, int(lot.quantity))
+                )
+        for item_rule in matching_rule.items:
+            model_id = int(item_rule.model_id)
+            completed = max(0, int(completed_items.get(model_id, 0)))
+            if item_rule.mode == _trading_rules.TRADE_MODE_SEND_QUANTITY:
+                requested = max(0, int(item_rule.quantity) - completed)
+            elif item_rule.mode == _trading_rules.TRADE_MODE_RESTOCK_TARGET:
+                requested = max(
+                    0,
+                    int(item_rule.quantity)
+                    - max(0, int(local_counts.get(model_id, 0))),
+                )
+            elif item_rule.mode == _trading_rules.TRADE_MODE_KEEP_QUANTITY:
+                requested = max(0, int(item_rule.quantity))
+            else:
+                requested = 0
+            if requested > 0:
+                requested_items[model_id] = requested
+        try:
+            import secrets
+
+            session_id = secrets.token_hex(6)
+            txn_id = secrets.token_hex(6)
+        except Exception:
+            return None, "A fresh trading session identifier could not be created."
+        batch = _trading_planning.TradePlannedBatch(
+            batch_index=0,
+            rule_id=rule_result.rule_id,
+            sender_slot=sender_slot,
+            receiver_slot=receiver_slot,
+            items=(),
+            gold_amount=0,
+            gold_direction=_trading_rules.normalize_trade_gold_direction(
+                matching_rule.gold_direction
+            ),
+        )
+        return (
+            _trading_execution.TradeBatchRequest(
+                session_id=session_id,
+                txn_id=txn_id,
+                local_role=_trading_execution.TRADE_ROLE_RECEIVER,
+                coordinator=True,
+                local_slot=receiver_slot,
+                peer_slot=sender_slot,
+                local_account_key=local_snapshot.account_key,
+                local_character_name=local_snapshot.character_name,
+                peer_account_key=sender_account,
+                peer_character_name=sender_character,
+                batch=batch,
+                expires_in_ms=_trading_execution.TRADE_EXECUTION_SESSION_TTL_MS,
+                rule_item_totals=requested_items,
+                rule_gold_total=max(0, int(matching_rule.gold_amount)),
+                rule_batch_count=1,
+                run_id=run_id,
+                prepare_remote_sender=True,
+                completed_rule_item_totals=completed_items,
+                gold_already_paid=gold_already_paid,
+            ),
+            "",
+        )
+
+    def _trading_start_next_coordinator_batch(self) -> bool:
+        controller = self._trading_execution_controller
+        if controller is not None and not controller.terminal:
+            return True
+        prior_failure_reason = str(getattr(self, "_trading_last_failure_reason", "") or "")
+        plan = self._trading_build_plan(force=True)
+        local_slots = self._trading_local_participant_slots()
+        reserved_item_ids = _trading_planning.outgoing_reservation_item_ids_for_participants(
+            plan,
+            local_slots,
+        )
+        reserved_item_ids.update(self._trading_incoming_reservation_item_ids(plan))
+        self._reserve_execute_item_ids(reserved_item_ids)
+        candidates: list[
+            tuple[
+                tuple[str, str, str],
+                _trading_execution.TradeBatchRequest,
+                str,
+            ]
+        ] = []
+        for rule_result in plan.rule_results:
+            if rule_result.provisional:
+                pair_key = (
+                    rule_result.rule_id,
+                    rule_result.sender_slot,
+                    rule_result.receiver_slot,
+                )
+                if pair_key in self._trading_skipped_pairs:
+                    continue
+                request, _reason = self._trading_request_for_remote_prepare(
+                    rule_result,
+                    plan,
+                )
+                if request is not None:
+                    candidates.append(
+                        (
+                            pair_key,
+                            request,
+                            "Remote sender prepare request sent for exact owner-side allocation.",
+                        )
+                    )
+                continue
+            for batch in plan.batches:
+                if batch.rule_id != rule_result.rule_id:
+                    continue
+                pair_key = (
+                    batch.rule_id,
+                    batch.sender_slot,
+                    batch.receiver_slot,
+                )
+                if pair_key in self._trading_skipped_pairs:
+                    continue
+                request, _reason = self._trading_request_for_coordinator_batch(
+                    batch,
+                    plan,
+                )
+                if request is not None:
+                    candidates.append(
+                        (
+                            pair_key,
+                            request,
+                            "Trading plan sent for exact peer consent.",
+                        )
+                    )
+        last_reason = prior_failure_reason or "No safe trade batch is ready. Review blocked rule reasons."
+        for pair_key, request, initial_status in candidates:
+            bindings = self._trading_controller_bindings()
+            if bindings is None:
+                last_reason = "Trading protocol bindings are unavailable."
+                continue
+            next_controller = _trading_execution.TradeExecutionController(
+                request,
+                bindings,
+            )
+            self._trading_last_debug_state = None
+            self._trading_last_failure_log_key = None
+            self._trading_execution_controller = next_controller
+            if not next_controller.start():
+                self._trading_log_controller_state(next_controller)
+                self.trading_running = False
+                last_reason = next_controller.reason
+                self._trading_execution_controller = None
+                if next_controller.state in (
+                    _trading_execution.TRADE_EXECUTION_SKIPPED,
+                    _trading_execution.TRADE_EXECUTION_BLOCKED,
+                    _trading_execution.TRADE_EXECUTION_MANUAL_HOLD,
+                ):
+                    self._trading_skipped_pairs.add(pair_key)
+                if (
+                    next_controller.state
+                    == _trading_execution.TRADE_EXECUTION_QUARANTINED
+                ):
+                    self._trading_run_active = False
+                    self._trading_last_failure_reason = self._trading_controller_status_reason(
+                        next_controller,
+                        last_reason or "Trading requires reconciliation.",
+                    )
+                    self.trading_status_message = last_reason
+                    return False
+                continue
+            self.trading_running = True
+            self._trading_next_batch_at_ms = 0
+            self._trading_last_failure_reason = ""
+            self._trading_last_debug_state = None
+            self.trading_status_message = initial_status
+            return True
+        self.trading_running = False
+        self._trading_run_active = False
+        self.trading_status_message = (
+            "No enabled trading rules."
+            if not _trading_rules.has_enabled_trade_rules(list(self.trade_rules))
+            else last_reason
+        )
+        return False
+
+    def _trading_storage_withdrawal_operation(
+        self,
+        withdrawals: Sequence[_trading_planning.TradeStorageWithdrawal],
+    ) -> Generator[object, None, tuple[bool, str]]:
+        if not withdrawals:
+            return (
+                False,
+                "No exact planned Xunlai withdrawal was available; no trade was opened.",
+            )
+        transfers = [
+            _planning.PlannedStorageTransfer(
+                direction=STORAGE_TRANSFER_WITHDRAW,
+                key=f"trading:{withdrawal.lot_key}",
+                label=(
+                    f"{self.get_trading_model_label(int(withdrawal.model_id))} "
+                    "for trading"
+                ),
+                item_id=int(withdrawal.item_id),
+                quantity=max(0, int(withdrawal.quantity)),
+                model_id=int(withdrawal.model_id),
+                reason="Planned Merchant Rules trading withdrawal.",
+            )
+            for withdrawal in withdrawals
+            if int(withdrawal.item_id) > 0 and int(withdrawal.quantity) > 0
+        ]
+        if len(transfers) != len(withdrawals):
+            return (
+                False,
+                "A planned Xunlai withdrawal is malformed; no trade was opened.",
+            )
+        opened = yield from self._ensure_storage_open(
+            purpose="planned trading withdrawal"
+        )
+        if not opened:
+            return (
+                False,
+                "Xunlai storage could not be opened for the planned trading withdrawal.",
+            )
+        outcome = yield from self._execute_storage_transfers(
+            transfers,
+            phase_label="Trading Xunlai withdrawals",
+        )
+        success = bool(
+            outcome.attempted > 0
+            and outcome.completed == outcome.attempted
+            and outcome.timeout_failures == 0
+            and outcome.unavailable == 0
+            and outcome.load_failures == 0
+            and not outcome.storage_handoff_unsettled
+        )
+        if success:
+            return True, ""
+        return (
+            False,
+            "A planned Xunlai withdrawal was not confirmed; no trade was opened.",
+        )
+
+    def _trading_pause_inventory_plus(self) -> bool:
+        if self._trading_incoming_pause_handle is not None:
+            return True
+        try:
+            self._trading_incoming_pause_handle = self._pause_inventory_plus()
+        except _InventoryPlusPauseError as exc:
+            self.trading_status_message = str(exc)
+            return False
+        return True
+
+    def _trading_resume_inventory_plus(self) -> None:
+        handle = self._trading_incoming_pause_handle
+        self._trading_incoming_pause_handle = None
+        if handle is None:
+            return
+        try:
+            handle.resume()
+        except Exception as exc:
+            self._debug_log(f"Trading could not resume Inventory Plus: {exc}")
+
+    def _run_trading_now_generator(self):
+        paused_here = False
+        self._trading_execution_phase_active = False
+        self._trading_run_active = False
+        try:
+            lifecycle_generation = yield from self._wait_for_merchant_rules_lifecycle(
+                require_service=True,
+            )
+            if lifecycle_generation is None:
+                self.trading_status_message = (
+                    "Run Trading Now stopped because the current map was not ready."
+                )
+                return
+            if self._trading_cancel_requested:
+                self.trading_status_message = "Run Trading Now was cancelled before a trade was opened."
+                return
+            if not self._trading_pause_inventory_plus():
+                return
+            paused_here = True
+            self._trading_execution_phase_active = True
+            self._trading_generator_running = True
+            self._trading_run_active = True
+            self._trading_start_next_coordinator_batch()
+            while True:
+                controller = self._trading_execution_controller
+                if controller is not None and self._trading_cancel_requested and not controller.terminal:
+                    controller.cancel("Trading was cancelled from the Trading workspace.")
+                if controller is None and not self._trading_run_active:
+                    break
+                if controller is not None and controller.terminal and not self._trading_run_active:
+                    break
+                yield
+        except BaseException:
+            controller = self._trading_execution_controller
+            if controller is not None and not controller.terminal:
+                controller.shutdown_for_lifecycle("Run Trading Now was interrupted.")
+            raise
+        finally:
+            self._trading_execution_phase_active = False
+            self._trading_generator_running = False
+            self._trading_run_active = False
+            self.trading_running = False
+            self._trading_storage_generator = None
+            self._trading_completed_received_items.clear()
+            if paused_here:
+                self._trading_resume_inventory_plus()
+
+    def _execute_trading_phase(self):
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return "no_trade"
+        normalized_rules = _trading_rules.normalize_trade_rules(
+            list(self.trade_rules)
+        )
+        if not _trading_rules.has_enabled_trade_rules(normalized_rules):
+            return "no_trade"
+        pending_or_active = self._merchant_rules_has_pending_or_active_work(
+            ignore_active_trading_phase=True,
+        )
+        marker_block = self._trading_unresolved_marker_admission_block(
+            allow_initialize=not pending_or_active,
+        )
+        if marker_block:
+            if marker_block == "marker_unverified":
+                self.trading_status_message = (
+                    "Trading stopped because the unresolved-trade marker status could not be verified. "
+                    "Nothing was cleared or overwritten."
+                )
+                return "marker_unverified"
+            self.trading_status_message = (
+                "Trading stopped because an unresolved transaction requires reconciliation."
+            )
+            return "quarantined"
+        try:
+            import secrets
+
+            self._trading_run_id = secrets.token_hex(8)
+        except Exception:
+            self.trading_status_message = "A secure trading run identifier could not be created."
+            return "quarantined"
+        self._trading_paid_gold_rules.clear()
+        self._trading_paid_gold_run_rules.clear()
+        self._trading_skipped_pairs.clear()
+        self._trading_replan_counts.clear()
+        self._trading_run_completed_any = False
+        self._trading_completed_run_rule_items.clear()
+        self._trading_completed_received_items.clear()
+        self._trading_recorded_outcome_keys.clear()
+        self._trading_execution_controller = None
+        self._trading_cancel_requested = False
+        self._trading_execution_phase_active = True
+        self._trading_run_active = True
+        try:
+            self._trading_start_next_coordinator_batch()
+            while True:
+                controller = self._trading_execution_controller
+                if controller is None and not self._trading_run_active:
+                    break
+                if (
+                    controller is not None
+                    and controller.terminal
+                    and not self._trading_run_active
+                ):
+                    break
+                yield
+            controller = self._trading_execution_controller
+            if (
+                controller is not None
+                and controller.state
+                == _trading_execution.TRADE_EXECUTION_QUARANTINED
+            ):
+                self.trading_status_message = (
+                    "Trading stopped in an uncertain state and must be reconciled manually."
+                )
+                return "quarantined"
+            if (
+                controller is not None
+                and controller.state
+                == _trading_execution.TRADE_EXECUTION_COMPLETE
+            ):
+                return "completed"
+            if self._trading_run_completed_any:
+                return "completed"
+            return "skipped"
+        finally:
+            controller = self._trading_execution_controller
+            if controller is not None and not controller.terminal:
+                controller.shutdown_for_lifecycle(
+                    "Trading stopped because its Merchant Rules execution phase ended."
+                )
+            self._trading_execution_phase_active = False
+            self.trading_running = False
+            self._trading_run_active = False
+            self._trading_storage_generator = None
+
+    def run_trading_now_from_ui(self) -> None:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            self.trading_status_message = (
+                "Trading execution is disabled in this build. Preview and profiles are available, "
+                "but no trade action or protocol consent is sent."
+            )
+            return
+        if self.is_trading_ui_busy():
+            self.trading_status_message = "Trading is already running or cancelling."
+            return
+        conflicting_work = self._merchant_rules_has_pending_or_active_work()
+        marker_block = self._trading_unresolved_marker_admission_block(
+            allow_initialize=not conflicting_work,
+        )
+        if marker_block:
+            self.trading_status_message = (
+                "Trading cannot start because the unresolved-trade marker status could not be verified. "
+                "Nothing was cleared or overwritten."
+                if marker_block == "marker_unverified"
+                else "Reconcile the unresolved trading transaction before starting another run."
+            )
+            return
+        if conflicting_work:
+            self.trading_status_message = (
+                "Wait for Merchant Rules work and lifecycle cleanup to finish before Run Trading Now."
+            )
+            return
+        try:
+            import secrets
+
+            self._trading_run_id = secrets.token_hex(8)
+        except Exception:
+            self.trading_status_message = "A secure trading run identifier could not be created."
+            return
+        self._trading_paid_gold_rules.clear()
+        self._trading_paid_gold_run_rules.clear()
+        self._trading_skipped_pairs.clear()
+        self._trading_replan_counts.clear()
+        self._trading_run_completed_any = False
+        self._trading_completed_run_rule_items.clear()
+        self._trading_completed_received_items.clear()
+        self._trading_recorded_outcome_keys.clear()
+        self._trading_execution_controller = None
+        self._trading_run_active = False
+        self._trading_cancel_requested = False
+        self._trading_next_batch_at_ms = 0
+        self.trading_running = True
+        tracked = self._queue_merchant_rules_owned_work(self._run_trading_now_generator())
+        if tracked is None:
+            self.trading_running = False
+            self._trading_run_active = False
+            self._trading_generator_running = False
+            self._trading_execution_phase_active = False
+
+    def cancel_trading_now_from_ui(self) -> None:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return
+        self._trading_cancel_requested = True
+        controller = self._trading_execution_controller
+        if controller is None:
+            self.trading_status_message = (
+                "Cancellation requested before any trade window opened."
+            )
+            return
+        controller.cancel("Trading was cancelled from the Trading workspace.")
+
+    def _trading_poll_outgoing(self, now_ms: int) -> None:
+        manager = self._trading_protocol_manager
+        if manager is None:
+            return
+        for peer_account, envelope in manager.poll_outgoing(now_ms):
+            self._trading_send_envelope(peer_account, envelope)
+
+    def _tick_trading_runtime(self) -> None:
+        if not TRADING_LIVE_EXECUTION_ENABLED:
+            return
+        controller = self._trading_execution_controller
+        if (
+            controller is None
+            and self._trading_protocol_manager is None
+            and not _trading_rules.has_enabled_trade_rules(
+                _trading_rules.normalize_trade_rules(list(self.trade_rules))
+            )
+        ):
+            return
+        manager = self._trading_get_protocol_manager()
+        if manager is None:
+            return
+        now_ms = self._trading_now_ms()
+        self._trading_poll_outgoing(now_ms)
+        self._trading_process_protocol_events()
+        controller = self._trading_execution_controller
+        if controller is None:
+            return
+        controller.update(now_ms)
+        if controller.storage_withdrawal_required:
+            if self._trading_storage_generator is None:
+                self._trading_storage_generator = (
+                    self._trading_storage_withdrawal_operation(
+                        controller.request.batch.storage_withdrawals
+                    )
+                )
+            try:
+                next(self._trading_storage_generator)
+            except StopIteration as completed:
+                success, reason = completed.value
+                self._trading_storage_generator = None
+                controller.storage_withdrawal_completed(success, reason)
+        self._trading_poll_outgoing(self._trading_now_ms())
+        self._trading_process_protocol_events()
+        self._trading_log_controller_state(controller)
+        if controller.terminal:
+            terminal_reason = self._trading_controller_status_reason(
+                controller,
+                "",
+            )
+            self.trading_status_message = terminal_reason or f"Trading execution: {controller.state}"
+            if controller.state in (
+                _trading_execution.TRADE_EXECUTION_SKIPPED,
+                _trading_execution.TRADE_EXECUTION_BLOCKED,
+                _trading_execution.TRADE_EXECUTION_MANUAL_HOLD,
+                _trading_execution.TRADE_EXECUTION_QUARANTINED,
+            ):
+                self._trading_last_failure_reason = (
+                    terminal_reason or "Trading stopped before the exchange; manual review is required."
+                )
+            elif controller.state == _trading_execution.TRADE_EXECUTION_COMPLETE:
+                self._trading_last_failure_reason = ""
+            self._trading_storage_generator = None
+            if controller.state == _trading_execution.TRADE_EXECUTION_QUARANTINED:
+                self._trading_runtime_quarantined = True
+            elif controller.state == _trading_execution.TRADE_EXECUTION_COMPLETE:
+                self._trading_runtime_quarantined = False
+            batch = controller.request.batch
+            pair_key = (
+                batch.rule_id,
+                batch.sender_slot,
+                batch.receiver_slot,
+            )
+            if controller.state == _trading_execution.TRADE_EXECUTION_COMPLETE:
+                outcome_key = (
+                    str(controller.request.session_id),
+                    str(controller.request.txn_id),
+                    int(batch.batch_index),
+                )
+                if outcome_key not in self._trading_recorded_outcome_keys:
+                    self._trading_record_completed_batch(controller)
+                    self._trading_recorded_outcome_keys.add(outcome_key)
+                    if len(self._trading_recorded_outcome_keys) > 256:
+                        self._trading_recorded_outcome_keys.pop()
+                self._trading_run_completed_any = True
+            if (
+                controller.state == _trading_execution.TRADE_EXECUTION_COMPLETE
+                and int(batch.gold_amount) > 0
+            ):
+                self._trading_paid_gold_rules.add(batch.rule_id)
+                run_id = str(controller.request.run_id or "")
+                if run_id:
+                    self._trading_paid_gold_run_rules.add(
+                        (run_id, batch.rule_id)
+                    )
+            if controller.state in (
+                _trading_execution.TRADE_EXECUTION_SKIPPED,
+                _trading_execution.TRADE_EXECUTION_BLOCKED,
+                _trading_execution.TRADE_EXECUTION_MANUAL_HOLD,
+            ):
+                replan_count = int(self._trading_replan_counts.get(pair_key, 0))
+                if controller.replan_candidate and replan_count < 1:
+                    self._trading_replan_counts[pair_key] = replan_count + 1
+                else:
+                    self._trading_skipped_pairs.add(pair_key)
+            self.trading_running = False
+            if (
+                controller.request.coordinator
+                and self._trading_run_active
+                and not self._trading_cancel_requested
+                and controller.state
+                != _trading_execution.TRADE_EXECUTION_QUARANTINED
+            ):
+                if self._trading_next_batch_at_ms <= 0:
+                    self._trading_next_batch_at_ms = self._trading_now_ms() + 250
+                    return
+                if self._trading_now_ms() >= self._trading_next_batch_at_ms:
+                    self._trading_execution_controller = None
+                    self._trading_next_batch_at_ms = 0
+                    self._trading_start_next_coordinator_batch()
+            else:
+                self._trading_run_active = False
+            if not bool(getattr(self, "_trading_execution_phase_active", False)):
+                self._trading_resume_inventory_plus()
+
     def _draw_profiles_workspace(self):
         if self.shared_profile_refresh_timer.IsExpired():
             for scope in PROFILE_SCOPES:
@@ -37705,6 +42703,7 @@ class MerchantRulesWidget:
             self._draw_buy_rules_section()
 
     def draw(self):
+        self._tick_trading_runtime()
         self._tick_runtime()
         main_window_was_visible = bool(self.show_main_window)
         floating_button = self._ensure_floating_ui()
@@ -37769,6 +42768,13 @@ class MerchantRulesWidget:
                     "workspace_rules_cleanup",
                 ),
                 (
+                    "Trading##merchant_rules_workspace_trading",
+                    self.active_workspace == WORKSPACE_TRADING,
+                    UI_COLOR_WARNING,
+                    lambda: self._set_active_workspace(WORKSPACE_TRADING),
+                    "workspace_rules_cleanup",
+                ),
+                (
                     "Profiles##merchant_rules_workspace_profiles",
                     self.active_workspace == WORKSPACE_PROFILES,
                     UI_COLOR_INFO,
@@ -37802,6 +42808,8 @@ class MerchantRulesWidget:
             self._draw_protections_section()
         elif self.active_workspace == WORKSPACE_XUNLAI_DEPOSITS:
             self._draw_cleanup_workspace()
+        elif self.active_workspace == WORKSPACE_TRADING:
+            self._draw_trading_workspace()
         elif self.active_workspace == WORKSPACE_PROFILES:
             self._draw_profiles_workspace()
         elif self.active_workspace == WORKSPACE_MULTIBOX:
@@ -37821,6 +42829,10 @@ def main():
 
 def on_enable():
     WIDGET_INSTANCE.on_enable()
+
+
+def on_disable():
+    WIDGET_INSTANCE.on_disable()
 
 
 def tooltip():

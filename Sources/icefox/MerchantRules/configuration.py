@@ -7,6 +7,7 @@ Outpost entries and crafter membership remain separate, late-read providers.
 import re
 import time
 from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
@@ -23,6 +24,12 @@ from Sources.icefox.MerchantRules.item_values import safe_int as _safe_int
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_DEFAULT
 from Sources.icefox.MerchantRules.salvage_options import SALVAGE_OPTION_MATERIALS
 from Sources.icefox.MerchantRules.salvage_options import normalize_salvage_rule_mode as _normalize_salvage_rule_mode
+from Sources.icefox.MerchantRules.trading_rules import TradeParticipantBinding
+from Sources.icefox.MerchantRules.trading_rules import TradeRule
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_participant_bindings
+from Sources.icefox.MerchantRules.trading_rules import normalize_trade_rules
+from Sources.icefox.MerchantRules.trading_rules import serialize_trade_participant_bindings
+from Sources.icefox.MerchantRules.trading_rules import serialize_trade_rules
 
 if TYPE_CHECKING:
     from Sources.icefox.MerchantRules.inventory_evidence import InventoryItemInfo
@@ -1976,6 +1983,8 @@ class RuleNormalizer:
             "cleanup_protection_sources": [],
             "protected_item_model_ids": [],
             "protected_item_targets": [],
+            "trade_rules": [],
+            "trade_participant_bindings": [],
         }
 
     def normalize_profile_payload(
@@ -2051,6 +2060,18 @@ class RuleNormalizer:
             protected_item_targets_raw = []
         if not isinstance(protected_item_targets_raw, list):
             raise ValueError("Merchant Rules protected_item_targets must be a list.")
+
+        trade_rules_raw = raw_payload.get("trade_rules", [])
+        if trade_rules_raw is None:
+            trade_rules_raw = []
+        normalized_trade_rules = normalize_trade_rules(trade_rules_raw)
+
+        trade_bindings_raw = raw_payload.get("trade_participant_bindings", [])
+        if trade_bindings_raw is None:
+            trade_bindings_raw = []
+        normalized_trade_bindings = normalize_trade_participant_bindings(
+            trade_bindings_raw
+        )
 
         manual_vendor_auto_buy_categories = normalize_manual_vendor_category_flags(
             raw_payload.get("manual_vendor_auto_buy_categories"),
@@ -2255,6 +2276,10 @@ class RuleNormalizer:
             "cleanup_protection_sources": serialize_cleanup_protection_sources(normalized_cleanup_sources),
             "protected_item_model_ids": serialize_protected_item_model_ids(normalized_protected_item_model_ids),
             "protected_item_targets": self.serialize_protected_item_targets(normalized_protected_item_targets),
+            "trade_rules": serialize_trade_rules(normalized_trade_rules),
+            "trade_participant_bindings": serialize_trade_participant_bindings(
+                normalized_trade_bindings
+            ),
         }
 
 
@@ -2298,6 +2323,10 @@ class ActiveConfigurationBindings:
     get_protected_models_serializer: Callable[[], Callable[[object], list[int]]]
     get_protected_targets_serializer: Callable[[], Callable[[object], list[dict[str, int]]]]
     get_outpost_normalizer: Callable[[], Callable[[list[int]], list[int]]]
+    get_trade_rules_normalizer: Callable[[], Callable[[object], list[TradeRule]]]
+    get_trade_rules_serializer: Callable[[], Callable[[Iterable[TradeRule]], list[dict[str, object]]]]
+    get_trade_bindings_normalizer: Callable[[], Callable[[object], list[TradeParticipantBinding]]]
+    get_trade_bindings_serializer: Callable[[], Callable[[Iterable[TradeParticipantBinding]], list[dict[str, object]]]]
 
 
 @dataclass(frozen=True)
@@ -2341,6 +2370,8 @@ class ActiveConfiguration:
     cleanup_protection_sources: list[CleanupProtectionSource]
     protected_item_model_ids: list[int]
     protected_item_targets: list[ExactProtectionTarget]
+    trade_rules: list[TradeRule]
+    trade_participant_bindings: list[TradeParticipantBinding]
 
     def __init__(self, *, bindings: ActiveConfigurationBindings) -> None:
         self._bindings = bindings
@@ -2408,6 +2439,14 @@ class ActiveConfiguration:
             ),
             "protected_item_model_ids": self._bindings.get_protected_models_serializer()(self.protected_item_model_ids),
             "protected_item_targets": self._bindings.get_protected_targets_serializer()(self.protected_item_targets),
+            "trade_rules": self._bindings.get_trade_rules_serializer()(
+                self._bindings.get_trade_rules_normalizer()(self.trade_rules)
+            ),
+            "trade_participant_bindings": self._bindings.get_trade_bindings_serializer()(
+                self._bindings.get_trade_bindings_normalizer()(
+                    self.trade_participant_bindings
+                )
+            ),
         }
         return payload
 
@@ -2494,6 +2533,14 @@ class ActiveConfiguration:
         )
         self.protected_item_model_ids = self._bindings.get_protected_models_normalizer()(self.protected_item_model_ids)
         self.protected_item_targets = self._bindings.get_protected_targets_normalizer()(self.protected_item_targets)
+        self.trade_rules = self._bindings.get_trade_rules_normalizer()(
+            payload.get("trade_rules", [])
+        )
+        self.trade_participant_bindings = (
+            self._bindings.get_trade_bindings_normalizer()(
+                payload.get("trade_participant_bindings", [])
+            )
+        )
         return ConfigurationApplyResult(cleanup_targets_changed=self.cleanup_targets != previous_cleanup_targets)
 
 

@@ -2332,8 +2332,27 @@ class LiveProfileSession:
         include_pending_reload: bool = True,
     ) -> None:
         normalized_payload = self._configuration.normalize_profile_payload(self._bindings.copy_payload()(payload))
+        normalized_payload_serialized = self._serialize_profile_payload(normalized_payload)
+        if expected_serialized_payload != normalized_payload_serialized:
+            raise RuntimeError(
+                f"Merchant Rules refused {operation_description}: "
+                "the supplied verification does not match the incoming profile."
+            )
+        active_payload = self._configuration.normalize_profile_payload(
+            self._bindings.copy_payload()(self._configuration.build_profile_payload())
+        )
+        active_trade_bindings = active_payload.get("trade_participant_bindings", [])
+        incoming_trade_bindings = normalized_payload.get("trade_participant_bindings", [])
+        incoming_bindings_are_empty = incoming_trade_bindings is None or (
+            isinstance(incoming_trade_bindings, (list, tuple)) and not incoming_trade_bindings
+        )
+        intended_payload = self._bindings.copy_payload()(normalized_payload)
+        if isinstance(active_trade_bindings, list) and active_trade_bindings and incoming_bindings_are_empty:
+            intended_payload["trade_participant_bindings"] = active_trade_bindings
+        intended_payload = self._configuration.normalize_profile_payload(intended_payload)
+        intended_payload_serialized = self._serialize_profile_payload(intended_payload)
         live_doc = self.live_config_doc()
-        self._runtime.write_profile_payload_for_account(self._runtime.account_key, normalized_payload)
+        self._runtime.write_profile_payload_for_account(self._runtime.account_key, intended_payload)
         if not live_doc.save():
             rollback_loaded = live_doc.reload()
             rollback_detail = (
@@ -2344,6 +2363,11 @@ class LiveProfileSession:
             )
         if not live_doc.reload():
             raise OSError("Merchant Rules could not verify the saved current settings.")
+        verified_live_payload = live_doc.get_json("", None)
+        if not isinstance(verified_live_payload, dict) or verified_live_payload.get(
+            "trade_participant_bindings"
+        ) != intended_payload.get("trade_participant_bindings"):
+            raise RuntimeError(f"Merchant Rules could not verify the saved trade bindings for {operation_description}.")
         if not self.reload_profile_from_disk(
             status_message=status_message,
             preserve_workspace_state=preserve_workspace_state,
@@ -2353,8 +2377,8 @@ class LiveProfileSession:
             include_pending_reload=include_pending_reload,
         ):
             raise OSError(f"Merchant Rules could not apply {operation_description}.")
-        loaded_payload_serialized = self._serialize_shareable_profile_payload(self._build_shareable_profile_payload())
-        if loaded_payload_serialized != expected_serialized_payload:
+        loaded_payload_serialized = self._serialize_profile_payload(self._build_shareable_profile_payload())
+        if loaded_payload_serialized != intended_payload_serialized:
             raise RuntimeError(f"The current settings do not match {operation_description} after loading.")
 
     def apply_saved_profile_summary(
