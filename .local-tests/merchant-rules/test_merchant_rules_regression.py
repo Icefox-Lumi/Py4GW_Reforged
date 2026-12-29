@@ -101262,6 +101262,80 @@ def main() -> int:
         if os.environ.get("MERCHANT_RULES_MR12_ONLY") == "1":
             tests = [test for test in tests if test[0].startswith("merchant_rules_mr12_")]
         # MR-12-REGISTRATIONS-END
+        # MR-14-REGISTRATIONS-BEGIN
+        tests.extend(
+            [
+                (
+                    "merchant_rules_mr14_trading_rules_and_gold_direction",
+                    lambda: _test_merchant_rules_mr14_trading_rules_and_gold_direction(module),
+                ),
+                (
+                    "merchant_rules_mr14_protocol_and_execution_receipts",
+                    lambda: _test_merchant_rules_mr14_protocol_and_execution_receipts(module),
+                ),
+                (
+                    "merchant_rules_mr14_ui_catalog_and_disabled_gate",
+                    lambda: _test_merchant_rules_mr14_ui_catalog_and_disabled_gate(module),
+                ),
+                (
+                    "merchant_rules_mr14_source_inverse",
+                    lambda: _test_merchant_rules_mr14_source_inverse(module),
+                ),
+                (
+                    "merchant_rules_mr14_integration_guards",
+                    lambda: _test_merchant_rules_mr14_integration_guards(module),
+                ),
+                (
+                    "merchant_rules_mr14_review_protocol_controller",
+                    lambda: _test_merchant_rules_mr14_review_protocol_controller(module),
+                ),
+                (
+                    "merchant_rules_mr14_review_widget_guards",
+                    lambda: _test_merchant_rules_mr14_review_widget_guards(module),
+                ),
+                (
+                    "merchant_rules_mr14_profile_verification",
+                    lambda: _test_merchant_rules_mr14_profile_verification(module),
+                ),
+                (
+                    "merchant_rules_mr14_request_hall",
+                    lambda: _test_merchant_rules_mr14_request_hall(module),
+                ),
+                (
+                    "merchant_rules_mr14_offer_timing_diagnostics",
+                    lambda: _test_merchant_rules_mr14_offer_timing_diagnostics(module),
+                ),
+                (
+                    "merchant_rules_mr14_inflight_acceptance",
+                    lambda: _test_merchant_rules_mr14_inflight_acceptance(module),
+                ),
+                (
+                    "merchant_rules_mr14_channel_binding",
+                    lambda: _test_merchant_rules_mr14_channel_binding(module),
+                ),
+                (
+                    "merchant_rules_mr14_r2_central_trust_repository",
+                    lambda: _test_merchant_rules_mr14_r2_central_trust_repository(
+                        module
+                    ),
+                ),
+                (
+                    "merchant_rules_mr14_r2_central_run_lifecycle",
+                    lambda: _test_merchant_rules_mr14_r2_central_run_lifecycle(
+                        module
+                    ),
+                ),
+                (
+                    "merchant_rules_mr14_r2_review_corrections",
+                    lambda: _test_merchant_rules_mr14_r2_review_corrections(
+                        module
+                    ),
+                ),
+            ]
+        )
+        if os.environ.get("MERCHANT_RULES_MR14_ONLY") == "1":
+            tests = [test for test in tests if test[0].startswith("merchant_rules_mr14_")]
+        # MR-14-REGISTRATIONS-END
         # MR-01-RESULT-RECOVERY-FILTER-BEGIN
         if os.environ.get("MERCHANT_RULES_MR01_RESULT_RECOVERY_ONLY") == "1":
             recovery_names = {
@@ -119127,6 +119201,9 @@ eNrlV9lSG0kW/Rc96yHz5no7oh+ADlaPZgxtLdXhh1wRuCQYsxjc0f8+JyXhBozHdET3kwOKBFQq3e2c
 def _mr12_source_inverse(key: str, raw: bytes) -> bytes:
     if key not in {"widget", "harness"}:
         return raw
+    # MR-14-SUCCESSOR-HOOK-BEGIN
+    raw = _mr14_source_inverse(key, raw)
+    # MR-14-SUCCESSOR-HOOK-END
     if key == "harness":
         from hashlib import sha256
 
@@ -119669,6 +119746,20877 @@ def _test_merchant_rules_mr12_source_inverse(_module) -> None:
 
 
 # MR-12-TESTS-END
+
+
+# MR-14-TESTS-BEGIN
+
+
+_MR14_TRADING_NEW_SOURCE_KEYS = frozenset(
+    {
+        "trading_rules",
+        "trading_planning",
+        "trading_protocol",
+        "trading_execution",
+        "trading_ui",
+    }
+)
+
+_MR14_TRADING_INVERSE_PAYLOAD = "eNqtW9lWG0m2/Ree9RBzxOm1+qGMm8lVtI3rIqFe/RAjYCTgFmbs1f/e+0RKAowwVN9bGBKJTOXJM+29T0T9ayNfnLfT4+s/4vfTi/ONv/xro/1xMd/4yz+kJlJ6tNFqEsbXUkLLgrwTJMiFJAn/dHZVRJ2yiEUlrYoMOeQYAzlpqgyqtLTxz9HG94v+gV5pM9rI5KvNuDgkR1WS0LmKUl0pOvgmtXahGRllSkZTaK1mHV2ysboctDWGP/DqMp5f4TP/oYUfaWNHGyrHrIsusEVTdNLpZkV0QSdfoo9GUbS2GkdOqdiKbE6lbJqrShjtg9oYbeCfK1645pU3/DY+JeNLOoWfVhQR+RTnlWuuKOGMk97wrfgkr7121muY9w8prRpJr9RoI5CyAs/gi5XSSZLNUzMFn2iqEEKGFFzKsaVUbMw2xhxTdipGL5VOMQ92eYfbeGct22bZGgsTYIZZ2cUHPJ1TwhpLVhicYrQJxuJnMsR2BRHIjALCiMDCD9EW02LVIlgtUtSFUhC+yNy0zCHpnLKu0UQSKmTrbRPaZuWqU9b7wTJYxG5QbJ03XiulI0xItqi8sEyJ51++8B/4e3jdLZNe+hF+eoKLqfRPjVnVhjSyqSEoukhflIezhKhKZyomZxV9pVCbT0UVn5Sx2ovBMhOtNs0gwPCTctFZpxHXqpSiJz770ToHB3saHN0tM4HECA7yyDJjrEfqlphldE1W77wPqcEpTddaHApAVhEiNZEQftOKJaQjXhWZQnOLaBq+jbP4KfGdHeLxHssKkqAi/EhLtoxIazEispz/IQuhYioZfkAitei0qt6rgoI05GrmuMJKguNLFLHG7KVBmgXvSEm5yH+C360rL6JK74hmz8Ah/4XSQY5w8AHxxI1wvRQ6Va2tkD4n1Gb2ClY1hM4XjxJHWgZqSG1vTXGGMjyeKkrJLDINGfXoLYvmAWcYW/jridf426ypTRWcG2xDvaM6hUEzgN+QNlGjmmpURUV2U6NYasUrW5JwAna1Qoi7FlRF0zZwJD3ibVtOy4gO2QWb8En2ie+e2baKJJ/OldpwYzwGu32wLQSpYRsphZiigyV0lFJ9hv0S2YFGmRt+a4iyFGh5oaaKSuXukCpyED0tBEKzQdnX/2NMH18vepowYoSDdugeVKQpwbC7Q87GRodqFFE6mxOsU6kY8nA5maydMYSaiaR9rjHFRMkuu8fr1r1mm+onWBx779745z//Pdq4PS3H9fsT+FIqmA4MAZ4BKpkGK0u2EgViJHlvkHw6ox48JWUJnUc6xBnPZFCewLQWcgkojBV+ITQIGSyywK1sfLChBvTWiqrMMBaW46M198YccR9rUkIjRjsv0sJrSHk+TT8DsEB2RBpAUZGhAVUZgkfe44MQVmmE1zlqyhXooWC6RwlrmVwuklDeKAWBBiN9zWsArLsWfnoVwDSOjHBPcncBYMJyGqKGN7iFVEaviM4H7Jbc+4QspLwvmayLSQL9cS/4UgO4gbbFE26Hzmj10q7ckVfg5xML0dGM/jPAipr1IxMs7EI3qBKl7ioAALwgEUrCw8iUYJl2pEtAQHI0FXdO0QG+dFaUo0NvNouGxzWIbGIfdV/h1QD7uOELuxDD1hOv26NQtvwb24WEcXKEn4RIquDJCORDKoRrKtqWL0EkUBwQqYDQFpGC9rGpWCz3EVCCxogfwUncshXXTj2ARN0y9pnmYmGIXViGOmhIOXgZpSk53dFQBN5pBv3T5MEyAAEsQ4xHG7DWwhCwOUOiOpdqFahMkKNCNYJ/4TduiBU4BohAfaDauZIRWORQWQBrNRm3g2UoFYtbNwAto5B+0VBes5Atg+9gmTM2BKZJocioQxTNBBAbUU2rIQIXRGpVR7BNLXG31EIyTqianAGLRF0HpWHjwjJrUcqWb4mCs9Zky7VcODwLy0zhkzoxAkWF0TiZT+wXNDNEE5wN3E2hLi1XpoxwmgS8m1QCFwLSGtcWuA//mgoqsTcKYA1cABTFxOwMikBLkF492PbYT1HU3MUaYmq5DvyPrW4JDygVcL1emXx6YNu0ACCZkRZgDgJ+a8WBAYkWTXZgfo5zA7EFScpNWKraVpcaOjrwj7wiEnwEA/Qg3GqZa0wnObXNkGeALcYlzrXXIGL1tUSRbpsHURzhqYkr1EqY0zI+GVwpSiC2MiYGybUKqhnQMaRCI3E5aUKRgt8XkAI0QFHRUJfw9RIaekSZYr4GEchzFI9DhUp+qG4byFVQIxwMQysYuNQmAjFdJnRzjR4mAaDSAVEB9akGqQzoLkLKwGETStdkJF6IuST22+7mL8dPv/P88GS6RffTyf4sn09PyvbsJs3o5EgfXJb5/1Da3vp+ND84+fvph/Pp5OCk7Bzcf9rZn6Xto6vdzb1Z3T78ViYHs4nem2V1eF/mWyKO6Xqi978l/WE2UVvf8Jlq+nX3avdv05OEaz99vd3fPH1ux+7O3uxofNBgz8N0sqem+D3ic9MhXU53fvsv7Dg8m6iZmI5li+ODh93T22O8Lz5tnl3++ov41POnZ8yaDHozfxjOufkuYgRKixghxOgJcH2XNCgoFFgL1SckuDYAV4AHmjw6PzpQqGhh2rAScKU2qNaUQnBFr4nRFHbDnyLpvRP8Pvhl8swnD9Px3fzXGX1L6u5qOt5fd/7Vxy8Xz32+2X3JPr+K463TtH3Ysj64yfOt8yn8XrYPv+cHeXU0lqfT7b+53cHf1xO1f5O272bIkZfnQyLjfhcch7Q9Ozmaz67w2rLP1z6Xksi5w3vc/+pPP+PPr+Xn/esgQy2T7o7f9Eje3tEnFmy49ThrCzQe4eDBKDcgNxPQyoUCSgZRw8ysga85QQZMNOM3b0G0JKhUAycBP2M27LUMTSjj1sT5SG3d5/lshno8xzOefR7fnaTx3tnR7xfHB+Lu85ezrd8mYv/DF3Gy9evZ7Bo5fl226b5+tTuI4w5f87uyH+P21v0R/DOd7F70Wjv+618HNpMty8ouQcyCrqC/0Nv5rgf3dT8YjfY/wkGTR08C6Ba0HCAvBLcDUwBhCbFkFSCT8PRQ4+im6J/BVlBY6ChoePSzGpHvtMTAABgjhraOhg4wl/EOiMbrlHrVLx9lrwWRJRrhEAh0Xwto6RjBoHUumtG0kE/QtOiF6NnQd8YB9FpSUEemRBc1E1WozW7litN0fhXgAMgaa/owww52vYKBfc4xcK7A8rfbZkCGzYgHGxISzoIbVwLCQOwLKDWJPuUEI44X4IIgrKCYFiLXo9EjYBBIquoGvQKyQ9ItbVunuf8L2zRuxbZB9YA7gJ03ncAhG9i9L/AKuE0xmQwcJVH0AVDoQ9TKcZhDAqttzrZKkoXhYBuPVJgCMF1foN/Sdy/yjfBddH28QMclPrNRodtGzGsg5XBz46UtYPKxtlyFjQYvCSdCSDJHyhHkQUW03IqEguaDGkbDhboSa+oujq1YYMl1Gh/eH6mTk3SO3nZ+eAVcbEmXa8Yj6IX7KNF/NOpu8+z48+kvt2t66k0+/XCZzr9cAG+upqf2O/DsG2ryugBny/huhh55A53Odd5xFkquHSGmuOZy96M5/m1Nr0x69/jT9uz6SN3JKffp+eH3pIF36uAy6w/og/sXu7jHdPPNe98DE2/QN9t0e/aQt7cEnvf5/TfPXuIz+syy/08nJ+j9hwuc35Npbi/TPP/0mrKzd4J+hT79AVxjejmdFPbvdZrPrqe365938QyXeF70udm8HvIz2GvE6/wVvw8Ygc8ELvUY4toH3Pvm3dee74OjTDuOvNO+B+7BR+MyY85zNLbvve4EfOUGWAosQ3wmH957XceGido7ATYiH95t53fYJo/Gd41xYwqb3xu7ON5nTmjgP3CBWWNeh9fvjsUKpw7pIeKIXJVlB3XFvPDwsQbe+RzAd1w7ObxCTpwmjdydDzm8uv7++PIVm06ToqtVrT/5jLzNPsG1EvaA3+DZRL5/pQ62926Sul3VGOoKtYAc23r0yUQdwt+zq09f3lHLj/dGbd7dHI2/HCNWZ0v/P/n703vd5jnNI2p64Fp0wrWf7z9cJ/3l+Pc5XU+/vmL/5vHL9wcfIRf2r8qYeTRiPEdc5qXzw6S2zl76dMFb/j9sXeOnwd7e0xa1+WjTs9ihvqfgmcillf/i2KzyZV1P5/6AGkcdSZl2Di6P5mRWtnU9tCVxnsi3XSu8nOGtkC28qTUHiO5YBoUODolDkOBOSeTcSixWyWCVBlcy0oM+mRAMEehQrtCVEBEOEtUZyOZWYxFKOYK4D3Gpg3kQZssjiJrKQzFndfzZOFIPOp2heWFbCGyb5onpBk9wA88AEwQMaEmWjpd5WikpugSBTgD+rHmdKLksq9S1wTRQCjAUMKjFiBk6GbZAKikIZDDOx9fv4XXOORpsAyvzbJvS0Fiw3iIODUwKXKAZJkqwrBnvJQhcYU3e+UhQJkm4o8BeQTZYWwt8s7Bt6YD3+21Yqnr03mCbAV+FbcY7OdpoOsI4p0E9KDtlKVmCBnRKJm0KaAtYZ0ggdOSYJ9uoePScwJTxJF7QM37CWHkg8/xJLs/pPkHvxMkl1+h9UtPLrtu2t+xQVydLnXRa0H+mz2rvw0kd6gO64GypCxBhzdPEvlDxZNHJlpUf1i8D9AknctHJwQ9IUgE/gFjDDykIOFc6KqoqPK3nqXPIIoGIN/JMFk1DFlEtBezWxhRzkyVkw67QtBi1v23bz0ftwwTWcrwC22ak5rqrMWlPPBNuyBwIEyi3lL0A2fWkazIB2ZKQsR41qLWvLYoKihRRppLWzVGW/v8ob48ms94vl3MGckaXYXrGCb1YCH3XnEGjZNwwrbUwSaMGAvEEciMhoRKHJaD+TIyJGrWmfRMg5tQCr5FBhWVrCqGSiwM9DhWyt6Xiq1hNkl933tu29TodlmihaeQIIZea53sIa3JEwSeyEBsFFWKNCwhvMxIdV5roIXNkMoZntESuR7M01o5hMbHt820/+Gql2MNb2mah2Lti7XkZ+P0wwgEiZ7QRc2lCe6lJaWh0zYu3Dr1MOi2gzCHEbEk6Eszu9iA1ZIPgDXCfsT/oh5f1mbeh2fuMQt4mvT/Lp/biCHgzHduTo/kdc/6Bhw8cpc8nlg3vNRH0Wv31ZKpuMZ+AmBbGjUI3Fc9ZIpyOFOF5Q+RxLxIXcjJQLlLBOwiS1TxrrVrkhhPw2SJKbSxplOiff85Vv2Fe+mndvOepbuAZ0vnBrO58oVfeXzev+oZeBxw/vJ0ouk47ZwQONWNem7foJs3v1s6ZmB/E+eE3aJ6zR/2R6ZX31933cqrsDXhQe9QxByd5Xmblo3z9b5vr5pzcsy95dsa5II4me30Gl/R0ls/3WOvg90ORt+kBmu2S+wn69//yvKtr0O2t+2FuRgra7j4yV0NjKjvgt/qgxfFav0Er3N0U1q4KemUsey4uuc8wO/uFoA2uoHVZC0I/MX/dY0418Dhwd3D423X+/eH8b3m+Nee53GOMfvr3dfbO6vaCh/Z82JdpMZ884hkf8iN/k2+fc7rG/9t7sj7XHGzTH+DsZ/lBnpbJrPHsbKVt8XlRgc/urJ2fMtZeLWbcN4MmYr9+B0c9ePg8YU5896c+DzoQ9bTXY81+g58M8uAGecWzwbPp7/Ltc76ufW4LjHqA/l/pOHDm+6y/0NH5DJi1/zDRJ9CDdyeI9TxO9h5+zF/WMtx0e4+yoq/0VfuESr7Vrxa9eeB0UpBULvR9A46YOVHIGexNNYCt0mCdyQkQNhLCGB+KLlmVXFxwkZJSyarcrCzSlWIAJOXdiLZ2m0rznqnfspuyVbyTDEcLSBhtZAfqGBMMi+C4OK8IcJmSQGTA4EOUqdaQimN+G1wKTfF+o5JM1TzZk0vO6VzfCpU9DTMxw5ukMmPATznnIDNW2xpgFYGs4+gEr94Kk0EmHJ4BNV1NNNQAbbbw6mVG41ei4P0A8RCztNlYWAvfNF6R81TNS98twEUOtr7Ktn78WljneJPP8rhRNZSO4WXaliEkDChXaiYH4H5LpIzysRqY7Qwl4qUSg8cjmUALVQJpf45FyNXDh74+NLYKuMpzf4v+fVUmvx1//vrh76jr2Wuzf16WxH9LHrEuYQTPRTkgnUXYYRsJyAxnAyBSOTyRkBH+hd0OCWNB3JMsRbuYIEIU+x1hAJ0EkQ2Gt0D4aEvhzUGc0ZSX+wvksIWBrXwlG96opM5wpEZ2s781KxzoSqEk7xjQ4F6g2iDLYDUxVVmhPgOw0oILBdSYAM8FC9cqG/IWl1TJO9XCK9iPPjbMPrfo+9Hkl+PPv4vjT9uk0ff49dXu8Ds0eEFvNcvXZ5F19Hz2Df3kmGepEwXuMC+SZ2aLntIrlDuKZQXJi+y8LseRW7u57IknyOth+8PgCUK50oiP5HlabApvO8HDmoYsjDGqJG30zfpgPEHKChRycaCjCb5K0mT8AhZUakpSPl8xXa1AnU3He3IqCSw/X6zp4vPdMznL8/0LMBOxu9W7/sPu9uOkoa92qkNeYR1W1eYd0TzY1fW0I+MwPRqmNTmk8ewhM2o8mPP2FREZ78/iZDpcAwYzHc+YDYBlypM4vu0Tpr2Hu+/w/ANPoz6fFtrd3F2DCkenSYNVqYPZ58n3Pjlevv40Ebw6fFfGh0sm4p+93hGnz599pSgHzcYr9n11SfAWV4QNDHS1C+RF1fHSwKLNrPqIETIIdDkcyXheVa+2SdtMKx702BjL21ATwAHxNTVJBZUPGLG5Bimh9dDxbLYSQgStxrQf9zSsH9W8se7LqdqtCzzL0SOexuARuddkwQs3SCIIenSyqgrEr1E2Cgml5xzv6sqMMME13svC3cDnotEoUlpMTBZ91/ddFqLL61UVvK56+mYg71EJYlilg20ueDfiI0nDO490bc6C6Zucmm2aAAsu8mKcSZqFj4eWtBEOlbJBlUvAGpGxmqc9La1mTbzFY3E7FR61y+t6/Ok6nRmwH1bxTgpYx6qDVxGLw+MpdCbI49KiZ5uCqjlm3oUja+pwkKDPgcPUkte8+KpSc4B+kddj/5Ov8CfwC1ZJZiR89LyO6NDYXeZ1/RgpW7jNFHSelitgJQWRVPPZN3QT0+AcjZBZpCX5ig6TzXI7NDqcZZqBixzPNUTvdPYnWNQ9N8ycuhcX1uGfZeuUNuhxBGcWAz2tgZuUjfONNCLJew8Qai8oBISa90HDywlFVJNn0EGQEYjlxmMIP9XnX0gn25FfDf34WQfu22UXecewyjK1QxhcPGxqvPzjop3O6tXTXfngb67PBYLIVfgolfGC9yXBBShnNBYEnBJvfNYdSZV0ogG7Qlaacmge6ejj465GowJvwErapISOAAohgLox+NZ4S3q0odUQ4I8aNLBOIXJO4/NBLwX0bSgtWNCQZ5saefeq7skIZZ2ZvsHOYHmbvwbXBO435XMrVEnxOKXp1mzNGghUcK8mcb8EfKkvNzX27XluMfZBOf+J3e9S8NQBXMr1jY3gU4mJdzFIj4qUAASFQni+HMEzZEWvCWiQWgiQY2/RGeFRo5IOLsRcnwPaNagTgObuss67BF6OB5lGPdluYedxXEABhq09v85Z7kpIypmDdFo7XlyOCY54OYaXA/Rv15Aqt5Beq/HYp82zi8ex5dlyHPJyTfjtsWweOFTnd225m9vxcjsOaNBwta9gnr7Y1FJyXoOEFpxsskCq4CZROd58ioQnQnvmDehOSIe2oQ0S1q4nArzcA5/I2a/n5T727UdrRrJbNIef24o+PY5oH6+fb30blmBBa9Wh/fX12Cz91B9Xd88wZPjlw/+snfRcwwWt72PNCz9xbUrhpfa8NS9b7yTomy6yMXVUhB4S+wZEB+pofFXoLNlUeNAnEYS2BqoswodAmOW2hEXWM1qaAdB47+mT/1fg57YtN/R6CAi2jTeYb7jQZMkpkK2WJ/kNxW5MlFwvKaIERUGpRPCA3FARlMG4nebdoqDnuuXnMew5yDLiSZx469nl0ue7H8XjuEsN24yGsTuI3YS3q/Vxxs/z//wQuYB7qJMT3mrXxy5rx/bHl8+XCj9cTk/fYePm32gX8j9vL8dY+yCes6E2n1738WK1DQhyHbKj07PV/uny09g8oT+SCTc3+n//B1hUqDA="
+
+
+def _mr14_isolated_function(name: str, namespace: dict[str, object]):
+    import ast
+
+    global _MR14_WIDGET_SOURCE_CACHE
+    global _MR14_WIDGET_TREE_CACHE
+    source = globals().get("_MR14_WIDGET_SOURCE_CACHE")
+    tree = globals().get("_MR14_WIDGET_TREE_CACHE")
+    if source is None or tree is None:
+        source = MERCHANT_RULES_PATH.read_bytes().decode("utf-8-sig")
+        tree = ast.parse(source)
+        _MR14_WIDGET_SOURCE_CACHE = source
+        _MR14_WIDGET_TREE_CACHE = tree
+    node = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    )
+    segment = ast.get_source_segment(source, node)
+    _expect(segment is not None, f"MR-14 isolated widget function source missing: {name}.")
+    wrapped = ast.parse("from __future__ import annotations\n" + str(segment))
+    exec(compile(wrapped, str(MERCHANT_RULES_PATH), "exec"), namespace)
+    return namespace[name]
+
+
+def _strip_mr14_line_block(
+    data: bytes,
+    start_tag: bytes,
+    end_tag: bytes,
+    *,
+    consume_preceding_blank_lines: bool = False,
+    consume_following_blank_lines: bool = False,
+) -> bytes:
+    start_at = data.find(start_tag)
+    if start_at < 0:
+        return data
+    line_start = data.rfind(b"\n", 0, start_at) + 1
+    _expect(
+        not data[line_start:start_at].strip(),
+        f"MR-14 inverse tag {start_tag!r} must begin its own line.",
+    )
+    end_at = data.find(end_tag, start_at + len(start_tag))
+    _expect(end_at >= 0, f"MR-14 inverse block {start_tag!r} requires {end_tag!r}.")
+    if end_tag.endswith((b"\n", b"\r")):
+        line_end = end_at + len(end_tag)
+    else:
+        line_end = data.find(b"\n", end_at + len(end_tag))
+        if line_end < 0:
+            line_end = len(data)
+        else:
+            line_end += 1
+    if consume_following_blank_lines:
+        while data[line_end : line_end + 2] == b"\r\n":
+            line_end += 2
+        while data[line_end : line_end + 1] == b"\n":
+            line_end += 1
+    if consume_preceding_blank_lines:
+        while True:
+            if data[line_start - 4 : line_start] == b"\r\n\r\n":
+                line_start -= 2
+            elif data[line_start - 2 : line_start] == b"\n\n":
+                line_start -= 1
+            else:
+                break
+    return data[:line_start] + data[line_end:]
+
+
+def _mr14_source_inverse(key: str, raw: bytes) -> bytes:
+    if key in _MR14_TRADING_NEW_SOURCE_KEYS:
+        return b""
+    if key not in {"widget", "configuration", "profiles", "harness"}:
+        return raw
+    if key != "harness":
+        from base64 import b64decode
+        from hashlib import sha256
+        from json import loads
+        from zlib import decompress
+
+        recipes = loads(
+            decompress(
+                b64decode(
+                    _MR14_TRADING_INVERSE_PAYLOAD.encode("ascii"),
+                    validate=True,
+                )
+            )
+        )
+        recipe = recipes[key]
+        if [len(raw), sha256(raw).hexdigest()] != recipe["from"]:
+            return raw
+        data = raw
+        for start, end, digest, old_base64, left_hex, right_hex in reversed(
+            recipe["spans"]
+        ):
+            left = bytes.fromhex(left_hex)
+            right = bytes.fromhex(right_hex)
+            _expect(
+                data[start - len(left) : start] == left
+                and data[end : end + len(right)] == right,
+                f"MR-14 source inverse anchors: {key}",
+            )
+            _expect(
+                sha256(data[start:end]).hexdigest() == digest,
+                f"MR-14 source inverse span: {key}",
+            )
+            data = data[:start] + b64decode(
+                old_base64,
+                validate=True,
+            ) + data[end:]
+        _expect(
+            [len(data), sha256(data).hexdigest()] == recipe["to"],
+            f"MR-14 source inverse must recover the exact pre-MR14 {key} bytes.",
+        )
+        return data
+    data = raw
+    for start_tag, end_tag in (
+        (b"        # MR-14-REGISTRATIONS-BEGIN", b"        # MR-14-REGISTRATIONS-END"),
+        (b"    # MR-14-SUCCESSOR-HOOK-BEGIN", b"    # MR-14-SUCCESSOR-HOOK-END"),
+        (b"# MR-14-TESTS-BEGIN", b"# MR-14-TESTS-END"),
+    ):
+        before = data
+        for newline in (b"\r\n", b"\n"):
+            data = _strip_mr14_line_block(
+                data,
+                start_tag + newline,
+                end_tag + newline,
+                consume_preceding_blank_lines=(
+                    end_tag == b"# MR-14-TESTS-END"
+                ),
+                consume_following_blank_lines=(
+                    end_tag == b"# MR-14-TESTS-END"
+                ),
+            )
+            if data != before:
+                break
+    if data == raw:
+        return raw
+    from hashlib import sha256
+
+    _expect(
+        [len(data), sha256(data).hexdigest()]
+        == [5700018, "ecf9ef9050346aae3c2218bf61d365622cf746ef4abcc498f7b21fccc0f7cd27"],
+        "MR-14 harness inverse must recover the exact pre-MR14 harness bytes.",
+    )
+    return data
+
+
+def _test_merchant_rules_mr14_trading_rules_and_gold_direction(module) -> None:
+    tr = module._trading_rules
+    tp = module._trading_planning
+    bindings = [
+        tr.TradeParticipantBinding("a", "acct-a", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("b", "acct-b", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("c", "acct-c", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+    ]
+    rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "multi",
+                "enabled": True,
+                "sender_slots": ["a", "b"],
+                "receiver_slots": ["b", "c"],
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 3}],
+                "gold_amount": 50,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+            }
+        ]
+    )[0]
+    expanded = tr.expand_trade_rules([rule])
+    _expect(
+        [(item.sender_slot, item.receiver_slot) for item in expanded]
+        == [("a", "b"), ("a", "c"), ("b", "b"), ("b", "c")],
+        "MR-14 ordered sender/receiver pair expansion must be deterministic.",
+    )
+    _expect(
+        [item.rule_id for item in expanded]
+        == [item.rule_id for item in tr.expand_trade_rules([rule])],
+        "MR-14 expanded pair IDs must be stable.",
+    )
+    _expect(
+        tr.trade_rule_block_reason(
+            tr.TradeRule(
+                rule_id="self",
+                enabled=True,
+                sender_slot="a",
+                receiver_slot="a",
+                items=rule.items,
+            ),
+            bindings,
+            local_account_key="acct-a",
+            local_character_name="A",
+        ),
+        "MR-14 must reject a self-pair.",
+    )
+    duplicate_bindings = bindings + [
+        tr.TradeParticipantBinding("dup", "acct-b", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, "")
+    ]
+    _expect(
+        "same account"
+        in tr.trade_rule_block_reason(
+            tr.TradeRule(
+                rule_id="dup",
+                enabled=True,
+                sender_slot="a",
+                receiver_slot="dup",
+                items=rule.items,
+            ),
+            duplicate_bindings,
+            local_account_key="acct-a",
+            local_character_name="A",
+        ).lower(),
+        "MR-14 must reject duplicate account assignments.",
+    )
+    cycle_rules = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "ab",
+                "enabled": True,
+                "sender_slot": "a",
+                "receiver_slot": "b",
+                "items": [{"model_id": 1, "mode": "send_quantity", "quantity": 1}],
+            },
+            {
+                "rule_id": "ba",
+                "enabled": True,
+                "sender_slot": "b",
+                "receiver_slot": "a",
+                "items": [{"model_id": 2, "mode": "send_quantity", "quantity": 1}],
+            },
+        ]
+    )
+    _expect(
+        tr.detect_trade_cycle_blockers(cycle_rules) == {1: "This transfer would form a participant cycle."},
+        "MR-14 must block cycle-closing trade assignments.",
+    )
+    private_payload = {
+        "other": {"kept": True},
+        "trade_rules": [{"rule_id": "private-rule"}],
+        "trade_participant_bindings": [
+            {
+                "slot_id": "A",
+                "account_key": "synthetic-account",
+                "endpoint_kind": tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "character_name": "",
+            }
+        ],
+    }
+    shareable_payload = tr.strip_private_trade_bindings(private_payload)
+    _expect(
+        shareable_payload["trade_participant_bindings"] == []
+        and shareable_payload["trade_rules"] == private_payload["trade_rules"]
+        and private_payload["trade_participant_bindings"],
+        "MR-14 shared profiles must remove private participant bindings while preserving trading rules.",
+    )
+
+    local_bindings = [
+        tr.TradeParticipantBinding("A", "local", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("B", "acct-b", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("C", "acct-c", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+    ]
+    peers = {
+        "A": tp.TradePeerSnapshot("A", "local", "Alpha", {100: 10}, {100: 50}, 20, False, False, 0, 0, 100000),
+        "B": tp.TradePeerSnapshot("B", "acct-b", "Beta", {}, {100: 50}, 20, False, False, None, 0, 100000),
+        "C": tp.TradePeerSnapshot("C", "acct-c", "Gamma", {}, {100: 50}, 20, False, False, None, 0, 100000),
+    }
+    planning_rules = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "send",
+                "enabled": True,
+                "sender_slots": ["A"],
+                "receiver_slots": ["B", "C"],
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 6}],
+                "gold_amount": 100,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+            }
+        ]
+    )
+    context = tp.TradePlanningContext(
+        rules=tuple(planning_rules),
+        participant_bindings=tuple(local_bindings),
+        local_account_key="local",
+        local_character_name="Alpha",
+        lots_by_slot={
+            "A": (
+                tp.TradeInventoryLot(
+                    "inv:1",
+                    1,
+                    100,
+                    10,
+                    "inventory",
+                    True,
+                    "model:100:stack",
+                    0,
+                    0,
+                ),
+            )
+        },
+        peers=peers,
+        stack_capacity_by_model={100: 250},
+        max_offer_stacks=7,
+    )
+    plan = tp.plan_trades(context)
+    _expect(
+        [
+            (
+                batch.sender_slot,
+                batch.receiver_slot,
+                batch.items[0].quantity,
+                batch.gold_amount,
+                batch.gold_direction,
+            )
+            for batch in plan.batches
+        ]
+        == [
+            ("A", "B", 6, 100, tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER),
+            ("A", "C", 4, 100, tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER),
+        ],
+        "MR-14 must allocate scarce stock in selected order and apply gold per receiver in reverse direction.",
+    )
+    _expect(
+        [(item.participant_slot, item.peer_slot, item.direction, item.amount) for item in plan.gold_reservations]
+        == [
+            ("B", "A", tp.TRADE_RESERVATION_OUTGOING, 100),
+            ("A", "B", tp.TRADE_RESERVATION_INCOMING, 100),
+            ("C", "A", tp.TRADE_RESERVATION_OUTGOING, 100),
+            ("A", "C", tp.TRADE_RESERVATION_INCOMING, 100),
+        ],
+        "MR-14 reverse-direction gold reservations must name the actual payer and payee.",
+    )
+
+    batch_rules = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "batched",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 6}],
+                "gold_amount": 37,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )
+    peers["A"] = tp.TradePeerSnapshot("A", "local", "Alpha", {100: 6}, {100: 50}, 20, False, False, 1000, 0, 100000)
+    batch_context = tp.TradePlanningContext(
+        rules=tuple(batch_rules),
+        participant_bindings=tuple(local_bindings),
+        local_account_key="local",
+        local_character_name="Alpha",
+        lots_by_slot={
+            "A": (
+                tp.TradeInventoryLot(
+                    "inv:1",
+                    1,
+                    100,
+                    6,
+                    "inventory",
+                    True,
+                    "model:100:stack",
+                    0,
+                    0,
+                ),
+            )
+        },
+        peers=peers,
+        stack_capacity_by_model={100: 1},
+        max_offer_stacks=1,
+    )
+    batch_plan = tp.plan_trades(batch_context)
+    _expect(
+        len(batch_plan.batches) > 1
+        and sum(batch.gold_amount for batch in batch_plan.batches) == 37
+        and batch_plan.batches[0].gold_amount == 37
+        and all(batch.gold_amount == 0 for batch in batch_plan.batches[1:]),
+        "MR-14 must assign explicit per-rule gold exactly once across batches.",
+    )
+    paid_context = tp.TradePlanningContext(
+        rules=tuple(batch_rules),
+        participant_bindings=tuple(local_bindings),
+        local_account_key="local",
+        local_character_name="Alpha",
+        lots_by_slot=batch_context.lots_by_slot,
+        peers=peers,
+        stack_capacity_by_model={100: 1},
+        max_offer_stacks=1,
+        paid_gold_rule_ids=frozenset({batch_plan.batches[0].rule_id}),
+    )
+    _expect(
+        all(batch.gold_amount == 0 for batch in tp.plan_trades(paid_context).batches),
+        "MR-14 fresh replans must not pay the same completed rule twice.",
+    )
+    completed_rule_id = batch_plan.batches[0].rule_id
+    partial_context = tp.TradePlanningContext(
+        rules=tuple(batch_rules),
+        participant_bindings=tuple(local_bindings),
+        local_account_key="local",
+        local_character_name="Alpha",
+        lots_by_slot=batch_context.lots_by_slot,
+        peers=peers,
+        stack_capacity_by_model={100: 1},
+        max_offer_stacks=1,
+        paid_gold_rule_ids=frozenset({completed_rule_id}),
+        completed_rule_item_totals={completed_rule_id: {100: 4}},
+    )
+    partial_plan = tp.plan_trades(partial_context)
+    _expect(
+        sum(
+            stack.quantity
+            for batch in partial_plan.batches
+            for stack in batch.items
+        )
+        == 2,
+        "MR-14 fresh replans must send only the remaining fixed rule quantity.",
+    )
+    complete_context = tp.TradePlanningContext(
+        rules=tuple(batch_rules),
+        participant_bindings=tuple(local_bindings),
+        local_account_key="local",
+        local_character_name="Alpha",
+        lots_by_slot=batch_context.lots_by_slot,
+        peers=peers,
+        stack_capacity_by_model={100: 1},
+        max_offer_stacks=1,
+        paid_gold_rule_ids=frozenset({completed_rule_id}),
+        completed_rule_item_totals={completed_rule_id: {100: 6}},
+    )
+    _expect(
+        not tp.plan_trades(complete_context).batches,
+        "MR-14 completed fixed rule quantities must not be sent again in the same run.",
+    )
+
+    gold_only_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "gold-only-local-empty",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "gold_amount": 75,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )[0]
+    gold_bindings = (
+        tr.TradeParticipantBinding("A", "local", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("B", "acct-b", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+    )
+    gold_peers = {
+        "A": tp.TradePeerSnapshot(
+            "A",
+            "local",
+            "Alpha",
+            {},
+            {},
+            20,
+            False,
+            False,
+            1000,
+            0,
+            100000,
+        ),
+        "B": tp.TradePeerSnapshot(
+            "B",
+            "acct-b",
+            "Beta",
+            {},
+            {},
+            20,
+            False,
+            False,
+            None,
+            0,
+            100000,
+        ),
+    }
+    gold_only_plan = tp.plan_trades(
+        tp.TradePlanningContext(
+            rules=(gold_only_rule,),
+            participant_bindings=gold_bindings,
+            local_account_key="local",
+            local_character_name="Alpha",
+            lots_by_slot={"A": ()},
+            peers=gold_peers,
+        )
+    )
+    _expect(
+        gold_only_plan.rule_results[0].status == tp.TRADE_PLAN_STATUS_PLANNED
+        and len(gold_only_plan.batches) == 1
+        and gold_only_plan.batches[0].items == ()
+        and gold_only_plan.batches[0].gold_amount == 75,
+        "MR-14 gold-only planning must accept a verified fresh empty bag with a fresh local gold balance.",
+    )
+    missing_identity_gold = tp.plan_trades(
+        tp.TradePlanningContext(
+            rules=(gold_only_rule,),
+            participant_bindings=gold_bindings,
+            local_account_key="local",
+            local_character_name="Alpha",
+            lots_by_slot={"A": ()},
+            peers={"B": gold_peers["B"]},
+        )
+    )
+    _expect(
+        missing_identity_gold.rule_results[0].status == tp.TRADE_PLAN_STATUS_BLOCKED
+        and not missing_identity_gold.batches,
+        "MR-14 gold-only planning must still reject a missing sender identity or gold snapshot.",
+    )
+
+    remote_view_bindings = (
+        tr.TradeParticipantBinding("A", "acct-a", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+        tr.TradeParticipantBinding("B", "acct-b", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, ""),
+    )
+    remote_view_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "remote-view",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 3}],
+            }
+        ]
+    )[0]
+    remote_view_plan = tp.plan_trades(
+        tp.TradePlanningContext(
+            rules=(remote_view_rule,),
+            participant_bindings=remote_view_bindings,
+            local_account_key="acct-b",
+            local_character_name="Beta",
+            lots_by_slot={"B": ()},
+            peers={
+                "A": tp.TradePeerSnapshot(
+                    "A",
+                    "acct-a",
+                    "Alpha",
+                    {100: 7},
+                    {},
+                    20,
+                    False,
+                    False,
+                    None,
+                    0,
+                    100000,
+                ),
+                "B": tp.TradePeerSnapshot(
+                    "B",
+                    "acct-b",
+                    "Beta",
+                    {},
+                    {},
+                    20,
+                    False,
+                    False,
+                    500,
+                    0,
+                    100000,
+                ),
+            },
+            remote_sender_slots=frozenset({"A"}),
+        )
+    )
+    _expect(
+        remote_view_plan.rule_results[0].status == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and remote_view_plan.rule_results[0].provisional
+        and remote_view_plan.rule_results[0].item_quantity == 3
+        and not remote_view_plan.batches
+        and not remote_view_plan.outgoing_reservations,
+        "MR-14 remote aggregate counts must stay provisional until the sender prepares exact local lots.",
+    )
+
+    owner_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "owner-exact",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 3}],
+                "gold_amount": 50,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )[0]
+    owner_plan = tp.plan_trades(
+        tp.TradePlanningContext(
+            rules=(owner_rule,),
+            participant_bindings=remote_view_bindings,
+            local_account_key="acct-a",
+            local_character_name="Alpha",
+            lots_by_slot={
+                "A": (
+                    tp.TradeInventoryLot(
+                        "inv:11",
+                        11,
+                        100,
+                        10,
+                        "inventory",
+                        True,
+                        "model:100:stack",
+                        0,
+                        0,
+                    ),
+                )
+            },
+            peers={
+                "A": tp.TradePeerSnapshot(
+                    "A",
+                    "acct-a",
+                    "Alpha",
+                    {100: 10},
+                    {100: 250},
+                    20,
+                    False,
+                    False,
+                    1000,
+                    0,
+                    100000,
+                ),
+                "B": tp.TradePeerSnapshot(
+                    "B",
+                    "acct-b",
+                    "Beta",
+                    {},
+                    {100: 250},
+                    20,
+                    False,
+                    False,
+                    None,
+                    0,
+                    100000,
+                ),
+            },
+            stack_capacity_by_model={100: 250},
+            max_offer_stacks=7,
+        )
+    )
+    owner_batch = owner_plan.batches[0]
+    _expect(
+        owner_batch.sender_slot == "A"
+        and owner_batch.receiver_slot == "B"
+        and [(stack.item_id, stack.quantity) for stack in owner_batch.items]
+        == [(11, 3)]
+        and owner_batch.gold_amount == 50
+        and tp.outgoing_reservation_item_ids_for_participants(owner_plan, {"A"})
+        == {11}
+        and tp.incoming_reservation_requirements(owner_plan, {"B"})
+        == {(100, "model:100:stack"): 3}
+        and tp.outgoing_reserved_gold_amount(owner_plan, {"A"}) == 50,
+        "MR-14 owner-side preparation must produce the exact lot-backed batch and variant/gold reservations.",
+    )
+
+    def reverse_gold_plan(
+        gold_amount: int,
+        gold_direction: str,
+        *,
+        local_gold: int = 500,
+        remote_count: int = 5,
+        paid_gold: bool = False,
+    ):
+        reverse_rule = tr.normalize_trade_rules(
+            [
+                {
+                    "rule_id": "remote-reverse-gold",
+                    "enabled": True,
+                    "sender_slot": "A",
+                    "receiver_slot": "B",
+                    "items": [
+                        {
+                            "model_id": 100,
+                            "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                            "quantity": 2,
+                        }
+                    ],
+                    "gold_amount": gold_amount,
+                    "gold_direction": gold_direction,
+                }
+            ]
+        )[0]
+        return tp.plan_trades(
+            tp.TradePlanningContext(
+                rules=(reverse_rule,),
+                participant_bindings=remote_view_bindings,
+                local_account_key="acct-b",
+                local_character_name="Beta",
+                lots_by_slot={"B": ()},
+                peers={
+                    "A": tp.TradePeerSnapshot(
+                        "A",
+                        "acct-a",
+                        "Alpha",
+                        {100: remote_count},
+                        {100: 250},
+                        20,
+                        False,
+                        False,
+                        None,
+                        0,
+                        100000,
+                    ),
+                    "B": tp.TradePeerSnapshot(
+                        "B",
+                        "acct-b",
+                        "Beta",
+                        {},
+                        {100: 250},
+                        20,
+                        False,
+                        False,
+                        local_gold,
+                        0,
+                        100000,
+                    ),
+                },
+                stack_capacity_by_model={100: 1},
+                paid_gold_rule_ids=(
+                    frozenset({"remote-reverse-gold"})
+                    if paid_gold
+                    else frozenset()
+                ),
+                remote_sender_slots=frozenset({"A"}),
+            )
+        )
+
+    reverse_plan = reverse_gold_plan(
+        25,
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    reverse_result = reverse_plan.rule_results[0]
+    _expect(
+        reverse_result.status == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and reverse_result.provisional
+        and reverse_result.item_quantity == 2
+        and reverse_result.gold_amount == 25
+        and [
+            (
+                reservation.participant_slot,
+                reservation.peer_slot,
+                reservation.rule_id,
+                reservation.amount,
+                reservation.direction,
+                reservation.status,
+            )
+            for reservation in reverse_plan.gold_reservations
+        ]
+        == [
+            (
+                "B",
+                "A",
+                "remote-reverse-gold",
+                25,
+                tp.TRADE_RESERVATION_OUTGOING,
+                tp.TRADE_RESERVATION_HELD,
+            )
+        ]
+        and tp.outgoing_reserved_gold_amount(reverse_plan, {"B"}) == 25
+        and tp.outgoing_reserved_gold_amount(reverse_plan, {"A"}) == 0
+        and not tp.incoming_reservation_counts(reverse_plan, "A"),
+        "MR-14 re-review: provisional reverse gold must retain the known local payment and one held outgoing reservation.",
+    )
+    unavailable_reverse_plan = reverse_gold_plan(
+        25,
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        remote_count=0,
+    )
+    _expect(
+        unavailable_reverse_plan.rule_results[0].status
+        == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and unavailable_reverse_plan.rule_results[0].item_quantity == 0
+        and unavailable_reverse_plan.rule_results[0].gold_amount == 25
+        and tp.outgoing_reserved_gold_amount(unavailable_reverse_plan, {"B"}) == 25
+        and len(unavailable_reverse_plan.gold_reservations) == 1,
+        "MR-14 re-review: unavailable remote stock must not release the known local reverse-gold reservation.",
+    )
+    reverse_paid_plan = reverse_gold_plan(
+        25,
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        paid_gold=True,
+    )
+    _expect(
+        reverse_paid_plan.rule_results[0].status == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and reverse_paid_plan.rule_results[0].gold_amount == 0
+        and not reverse_paid_plan.gold_reservations
+        and tp.outgoing_reserved_gold_amount(reverse_paid_plan, {"B"}) == 0,
+        "MR-14 re-review: completed reverse gold must not be reclaimed or re-reserved.",
+    )
+    remote_payer_plan = reverse_gold_plan(
+        25,
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    _expect(
+        remote_payer_plan.rule_results[0].status == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and remote_payer_plan.rule_results[0].gold_amount == 0
+        and not remote_payer_plan.gold_reservations
+        and tp.outgoing_reserved_gold_amount(remote_payer_plan, {"B"}) == 0,
+        "MR-14 re-review: a provisional remote payer must not fabricate a local reservation.",
+    )
+    zero_reverse_plan = reverse_gold_plan(
+        0,
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    _expect(
+        zero_reverse_plan.rule_results[0].status == tp.TRADE_PLAN_STATUS_PROVISIONAL
+        and zero_reverse_plan.rule_results[0].gold_amount == 0
+        and not zero_reverse_plan.gold_reservations,
+        "MR-14 re-review: zero reverse gold must remain provisional without a gold reservation.",
+    )
+    unaffordable_reverse_plan = reverse_gold_plan(
+        25,
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        local_gold=10,
+    )
+    _expect(
+        unaffordable_reverse_plan.rule_results[0].status
+        == tp.TRADE_PLAN_STATUS_BLOCKED
+        and "enough unreserved gold" in unaffordable_reverse_plan.rule_results[0].reason
+        and unaffordable_reverse_plan.rule_results[0].gold_amount == 0
+        and not unaffordable_reverse_plan.gold_reservations,
+        "MR-14 re-review: an invalid local payer balance must block without a gold reservation.",
+    )
+
+
+def _test_merchant_rules_mr14_protocol_and_execution_receipts(module) -> None:
+    tr = module._trading_rules
+    tp = module._trading_planning
+    tpro = module._trading_protocol
+    te = module._trading_execution
+    now = 100000
+    stack = tp.TradeOfferStack("inv:1", 11, 100, "model:100:stack", 3, tp.TRADE_LOCATION_INVENTORY)
+    batch = tp.TradePlannedBatch(
+        0,
+        "pair-rule",
+        "A",
+        "B",
+        (stack,),
+        57,
+        (),
+        tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    request = te.TradeBatchRequest(
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=False,
+        local_slot="A",
+        peer_slot="B",
+        local_account_key="acct-a",
+        local_character_name="Alpha",
+        peer_account_key="acct-b",
+        peer_character_name="Beta",
+        batch=batch,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=57,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    payload = te.build_batch_plan_payload(request)
+    _expect(
+        payload["run_id"] == "0123456789abcdef"
+        and payload["gold_direction"] == tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+        and payload["rule_item_totals"] == [{"model_id": 100, "quantity": 3}]
+        and payload["rule_gold_total"] == 57
+        and payload["rule_batch_count"] == 1,
+        "MR-14 plan payload must carry run, aggregate quantity, and one-time reverse-gold fields.",
+    )
+    bindings = te.TradeExecutionBindings(
+        now_ms=lambda: now,
+        get_local_snapshot=lambda: None,
+        get_remote_snapshot=lambda _key: None,
+        get_offer_candidates=lambda: (),
+        capture_inventory_state=lambda: None,
+        action_adapter=None,
+        protocol_manager=None,
+        authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(False),
+        prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+        verify_live_peer=lambda *_args: (False, "synthetic stale peer"),
+        incoming_lifecycle_block_reason=lambda: "",
+        read_unresolved_marker=lambda: None,
+        write_unresolved_marker=lambda _marker: True,
+        clear_unresolved_marker=lambda *_args: True,
+    )
+    sender_controller = te.TradeExecutionController(request, bindings)
+    receiver_request = te.TradeBatchRequest(
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=False,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=batch,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=57,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    receiver_controller = te.TradeExecutionController(receiver_request, bindings)
+    sender_receipt = tpro.TradeOutcomeReceipt(
+        "a1b2c3d4",
+        "e5f6a7b8",
+        0,
+        "sender",
+        "acct-a",
+        "Alpha",
+        "d" * 64,
+        (tpro.TradeItemDelta(100, "model:100:stack", -3),),
+        1000,
+        1057,
+        now,
+        now + 10000,
+    )
+    receiver_receipt = tpro.TradeOutcomeReceipt(
+        "a1b2c3d4",
+        "e5f6a7b8",
+        0,
+        "receiver",
+        "acct-b",
+        "Beta",
+        "d" * 64,
+        (tpro.TradeItemDelta(100, "model:100:stack", 3),),
+        500,
+        443,
+        now,
+        now + 10000,
+    )
+    _expect(
+        sender_controller._local_receipt_matches(sender_receipt, now)[0]
+        and receiver_controller._local_receipt_matches(receiver_receipt, now)[0],
+        "MR-14 reverse gold must verify positive sender and negative receiver gold deltas.",
+    )
+    reconciliation = tpro.reconcile_bilateral_receipts(
+        expected_items={(100, "model:100:stack"): 3},
+        expected_gold=57,
+        sender_receipt=sender_receipt,
+        receiver_receipt=receiver_receipt,
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        plan_digest="d" * 64,
+        batch_index=0,
+        sender_account_key="acct-a",
+        sender_character_name="Alpha",
+        receiver_account_key="acct-b",
+        receiver_character_name="Beta",
+        now_ms=now,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    _expect(reconciliation.ok, f"MR-14 bilateral reverse-gold reconciliation failed: {reconciliation.reason}")
+    wrong_direction = tpro.reconcile_bilateral_receipts(
+        expected_items={(100, "model:100:stack"): 3},
+        expected_gold=57,
+        sender_receipt=sender_receipt,
+        receiver_receipt=receiver_receipt,
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        plan_digest="d" * 64,
+        batch_index=0,
+        sender_account_key="acct-a",
+        sender_character_name="Alpha",
+        receiver_account_key="acct-b",
+        receiver_character_name="Beta",
+        now_ms=now,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    _expect(not wrong_direction.ok, "MR-14 must reject receipts with the wrong gold direction.")
+    payer_sender_receipt = tpro.TradeOutcomeReceipt(
+        "a1b2c3d4",
+        "e5f6a7b8",
+        0,
+        "sender",
+        "acct-a",
+        "Alpha",
+        "d" * 64,
+        (tpro.TradeItemDelta(100, "model:100:stack", -3),),
+        1000,
+        943,
+        now,
+        now + 10000,
+    )
+    payer_receiver_receipt = tpro.TradeOutcomeReceipt(
+        "a1b2c3d4",
+        "e5f6a7b8",
+        0,
+        "receiver",
+        "acct-b",
+        "Beta",
+        "d" * 64,
+        (tpro.TradeItemDelta(100, "model:100:stack", 3),),
+        500,
+        557,
+        now,
+        now + 10000,
+    )
+    forward_gold = tpro.reconcile_bilateral_receipts(
+        expected_items={(100, "model:100:stack"): 3},
+        expected_gold=57,
+        sender_receipt=payer_sender_receipt,
+        receiver_receipt=payer_receiver_receipt,
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        plan_digest="d" * 64,
+        batch_index=0,
+        sender_account_key="acct-a",
+        sender_character_name="Alpha",
+        receiver_account_key="acct-b",
+        receiver_character_name="Beta",
+        now_ms=now,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    _expect(
+        forward_gold.ok
+        and not tpro.reconcile_bilateral_receipts(
+            expected_items={(100, "model:100:stack"): 3},
+            expected_gold=57,
+            sender_receipt=payer_sender_receipt,
+            receiver_receipt=payer_receiver_receipt,
+            session_id="a1b2c3d4",
+            txn_id="e5f6a7b8",
+            plan_digest="d" * 64,
+            batch_index=0,
+            sender_account_key="acct-a",
+            sender_character_name="Alpha",
+            receiver_account_key="acct-b",
+            receiver_character_name="Beta",
+            now_ms=now,
+            gold_direction=tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        ).ok,
+        "MR-14 reconciliation must accept exact sender-paid gold and reject the reversed direction.",
+    )
+    _expect(
+        receiver_controller._plan_participants_match_request(payload),
+        "MR-14 responder must accept exact run, totals, and receiver-pays-sender payload.",
+    )
+    broken = dict(payload)
+    broken["gold_direction"] = tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER
+    _expect(
+        not receiver_controller._plan_participants_match_request(broken),
+        "MR-14 must reject a changed gold direction.",
+    )
+
+    # MR-14 baseline freshness correction: keep the supported helper runtime-only,
+    # sample the published record before the uncached clock, and fail closed.
+    def make_remote_snapshot(**changes):
+        values = {
+            "account_key": "acct-b",
+            "character_name": "Beta",
+            "agent_id": 202,
+            "map_id": 7,
+            "region": 1,
+            "district": 2,
+            "language": 0,
+            "party_id": 3,
+            "group_id": 0,
+            "isolated": False,
+            "map_ready": True,
+            "in_outpost": False,
+            "slot_active": True,
+            "is_account": True,
+            "is_hero": False,
+            "is_pet": False,
+            "is_npc": False,
+            "last_updated_tick": now - 10,
+            "current_tick": now,
+        }
+        values.update(changes)
+        return te.TradeRemoteSnapshot(**values)
+
+    validate_remote = te._remote_identity_from_snapshot_with_reason
+    valid_identity, valid_reason = validate_remote(
+        make_remote_snapshot(account_key="  ACCT-B ", character_name=" Beta "),
+        slot_id="B",
+        observed_at_ms=now,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        valid_identity is not None
+        and valid_reason == ""
+        and valid_identity.account_key == "acct-b"
+        and valid_identity.character_name == "Beta",
+        "MR-14 baseline freshness: an ordinary fresh peer must validate with exact normalized identity.",
+    )
+    fresh_identity, fresh_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=99998, current_tick=100000),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        fresh_identity is not None and fresh_reason == "",
+        "MR-14 baseline freshness: a peer newer than a cached reader frame must remain valid.",
+    )
+    wrap_identity, wrap_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=0xFFFFFF00, current_tick=0x100000032),
+        slot_id="B",
+        observed_at_ms=50,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        wrap_identity is not None and wrap_reason == "",
+        "MR-14 baseline freshness: a uint32 clock wrap must use modular age.",
+    )
+    boundary_identity, boundary_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=97000, current_tick=100000),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    stale_identity, stale_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=96999, current_tick=100000),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    future_identity, future_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=100001, current_tick=100000),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    ambiguous_identity, ambiguous_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick=100000 + 0x80000000, current_tick=100000),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    invalid_time_identity, invalid_time_reason = validate_remote(
+        make_remote_snapshot(last_updated_tick="invalid-time"),
+        slot_id="B",
+        observed_at_ms=100000,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        boundary_identity is not None and boundary_reason == "",
+        "MR-14 baseline freshness: the exact 3000 ms boundary must remain valid.",
+    )
+    _expect(
+        stale_identity is None
+        and stale_reason == "The peer shared-memory presence is stale.",
+        "MR-14 baseline freshness: 3001 ms must be rejected as stale.",
+    )
+    _expect(
+        future_identity is None
+        and future_reason == "The peer publication time is invalid or in the future.",
+        "MR-14 baseline freshness: a future timestamp must be rejected.",
+    )
+    _expect(
+        ambiguous_identity is None
+        and ambiguous_reason == "The peer publication time is invalid or in the future.",
+        "MR-14 baseline freshness: a half-range uint32 age must be rejected as ambiguous.",
+    )
+    _expect(
+        invalid_time_identity is None
+        and invalid_time_reason == "The peer publication time is invalid.",
+        "MR-14 baseline freshness: a non-numeric timestamp must be rejected.",
+    )
+    invalid_remote_cases = (
+        ({"slot_active": False}, "The peer account slot is inactive."),
+        (
+            {"is_account": False},
+            "The peer shared-memory record is not an active player account.",
+        ),
+        (
+            {"is_hero": True},
+            "The peer shared-memory record is not an active player account.",
+        ),
+        (
+            {"is_pet": True},
+            "The peer shared-memory record is not an active player account.",
+        ),
+        (
+            {"is_npc": True},
+            "The peer shared-memory record is not an active player account.",
+        ),
+        (
+            {"account_key": " "},
+            "The peer account is missing from the shared-memory identity.",
+        ),
+        (
+            {"character_name": " "},
+            "The peer character is missing from the shared-memory identity.",
+        ),
+        ({"agent_id": 0}, "The peer agent identity is missing or invalid."),
+        ({"map_id": 0}, "The peer map identity is missing or invalid."),
+        ({"last_updated_tick": -1}, "The peer publication time is invalid."),
+        ({"current_tick": -1}, "The peer publication time is invalid."),
+        ({"last_updated_tick": True}, "The peer publication time is invalid."),
+    )
+    for changes, expected_reason in invalid_remote_cases:
+        invalid_identity, invalid_reason = validate_remote(
+            make_remote_snapshot(**changes),
+            slot_id="B",
+            observed_at_ms=now,
+            max_age_ms=3000,
+            live_presence=False,
+        )
+        _expect(
+            invalid_identity is None and invalid_reason == expected_reason,
+            f"MR-14 baseline freshness: invalid peer state must report {expected_reason}",
+        )
+
+    local_snapshot = te.TradeLocalSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        100,
+        20,
+        False,
+        False,
+    )
+
+    class NoTradeActionAdapter:
+        def __init__(self):
+            self.calls = []
+
+        def queue_open_window(self, *args, **kwargs):
+            self.calls.append(("queue_open_window", args, kwargs))
+            raise AssertionError("Invalid trading identity must not queue a trade action.")
+
+    def make_controller(
+        remote_lookup=None,
+        *,
+        remote_snapshot_value=None,
+        use_lookup=True,
+        local_value=local_snapshot,
+        verify_result=(True, ""),
+    ):
+        actions = NoTradeActionAdapter()
+        verify_calls = []
+
+        def verify_live_peer(account_key, character_name, agent_id):
+            verify_calls.append((account_key, character_name, agent_id))
+            return verify_result
+
+        def get_remote_snapshot(_account_key):
+            if remote_lookup is not None:
+                return remote_lookup.snapshot
+            return remote_snapshot_value
+
+        bindings = te.TradeExecutionBindings(
+            now_ms=lambda: now,
+            get_local_snapshot=lambda: local_value,
+            get_remote_snapshot=get_remote_snapshot,
+            get_offer_candidates=lambda: (),
+            capture_inventory_state=lambda: None,
+            action_adapter=actions,
+            protocol_manager=None,
+            authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(False),
+            prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+            verify_live_peer=verify_live_peer,
+            incoming_lifecycle_block_reason=lambda: "",
+            read_unresolved_marker=lambda: None,
+            write_unresolved_marker=lambda _marker: True,
+            clear_unresolved_marker=lambda *_args: True,
+            get_remote_snapshot_result=(
+                (lambda _account_key: remote_lookup)
+                if use_lookup and remote_lookup is not None
+                else None
+            ),
+        )
+        return te.TradeExecutionController(request, bindings), verify_calls, actions
+
+    ordinary_controller, ordinary_verify_calls, _ordinary_actions = make_controller(
+        remote_snapshot_value=make_remote_snapshot(),
+        use_lookup=False,
+    )
+    ordinary_allowed, ordinary_reason, _ordinary_local, ordinary_peer = (
+        ordinary_controller._live_pair()
+    )
+    _expect(
+        ordinary_allowed
+        and ordinary_reason == ""
+        and ordinary_peer is not None
+        and ordinary_peer.account_key == "acct-b"
+        and ordinary_verify_calls == [("acct-b", "Beta", 202)],
+        "MR-14 baseline freshness: the existing pure snapshot binding path must remain valid.",
+    )
+
+    account_mismatch_controller, mismatch_verify_calls, mismatch_actions = (
+        make_controller(
+            te.TradeRemoteSnapshotLookup(
+                snapshot=make_remote_snapshot(account_key="acct-c")
+            )
+        )
+    )
+    mismatch_allowed, mismatch_reason, _mismatch_local, _mismatch_peer = (
+        account_mismatch_controller._live_pair()
+    )
+    mismatch_started = account_mismatch_controller.start()
+    _expect(
+        not mismatch_allowed
+        and mismatch_reason == "Peer account does not match the planned participant."
+        and not mismatch_verify_calls
+        and not mismatch_started
+        and not mismatch_actions.calls,
+        "MR-14 baseline freshness: a mismatched published account must block before live verification or action.",
+    )
+
+    character_mismatch_controller, character_verify_calls, _character_actions = (
+        make_controller(
+            te.TradeRemoteSnapshotLookup(
+                snapshot=make_remote_snapshot(character_name="Gamma")
+            )
+        )
+    )
+    character_allowed, character_reason, _character_local, _character_peer = (
+        character_mismatch_controller._live_pair()
+    )
+    _expect(
+        not character_allowed
+        and character_reason == "Peer character does not match the planned participant."
+        and not character_verify_calls,
+        "MR-14 baseline freshness: a mismatched published character must block before live verification.",
+    )
+
+    for lookup_reason in (
+        te.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE,
+        te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE,
+    ):
+        unavailable_controller, _verify_calls, unavailable_actions = make_controller(
+            te.TradeRemoteSnapshotLookup(snapshot=None, reason=lookup_reason)
+        )
+        unavailable_started = unavailable_controller.start()
+        _expect(
+            not unavailable_started
+            and unavailable_controller.reason == lookup_reason
+            and not unavailable_actions.calls,
+            "MR-14 baseline freshness: lookup and helper failures must stay distinct and fail closed.",
+        )
+    _expect(
+        te.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE
+        != te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE,
+        "MR-14 baseline freshness: identity lookup failure and helper failure must be distinguishable.",
+    )
+
+    live_rejection_controller, _live_verify_calls, live_rejection_actions = (
+        make_controller(
+            te.TradeRemoteSnapshotLookup(snapshot=make_remote_snapshot()),
+            verify_result=(False, "Synthetic live peer rejection."),
+        )
+    )
+    live_allowed, live_reason, _live_local, _live_peer = live_rejection_controller._live_pair()
+    _expect(
+        not live_allowed
+        and live_reason == "Synthetic live peer rejection."
+        and not live_rejection_actions.calls,
+        "MR-14 baseline freshness: live exact-agent verification must remain mandatory.",
+    )
+
+    isolated_local = te.TradeLocalSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        11,
+        False,
+        True,
+        True,
+        100,
+        20,
+        False,
+        False,
+    )
+    isolation_controller, _isolation_verify_calls, isolation_actions = make_controller(
+        te.TradeRemoteSnapshotLookup(
+            snapshot=make_remote_snapshot(
+                isolated=True,
+                party_id=4,
+                group_id=22,
+            )
+        ),
+        local_value=isolated_local,
+    )
+    isolation_allowed, isolation_reason, _isolation_local, _isolation_peer = (
+        isolation_controller._live_pair()
+    )
+    _expect(
+        not isolation_allowed
+        and isolation_reason == "Account isolation does not allow this pair."
+        and not isolation_actions.calls,
+        "MR-14 baseline freshness: account isolation must remain a partner gate.",
+    )
+    group_controller, _group_verify_calls, group_actions = make_controller(
+        te.TradeRemoteSnapshotLookup(
+            snapshot=make_remote_snapshot(
+                isolated=False,
+                party_id=4,
+                group_id=22,
+            )
+        ),
+        local_value=isolated_local,
+    )
+    group_allowed, group_reason, _group_local, _group_peer = group_controller._live_pair()
+    _expect(
+        not group_allowed
+        and group_reason == "Participants are not in the same party or allowed group."
+        and not group_actions.calls,
+        "MR-14 baseline freshness: party and group policy must remain a partner gate.",
+    )
+
+    import builtins as _builtins
+    import types as _types
+    from collections.abc import Callable as _Callable
+
+    widget_events = []
+    widget_lookup_calls = []
+    widget_group_calls = []
+    widget_helper_state = {
+        "available": True,
+        "clock_raises": False,
+        "tick": 100050,
+    }
+
+    class WidgetFakeShMem:
+        def __init__(self):
+            self.account = None
+
+        def GetAccountDataFromEmail(self, normalized):
+            widget_lookup_calls.append(normalized)
+            return self.account
+
+        def GetAccountGroupByEmail(self, normalized):
+            widget_group_calls.append(normalized)
+            raise AssertionError("An ambiguous second group lookup must not be used.")
+
+    widget_shmem = WidgetFakeShMem()
+
+    class WidgetFakeAccount:
+        def __init__(
+            self,
+            account_email,
+            last_updated,
+            agent_data,
+            party_data,
+            group_id=11,
+            group_raises=False,
+        ):
+            self._group_id = group_id
+            self._group_raises = group_raises
+            self._account_email = account_email
+            self._last_updated = last_updated
+            self._agent_data = agent_data
+            self._party_data = party_data
+            self.IsIsolated = False
+            self.IsSlotActive = True
+            self.IsAccount = True
+            self.IsHero = False
+            self.IsPet = False
+            self.IsNPC = False
+
+        @property
+        def AccountEmail(self):
+            widget_events.append("account_email")
+            return self._account_email
+
+        @property
+        def IsolationGroupID(self):
+            widget_events.append("group_id")
+            if self._group_raises:
+                raise OSError("Synthetic group metadata read failure.")
+            return self._group_id
+
+        @property
+        def LastUpdated(self):
+            widget_events.append("last_updated")
+            return self._last_updated
+
+        @property
+        def AgentData(self):
+            widget_events.append("agent_data")
+            return self._agent_data
+
+        @property
+        def AgentPartyData(self):
+            widget_events.append("agent_party_data")
+            return self._party_data
+
+    widget_map = _types.SimpleNamespace(
+        MapID=7,
+        Region=1,
+        District=2,
+        Language=0,
+    )
+    widget_agent = _types.SimpleNamespace(
+        CharacterName="Beta",
+        AgentID=202,
+        Map=widget_map,
+    )
+    widget_party = _types.SimpleNamespace(PartyID=3)
+
+    def fake_widget_import(
+        name,
+        globals=None,
+        locals=None,
+        fromlist=(),
+        level=0,
+    ):
+        if name != "Py4GWCoreLib.GlobalCache.shared_memory_src.IntentSync":
+            return _builtins.__import__(name, globals, locals, fromlist, level)
+        widget_events.append(("import", name, tuple(fromlist or ())))
+        if not widget_helper_state["available"]:
+            raise ImportError("Synthetic uncached clock helper is unavailable.")
+
+        def uncached_tick():
+            widget_events.append("clock")
+            if widget_helper_state["clock_raises"]:
+                raise OSError("Synthetic uncached clock failure.")
+            return int(widget_helper_state["tick"])
+
+        return _types.SimpleNamespace(get_uncached_tick_count64=uncached_tick)
+
+    fake_widget_builtins = dict(vars(_builtins))
+    fake_widget_builtins["__import__"] = fake_widget_import
+    widget_namespace = {
+        "GLOBAL_CACHE": _types.SimpleNamespace(ShMem=widget_shmem),
+        "_safe_int": module._safe_int,
+        "_trading_execution": te,
+        "Callable": _Callable,
+        "__builtins__": fake_widget_builtins,
+    }
+    actual_remote_snapshot_result = _mr14_isolated_function(
+        "_trading_remote_snapshot_result",
+        widget_namespace,
+    )
+    widget_owner = _types.SimpleNamespace(
+        _trading_account_key=lambda value: str(value or "").strip().lower()
+    )
+
+    widget_events.clear()
+    widget_lookup_calls.clear()
+    widget_group_calls.clear()
+    widget_helper_state.update(
+        available=True,
+        clock_raises=False,
+        tick=100050,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "  ACCT-B  ",
+        100040,
+        widget_agent,
+        widget_party,
+    )
+    widget_result = actual_remote_snapshot_result(widget_owner, "  ACCT-B  ")
+    widget_snapshot = widget_result.snapshot
+    widget_imports = [
+        event
+        for event in widget_events
+        if isinstance(event, tuple) and event[0] == "import"
+    ]
+    widget_last_updated_index = widget_events.index("last_updated")
+    widget_import_index = widget_events.index(widget_imports[0]) if widget_imports else -1
+    widget_clock_index = widget_events.index("clock") if "clock" in widget_events else -1
+    _expect(
+        widget_snapshot is not None
+        and widget_result.reason == ""
+        and widget_snapshot.account_key == "acct-b"
+        and widget_snapshot.character_name == "Beta"
+        and widget_snapshot.agent_id == 202
+        and widget_snapshot.map_id == 7
+        and widget_snapshot.group_id == 11
+        and not widget_group_calls
+        and widget_snapshot.last_updated_tick == 100040
+        and widget_snapshot.current_tick == 100050
+        and widget_lookup_calls == ["acct-b"],
+        "MR-14 baseline freshness: the extracted widget method must sample the actual published peer.",
+    )
+    _expect(
+        widget_events.index("account_email")
+        < widget_events.index("agent_data")
+        < widget_events.index("agent_party_data")
+        < widget_events.index("group_id")
+        < widget_last_updated_index
+        < widget_import_index
+        < widget_clock_index
+        and widget_imports
+        and widget_imports[0]
+        == (
+            "import",
+            "Py4GWCoreLib.GlobalCache.shared_memory_src.IntentSync",
+            ("get_uncached_tick_count64",),
+        ),
+        "MR-14 baseline freshness: published fields must be sampled before the uncached helper clock.",
+    )
+    cached_frame_tick = 100020
+    widget_fresh_identity, widget_fresh_reason = validate_remote(
+        widget_snapshot,
+        slot_id="B",
+        observed_at_ms=100050,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        widget_fresh_identity is not None
+        and widget_fresh_reason == ""
+        and widget_snapshot.last_updated_tick > cached_frame_tick,
+        "MR-14 baseline freshness: a published peer newer than the cached reader frame must validate.",
+    )
+
+    widget_events.clear()
+    widget_helper_state.update(
+        available=True,
+        clock_raises=False,
+        tick=50,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b",
+        0xFFFFFF00,
+        widget_agent,
+        widget_party,
+    )
+    wrapped_widget_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    wrapped_widget_identity, wrapped_widget_reason = validate_remote(
+        wrapped_widget_result.snapshot,
+        slot_id="B",
+        observed_at_ms=50,
+        max_age_ms=3000,
+        live_presence=False,
+    )
+    _expect(
+        wrapped_widget_result.snapshot is not None
+        and wrapped_widget_identity is not None
+        and wrapped_widget_reason == "",
+        "MR-14 baseline freshness: the extracted widget snapshot must preserve a uint32 clock wrap.",
+    )
+
+    widget_events.clear()
+    widget_helper_state.update(
+        available=True,
+        clock_raises=False,
+        tick=100050,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "  ACCT-C  ",
+        100040,
+        widget_agent,
+        widget_party,
+    )
+    mismatched_widget_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    mismatched_widget_controller, _widget_verify_calls, widget_mismatch_actions = (
+        make_controller(mismatched_widget_result)
+    )
+    mismatched_widget_started = mismatched_widget_controller.start()
+    _expect(
+        mismatched_widget_result.snapshot is None
+        and mismatched_widget_result.reason
+        == "Peer account does not match the planned participant."
+        and not mismatched_widget_started
+        and mismatched_widget_controller.reason
+        == "Peer account does not match the planned participant."
+        and not widget_mismatch_actions.calls,
+        "MR-14 baseline freshness: the requested key must never replace a mismatched published account.",
+    )
+
+    widget_events.clear()
+    widget_helper_state.update(
+        available=False,
+        clock_raises=False,
+        tick=100050,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b",
+        100040,
+        widget_agent,
+        widget_party,
+    )
+    missing_helper_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    missing_helper_events = list(widget_events)
+    missing_helper_started_controller, _helper_verify_calls, helper_actions = (
+        make_controller(missing_helper_result)
+    )
+    missing_helper_started = missing_helper_started_controller.start()
+    _expect(
+        missing_helper_result.snapshot is None
+        and missing_helper_result.reason
+        == te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE
+        and missing_helper_events.index("last_updated")
+        < min(
+            index
+            for index, event in enumerate(missing_helper_events)
+            if isinstance(event, tuple) and event[0] == "import"
+        )
+        and not missing_helper_started
+        and missing_helper_started_controller.reason
+        == te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE
+        and not helper_actions.calls,
+        "MR-14 baseline freshness: a missing runtime helper must fail closed with no cached fallback.",
+    )
+
+    widget_events.clear()
+    widget_helper_state.update(
+        available=True,
+        clock_raises=True,
+        tick=100050,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b",
+        100040,
+        widget_agent,
+        widget_party,
+    )
+    failed_clock_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        failed_clock_result.snapshot is None
+        and failed_clock_result.reason
+        == te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE,
+        "MR-14 baseline freshness: a failing uncached helper call must fail closed.",
+    )
+
+    widget_events.clear()
+    widget_lookup_calls.clear()
+    widget_helper_state.update(available=False)
+    widget_shmem.account = None
+    identity_missing_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        identity_missing_result.snapshot is None
+        and identity_missing_result.reason
+        == te.TRADE_REMOTE_IDENTITY_UNAVAILABLE_MESSAGE
+        and widget_lookup_calls == ["acct-b"]
+        and not any(
+            isinstance(event, tuple) and event[0] == "import"
+            for event in widget_events
+        )
+        and identity_missing_result.reason
+        != te.TRADE_REMOTE_CLOCK_HELPER_UNAVAILABLE_MESSAGE,
+        "MR-14 baseline freshness: unavailable shared-memory identity must not be misreported as a helper failure.",
+    )
+
+    widget_events.clear()
+    widget_helper_state.update(
+        available=True,
+        clock_raises=False,
+        tick=100050,
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "",
+        100040,
+        None,
+        None,
+    )
+    missing_field_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        missing_field_result.snapshot is None
+        and missing_field_result.reason
+        == "The peer account is missing from the shared-memory identity.",
+        "MR-14 baseline freshness: incomplete published account must fail closed.",
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b", 100040, widget_agent, None
+    )
+    missing_party_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        missing_party_result.snapshot is None
+        and missing_party_result.reason == "The peer party information is unavailable.",
+        "MR-14 baseline freshness: missing party data must not appear ungrouped.",
+    )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b", 100040, widget_agent, widget_party, group_id=0
+    )
+    zero_group_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        zero_group_result.snapshot is not None
+        and zero_group_result.snapshot.group_id == 0
+        and not widget_group_calls,
+        "MR-14 baseline freshness: a real group ID of zero remains valid.",
+    )
+    for invalid_group, group_raises in ((None, False), (None, True), (-1, False), (True, False)):
+        widget_shmem.account = WidgetFakeAccount(
+            "acct-b", 100040, widget_agent, widget_party,
+            group_id=invalid_group, group_raises=group_raises,
+        )
+        invalid_group_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+        invalid_group_controller, invalid_group_verifications, invalid_group_actions = (
+            make_controller(invalid_group_result)
+        )
+        _expect(
+            invalid_group_result.snapshot is None
+            and invalid_group_result.reason == "The peer group information is unavailable."
+            and not invalid_group_controller.start()
+            and not invalid_group_verifications
+            and not invalid_group_actions.calls
+            and not widget_group_calls,
+            "MR-14 baseline freshness: unresolved group data must not permit a trade.",
+        )
+    widget_shmem.account = WidgetFakeAccount(
+        "acct-b", -1, widget_agent, widget_party
+    )
+    invalid_stamp_result = actual_remote_snapshot_result(widget_owner, "acct-b")
+    _expect(
+        invalid_stamp_result.snapshot is None
+        and invalid_stamp_result.reason == "The peer publication time is invalid.",
+        "MR-14 baseline freshness: invalid publication data must fail closed.",
+    )
+
+
+def _test_merchant_rules_mr14_ui_catalog_and_disabled_gate(module) -> None:
+    import ast
+
+    tr = module._trading_rules
+    tui = module._trading_ui
+    _expect(
+        module.TRADING_LIVE_EXECUTION_ENABLED is True,
+        "MR-14 activation must expose the reviewed trading gate.",
+    )
+    configuration = module._configuration
+    from enum import IntEnum
+
+    class _SyntheticItemType(IntEnum):
+        Unknown = 0
+        Generic = 1
+
+    rule_normalizer = configuration.RuleNormalizer(
+        item_type=_SyntheticItemType,
+        exact_non_runtime_item_types=frozenset(),
+        weapon_item_type_ids=set(),
+        scroll_trader_stock_model_ids=frozenset(),
+        ectoplasm_model_id=0,
+        salvage_kit_model_id=0,
+        buy_rule_kinds=[],
+        sell_rule_kinds=[],
+        destroy_rule_kinds=[],
+        buy_kind_to_merchant_type={},
+        sell_kind_to_merchant_type={},
+        normalize_weapon_requirement_range=lambda *_args: (0, 0),
+        normalize_weapon_mod_variant_parts=lambda *_args: ("", "", ""),
+    )
+    default_payload = rule_normalizer.build_default_profile_payload(
+        include_rule_templates=False,
+    )
+    old_raw_payload = {
+        "buy_rules": [],
+        "sell_rules": [],
+        "destroy_rules": [],
+    }
+    normalized_old_payload = rule_normalizer.normalize_profile_payload(
+        old_raw_payload,
+        get_outpost_entries=lambda: [],
+        has_crafter_recipe=lambda _model_id: False,
+    )
+    _expect(
+        default_payload.get("trade_rules") == []
+        and default_payload.get("trade_participant_bindings") == []
+        and "trade_rules" not in old_raw_payload
+        and normalized_old_payload.get("trade_rules") == []
+        and normalized_old_payload.get("trade_participant_bindings") == []
+        and tr.has_enabled_trade_rules(normalized_old_payload["trade_rules"]) is False,
+        "MR-14 activation must leave default and old payloads with no enabled trading rules.",
+    )
+    new_rule_default = tr.normalize_trade_rules([{"rule_id": "activation-default"}])[0]
+    _expect(
+        new_rule_default.enabled is False
+        and tr.has_enabled_trade_rules([new_rule_default]) is False,
+        "MR-14 new trading rules must remain disabled by default after activation.",
+    )
+    tick_without_rules = _mr14_isolated_function(
+        "_tick_trading_runtime",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_rules": tr,
+        },
+    )
+
+    class ActivatedIdleTrading:
+        trade_rules = []
+        _trading_execution_controller = None
+        _trading_protocol_manager = None
+
+        @staticmethod
+        def _trading_get_protocol_manager():
+            raise AssertionError("Idle activated tick must not acquire trading runtime ownership.")
+
+    tick_without_rules(ActivatedIdleTrading())
+    source = MERCHANT_RULES_PATH.read_bytes().decode("utf-8-sig")
+    tree = ast.parse(source)
+    functions = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef)
+    }
+
+    def compact_body(name: str) -> str:
+        body = functions[name].body
+        source_lines = source.splitlines()
+        segment = "\n".join(
+            source_lines[body[0].lineno - 1 : body[-1].end_lineno]
+        )
+        return "".join(segment.split())
+
+    append_compact = compact_body("_append_trading_plan_entries")
+    _expect(
+        append_compact.startswith("if(notTRADING_LIVE_EXECUTION_ENABLED"),
+        "MR-14 normal plan admission must short-circuit before trading plan work when disabled.",
+    )
+    tick_compact = compact_body("_tick_trading_runtime")
+    _expect(
+        tick_compact.startswith("ifnotTRADING_LIVE_EXECUTION_ENABLED:return"),
+        "MR-14 trading tick must return before runtime work when disabled.",
+    )
+    phase_compact = compact_body("_execute_trading_phase")
+    _expect(
+        phase_compact.startswith('ifnotTRADING_LIVE_EXECUTION_ENABLED:return"no_trade"')
+        and phase_compact.index("TRADING_LIVE_EXECUTION_ENABLED")
+        < phase_compact.index("_trading_unresolved_marker_admission_block"),
+        "MR-14 disabled execution phase must return before unresolved-marker inspection.",
+    )
+    _expect(
+        "self._trading_run_active=True" in phase_compact,
+        "MR-14 normal and farm execution must keep the coordinator run active across batches.",
+    )
+    execute_compact = compact_body("_execute_now_body")
+    _expect(
+        'self._trading_unresolved_marker_admission_block(allow_initialize=notconflicting_work,)ifTRADING_LIVE_EXECUTION_ENABLEDelse""'
+        in execute_compact,
+        "MR-14 Execute must guard unresolved-marker inspection behind the live gate.",
+    )
+    _expect(
+        execute_compact.index(
+            "lifecycle_generation=yieldfromself._wait_for_merchant_rules_lifecycle()"
+        )
+        < execute_compact.index("_trading_unresolved_marker_admission_block")
+        and "self._merchant_rules_has_pending_or_active_work("
+        in execute_compact[
+            : execute_compact.index("_trading_unresolved_marker_admission_block")
+        ]
+        and execute_compact.index("_trading_unresolved_marker_admission_block")
+        < execute_compact.index("trading_phase_enabled=bool(")
+        and "include_remote_dispatch=False," in execute_compact
+        and "ifself.trading_runningorbool(marker_block):" in execute_compact,
+        "MR-14 normal and farm recovery admission must follow lifecycle readiness and check competing work before initialization.",
+    )
+    _expect(
+        "_trading_phase_completed_invocation_id" in execute_compact,
+        "MR-14 nested Execute calls must share a one-phase-per-invocation guard.",
+    )
+    preview_compact = compact_body("_build_plan")
+    _expect(
+        "_trading_unresolved_marker" not in preview_compact
+        and "TRADING_RECOVERY" not in preview_compact,
+        "MR-14 preview construction must remain read-only and must not initialize recovery storage.",
+    )
+    _expect(
+        0
+        <= execute_compact.index("paused_inventory_plus=self._pause_inventory_plus()")
+        < execute_compact.index("trading_outcome=yieldfromself._execute_trading_phase()"),
+        "MR-14 trading must run under the existing Inventory Plus pause gate.",
+    )
+
+    class FakeImGui:
+        def __init__(self) -> None:
+            self.pick_clicked = True
+            self.input_labels: list[str] = []
+
+        def text_wrapped(self, *_args, **_kwargs) -> None:
+            return None
+
+        def separator(self, *_args, **_kwargs) -> None:
+            return None
+
+        def separator_text(self, *_args, **_kwargs) -> None:
+            return None
+
+        def same_line(self, *_args, **_kwargs) -> None:
+            return None
+
+        def input_text(self, label, value):
+            self.input_labels.append(str(label))
+            if "Catalog search" in label:
+                return "ring"
+            return value
+
+        def checkbox(self, _label, value):
+            return value
+
+        def combo(self, label, index, _items):
+            if "mr_trade_binding_account" in label:
+                return 2
+            return index
+
+        def button(self, label):
+            return "Add Item Row" in label
+
+        def selectable(self, label, *_args):
+            if "mr_trade_item_catalog_result" in label and self.pick_clicked:
+                self.pick_clicked = False
+                return True
+            return False
+
+    class FakeHost:
+        def __init__(self) -> None:
+            self.binding = []
+            self.rules = []
+            self.picker = ""
+            self.query = ""
+
+        def get_trading_rules(self):
+            return list(self.rules)
+
+        def set_trading_rules(self, rules) -> None:
+            self.rules = list(rules)
+
+        def get_trading_bindings(self):
+            return list(self.binding)
+
+        def set_trading_bindings(self, bindings) -> None:
+            self.binding = list(bindings)
+
+        def get_trading_ui_status_lines(self):
+            return []
+
+        def get_trading_ui_preview_lines(self):
+            return []
+
+        def get_trading_model_label(self, model_id):
+            return f"Catalog Item {model_id}"
+
+        def get_trading_account_options(self):
+            return [("acct-local", "Alpha (this account)"), ("acct-peer", "Beta")]
+
+        def get_trading_item_picker_rule_id(self):
+            return self.picker
+
+        def set_trading_item_picker_rule_id(self, rule_id) -> None:
+            self.picker = rule_id
+
+        def get_trading_item_search_text(self):
+            return self.query
+
+        def set_trading_item_search_text(self, text) -> None:
+            self.query = text
+
+        def search_trading_catalog(self, query, _limit=40):
+            return [(77, "Ring of Testing")] if query == "ring" else []
+
+        def is_trading_ui_busy(self):
+            return False
+
+        def run_trading_now_from_ui(self) -> None:
+            return None
+
+        def has_trading_unresolved_marker(self):
+            return False
+
+        def is_trading_reconciliation_armed(self):
+            return False
+
+        def arm_trading_reconciliation(self) -> None:
+            return None
+
+        def cancel_trading_reconciliation(self) -> None:
+            return None
+
+        def confirm_trading_reconciliation(self) -> None:
+            return None
+
+    fake_imgui = FakeImGui()
+    host = FakeHost()
+    tui._draw_binding_editor(
+        fake_imgui,
+        host,
+        [tr.TradeParticipantBinding("peer", "", tr.TRADE_ENDPOINT_ACCOUNT_CURRENT, "")],
+    )
+    _expect(
+        not fake_imgui.input_labels,
+        "MR-14 binding editor must use discovered account choices, not a typed account-key input field.",
+    )
+    _expect(
+        host.binding and host.binding[0].account_key == "acct-peer",
+        "MR-14 account selection must be reachable from the visible Merchant Rules account list.",
+    )
+    updated = tui._draw_rule_editor(
+        fake_imgui,
+        host,
+        tr.TradeRule(rule_id="trade-1-abcd", enabled=False, sender_slot="", receiver_slot=""),
+        0,
+        host.binding,
+    )
+    _expect(
+        [item.model_id for item in updated.items] == [77]
+        and host.picker == ""
+        and host.query == ""
+        and updated.enabled is False,
+        "MR-14 Add Item Row must keep the new rule disabled and persist a real selected model.",
+    )
+
+
+def _test_merchant_rules_mr14_integration_guards(module) -> None:
+    from copy import deepcopy
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    te = module._trading_execution
+    tp = module._trading_planning
+
+    parse_marker = _mr14_isolated_function(
+        "_trading_parse_unresolved_marker_root",
+        {
+            "_trading_execution": te,
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+            "TRADING_RECOVERY_MARKER_KEYS": module.TRADING_RECOVERY_MARKER_KEYS,
+        },
+    )
+    inspect_marker = _mr14_isolated_function(
+        "_trading_inspect_unresolved_marker",
+        {},
+    )
+    read_marker = _mr14_isolated_function(
+        "_trading_read_unresolved_marker",
+        {},
+    )
+
+    current_email = ["  Alpha@Example.Test  "]
+    map_ready = [True]
+    player_loaded = [True]
+
+    recovery_identity = _mr14_isolated_function(
+        "_trading_recovery_identity_key",
+        {
+            "Map": SimpleNamespace(IsMapReady=lambda: map_ready[0]),
+            "Player": SimpleNamespace(
+                IsPlayerLoaded=lambda: player_loaded[0],
+                GetAccountEmail=lambda: current_email[0],
+            ),
+            "TRADING_RECOVERY_EMAIL_PATTERN": module.TRADING_RECOVERY_EMAIL_PATTERN,
+        },
+    )
+    created_recovery_docs = []
+
+    class FakeJsonFactory:
+        def __new__(cls, name, scope="account"):
+            created_recovery_docs.append((name, scope))
+            return SimpleNamespace(name=name, scope=scope)
+
+    unresolved_doc = _mr14_isolated_function(
+        "_trading_unresolved_doc",
+        {
+            "JsonFactory": FakeJsonFactory,
+            "sha256": sha256,
+            "TRADING_RECOVERY_DOCUMENT_PREFIX": module.TRADING_RECOVERY_DOCUMENT_PREFIX,
+        },
+    )
+
+    def raise_doc():
+        raise RuntimeError("synthetic marker read failure")
+
+    class MarkerReader:
+        _trading_recovery_identity_key = recovery_identity
+        _trading_unresolved_doc = unresolved_doc
+        _trading_parse_unresolved_marker_root = parse_marker
+        _trading_inspect_unresolved_marker = inspect_marker
+        _trading_read_unresolved_marker = read_marker
+
+        def __init__(
+            self,
+            doc,
+            now_ms=123,
+            account_key="alpha@example.test",
+            protocol_account="",
+        ):
+            self.account_key = account_key
+            self.doc = doc
+            self._trading_protocol_manager = (
+                SimpleNamespace(local_account_key=protocol_account)
+                if protocol_account
+                else None
+            )
+            self._trading_now_ms = lambda: now_ms
+
+        def _trading_unresolved_doc(self):
+            if callable(self.doc):
+                return self.doc()
+            return self.doc
+
+        def _trading_unresolved_marker_failure(self, stage, reason):
+            return te.TradeUnresolvedMarker(
+                session_id="",
+                txn_id="",
+                batch_index=-1,
+                plan_digest="",
+                stage=stage,
+                reason=reason,
+                created_at_ms=self._trading_now_ms(),
+            )
+
+    normalized_reader = MarkerReader(None)
+    _expect(
+        recovery_identity(normalized_reader) == "alpha@example.test",
+        "MR-14 recovery identity must normalize the current genuine account email.",
+    )
+    normalized_reader.account_key = "ALPHA@EXAMPLE.TEST"
+    _expect(
+        recovery_identity(normalized_reader) == "alpha@example.test",
+        "MR-14 recovery identity must agree with a normalized widget identity.",
+    )
+    normalized_reader._trading_protocol_manager = SimpleNamespace(
+        local_account_key="ALPHA@example.test"
+    )
+    _expect(
+        recovery_identity(normalized_reader) == "alpha@example.test",
+        "MR-14 recovery identity must agree with a normalized protocol identity.",
+    )
+    created_recovery_docs.clear()
+    unresolved_doc(normalized_reader)
+    alpha_digest = sha256(b"alpha@example.test").hexdigest()
+    _expect(
+        created_recovery_docs
+        == [
+            (
+                f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+                "global",
+            )
+        ],
+        "MR-14 recovery storage must use the exact full-SHA256 global document name.",
+    )
+    current_email[0] = "Beta@Example.Test"
+    normalized_reader.account_key = "alpha@example.test"
+    _expect(
+        recovery_identity(normalized_reader) == "",
+        "MR-14 recovery identity must block when the current email no longer matches the widget account.",
+    )
+    current_email[0] = "alpha@example.test"
+    normalized_reader._trading_protocol_manager = SimpleNamespace(
+        local_account_key="beta@example.test"
+    )
+    _expect(
+        recovery_identity(normalized_reader) == "",
+        "MR-14 recovery identity must block when the protocol manager uses another account.",
+    )
+    normalized_reader._trading_protocol_manager = None
+    normalized_reader.account_key = "AlphaCharacter"
+    _expect(
+        recovery_identity(normalized_reader) == "",
+        "MR-14 recovery identity must never fall back to a character or slot identity.",
+    )
+    normalized_reader.account_key = "alpha@example.test"
+    for email_value, label in (
+        ("", "empty email"),
+        ("1234@Py4GW", "HWND fallback"),
+        ("not-an-email", "non-email"),
+    ):
+        current_email[0] = email_value
+        _expect(
+            recovery_identity(normalized_reader) == "",
+            f"MR-14 recovery identity must reject an {label}.",
+        )
+    current_email[0] = "alpha@example.test"
+    map_ready[0] = False
+    _expect(
+        recovery_identity(normalized_reader) == "",
+        "MR-14 recovery identity must require a ready map.",
+    )
+    map_ready[0] = True
+    player_loaded[0] = False
+    _expect(
+        recovery_identity(normalized_reader) == "",
+        "MR-14 recovery identity must require a ready player.",
+    )
+    player_loaded[0] = True
+    created_recovery_docs.clear()
+    current_email[0] = "beta@example.test"
+    normalized_reader.account_key = "beta@example.test"
+    unresolved_doc(normalized_reader)
+    beta_digest = sha256(b"beta@example.test").hexdigest()
+    _expect(
+        created_recovery_docs
+        == [
+            (
+                f"Widgets/MerchantRules/TradingRecovery/{beta_digest}.json",
+                "global",
+            )
+        ]
+        and beta_digest != alpha_digest,
+        "MR-14 recovery storage must keep separate global documents for separate accounts.",
+    )
+    current_email[0] = "  Alpha@Example.Test  "
+    normalized_reader.account_key = "alpha@example.test"
+
+    missing_account_doc_called = []
+    missing_account = read_marker(
+        MarkerReader(
+            lambda: missing_account_doc_called.append(True),
+            now_ms=122,
+            account_key="",
+        )
+    )
+    _expect(
+        missing_account is not None
+        and missing_account.stage == "read_failed"
+        and "account binding" in missing_account.reason.lower()
+        and not missing_account_doc_called,
+        "MR-14 first-use: a missing account binding must fail closed before opening marker storage.",
+    )
+    read_failure = read_marker(MarkerReader(raise_doc))
+    _expect(
+        read_failure is not None
+        and read_failure.stage == "read_failed"
+        and read_failure.created_at_ms == 123,
+        "MR-14 first-use: unresolved-marker read failures must fail closed.",
+    )
+
+    known_marker_payload = {
+        "session_id": "11112222",
+        "txn_id": "33334444",
+        "batch_index": 2,
+        "plan_digest": "d" * 64,
+        "stage": "submit_precommit",
+        "reason": "synthetic known marker",
+        "created_at_ms": 321,
+    }
+
+    class PresentUnreadableDoc:
+        name = f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json"
+
+        def is_ready(self):
+            return True
+
+        def reload(self):
+            return False
+
+        def get_json(self, *_args):
+            return known_marker_payload
+
+    failed_reload_reader = MarkerReader(PresentUnreadableDoc(), now_ms=124)
+    failed_reload = read_marker(failed_reload_reader)
+    _expect(
+        failed_reload is not None
+        and failed_reload.stage == "read_failed"
+        and "reload" in failed_reload.reason.lower()
+        and "in-memory" in failed_reload.reason.lower(),
+        "MR-14 first-use: a failed reload with nonempty cached data must remain read_failed.",
+    )
+
+    def forbidden_mutation(*_args, **_kwargs):
+        raise AssertionError("Marker reads must not mutate first-use storage.")
+
+    class FreshMissingDoc:
+        name = f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json"
+
+        def __init__(self):
+            self.reload_calls = 0
+
+        def is_ready(self):
+            return True
+
+        def reload(self):
+            self.reload_calls += 1
+            return False
+
+        def get_json(self, _path, default=None):
+            return {}
+
+        set_json = forbidden_mutation
+        save = forbidden_mutation
+        delete = forbidden_mutation
+
+    fresh_doc = FreshMissingDoc()
+    fresh_reader = MarkerReader(fresh_doc, now_ms=125)
+    fresh_doc_result, fresh_marker, fresh_state = inspect_marker(fresh_reader)
+    fresh_read_marker = read_marker(fresh_reader)
+    _expect(
+        fresh_doc_result is fresh_doc
+        and fresh_marker is None
+        and fresh_state == "uninitialized"
+        and fresh_read_marker is not None
+        and fresh_read_marker.stage == "read_failed"
+        and fresh_doc.reload_calls == 2,
+        "MR-14 first-use: a ready global recovery document with failed reload and empty cache stays uninitialized without writes.",
+    )
+
+    class CachedMarkerMissingDoc(FreshMissingDoc):
+        def get_json(self, _path, default=None):
+            return {
+                "session_id": "cached-only",
+                "txn_id": "cached-only",
+                "batch_index": 0,
+                "plan_digest": "d" * 64,
+                "stage": "submit_precommit",
+                "reason": "synthetic cached marker",
+                "created_at_ms": 1,
+            }
+
+    cached_missing = read_marker(MarkerReader(CachedMarkerMissingDoc(), now_ms=126))
+    _expect(
+        cached_missing is not None
+        and cached_missing.stage == "read_failed"
+        and "in-memory" in cached_missing.reason.lower(),
+        "MR-14 first-use: a failed reload must not discard nonempty unverified in-memory marker state.",
+    )
+
+    unbound = read_marker(
+        MarkerReader(
+            SimpleNamespace(
+                name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+                is_ready=lambda: False,
+                reload=lambda: True,
+                get_json=lambda *_args: {},
+            ),
+            now_ms=125,
+        )
+    )
+    _expect(
+        unbound is not None and unbound.stage == "read_failed",
+        "MR-14 first-use: an unbound unresolved-marker document must fail closed.",
+    )
+    malformed_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: ["malformed"],
+    )
+    malformed = read_marker(MarkerReader(malformed_doc, now_ms=126))
+    _expect(
+        malformed is not None and malformed.stage == "malformed",
+        "MR-14 first-use: malformed present marker data must fail closed.",
+    )
+    empty_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: {},
+    )
+    empty_result, empty_marker, empty_state = inspect_marker(
+        MarkerReader(empty_doc, now_ms=128)
+    )
+    _expect(
+        empty_result is empty_doc
+        and empty_marker is None
+        and empty_state == "clean",
+        "MR-14 first-use: a successful reload of empty unresolved-marker storage must remain clean.",
+    )
+    _expect(
+        read_marker(MarkerReader(empty_doc, now_ms=128)) is None,
+        "MR-14 first-use: only a successful reload of verified clean storage may return no marker.",
+    )
+    cleared_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: dict(module.TRADING_RECOVERY_CLEARED_STATE),
+    )
+    cleared_result, cleared_marker, cleared_state = inspect_marker(
+        MarkerReader(cleared_doc, now_ms=128)
+    )
+    _expect(
+        cleared_result is cleared_doc
+        and cleared_marker is None
+        and cleared_state == "clean",
+        "MR-14 first-use: the exact nonempty cleared-state object must read clean.",
+    )
+    for invalid_root, label in (
+        (None, "null root"),
+        (["malformed"], "non-object root"),
+        ({"unknown": True}, "unknown object"),
+    ):
+        invalid_doc = SimpleNamespace(
+            name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+            is_ready=lambda: True,
+            reload=lambda: True,
+            get_json=lambda *_args, value=invalid_root: deepcopy(value),
+        )
+        invalid_result = inspect_marker(MarkerReader(invalid_doc, now_ms=128))
+        _expect(
+            invalid_result[1] is not None
+            and invalid_result[1].stage == "malformed"
+            and invalid_result[2] == "malformed",
+            f"MR-14 first-use: a {label} must block instead of reading clean.",
+        )
+    known_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: dict(known_marker_payload),
+    )
+    known_doc_result, known_marker, known_state = inspect_marker(
+        MarkerReader(known_doc, now_ms=129)
+    )
+    _expect(
+        known_doc_result is known_doc
+        and known_state == "present"
+        and known_marker is not None
+        and known_marker.session_id == "11112222"
+        and known_marker.txn_id == "33334444"
+        and known_marker.batch_index == 2
+        and known_marker.stage == "submit_precommit"
+        and known_marker.created_at_ms == 321,
+        "MR-14 first-use: a successfully reloaded known unresolved marker must remain present and exact.",
+    )
+    extra_marker_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: {
+            **known_marker_payload,
+            "unexpected": "extra",
+        },
+    )
+    extra_marker = inspect_marker(
+        MarkerReader(extra_marker_doc, now_ms=129)
+    )
+    _expect(
+        extra_marker[1] is not None
+        and extra_marker[1].stage == "malformed"
+        and extra_marker[2] == "malformed",
+        "MR-14 first-use: an unresolved marker with extra fields must block.",
+    )
+    missing_field_doc = SimpleNamespace(
+        name=f"Widgets/MerchantRules/TradingRecovery/{alpha_digest}.json",
+        is_ready=lambda: True,
+        reload=lambda: True,
+        get_json=lambda *_args: {
+            key: value
+            for key, value in known_marker_payload.items()
+            if key != "reason"
+        },
+    )
+    missing_field = inspect_marker(
+        MarkerReader(missing_field_doc, now_ms=129)
+    )
+    _expect(
+        missing_field[1] is not None
+        and missing_field[1].stage == "malformed"
+        and missing_field[2] == "malformed",
+        "MR-14 first-use: an unresolved marker with missing fields must block.",
+    )
+
+    reserve_received = _mr14_isolated_function(
+        "_trading_reserve_completed_received_item_ids",
+        {},
+    )
+    lots = (
+        tp.TradeInventoryLot(
+            "inv:42",
+            42,
+            100,
+            5,
+            "inventory",
+            True,
+            "model:100:stack",
+            0,
+            0,
+        ),
+        tp.TradeInventoryLot(
+            "inv:43",
+            43,
+            100,
+            7,
+            "inventory",
+            True,
+            "model:100:stack",
+            0,
+            1,
+        ),
+        tp.TradeInventoryLot(
+            "inv:44",
+            44,
+            200,
+            7,
+            "inventory",
+            True,
+            "model:200:stack",
+            0,
+            2,
+        ),
+    )
+    reserved_item_ids: list[int] = []
+    reserve_received(
+        SimpleNamespace(
+            _trading_completed_received_items={
+                (100, "model:100:stack"): 8,
+            },
+            _trading_scan_lots=lambda *, include_storage: (list(lots), {}),
+            _reserve_execute_item_ids=lambda item_ids: reserved_item_ids.extend(
+                item_ids
+            ),
+        )
+    )
+    _expect(
+        reserved_item_ids == [42, 43],
+        "MR-14 received holdings must reserve matching model and variant item ids before ordinary actions.",
+    )
+
+    queued_calls: list[tuple[str, tuple[int, ...]]] = []
+    queued_clicks: list[str] = []
+    adapter_now = [1000]
+    trade_result = [True]
+    caption_text = ["Beta would like to trade with you."]
+    offered_text = ["Beta has yet to make an offer.\n0 items have been offered."]
+    offered_usable = [True]
+    partner_usable = [False]
+    partner_text = [""]
+    partner_inside = [False]
+    partner_id = [0]
+    runtime = te.TradeLiveActionRuntime(
+        enqueue_game_thread=lambda callback: callback(),
+        observe_request=lambda: te.TradeRequestObservation(
+            trade_window_usable=True,
+            view_button_usable=True,
+            caption_usable=True,
+            caption_text=caption_text[0],
+            related_valid=True,
+            view_frame_id=10,
+            caption_frame_id=11,
+            root_frame_id=88,
+            decline_button_usable=True,
+            decline_frame_id=12,
+            observation_available=True,
+            trade_partner_usable=False,
+        ),
+        observe_trade_window=lambda: te.TradeWindowObservation(
+            root_usable=True,
+            root_frame_id=99,
+            offered_items_usable=offered_usable[0],
+            offered_items_text=offered_text[0],
+            offered_items_usable_inside_root=True,
+            your_offer_label_usable=True,
+            your_offer_label_usable_inside_root=True,
+            observation_available=True,
+            trade_partner_usable=partner_usable[0],
+            trade_partner_text=partner_text[0],
+            trade_partner_usable_inside_root=partner_inside[0],
+            trade_partner_frame_id=partner_id[0],
+        ),
+        click_frame=lambda key: bool(queued_clicks.append(key) or True),
+        click_verified_cancel=lambda root_id: bool(root_id == 99 and (queued_clicks.append("CancelButton") or True)),
+        click_verified_accept=lambda root_id: bool(root_id == 99 and (queued_clicks.append("AcceptButton") or True)),
+        py_trade_call=lambda name, args: bool(
+            queued_calls.append((name, args)) or trade_result[0]
+        ),
+        is_item_eligible=lambda _item_id: True,
+        is_item_offered=lambda _item_id: True,
+        is_item_offered_in_trade=lambda _item_id: True,
+        now_ms=lambda: adapter_now[0],
+    )
+    adapter = te.LiveTradeActionAdapter(runtime)
+    live_gate = lambda: (True, "")
+    _expect(
+        not adapter.queue_view_request("Other", live_gate).success
+        and not queued_clicks,
+        "MR-14 queued View must reject a Caption that does not exactly name the requester.",
+    )
+    _expect(
+        adapter.queue_view_request("Beta", live_gate).success
+        and queued_clicks == ["ViewButton"],
+        "MR-14 queued View must click only after the exact requester Caption is observed.",
+    )
+    offered_text[0] = "Other has yet to make an offer.\n0 items have been offered."
+    _expect(
+        not adapter.queue_offer_item(11, 3, "Beta", 99, live_gate).success
+        and not queued_calls,
+        "MR-14 queued offers must reject OfferedItems2 for the wrong partner.",
+    )
+    offered_text[0] = "Beta has yet to make an offer.\n0 items have been offered."
+    _expect(
+        adapter.queue_offer_item(11, 3, "Beta", 99, live_gate).success
+        and queued_calls == [("offer_item", (11, 3))],
+        "MR-14 queued offer must revalidate the exact partner and root immediately before the action.",
+    )
+    queued_calls.clear()
+    queued_clicks.clear()
+    _expect(
+        not adapter.queue_submit_offer(57, "Beta", 100, (11,), live_gate).success
+        and not queued_calls
+        and not queued_clicks,
+        "MR-14 queued submit must reject a changed trade-window root.",
+    )
+    staged_submit = adapter.queue_submit_offer(57, "Beta", 99, (11,), live_gate)
+    _expect(
+        staged_submit.gold_setter_succeeded
+        and not staged_submit.completed
+        and queued_calls == [("submit_offer", (57,))]
+        and not queued_clicks,
+        "MR-14 re-review: queued submit must set gold first without clicking Submit Offer.",
+    )
+    adapter.advance_submit_offer(staged_submit, adapter_now[0] + 799)
+    _expect(
+        not queued_clicks and not staged_submit.completed,
+        "MR-14 re-review: Submit Offer must not click before the full delay after setter success.",
+    )
+    adapter.advance_submit_offer(staged_submit, adapter_now[0] + 800)
+    _expect(
+        queued_calls == [("submit_offer", (57,))]
+        and queued_clicks == ["SubmitOfferButton"]
+        and staged_submit.completed
+        and staged_submit.success
+        and staged_submit.submit_click_requested,
+        "MR-14 re-review: delayed Submit Offer click must run once after a successful gold setter receipt.",
+    )
+    adapter.advance_submit_offer(staged_submit, adapter_now[0] + 1600)
+    _expect(
+        queued_clicks == ["SubmitOfferButton"],
+        "MR-14 re-review: staged submit must never duplicate the Submit Offer click.",
+    )
+    queued_calls.clear()
+    queued_clicks.clear()
+    trade_result[0] = False
+    rejected_setter = adapter.queue_submit_offer(57, "Beta", 99, (11,), live_gate)
+    adapter.advance_submit_offer(rejected_setter, adapter_now[0] + 800)
+    _expect(
+        rejected_setter.completed
+        and rejected_setter.invoked
+        and not rejected_setter.success
+        and not rejected_setter.gold_setter_succeeded
+        and queued_calls == [("submit_offer", (57,))]
+        and not queued_clicks,
+        "MR-14 re-review: a rejected gold setter receipt must prevent the Submit Offer click.",
+    )
+    queued_calls.clear()
+    queued_clicks.clear()
+    trade_result[0] = True
+    changed_peer_submit = adapter.queue_submit_offer(57, "Beta", 99, (11,), live_gate)
+    offered_text[0] = "Other has yet to make an offer.\n0 items have been offered."
+    adapter.advance_submit_offer(changed_peer_submit, adapter_now[0] + 800)
+    _expect(
+        changed_peer_submit.completed
+        and changed_peer_submit.invoked
+        and not changed_peer_submit.success
+        and queued_calls == [("submit_offer", (57,))]
+        and not queued_clicks,
+        "MR-14 re-review: changed peer or window before the delayed click must prevent submission.",
+    )
+    offered_text[0] = "Beta has yet to make an offer.\n0 items have been offered."
+    queued_calls.clear()
+    queued_clicks.clear()
+    _expect(
+        not adapter.queue_accept_trade("Beta", 99, live_gate).success
+        and not queued_clicks,
+        "MR-14 queued accept must reject an unsubmitted peer-offer status field.",
+    )
+    offered_usable[0] = False
+    offered_text[0] = ""
+    partner_usable[0] = True
+    partner_text[0] = "Beta's Offer:"
+    partner_inside[0] = True
+    partner_id[0] = 77
+    zero_gold_submit = adapter.queue_submit_offer(0, "Beta", 99, (11,), live_gate)
+    _expect(
+        zero_gold_submit.completed
+        and zero_gold_submit.success
+        and queued_calls == []
+        and queued_clicks == ["SubmitOfferButton"],
+        "MR-14 re-review: zero-gold flow must still submit in one click without a gold setter.",
+    )
+    queued_clicks.clear()
+    _expect(
+        not adapter.queue_accept_trade("Beta", 100, live_gate).success
+        and not queued_clicks,
+        "MR-14 queued accept must reject a changed trade-window root.",
+    )
+    _expect(
+        adapter.queue_accept_trade("Beta", 99, live_gate).success
+        and queued_clicks == ["AcceptButton"],
+        "MR-14 queued accept must revalidate the exact partner and root immediately before accept.",
+    )
+
+    run_trading_now = _mr14_isolated_function(
+        "run_trading_now_from_ui",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_protocol": module._trading_protocol,
+        },
+    )
+
+    class FakeRunTradingWidget:
+        _trading_manual_hold_block_reason = module.MerchantRulesWidget._trading_manual_hold_block_reason
+        _trading_controller_is_central_hold = module.MerchantRulesWidget._trading_controller_is_central_hold
+        _trading_controller_is_central_active_cleanup = module.MerchantRulesWidget._trading_controller_is_central_active_cleanup
+        _trading_central_endpoint_is_held = module.MerchantRulesWidget._trading_central_endpoint_is_held
+        _trading_clear_completed_received_items = module.MerchantRulesWidget._trading_clear_completed_received_items
+
+        def __init__(
+            self,
+            *,
+            busy,
+            marker_block="",
+            conflicting_work=False,
+        ):
+            self._busy = busy
+            self._marker_block = marker_block
+            self._conflicting_work = conflicting_work
+            self.started = 0
+            self.queued = None
+            self.trading_status_message = ""
+            self.trading_running = False
+            self._trading_run_id = ""
+            self._trading_paid_gold_rules = set()
+            self._trading_paid_gold_run_rules = set()
+            self._trading_skipped_pairs = set()
+            self._trading_replan_counts = {}
+            self._trading_run_active = False
+            self._trading_run_completed_any = False
+            self._trading_completed_run_rule_items = {}
+            self._trading_completed_received_items = {}
+            self._trading_recorded_outcome_keys = set()
+            self._trading_execution_controller = types.SimpleNamespace(terminal=True)
+            self._trading_next_batch_at_ms = 100
+            self._trading_cancel_requested = False
+            self.marker_allow_initialize_calls = []
+
+        def is_trading_ui_busy(self):
+            return self._busy
+
+        def _merchant_rules_has_pending_or_active_work(self):
+            return self._conflicting_work
+
+        def _trading_unresolved_marker_admission_block(
+            self,
+            *,
+            allow_initialize=False,
+        ):
+            self.marker_allow_initialize_calls.append(allow_initialize)
+            return self._marker_block
+
+        def _queue_merchant_rules_owned_work(self, generator):
+            self.queued = generator
+            return generator
+
+        def _run_trading_now_generator(self):
+            yield None
+
+        def _trading_start_next_coordinator_batch(self):
+            self.started += 1
+            self.trading_running = True
+            return True
+
+    busy_widget = FakeRunTradingWidget(busy=True)
+    run_trading_now(busy_widget)
+    _expect(
+        busy_widget.started == 0
+        and not busy_widget._trading_run_active
+        and busy_widget.marker_allow_initialize_calls == [],
+        "MR-14 Run Trading Now must not start while other trading work owns the session.",
+    )
+    working_widget = FakeRunTradingWidget(
+        busy=False,
+        conflicting_work=True,
+    )
+    run_trading_now(working_widget)
+    _expect(
+        working_widget.started == 0
+        and working_widget.queued is None
+        and working_widget.marker_allow_initialize_calls == [False]
+        and "cleanup" in working_widget.trading_status_message.lower(),
+        "MR-14 Run Trading Now must wait for pending or active Merchant Rules work and lifecycle cleanup.",
+    )
+    quarantined_widget = FakeRunTradingWidget(
+        busy=False,
+        marker_block="reconciliation_required",
+    )
+    run_trading_now(quarantined_widget)
+    _expect(
+        quarantined_widget.started == 0
+        and quarantined_widget.marker_allow_initialize_calls == [True]
+        and "Reconcile" in quarantined_widget.trading_status_message,
+        "MR-14 Run Trading Now must not start while an unresolved trade marker is present.",
+    )
+    unverified_widget = FakeRunTradingWidget(
+        busy=False,
+        marker_block="marker_unverified",
+    )
+    run_trading_now(unverified_widget)
+    _expect(
+        unverified_widget.started == 0
+        and unverified_widget.queued is None
+        and unverified_widget.marker_allow_initialize_calls == [True]
+        and "could not be verified" in unverified_widget.trading_status_message.lower()
+        and "cleared or overwritten"
+        in unverified_widget.trading_status_message.lower(),
+        "MR-14 first-use: Run Trading Now must block a read-failed/malformed marker as unverified, not ask for reconciliation.",
+    )
+    runnable_widget = FakeRunTradingWidget(busy=False)
+    run_trading_now(runnable_widget)
+    _expect(
+        runnable_widget.started == 0
+        and runnable_widget.queued is not None
+        and runnable_widget.trading_running
+        and runnable_widget.marker_allow_initialize_calls == [True]
+        and len(runnable_widget._trading_run_id) == 16
+        and not runnable_widget._trading_run_active,
+        "MR-14 Run Trading Now must create one run and queue its lifecycle-owned trading generator.",
+    )
+    if runnable_widget.queued is not None:
+        runnable_widget.queued.close()
+
+    class FakeExecutionConstants:
+        TRADE_EXECUTION_QUARANTINED = te.TRADE_EXECUTION_QUARANTINED
+        TRADE_EXECUTION_COMPLETE = te.TRADE_EXECUTION_COMPLETE
+
+    class FakeTradingRules:
+        @staticmethod
+        def normalize_trade_rules(rules):
+            return list(rules)
+
+        @staticmethod
+        def has_enabled_trade_rules(_rules):
+            return True
+
+    execute_phase = _mr14_isolated_function(
+        "_execute_trading_phase",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": FakeExecutionConstants,
+            "_trading_rules": FakeTradingRules,
+        },
+    )
+    controller = SimpleNamespace(
+        terminal=False,
+        state="idle",
+        reason="",
+    )
+
+    class FakeWidget:
+        _trading_clear_completed_received_items = module.MerchantRulesWidget._trading_clear_completed_received_items
+
+        def __init__(self):
+            self.trade_rules = [object()]
+            self.trading_running = False
+            self._trading_execution_controller = None
+            self._marker_block = ""
+            self._trading_paid_gold_rules = set()
+            self._trading_paid_gold_run_rules = set()
+            self._trading_skipped_pairs = set()
+            self._trading_replan_counts = {}
+            self._trading_run_active = False
+            self._trading_run_completed_any = False
+            self._trading_completed_run_rule_items = {}
+            self._trading_completed_received_items = {}
+            self._trading_recorded_outcome_keys = set()
+            self._trading_execution_phase_active = False
+            self._trading_storage_generator = None
+            self._merchant_rules_pending = False
+            self.marker_allow_initialize_calls = []
+
+        def _merchant_rules_has_pending_or_active_work(self, **_kwargs):
+            return self._merchant_rules_pending
+
+        def _trading_unresolved_marker_admission_block(
+            self,
+            *,
+            allow_initialize=False,
+        ):
+            self.marker_allow_initialize_calls.append(allow_initialize)
+            return self._marker_block
+
+        def _trading_start_next_coordinator_batch(self):
+            self._trading_execution_controller = controller
+            self.trading_running = True
+            return True
+
+    fake_widget = FakeWidget()
+    generator = execute_phase(fake_widget)
+    next(generator)
+    _expect(
+        fake_widget._trading_run_active is True
+        and fake_widget.marker_allow_initialize_calls == [True],
+        "MR-14 normal and farm execution must mark the trading run active.",
+    )
+    controller.terminal = True
+    controller.state = FakeExecutionConstants.TRADE_EXECUTION_COMPLETE
+    _expect(
+        next(generator) is None and generator.gi_frame is not None,
+        "MR-14 normal and farm execution must remain in the trading phase while coordinator batches can continue.",
+    )
+    fake_widget._trading_execution_controller = None
+    fake_widget._trading_run_active = False
+    fake_widget._trading_run_completed_any = True
+    try:
+        next(generator)
+    except StopIteration as completed:
+        _expect(
+            completed.value == "completed",
+            "MR-14 normal and farm execution must report completed after successful batches.",
+        )
+    else:
+        raise AssertionError(
+            "MR-14 normal and farm execution did not finish after the run ended."
+        )
+    unverified_phase_widget = FakeWidget()
+    unverified_phase_widget._marker_block = "marker_unverified"
+    unverified_phase = execute_phase(unverified_phase_widget)
+    try:
+        next(unverified_phase)
+    except StopIteration as completed:
+        _expect(
+            completed.value == "marker_unverified"
+            and "could not be verified"
+            in unverified_phase_widget.trading_status_message.lower()
+            and unverified_phase_widget.marker_allow_initialize_calls == [True]
+            and not unverified_phase_widget._trading_run_active,
+            "MR-14 first-use: an unverified marker must stop the trading phase without treating it as an unresolved transaction or starting a run.",
+        )
+    else:
+        raise AssertionError(
+            "MR-14 unverified marker did not stop the trading phase."
+        )
+    busy_phase_widget = FakeWidget()
+    busy_phase_widget._merchant_rules_pending = True
+    busy_phase_widget._marker_block = "reconciliation_required"
+    busy_phase = execute_phase(busy_phase_widget)
+    try:
+        next(busy_phase)
+    except StopIteration as completed:
+        _expect(
+            completed.value == "quarantined",
+            "MR-14 normal and farm execution must stop on the marker block.",
+        )
+    else:
+        raise AssertionError("MR-14 busy phase unexpectedly continued.")
+    _expect(
+        busy_phase_widget.marker_allow_initialize_calls == [False],
+        "MR-14 normal and farm execution must not initialize recovery storage while competing work is active.",
+    )
+
+
+def _test_merchant_rules_mr14_review_protocol_controller(module) -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    tr = module._trading_rules
+    tp = module._trading_planning
+    tpro = module._trading_protocol
+    te = module._trading_execution
+
+    direct_sender = tpro.TradeProtocolChannel(
+        session_id="11112222",
+        txn_id="33334444",
+        local_account_key="acct-a",
+        peer_account_key="acct-b",
+        local_slot="A",
+        peer_slot="B",
+        created_at_ms=1000,
+        expires_at_ms=5000,
+        nonce_factory=lambda counter: f"{counter:08x}",
+    )
+    direct_receiver = tpro.TradeProtocolChannel(
+        session_id="11112222",
+        txn_id="33334444",
+        local_account_key="acct-b",
+        peer_account_key="acct-a",
+        local_slot="B",
+        peer_slot="A",
+        created_at_ms=1000,
+        expires_at_ms=5000,
+        nonce_factory=lambda counter: f"{counter + 100:08x}",
+    )
+    direct_sender.start_message("R", {"type": "receipt", "value": "bounded"}, 1000)
+    first_envelope = direct_sender.poll_outgoing(1000)
+    _expect(first_envelope is not None, "MR-14 protocol review: first fragment was not produced.")
+    if first_envelope is not None:
+        first_result = direct_receiver.receive_envelope(first_envelope, 1010)
+        _expect(
+            first_result.accepted
+            and first_result.duplicate is False
+            and first_result.ack_envelope is not None,
+            "MR-14 protocol review: first real fragment was not accepted or acknowledged.",
+        )
+        duplicate_result = direct_receiver.receive_envelope(first_envelope, 1020)
+        _expect(
+            duplicate_result.accepted
+            and duplicate_result.duplicate
+            and duplicate_result.completed_message is None,
+            "MR-14 protocol review: exact replay must be acknowledged as a duplicate without a second event.",
+        )
+        conflicting = tpro.TradeProtocolEnvelope(
+            session_id=first_envelope.session_id,
+            txn_id=first_envelope.txn_id,
+            nonce=first_envelope.nonce,
+            kind=first_envelope.kind,
+            seq=first_envelope.seq,
+            fragment_index=first_envelope.fragment_index,
+            fragment_count=first_envelope.fragment_count,
+            total_bytes=first_envelope.total_bytes,
+            digest=first_envelope.digest,
+            chunk=first_envelope.chunk[:-1] + ("A" if first_envelope.chunk[-1] != "A" else "B"),
+        )
+        conflict_result = direct_receiver.receive_envelope(conflicting, 1030)
+        _expect(
+            not conflict_result.accepted and not conflict_result.duplicate,
+            "MR-14 protocol review: a conflicting replay of the same sequence must be rejected.",
+        )
+        out_of_order = tpro.TradeProtocolEnvelope(
+            session_id=first_envelope.session_id,
+            txn_id=first_envelope.txn_id,
+            nonce="00000099",
+            kind="R",
+            seq=first_envelope.seq + 1,
+            fragment_index=first_envelope.fragment_index + 1,
+            fragment_count=first_envelope.fragment_count,
+            total_bytes=first_envelope.total_bytes,
+            digest=first_envelope.digest,
+            chunk=first_envelope.chunk,
+        )
+        _expect(
+            not direct_receiver.receive_envelope(out_of_order, 1040).accepted,
+            "MR-14 protocol review: out-of-order fragments must be rejected.",
+        )
+        _expect(
+            not direct_receiver.receive_envelope(first_envelope, 5000).accepted,
+            "MR-14 protocol review: an expired channel must fail closed.",
+        )
+
+    claim_manager = tpro.TradeProtocolManager("acct-a", "owner-one")
+    first_channel = claim_manager.open_channel(
+        session_id="aaaabbbb",
+        txn_id="ccccdddd",
+        peer_account_key="acct-b",
+        local_slot="A",
+        peer_slot="B",
+        now_ms=1000,
+        expires_at_ms=2000,
+        claim_local=True,
+    )
+    competing_claim = claim_manager.claims.claim(
+        "acct-a",
+        "owner-two",
+        "eeeeffff",
+        1010,
+        500,
+    )
+    _expect(
+        not competing_claim[0]
+        and claim_manager.claims.is_claimed("acct-a", 1010)
+        and first_channel.closed_reason == "",
+        "MR-14 protocol review: a competing local owner must be rejected while the exact claim is active.",
+    )
+    _expect(
+        not claim_manager.release_local_claim("eeeeffff")
+        and claim_manager.release_local_claim("aaaabbbb")
+        and not claim_manager.claims.is_claimed("acct-a", 1020),
+        "MR-14 protocol review: only the owning session may release its exact local claim.",
+    )
+
+    now = [100000]
+    manager_a = tpro.TradeProtocolManager("acct-a", "widget-a")
+    manager_b = tpro.TradeProtocolManager("acct-b", "widget-b")
+    local_a = te.TradeLocalSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        1000,
+        20,
+        False,
+        False,
+    )
+    local_b = te.TradeLocalSnapshot(
+        "acct-b",
+        "Beta",
+        202,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        500,
+        20,
+        False,
+        False,
+    )
+
+    def remote_snapshot(account_key: str):
+        if account_key == "acct-b":
+            return te.TradeRemoteSnapshot(
+                "acct-b",
+                "Beta",
+                202,
+                7,
+                1,
+                2,
+                0,
+                3,
+                0,
+                False,
+                True,
+                True,
+                True,
+                True,
+                False,
+                False,
+                False,
+                now[0] - 10,
+                now[0],
+            )
+        return te.TradeRemoteSnapshot(
+            "acct-a",
+            "Alpha",
+            101,
+            7,
+            1,
+            2,
+            0,
+            3,
+            0,
+            False,
+            True,
+            True,
+            True,
+            True,
+            False,
+            False,
+            False,
+            now[0] - 10,
+            now[0],
+        )
+
+    marker_box: dict[str, object] = {}
+    offer_stack = tp.TradeOfferStack(
+        "inv:1",
+        11,
+        100,
+        "model:100:stack",
+        3,
+        "inventory",
+    )
+    prepared_batch = tp.TradePlannedBatch(
+        0,
+        "rule-prepare",
+        "A",
+        "B",
+        (offer_stack,),
+        25,
+        (),
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    prepared_request = te.TradeBatchRequest(
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=False,
+        local_slot="A",
+        peer_slot="B",
+        local_account_key="acct-a",
+        local_character_name="Alpha",
+        peer_account_key="acct-b",
+        peer_character_name="Beta",
+        batch=prepared_batch,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=25,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+
+    def make_bindings(
+        local,
+        manager,
+        prepare_callback,
+        *,
+        live_ok=True,
+        incoming_lifecycle=lambda: "",
+    ):
+        return te.TradeExecutionBindings(
+            now_ms=lambda: now[0],
+            get_local_snapshot=lambda: local,
+            get_remote_snapshot=remote_snapshot,
+            get_offer_candidates=lambda: (),
+            capture_inventory_state=lambda: None,
+            action_adapter=None,
+            protocol_manager=manager,
+            authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+            prepare_remote_plan=prepare_callback,
+            verify_live_peer=lambda *_args: (live_ok, "" if live_ok else "synthetic stale peer"),
+            incoming_lifecycle_block_reason=incoming_lifecycle,
+            read_unresolved_marker=lambda: marker_box.get("marker"),
+            write_unresolved_marker=lambda marker: (
+                marker_box.__setitem__("marker", marker) is None
+            ),
+            clear_unresolved_marker=lambda *_args: (
+                marker_box.pop("marker", None) is not None
+            ),
+        )
+
+    placeholder = tp.TradePlannedBatch(
+        0,
+        "rule-prepare",
+        "A",
+        "B",
+        (),
+        0,
+        (),
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    receiver_prepare_request = te.TradeBatchRequest(
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=placeholder,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=25,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+        prepare_remote_sender=True,
+    )
+    sender_placeholder_request = te.TradeBatchRequest(
+        session_id="a1b2c3d4",
+        txn_id="e5f6a7b8",
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=False,
+        local_slot="A",
+        peer_slot="B",
+        local_account_key="acct-a",
+        local_character_name="Alpha",
+        peer_account_key="acct-b",
+        peer_character_name="Beta",
+        batch=placeholder,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=25,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+        prepare_remote_sender=True,
+    )
+    prepare_calls: list[str] = []
+
+    def prepare_callback(payload, role, local_slot, peer_slot, session_id, txn_id):
+        prepare_calls.append(f"{role}:{local_slot}:{peer_slot}:{session_id}:{txn_id}")
+        return te.TradePrepareResult(True, "", prepared_request)
+
+    stale_controller = te.TradeExecutionController(
+        sender_placeholder_request,
+        make_bindings(local_a, manager_a, prepare_callback, live_ok=False),
+    )
+    _expect(
+        not stale_controller.start()
+        and stale_controller.state == te.TRADE_EXECUTION_BLOCKED,
+        "MR-14 review: controller start must fail closed when fresh live peer verification fails.",
+    )
+    sender_controller = te.TradeExecutionController(
+        sender_placeholder_request,
+        make_bindings(local_a, manager_a, prepare_callback),
+    )
+    receiver_controller = te.TradeExecutionController(
+        receiver_prepare_request,
+        make_bindings(local_b, manager_b, prepare_callback),
+    )
+    _expect(
+        sender_controller.start()
+        and receiver_controller.start()
+        and receiver_controller.state == te.TRADE_EXECUTION_PREPARE_REQUEST_SENDING
+        and sender_controller.state == te.TRADE_EXECUTION_RESPONDER_WAITING_PLAN,
+        "MR-14 review: prepare coordinator and sender responder must start on real claims and channels.",
+    )
+    played_fragments = 0
+    replayed_fragment = None
+
+    def pump(source, target, source_controller, target_controller):
+        nonlocal played_fragments, replayed_fragment
+        for _peer, envelope in source.poll_outgoing(now[0]):
+            played_fragments += 1
+            replayed_fragment = envelope
+            result = target.route_envelope(
+                sender_account_key=source.local_account_key,
+                receiver_account_key=target.local_account_key,
+                envelope=envelope,
+                now_ms=now[0],
+            )
+            _expect(result.accepted, f"MR-14 review: real fragment route failed: {result.reason}")
+            if result.ack_envelope is not None:
+                ack_result = source.route_envelope(
+                    sender_account_key=target.local_account_key,
+                    receiver_account_key=source.local_account_key,
+                    envelope=result.ack_envelope,
+                    now_ms=now[0],
+                )
+                _expect(ack_result.accepted, f"MR-14 review: real fragment ACK failed: {ack_result.reason}")
+        for event in target.pop_events():
+            target_controller.handle_protocol_event(event)
+
+    for _ in range(120):
+        pump(manager_b, manager_a, receiver_controller, sender_controller)
+        pump(manager_a, manager_b, sender_controller, receiver_controller)
+        if (
+            sender_controller.state == te.TRADE_EXECUTION_AGREED_START_ACTIONS
+            and receiver_controller.state == te.TRADE_EXECUTION_AGREED_START_ACTIONS
+        ):
+            break
+        if sender_controller.state != te.TRADE_EXECUTION_AGREED_START_ACTIONS:
+            sender_controller.update()
+        if receiver_controller.state != te.TRADE_EXECUTION_AGREED_START_ACTIONS:
+            receiver_controller.update()
+        now[0] += 10
+    _expect(
+        sender_controller.state == te.TRADE_EXECUTION_AGREED_START_ACTIONS
+        and receiver_controller.state == te.TRADE_EXECUTION_AGREED_START_ACTIONS
+        and prepare_calls == ["sender:A:B:a1b2c3d4:e5f6a7b8"]
+        and sender_controller.plan_digest == receiver_controller.plan_digest
+        and receiver_controller.request.batch.items[0].quantity == 3
+        and receiver_controller.request.coordinator
+        and not sender_controller.request.coordinator
+        and played_fragments > 10,
+        "MR-14 review: real prepare request, owner plan digest, role-bound identities, and two-way consent must complete.",
+    )
+    if replayed_fragment is not None:
+        replay_route = manager_a.route_envelope(
+            sender_account_key="acct-b",
+            receiver_account_key="acct-a",
+            envelope=replayed_fragment,
+            now_ms=now[0],
+        )
+        _expect(
+            replay_route.accepted
+            and replay_route.duplicate
+            and replay_route.event is None,
+            "MR-14 review: replaying a completed real transport fragment must not emit a second protocol event.",
+        )
+
+    lifecycle_requester_manager = tpro.TradeProtocolManager("acct-b", "lifecycle-requester")
+    lifecycle_sender_manager = tpro.TradeProtocolManager("acct-a", "lifecycle-sender")
+    lifecycle_request = replace(
+        sender_placeholder_request,
+        session_id="abcdabcd",
+        txn_id="efefefef",
+    )
+    lifecycle_receiver_request = replace(
+        receiver_prepare_request,
+        session_id="abcdabcd",
+        txn_id="efefefef",
+    )
+    prepare_calls_before_lifecycle = len(prepare_calls)
+    lifecycle_sender = te.TradeExecutionController(
+        lifecycle_request,
+        make_bindings(
+            local_a,
+            lifecycle_sender_manager,
+            prepare_callback,
+            incoming_lifecycle=lambda: "Wait for the player to finish loading.",
+        ),
+    )
+    lifecycle_receiver = te.TradeExecutionController(
+        lifecycle_receiver_request,
+        make_bindings(local_b, lifecycle_requester_manager, prepare_callback),
+    )
+    _expect(
+        lifecycle_sender.start() and lifecycle_receiver.start(),
+        "MR-14 re-review: lifecycle prepare controllers did not start.",
+    )
+    lifecycle_now = now[0]
+    for _ in range(40):
+        for _peer, envelope in lifecycle_requester_manager.poll_outgoing(lifecycle_now):
+            route = lifecycle_sender_manager.route_envelope(
+                sender_account_key="acct-b",
+                receiver_account_key="acct-a",
+                envelope=envelope,
+                now_ms=lifecycle_now,
+            )
+            if route.ack_envelope is not None:
+                lifecycle_requester_manager.route_envelope(
+                    sender_account_key="acct-a",
+                    receiver_account_key="acct-b",
+                    envelope=route.ack_envelope,
+                    now_ms=lifecycle_now,
+                )
+        for event in lifecycle_sender_manager.pop_events():
+            lifecycle_sender.handle_protocol_event(event)
+        if lifecycle_sender.state != te.TRADE_EXECUTION_RESPONDER_WAITING_PLAN:
+            break
+        lifecycle_now += 10
+    _expect(
+        lifecycle_sender.state == te.TRADE_EXECUTION_RESPONDER_REJECTION_SENDING
+        and lifecycle_sender_manager.claims.get_claim("acct-a", lifecycle_now) is None
+        and len(prepare_calls) == prepare_calls_before_lifecycle,
+        "MR-14 re-review: lifecycle rejection must happen before local claim activation or owner-side planning.",
+    )
+
+    timeout_manager = tpro.TradeProtocolManager("acct-b", "timeout-widget")
+    timeout_request = te.TradeBatchRequest(
+        session_id="1234abcd",
+        txn_id="5678efab",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=placeholder,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=25,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+        prepare_remote_sender=True,
+    )
+    timeout_controller = te.TradeExecutionController(
+        timeout_request,
+        make_bindings(local_b, timeout_manager, prepare_callback),
+    )
+    _expect(timeout_controller.start(), "MR-14 review: timeout controller did not start.")
+    timeout_controller.state = te.TRADE_EXECUTION_WAITING_PREPARED_PLAN
+    timeout_controller.response_deadline_ms = now[0] + 1
+    now[0] += 2
+    timeout_controller.update()
+    _expect(
+        timeout_controller.terminal
+        and timeout_controller.state == te.TRADE_EXECUTION_SKIPPED
+        and "did not return" in timeout_controller.reason,
+        "MR-14 review: a sender prepare timeout must skip without any game action.",
+    )
+
+    competing_manager = tpro.TradeProtocolManager("acct-b", "competing-widget")
+    competing_manager.claims.claim("acct-b", "other-owner", "deadbeef", now[0], 30000)
+    blocked_request = te.TradeBatchRequest(
+        session_id="abcdef12",
+        txn_id="3456789a",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=placeholder,
+        expires_in_ms=30000,
+        prepare_remote_sender=True,
+        run_id="0123456789abcdef",
+    )
+    blocked_controller = te.TradeExecutionController(
+        blocked_request,
+        make_bindings(local_b, competing_manager, prepare_callback),
+    )
+    _expect(
+        not blocked_controller.start()
+        and "claimed" in blocked_controller.reason,
+        "MR-14 review: a competing local claim must reject coordinator start before transport.",
+    )
+
+    cancel_now = [100000]
+    cancel_manager = tpro.TradeProtocolManager("acct-a", "cancel-widget")
+    window_open = [True]
+    queued_cancel_callbacks: list[object] = []
+    cancel_calls: list[tuple[str, tuple[int, ...]]] = []
+    cancel_clicks: list[str] = []
+
+    def observe_cancel_window():
+        return te.TradeWindowObservation(
+            root_usable=window_open[0],
+            root_frame_id=99 if window_open[0] else 0,
+            offered_items_usable=window_open[0],
+            offered_items_text=(
+                "Beta has yet to make an offer.\n0 items have been offered."
+                if window_open[0]
+                else ""
+            ),
+            offered_items_usable_inside_root=window_open[0],
+            your_offer_label_usable=window_open[0],
+            your_offer_label_usable_inside_root=window_open[0],
+            observation_available=True,
+            trade_partner_usable=False,
+            trade_partner_text="",
+            trade_partner_usable_inside_root=False,
+            trade_partner_frame_id=0,
+        )
+
+    cancel_runtime = te.TradeLiveActionRuntime(
+        enqueue_game_thread=lambda callback: queued_cancel_callbacks.append(callback),
+        observe_request=lambda: te.TradeRequestObservation(
+            False,
+            False,
+            False,
+            "",
+            False,
+            0,
+            0,
+            observation_available=True,
+            trade_partner_usable=False,
+        ),
+        observe_trade_window=observe_cancel_window,
+        click_frame=lambda key: bool(cancel_clicks.append(key) or True),
+        click_verified_cancel=lambda _root_id: bool(cancel_clicks.append("CancelButton") or True),
+        py_trade_call=lambda name, args: bool(cancel_calls.append((name, args)) or True),
+        is_item_eligible=lambda _item_id: True,
+        is_item_offered=lambda _item_id: True,
+        is_item_offered_in_trade=lambda _item_id: True,
+        verify_open_peer=lambda *_args: (True, ""),
+    )
+    cancel_adapter = te.LiveTradeActionAdapter(cancel_runtime)
+    cancel_batch = tp.TradePlannedBatch(
+        0,
+        "cancel-rule",
+        "A",
+        "B",
+        (),
+        10,
+        (),
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    cancel_request = te.TradeBatchRequest(
+        session_id="c1c2c3c4",
+        txn_id="d1d2d3d4",
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=False,
+        local_slot="A",
+        peer_slot="B",
+        local_account_key="acct-a",
+        local_character_name="Alpha",
+        peer_account_key="acct-b",
+        peer_character_name="Beta",
+        batch=cancel_batch,
+        expires_in_ms=30000,
+        rule_item_totals={},
+        rule_gold_total=10,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    cancel_bindings = te.TradeExecutionBindings(
+        now_ms=lambda: cancel_now[0],
+        get_local_snapshot=lambda: local_a,
+        get_remote_snapshot=remote_snapshot,
+        get_offer_candidates=lambda: (),
+        capture_inventory_state=lambda: None,
+        action_adapter=cancel_adapter,
+        protocol_manager=cancel_manager,
+        authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+        prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+        verify_live_peer=lambda *_args: (True, ""),
+        incoming_lifecycle_block_reason=lambda: "",
+        read_unresolved_marker=lambda: marker_box.get("marker"),
+        write_unresolved_marker=lambda marker: marker_box.__setitem__("marker", marker) is None,
+        clear_unresolved_marker=lambda *_args: marker_box.pop("marker", None) is not None,
+    )
+    cancel_controller = te.TradeExecutionController(cancel_request, cancel_bindings)
+    cancel_controller._initialized = True
+    cancel_controller.plan_digest = "e" * 64
+    cancel_controller.channel = cancel_manager.open_channel(
+        session_id=cancel_request.session_id,
+        txn_id=cancel_request.txn_id,
+        peer_account_key=cancel_request.peer_account_key,
+        local_slot="A",
+        peer_slot="B",
+        now_ms=cancel_now[0],
+        expires_at_ms=cancel_now[0] + 30000,
+        claim_local=True,
+    )
+    cancel_peer_manager = tpro.TradeProtocolManager("acct-b", "cancel-peer")
+    cancel_peer_manager.open_channel(
+        session_id=cancel_request.session_id,
+        txn_id=cancel_request.txn_id,
+        peer_account_key="acct-a",
+        local_slot="B",
+        peer_slot="A",
+        now_ms=cancel_now[0],
+        expires_at_ms=cancel_now[0] + 30000,
+        claim_local=False,
+    )
+    cancel_controller.state = te.TRADE_EXECUTION_WINDOW_READY
+    cancel_controller.window_root_id = 99
+    cancel_controller.next_action_at_ms = cancel_now[0] + 500
+    cancel_controller.cancel("synthetic deferred cancel")
+    _expect(
+        cancel_controller.state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and not cancel_controller.terminal
+        and len(queued_cancel_callbacks) == 1
+        and cancel_manager.claims.is_claimed("acct-a", cancel_now[0]),
+        "MR-14 review: verified cancellation must remain active and hold its claim while queued.",
+    )
+    captured_gate = cancel_controller._cancel_live_gate
+    cancel_controller.state = te.TRADE_EXECUTION_CANCEL_QUEUED
+    _expect(
+        captured_gate()[0],
+        "MR-14 review: the queued cancel gate must remain valid while this exact action is still active.",
+    )
+    cancel_controller.state = te.TRADE_EXECUTION_SKIPPED
+    _expect(
+        not captured_gate()[0],
+        "MR-14 review: a terminal or replaced transaction must never reuse the queued cancel gate.",
+    )
+    cancel_controller.state = te.TRADE_EXECUTION_CANCEL_QUEUED
+    if queued_cancel_callbacks:
+        queued_cancel_callbacks[0]()
+    _expect(
+        cancel_clicks == ["CancelButton"] and cancel_calls == [],
+        "MR-14 review: the queued real cancel callback must click the supported Cancel button on the exact root.",
+    )
+    window_open[0] = False
+    drain_now = cancel_now[0]
+    for _ in range(64):
+        if (
+            cancel_controller.channel is not None
+            and not cancel_controller.channel.has_pending_outgoing_message
+        ):
+            break
+        outgoing_notice = cancel_manager.poll_outgoing(drain_now)
+        if not outgoing_notice:
+            drain_now += 25
+            continue
+        _peer, notice_envelope = outgoing_notice[0]
+        routed_notice = cancel_peer_manager.route_envelope(
+            sender_account_key="acct-a",
+            receiver_account_key="acct-b",
+            envelope=notice_envelope,
+            now_ms=drain_now,
+        )
+        if routed_notice.ack_envelope is not None:
+            cancel_manager.route_envelope(
+                sender_account_key="acct-b",
+                receiver_account_key="acct-a",
+                envelope=routed_notice.ack_envelope,
+                now_ms=drain_now,
+            )
+        drain_now += 25
+    _expect(
+        cancel_controller.channel is not None
+        and not cancel_controller.channel.has_pending_outgoing_message,
+        "MR-14 review: the authenticated failure notice must be delivered before release.",
+    )
+    cancel_controller.update()
+    cancel_controller.update()
+    _expect(
+        cancel_controller.state == te.TRADE_EXECUTION_CANCEL_VERIFYING
+        and not cancel_controller.terminal
+        and cancel_manager.claims.is_claimed("acct-a", cancel_now[0]),
+        "MR-14 review: local closure and transport receipt cannot release the claim without peer closure.",
+    )
+
+    post_submit_controller = te.TradeExecutionController(
+        cancel_request,
+        cancel_bindings,
+    )
+    post_submit_controller._initialized = True
+    post_submit_controller.plan_digest = "f" * 64
+    post_submit_controller.commit_started = True
+    post_submit_controller.window_root_id = 99
+    post_submit_controller.cancel("attempt after queued submit")
+    _expect(
+        post_submit_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and post_submit_controller.runtime_quarantined
+        and isinstance(marker_box.get("marker"), te.TradeUnresolvedMarker),
+        "MR-14 review: cancellation after a commit cut must quarantine and persist the marker, never retry.",
+    )
+
+    def run_staged_submit_case(
+        *,
+        local_role,
+        gold_direction,
+        local_snapshot,
+        local_account,
+        local_character,
+        local_slot,
+        peer_account,
+        peer_character,
+        peer_agent_id,
+        session_id,
+        txn_id,
+        gold_amount,
+        setter_ok=True,
+        run_setter=True,
+        change_peer_before_click=False,
+    ):
+        state = {
+            "now": 100000,
+            "callbacks": [],
+            "native": [],
+            "clicks": [],
+            "peer_name": peer_character,
+            "marker": None,
+        }
+        manager = tpro.TradeProtocolManager(local_account, f"stage-{session_id}")
+        receiver_peer_submitted_view = local_role == te.TRADE_ROLE_RECEIVER
+        runtime = te.TradeLiveActionRuntime(
+            enqueue_game_thread=lambda callback: state["callbacks"].append(callback),
+            observe_request=lambda: te.TradeRequestObservation(
+                False,
+                False,
+                False,
+                "",
+                False,
+                0,
+                0,
+                observation_available=True,
+                trade_partner_usable=False,
+            ),
+            observe_trade_window=lambda: te.TradeWindowObservation(
+                root_usable=True,
+                root_frame_id=99,
+                offered_items_usable=not receiver_peer_submitted_view,
+                offered_items_text=(
+                    ""
+                    if receiver_peer_submitted_view
+                    else (
+                        f"{state['peer_name']} has yet to make an offer.\n"
+                        "0 items have been offered."
+                    )
+                ),
+                offered_items_usable_inside_root=not receiver_peer_submitted_view,
+                your_offer_label_usable=True,
+                your_offer_label_usable_inside_root=True,
+                request_view_usable=False,
+                request_caption_usable=False,
+                observation_available=True,
+                request_decline_usable=False,
+                trade_partner_usable=receiver_peer_submitted_view,
+                trade_partner_text=(
+                    f"{state['peer_name']}'s Offer:"
+                    if receiver_peer_submitted_view
+                    else ""
+                ),
+                trade_partner_usable_inside_root=receiver_peer_submitted_view,
+                trade_partner_frame_id=77 if receiver_peer_submitted_view else 0,
+            ),
+            click_frame=lambda key: bool(
+                state["clicks"].append((key, state["now"])) or True
+            ),
+            click_verified_cancel=lambda root_id: bool(root_id == 99 and (state["clicks"].append(("CancelButton", state["now"])) or True)),
+            py_trade_call=lambda name, args: bool(
+                state["native"].append((name, args, state["now"])) or setter_ok
+            ),
+            is_item_eligible=lambda _item_id: True,
+            is_item_offered=lambda _item_id: True,
+            is_item_offered_in_trade=lambda _item_id: True,
+            now_ms=lambda: state["now"],
+        )
+        adapter = te.LiveTradeActionAdapter(runtime)
+
+        def stage_remote_snapshot(account_key):
+            if account_key != peer_account:
+                return None
+            return te.TradeRemoteSnapshot(
+                peer_account,
+                state["peer_name"],
+                peer_agent_id,
+                7,
+                1,
+                2,
+                0,
+                3,
+                0,
+                False,
+                True,
+                True,
+                True,
+                True,
+                False,
+                False,
+                False,
+                state["now"] - 10,
+                state["now"],
+            )
+
+        bindings = te.TradeExecutionBindings(
+            now_ms=lambda: state["now"],
+            get_local_snapshot=lambda: local_snapshot,
+            get_remote_snapshot=stage_remote_snapshot,
+            get_offer_candidates=lambda: (),
+            capture_inventory_state=lambda: None,
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+            prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+            verify_live_peer=lambda *_args: (True, ""),
+            incoming_lifecycle_block_reason=lambda: "",
+            read_unresolved_marker=lambda: state["marker"],
+            write_unresolved_marker=lambda marker: (
+                state.__setitem__("marker", marker) is None
+            ),
+            clear_unresolved_marker=lambda *_args: False,
+        )
+        batch = tp.TradePlannedBatch(
+            0,
+            "stage-rule",
+            "A",
+            "B",
+            (),
+            gold_amount,
+            (),
+            gold_direction,
+        )
+        request = te.TradeBatchRequest(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_role=local_role,
+            coordinator=False,
+            local_slot=local_slot,
+            peer_slot="A" if local_slot == "B" else "B",
+            local_account_key=local_account,
+            local_character_name=local_character,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=batch,
+            expires_in_ms=30000,
+            rule_item_totals={},
+            rule_gold_total=gold_amount,
+            rule_batch_count=1,
+            run_id="0123456789abcdef",
+        )
+        controller = te.TradeExecutionController(request, bindings)
+        controller._initialized = True
+        controller.plan_digest = "9" * 64
+        controller.channel = manager.open_channel(
+            session_id=session_id,
+            txn_id=txn_id,
+            peer_account_key=peer_account,
+            local_slot=local_slot,
+            peer_slot=request.peer_slot,
+            now_ms=state["now"],
+            expires_at_ms=state["now"] + 30000,
+            claim_local=True,
+        )
+        controller.state = te.TRADE_EXECUTION_SUBMITTING
+        controller.window_root_id = 99
+        controller.local_window_ready = True
+        controller.local_window_ready_message_started = True
+        controller.local_window_ready_delivered = True
+        controller.peer_window_ready = True
+        if receiver_peer_submitted_view:
+            controller.peer_submitted = True
+            controller.window_peer_submitted_seen = True
+        controller.window_deadline_ms = state["now"] + te.TRADE_WINDOW_DEADLINE_MS
+        controller._start_submit_action(state["now"])
+        return state, controller
+
+    receiver_pay_state, receiver_pay_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_RECEIVER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        local_snapshot=local_b,
+        local_account="acct-b",
+        local_character="Beta",
+        local_slot="B",
+        peer_account="acct-a",
+        peer_character="Alpha",
+        peer_agent_id=101,
+        session_id="a1a2a3a4",
+        txn_id="b1b2b3b4",
+        gold_amount=25,
+    )
+    _expect(
+        receiver_pay_controller.state == te.TRADE_EXECUTION_SUBMIT_QUEUED
+        and receiver_pay_state["native"] == []
+        and receiver_pay_state["clicks"] == []
+        and len(receiver_pay_state["callbacks"]) == 1,
+        "MR-14 re-review: controller must queue only the gold setter before any Submit Offer click.",
+    )
+    receiver_pay_state["now"] += 250
+    receiver_pay_state["callbacks"].pop(0)()
+    setter_completed_at = receiver_pay_state["now"]
+    receiver_pay_receipt = receiver_pay_controller.action_receipt
+    _expect(
+        receiver_pay_receipt is not None
+        and receiver_pay_receipt.gold_setter_succeeded
+        and receiver_pay_receipt.gold_setter_completed_at_ms == setter_completed_at
+        and receiver_pay_state["native"] == [("submit_offer", (25,), setter_completed_at)]
+        and receiver_pay_state["clicks"] == []
+        and not receiver_pay_receipt.completed,
+        "MR-14 re-review: receiver-paid gold setter receipt must complete without submitting.",
+    )
+    receiver_pay_controller.update(setter_completed_at + 799)
+    _expect(
+        receiver_pay_state["clicks"] == [] and not receiver_pay_state["callbacks"],
+        "MR-14 re-review: receiver-paid Submit Offer must wait 800 ms after actual setter completion.",
+    )
+    receiver_pay_state["now"] = setter_completed_at + 800
+    receiver_pay_controller.update(receiver_pay_state["now"])
+    _expect(
+        receiver_pay_state["clicks"] == []
+        and len(receiver_pay_state["callbacks"]) == 1
+        and receiver_pay_receipt.submit_click_requested is False,
+        "MR-14 re-review: delayed Submit Offer click must still wait for its separate game-thread callback.",
+    )
+    receiver_pay_state["callbacks"].pop(0)()
+    receiver_pay_controller.update(receiver_pay_state["now"])
+    _expect(
+        receiver_pay_state["native"] == [("submit_offer", (25,), setter_completed_at)]
+        and receiver_pay_state["clicks"] == [("SubmitOfferButton", setter_completed_at + 800)]
+        and receiver_pay_receipt.submit_click_requested
+        and receiver_pay_receipt.completed
+        and receiver_pay_receipt.success
+        and receiver_pay_controller.local_submitted
+        and receiver_pay_state["marker"] is not None,
+        "MR-14 re-review: receiver-paid staged submission must click once after the delay and retain its marker.",
+    )
+
+    sender_pay_state, sender_pay_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="c1c2c3c4",
+        txn_id="d1d2d3d4",
+        gold_amount=25,
+    )
+    sender_pay_state["now"] += 100
+    sender_pay_state["callbacks"].pop(0)()
+    sender_setter_at = sender_pay_state["now"]
+    sender_pay_state["now"] = sender_setter_at + 800
+    sender_pay_controller.update(sender_pay_state["now"])
+    sender_pay_state["callbacks"].pop(0)()
+    sender_pay_controller.update(sender_pay_state["now"])
+    _expect(
+        [entry[:2] for entry in sender_pay_state["native"]] == [("submit_offer", (25,))]
+        and sender_pay_state["clicks"] == [("SubmitOfferButton", sender_setter_at + 800)]
+        and sender_pay_controller.local_submitted,
+        "MR-14 re-review: sender-paid direction must use the same staged setter, delay, and single click.",
+    )
+
+    zero_state, zero_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_RECEIVER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_b,
+        local_account="acct-b",
+        local_character="Beta",
+        local_slot="B",
+        peer_account="acct-a",
+        peer_character="Alpha",
+        peer_agent_id=101,
+        session_id="e1e2e3e4",
+        txn_id="f1f2f3f4",
+        gold_amount=0,
+    )
+    _expect(
+        zero_state["native"] == []
+        and zero_state["clicks"] == []
+        and len(zero_state["callbacks"]) == 1,
+        "MR-14 re-review: zero-gold submission must queue only the Submit Offer click.",
+    )
+    zero_state["now"] += 10
+    zero_state["callbacks"].pop(0)()
+    zero_controller.update(zero_state["now"])
+    _expect(
+        zero_state["native"] == []
+        and zero_state["clicks"] == [("SubmitOfferButton", 100010)]
+        and zero_state["marker"] is not None
+        and zero_controller.local_submitted,
+        "MR-14 re-review: zero-gold path must submit exactly once with no gold setter.",
+    )
+
+    rejected_state, rejected_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="12121212",
+        txn_id="34343434",
+        gold_amount=25,
+        setter_ok=False,
+    )
+    rejected_state["now"] += 100
+    rejected_state["callbacks"].pop(0)()
+    rejected_controller.update(rejected_state["now"])
+    _expect(
+        rejected_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and rejected_state["native"] == [("submit_offer", (25,), 100100)]
+        and rejected_state["clicks"] == [],
+        "MR-14 re-review: setter rejection must prevent the click and quarantine after the commit marker.",
+    )
+
+    timeout_state, timeout_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="56565656",
+        txn_id="78787878",
+        gold_amount=25,
+        run_setter=False,
+    )
+    timeout_controller.update(100000 + te.TRADE_ACTION_RECEIPT_DEADLINE_MS + 1)
+    _expect(
+        timeout_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and timeout_state["native"] == []
+        and timeout_state["clicks"] == [],
+        "MR-14 re-review: a missing setter receipt must time out and quarantine without clicking Submit Offer.",
+    )
+
+    late_state, late_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="bcbcbcbc",
+        txn_id="dededede",
+        gold_amount=25,
+    )
+    late_state["now"] += 100
+    late_state["callbacks"].pop(0)()
+    late_setter_at = late_state["now"]
+    late_state["now"] = late_setter_at + te.TRADE_ACTION_RECEIPT_DEADLINE_MS + 1
+    late_controller.update(late_state["now"])
+    _expect(
+        late_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and late_state["native"] == [("submit_offer", (25,), late_setter_at)]
+        and late_state["clicks"] == []
+        and not late_state["callbacks"],
+        "MR-14 re-review: after a successful setter, an expired bounded click deadline must quarantine without clicking.",
+    )
+
+    changed_state, changed_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="90909090",
+        txn_id="abababab",
+        gold_amount=25,
+    )
+    changed_state["now"] += 100
+    changed_state["callbacks"].pop(0)()
+    changed_at = changed_state["now"]
+    changed_state["peer_name"] = "Other"
+    changed_state["now"] = changed_at + 800
+    changed_controller.update(changed_state["now"])
+    changed_state["callbacks"].pop(0)()
+    changed_controller.update(changed_state["now"])
+    _expect(
+        changed_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and changed_state["native"] == [("submit_offer", (25,), changed_at)]
+        and changed_state["clicks"] == [],
+        "MR-14 re-review: a changed peer after setter success must prevent the delayed click and quarantine.",
+    )
+
+    claim_state, claim_controller = run_staged_submit_case(
+        local_role=te.TRADE_ROLE_SENDER,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        local_snapshot=local_a,
+        local_account="acct-a",
+        local_character="Alpha",
+        local_slot="A",
+        peer_account="acct-b",
+        peer_character="Beta",
+        peer_agent_id=202,
+        session_id="f0f0f0f0",
+        txn_id="0f0f0f0f",
+        gold_amount=25,
+    )
+    claim_state["now"] += 100
+    claim_state["callbacks"].pop(0)()
+    claim_setter_at = claim_state["now"]
+    claim_controller.bindings.protocol_manager.release_local_claim("f0f0f0f0")
+    claim_state["now"] = claim_setter_at + 800
+    claim_controller.update(claim_state["now"])
+    claim_state["callbacks"].pop(0)()
+    claim_controller.update(claim_state["now"])
+    _expect(
+        claim_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and claim_state["native"] == [("submit_offer", (25,), claim_setter_at)]
+        and claim_state["clicks"] == [],
+        "MR-14 re-review: loss of the exact local claim must prevent the delayed click and quarantine.",
+    )
+
+    marker_box.clear()
+    marker_now = [500000]
+    marker_manager = tpro.TradeProtocolManager("acct-b", "marker-widget")
+    submit_calls: list[tuple[str, tuple[int, ...], int, int]] = []
+    deferred_submit: list[object] = []
+    marker_write_ok = [False]
+
+    class SubmitRuntimeAdapter:
+        def queue_submit_offer(self, gold, partner, root, offered_ids, live_gate, **_kwargs):
+            receipt = te.TradeQueuedAction("submit_offer")
+            deferred_submit.append(receipt)
+            submit_calls.append((partner, tuple(offered_ids), int(gold), int(root)))
+            return receipt
+
+        def observe_request(self, *_args):
+            return te.TradeRequestObservation(
+                False,
+                False,
+                False,
+                "",
+                False,
+                0,
+                0,
+                observation_available=False,
+                trade_partner_usable=False,
+            )
+
+        def observe_trade_window(self, *_args):
+            return te.TradeWindowObservation(
+                root_usable=True,
+                root_frame_id=99,
+                offered_items_usable=False,
+                offered_items_text="",
+                offered_items_usable_inside_root=False,
+                your_offer_label_usable=True,
+                your_offer_label_usable_inside_root=True,
+                request_view_usable=False,
+                request_caption_usable=False,
+                observation_available=True,
+                request_decline_usable=False,
+                trade_partner_usable=True,
+                trade_partner_text="Alpha's Offer:",
+                trade_partner_usable_inside_root=True,
+                trade_partner_frame_id=77,
+            )
+
+        def queue_cancel_verified(self, *_args):
+            receipt = te.TradeQueuedAction("cancel_verified")
+            receipt.completed = True
+            receipt.invoked = True
+            receipt.success = True
+            return receipt
+
+        def __getattr__(self, _name):
+            return lambda *_args, **_kwargs: False
+
+    marker_request = te.TradeBatchRequest(
+        session_id="f1f2f3f4",
+        txn_id="a9a8a7a6",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=tp.TradePlannedBatch(
+            0,
+            "marker-rule",
+            "A",
+            "B",
+            (),
+            10,
+            (),
+            tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        ),
+        expires_in_ms=30000,
+        rule_item_totals={},
+        rule_gold_total=10,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    marker_bindings = te.TradeExecutionBindings(
+        now_ms=lambda: marker_now[0],
+        get_local_snapshot=lambda: local_b,
+        get_remote_snapshot=remote_snapshot,
+        get_offer_candidates=lambda: (),
+        capture_inventory_state=lambda: None,
+        action_adapter=SubmitRuntimeAdapter(),
+        protocol_manager=marker_manager,
+        authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+        prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+        verify_live_peer=lambda *_args: (True, ""),
+        incoming_lifecycle_block_reason=lambda: "",
+        read_unresolved_marker=lambda: marker_box.get("marker"),
+        write_unresolved_marker=lambda marker: (
+            marker_box.__setitem__("marker", marker) is None
+            if marker_write_ok[0]
+            else False
+        ),
+        clear_unresolved_marker=lambda *_args: marker_box.pop("marker", None) is not None,
+    )
+    blocked_submit = te.TradeExecutionController(marker_request, marker_bindings)
+    blocked_submit._initialized = True
+    blocked_submit.plan_digest = "a" * 64
+    blocked_manager = tpro.TradeProtocolManager("acct-b", "blocked-marker")
+    blocked_submit.bindings = te.replace(
+        marker_bindings,
+        protocol_manager=blocked_manager,
+    )
+    blocked_submit.channel = blocked_manager.open_channel(
+        session_id=marker_request.session_id,
+        txn_id=marker_request.txn_id,
+        peer_account_key=marker_request.peer_account_key,
+        local_slot="B",
+        peer_slot="A",
+        now_ms=marker_now[0],
+        expires_at_ms=marker_now[0] + 30000,
+        claim_local=True,
+    )
+    blocked_submit.window_root_id = 99
+    blocked_submit.local_window_ready = True
+    blocked_submit.local_window_ready_message_started = True
+    blocked_submit.local_window_ready_delivered = True
+    blocked_submit.peer_window_ready = True
+    blocked_submit.peer_submitted = True
+    blocked_submit.window_peer_submitted_seen = True
+    blocked_submit.window_deadline_ms = marker_now[0] + te.TRADE_WINDOW_DEADLINE_MS
+    blocked_submit._start_submit_action(marker_now[0])
+    _expect(
+        blocked_submit.state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and not blocked_submit.commit_started
+        and not submit_calls
+        and marker_box.get("marker") is None,
+        "MR-14 review: marker write failure must fail closed before submit is queued.",
+    )
+    marker_write_ok[0] = True
+    durable_submit = te.TradeExecutionController(marker_request, marker_bindings)
+    durable_submit._initialized = True
+    durable_submit.plan_digest = "b" * 64
+    durable_submit.channel = marker_manager.open_channel(
+        session_id=marker_request.session_id,
+        txn_id=marker_request.txn_id,
+        peer_account_key=marker_request.peer_account_key,
+        local_slot="B",
+        peer_slot="A",
+        now_ms=marker_now[0],
+        expires_at_ms=marker_now[0] + 30000,
+        claim_local=True,
+    )
+    durable_submit.window_root_id = 99
+    durable_submit.local_window_ready = True
+    durable_submit.local_window_ready_message_started = True
+    durable_submit.local_window_ready_delivered = True
+    durable_submit.peer_window_ready = True
+    durable_submit.peer_submitted = True
+    durable_submit.window_peer_submitted_seen = True
+    durable_submit.window_deadline_ms = marker_now[0] + te.TRADE_WINDOW_DEADLINE_MS
+    durable_submit._start_submit_action(marker_now[0])
+    _expect(
+        durable_submit.state == te.TRADE_EXECUTION_SUBMIT_QUEUED
+        and durable_submit.commit_started
+        and len(submit_calls) == 1
+        and marker_box.get("marker") is not None
+        and durable_submit._action_live_gate()[0],
+        "MR-14 review: a durable provisional marker must be persisted before submit without blocking its own transaction.",
+    )
+    durable_submit.shutdown_for_lifecycle("synthetic widget unload")
+    _expect(
+        durable_submit.state == te.TRADE_EXECUTION_QUARANTINED
+        and marker_box.get("marker") is not None
+        and marker_box.get("marker").stage == "lifecycle_disable_after_commit",
+        "MR-14 review: interruption after queued submit must preserve the exact unresolved marker.",
+    )
+    restarted = te.TradeExecutionController(marker_request, marker_bindings)
+    _expect(
+        not restarted.start()
+        and restarted.state == te.TRADE_EXECUTION_QUARANTINED,
+        "MR-14 review: a restarted or competing controller must be blocked by the persisted marker.",
+    )
+
+    auth_calls = [0]
+    authorization_results = [
+        te.TradePlanAuthorization(True),
+        te.TradePlanAuthorization(False, "Fresh receiver stock leaves a deficit of 2."),
+    ]
+
+    class RecheckAdapter:
+        def observe_trade_window(self, *_args):
+            return te.TradeWindowObservation(
+                root_usable=True,
+                root_frame_id=99,
+                offered_items_usable=False,
+                offered_items_text="",
+                offered_items_usable_inside_root=False,
+                your_offer_label_usable=True,
+                your_offer_label_usable_inside_root=True,
+                request_view_usable=False,
+                request_caption_usable=False,
+                observation_available=True,
+                request_decline_usable=False,
+                trade_partner_usable=True,
+                trade_partner_text="Alpha's Offer:",
+                trade_partner_usable_inside_root=True,
+                trade_partner_frame_id=77,
+            )
+
+        def queue_submit_offer(self, *_args):
+            receipt = te.TradeQueuedAction("submit_offer")
+            receipt.completed = True
+            receipt.invoked = True
+            receipt.success = True
+            return receipt
+
+        def queue_accept_trade(self, *_args):
+            receipt = te.TradeQueuedAction("accept_trade")
+            receipt.completed = True
+            receipt.invoked = True
+            receipt.success = True
+            return receipt
+
+    def authorization_callback(*_args):
+        index = min(auth_calls[0], len(authorization_results) - 1)
+        auth_calls[0] += 1
+        return authorization_results[index]
+
+    recheck_box: dict[str, object] = {}
+    recheck_manager = tpro.TradeProtocolManager("acct-b", "recheck-accept")
+    recheck_bindings = te.TradeExecutionBindings(
+        now_ms=lambda: marker_now[0],
+        get_local_snapshot=lambda: local_b,
+        get_remote_snapshot=remote_snapshot,
+        get_offer_candidates=lambda: (),
+        capture_inventory_state=lambda: None,
+        action_adapter=RecheckAdapter(),
+        protocol_manager=recheck_manager,
+        authorize_incoming_plan=authorization_callback,
+        prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+        verify_live_peer=lambda *_args: (True, ""),
+        incoming_lifecycle_block_reason=lambda: "",
+        read_unresolved_marker=lambda: recheck_box.get("marker"),
+        write_unresolved_marker=lambda marker: recheck_box.__setitem__("marker", marker) is None,
+        clear_unresolved_marker=lambda *_args: recheck_box.pop("marker", None) is not None,
+    )
+    recheck_controller = te.TradeExecutionController(marker_request, recheck_bindings)
+    recheck_controller._initialized = True
+    recheck_controller.plan_digest = "c" * 64
+    recheck_controller.plan_payload = {"rule_id": "marker-rule"}
+    recheck_controller.channel = recheck_manager.open_channel(
+        session_id=marker_request.session_id,
+        txn_id=marker_request.txn_id,
+        peer_account_key=marker_request.peer_account_key,
+        local_slot="B",
+        peer_slot="A",
+        now_ms=marker_now[0],
+        expires_at_ms=marker_now[0] + 30000,
+        claim_local=True,
+    )
+    recheck_controller.window_root_id = 99
+    recheck_controller.local_window_ready = True
+    recheck_controller.local_window_ready_message_started = True
+    recheck_controller.local_window_ready_delivered = True
+    recheck_controller.peer_window_ready = True
+    recheck_controller.local_submitted = True
+    recheck_controller.peer_submitted = True
+    recheck_controller.window_peer_submitted_seen = True
+    recheck_controller.window_deadline_ms = marker_now[0] + te.TRADE_WINDOW_DEADLINE_MS
+    recheck_marker = te.TradeUnresolvedMarker(
+        marker_request.session_id,
+        marker_request.txn_id,
+        0,
+        "c" * 64,
+        "submit_precommit",
+        "synthetic submitted marker",
+        marker_now[0],
+    )
+    recheck_box["marker"] = recheck_marker
+    recheck_controller.unresolved_marker = recheck_marker
+    recheck_controller.unresolved_marker_written = True
+    recheck_controller._start_accept(marker_now[0])
+    _expect(
+        auth_calls[0] == 1 and recheck_controller.state != te.TRADE_EXECUTION_SKIPPED,
+        "MR-14 review: receiver authorization must run immediately before acceptance.",
+    )
+    recheck_controller.state = te.TRADE_EXECUTION_WAITING_PEER_SUBMIT
+    recheck_controller.accept_queued = False
+    recheck_box["marker"] = recheck_marker
+    recheck_controller.unresolved_marker = recheck_marker
+    recheck_controller.unresolved_marker_written = True
+    recheck_controller._start_accept(marker_now[0])
+    _expect(
+        auth_calls[0] == 2
+        and recheck_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and recheck_box.get("marker") is not None,
+        "MR-14 review: changed receiver inventory after submission must quarantine rather than accept.",
+    )
+
+
+def _test_merchant_rules_mr14_review_widget_guards(module) -> None:
+    from collections.abc import Mapping
+    from copy import deepcopy
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    tr = module._trading_rules
+    tp = module._trading_planning
+    te = module._trading_execution
+
+    authorize = _mr14_isolated_function(
+        "_trading_authorize_incoming_plan",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_safe_int": module._safe_int,
+            "Mapping": Mapping,
+        },
+    )
+    local_b = te.TradeLocalSnapshot(
+        "acct-b",
+        "Beta",
+        202,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        500,
+        20,
+        False,
+        False,
+    )
+    remote_a = te.TradeRemoteSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+        False,
+        99990,
+        100000,
+    )
+    restock_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "restock-exact",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 100,
+                        "mode": tr.TRADE_MODE_RESTOCK_TARGET,
+                        "quantity": 5,
+                    }
+                ],
+            }
+        ]
+    )[0]
+    restock_bindings = [
+        tr.TradeParticipantBinding(
+            "A",
+            "acct-a",
+            tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+            "",
+        ),
+        tr.TradeParticipantBinding(
+            "B",
+            "acct-b",
+            tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+            "",
+        ),
+    ]
+    restock_batch = tp.TradePlannedBatch(
+        0,
+        "restock-exact",
+        "A",
+        "B",
+        (
+            tp.TradeOfferStack(
+                "",
+                0,
+                100,
+                "model:100:stack",
+                3,
+                "inventory",
+            ),
+        ),
+        0,
+        (),
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    restock_request = te.TradeBatchRequest(
+        session_id="1111aaaa",
+        txn_id="2222bbbb",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=False,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=restock_batch,
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=0,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    restock_payload = te.build_batch_plan_payload(restock_request)
+    incoming_lifecycle = _mr14_isolated_function(
+        "_trading_incoming_lifecycle_block_reason",
+        {},
+    )
+    lifecycle_calls = []
+    lifecycle_bridge = SimpleNamespace(
+        _merchant_rules_lifecycle_block_reason=lambda **kwargs: (
+            lifecycle_calls.append(kwargs) or "Wait for the player to finish loading."
+        )
+    )
+    _expect(
+        incoming_lifecycle(lifecycle_bridge) == "Wait for the player to finish loading."
+        and lifecycle_calls
+        == [{"require_service": True, "require_character_profile": True}],
+        "MR-14 re-review: incoming lifecycle helper must delegate to the full existing lifecycle gate.",
+    )
+
+    class RestockReceiver:
+        def __init__(self, fresh_count: int, *, conflicting_work=False):
+            self.fresh_count = fresh_count
+            self.conflicting_work = conflicting_work
+            self.trade_rules = [restock_rule]
+            self.trade_participant_bindings = restock_bindings
+            self.trading_status_message = ""
+            self.protection_pause_calls = 0
+            self.lifecycle_reason = ""
+            self.marker_block = ""
+            self.marker_allow_initialize_calls = []
+            self.local_snapshot_calls = 0
+            self._trading_execution_phase_active = False
+            self._trading_runtime_quarantined = False
+            self._trading_last_inventory_scan_valid = False
+            self._trading_completed_run_rule_items = {}
+            self._trading_paid_gold_run_rules = set()
+
+        @staticmethod
+        def _trading_account_key(value):
+            return str(value or "").strip().lower()
+
+        @staticmethod
+        def _merchant_rules_has_pending_or_active_work(**kwargs):
+            return bool(kwargs.get("ignore_active_trading_phase") is False and False)
+
+        def _trading_unresolved_marker_admission_block(
+            self,
+            *,
+            allow_initialize=False,
+        ):
+            self.marker_allow_initialize_calls.append(allow_initialize)
+            return self.marker_block
+
+        def _trading_incoming_lifecycle_block_reason(self):
+            return self.lifecycle_reason
+
+        def _trading_local_snapshot(self):
+            self.local_snapshot_calls += 1
+            return local_b
+
+        def _trading_remote_snapshot(self, _account):
+            return remote_a
+
+        def _trading_verify_live_peer(self, *_args):
+            return True, ""
+
+        def _trading_scan_lots(self, *, include_storage):
+            self._trading_last_inventory_scan_valid = True
+            lots = []
+            if self.fresh_count > 0:
+                lots.append(
+                    tp.TradeInventoryLot(
+                        "inv:42",
+                        42,
+                        100,
+                        self.fresh_count,
+                        "inventory",
+                        True,
+                        "model:100:stack",
+                        0,
+                        0,
+                    )
+                )
+            return lots, {100: 250}
+
+        def _trading_pause_inventory_plus(self):
+            self.protection_pause_calls += 1
+            return True
+
+    receiver = RestockReceiver(1)
+    if receiver.conflicting_work:
+        raise AssertionError("unreachable")
+    receiver._merchant_rules_has_pending_or_active_work = (
+        lambda **kwargs: bool(receiver.conflicting_work)
+    )
+    receiver.lifecycle_reason = "Wait for the player to finish loading."
+    lifecycle_blocked = authorize(receiver, restock_payload, te.TRADE_ROLE_RECEIVER, "B", "A")
+    _expect(
+        not lifecycle_blocked.allowed
+        and lifecycle_blocked.reason == "Wait for the player to finish loading."
+        and receiver.protection_pause_calls == 0
+        and receiver.local_snapshot_calls == 0
+        and receiver.marker_allow_initialize_calls == [],
+        "MR-14 re-review: incoming consent must reject a lifecycle block before snapshot or Inventory Plus pause.",
+    )
+    receiver.lifecycle_reason = ""
+    allowed = authorize(receiver, restock_payload, te.TRADE_ROLE_RECEIVER, "B", "A")
+    _expect(
+        allowed.allowed
+        and receiver.protection_pause_calls == 1
+        and receiver.marker_allow_initialize_calls == [True],
+        "MR-14 review: a fresh receiver deficit that covers the plan must pass and own the Inventory Plus pause.",
+    )
+    receiver.marker_block = "marker_unverified"
+    unverified_authorization = authorize(
+        receiver,
+        restock_payload,
+        te.TRADE_ROLE_RECEIVER,
+        "B",
+        "A",
+    )
+    _expect(
+        not unverified_authorization.allowed
+        and "could not be verified" in unverified_authorization.reason.lower()
+        and receiver.protection_pause_calls == 1
+        and receiver.marker_allow_initialize_calls == [True, True],
+        "MR-14 first-use: incoming consent must fail closed on an unverified marker without touching Inventory Plus or calling it reconciliation.",
+    )
+    receiver.marker_block = ""
+    receiver.fresh_count = 3
+    excess = authorize(receiver, restock_payload, te.TRADE_ROLE_RECEIVER, "B", "A")
+    _expect(
+        not excess.allowed and "deficit of 2" in excess.reason,
+        "MR-14 review: receiver Restock consent must reject a plan larger than the fresh model deficit.",
+    )
+    receiver.fresh_count = 1
+    receiver.conflicting_work = True
+    blocked = authorize(receiver, restock_payload, te.TRADE_ROLE_RECEIVER, "B", "A")
+    _expect(
+        not blocked.allowed
+        and "work" in blocked.reason.lower()
+        and receiver.marker_allow_initialize_calls[-1] is False,
+        "MR-14 review: incoming consent must reject when competing owned or lifecycle work is active.",
+    )
+
+    pending_work = _mr14_isolated_function(
+        "_merchant_rules_has_pending_or_active_work",
+        {},
+    )
+    work_reasons = _mr14_isolated_function(
+        "_merchant_rules_pending_or_active_work_reasons",
+        {},
+    )
+
+    class WorkState:
+        _merchant_rules_pending_or_active_work_reasons = work_reasons
+        merchant_rules_owned_work_count = 0
+        merchant_rules_owned_action_count = 0
+        merchant_rules_remote_dispatch_count = 0
+        execution_running = False
+        travel_preview_running = False
+        identify_running = False
+        instant_destroy_running = False
+        salvage_running = False
+        storage_scan_running = False
+        auto_cleanup_running = False
+        gold_balance_running = False
+        manual_vendor_running = False
+        icon_xunlai_open_running = False
+        inventory_shortcuts_live_action_running = False
+        multibox_pending_accounts = []
+        multibox_running_email = ""
+        pending_multibox_profile_reload = None
+        _merchant_rules_staged_multibox_reload_requests = set()
+
+        @staticmethod
+        def _is_multibox_batch_running():
+            return False
+
+    work = WorkState()
+    work.identify_running = True
+    _expect(
+        pending_work(work),
+        "MR-14 review: identify work must block trading admission.",
+    )
+    work.identify_running = False
+    work.merchant_rules_owned_work_count = 1
+    work.execution_running = True
+    _expect(
+        not pending_work(work, ignore_active_trading_phase=True),
+        "MR-14 review: the active trading phase must not deadlock on its own owned-work counters.",
+    )
+    work.salvage_running = True
+    _expect(
+        pending_work(work, ignore_active_trading_phase=True),
+        "MR-14 review: other competing work must still block during the active trading phase.",
+    )
+
+    build_generator = _mr14_isolated_function(
+        "_run_trading_now_generator",
+        {},
+    )
+
+    class GeneratorWidget:
+        def __init__(self, pause_works=True):
+            self.pause_works = pause_works
+            self.pause_calls = 0
+            self.resume_calls = 0
+            self.start_calls = 0
+            self.trading_status_message = ""
+            self.trading_running = True
+            self._trading_execution_phase_active = False
+            self._trading_generator_running = False
+            self._trading_run_active = False
+            self._trading_cancel_requested = False
+            self._trading_storage_generator = None
+            self._trading_incoming_pause_handle = None
+            self._trading_execution_controller = None
+            self._trading_completed_received_items = {}
+            self._trading_central_coordinator_state = None
+
+        def _trading_central_configuration_required(self):
+            # This existing fixture exercises the standalone R1 generator.
+            return False
+
+        def _wait_for_merchant_rules_lifecycle(self, **kwargs):
+            yield None
+            return 42
+
+        def _trading_pause_inventory_plus(self):
+            self.pause_calls += 1
+            return self.pause_works
+
+        def _trading_resume_inventory_plus(self):
+            self.resume_calls += 1
+
+        def _trading_start_next_coordinator_batch(self):
+            self.start_calls += 1
+            owner = self
+
+            class Controller:
+                def __init__(self):
+                    self.terminal = False
+                    self.state = "waiting_trade_window"
+                    self.reason = ""
+
+                def cancel(self, _reason):
+                    self.terminal = True
+                    self.state = "skipped"
+                    owner._trading_run_active = False
+
+                def shutdown_for_lifecycle(self, _reason):
+                    return None
+
+            self._trading_execution_controller = Controller()
+            return True
+
+    paused_widget = GeneratorWidget(pause_works=False)
+    paused_generator = build_generator(paused_widget)
+    next(paused_generator)
+    try:
+        next(paused_generator)
+    except StopIteration:
+        pass
+    else:
+        raise AssertionError("MR-14 review: failed Inventory Plus pause must stop Run Trading Now.")
+    _expect(
+        paused_widget.start_calls == 0 and paused_widget.resume_calls == 0,
+        "MR-14 review: failed pause must stop before coordinator work and without inventing ownership.",
+    )
+    run_widget = GeneratorWidget(pause_works=True)
+    run_generator = build_generator(run_widget)
+    next(run_generator)
+    next(run_generator)
+    _expect(
+        run_widget.pause_calls == 1
+        and run_widget.start_calls == 1
+        and run_widget._trading_execution_phase_active,
+        "MR-14 review: Run Trading Now must own the Inventory Plus pause and start only after lifecycle readiness.",
+    )
+    run_widget._trading_cancel_requested = True
+    try:
+        next(run_generator)
+    except StopIteration:
+        pass
+    else:
+        raise AssertionError("MR-14 review: cancelled Run Trading Now did not finish.")
+    _expect(
+        run_widget.resume_calls == 1
+        and not run_widget.trading_running
+        and not run_widget._trading_run_active
+        and not run_widget._trading_execution_phase_active,
+        "MR-14 review: terminal cancellation must release the Run Trading Now pause and ownership flags.",
+    )
+
+    current_email = ["alpha@example.test"]
+    map_ready = [True]
+    player_loaded = [True]
+
+    recovery_identity = _mr14_isolated_function(
+        "_trading_recovery_identity_key",
+        {
+            "Map": SimpleNamespace(IsMapReady=lambda: map_ready[0]),
+            "Player": SimpleNamespace(
+                IsPlayerLoaded=lambda: player_loaded[0],
+                GetAccountEmail=lambda: current_email[0],
+            ),
+            "TRADING_RECOVERY_EMAIL_PATTERN": module.TRADING_RECOVERY_EMAIL_PATTERN,
+        },
+    )
+    parse_marker = _mr14_isolated_function(
+        "_trading_parse_unresolved_marker_root",
+        {
+            "_trading_execution": te,
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+            "TRADING_RECOVERY_MARKER_KEYS": module.TRADING_RECOVERY_MARKER_KEYS,
+        },
+    )
+    inspect_marker = _mr14_isolated_function(
+        "_trading_inspect_unresolved_marker",
+        {},
+    )
+    marker_failure = _mr14_isolated_function(
+        "_trading_unresolved_marker_failure",
+        {"_trading_execution": te},
+    )
+    read_marker = _mr14_isolated_function(
+        "_trading_read_unresolved_marker",
+        {},
+    )
+    admission_block = _mr14_isolated_function(
+        "_trading_unresolved_marker_admission_block",
+        {},
+    )
+    get_status_lines = _mr14_isolated_function(
+        "get_trading_ui_status_lines",
+        {"TRADING_LIVE_EXECUTION_ENABLED": True},
+    )
+    has_marker = _mr14_isolated_function(
+        "has_trading_unresolved_marker",
+        {"TRADING_LIVE_EXECUTION_ENABLED": True},
+    )
+    arm_reconciliation = _mr14_isolated_function(
+        "arm_trading_reconciliation",
+        {},
+    )
+    confirm_reconciliation = _mr14_isolated_function(
+        "confirm_trading_reconciliation",
+        {"TRADING_LIVE_EXECUTION_ENABLED": True},
+    )
+    write_marker = _mr14_isolated_function(
+        "_trading_write_unresolved_marker",
+        {},
+    )
+    clear_marker = _mr14_isolated_function(
+        "_trading_clear_unresolved_marker",
+        {
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+        },
+    )
+    created_recovery_docs = []
+
+    class FakeJsonFactory:
+        def __new__(cls, name, scope="account"):
+            created_recovery_docs.append((name, scope))
+            return SimpleNamespace(name=name, scope=scope)
+
+    unresolved_doc = _mr14_isolated_function(
+        "_trading_unresolved_doc",
+        {
+            "JsonFactory": FakeJsonFactory,
+            "sha256": sha256,
+            "TRADING_RECOVERY_DOCUMENT_PREFIX": module.TRADING_RECOVERY_DOCUMENT_PREFIX,
+        },
+    )
+    marker = te.TradeUnresolvedMarker(
+        "11112222",
+        "33334444",
+        0,
+        "d" * 64,
+        "submit_precommit",
+        "synthetic marker",
+        123,
+    )
+    marker_payload = {
+        "session_id": marker.session_id,
+        "txn_id": marker.txn_id,
+        "batch_index": marker.batch_index,
+        "plan_digest": marker.plan_digest,
+        "stage": marker.stage,
+        "reason": marker.reason,
+        "created_at_ms": marker.created_at_ms,
+    }
+    known_marker_payload = {
+        "session_id": "11112222",
+        "txn_id": "33334444",
+        "batch_index": 2,
+        "plan_digest": "d" * 64,
+        "stage": "submit_precommit",
+        "reason": "synthetic known marker",
+        "created_at_ms": 321,
+    }
+
+    class FakeMarkerDoc:
+        def __init__(
+            self,
+            *,
+            exists=True,
+            persisted=None,
+            memory=None,
+            failed_reload_calls=(),
+            email="alpha@example.test",
+            guard_read_failure=False,
+            guard_invalid=False,
+        ):
+            digest = sha256(email.encode("utf-8")).hexdigest()
+            self.name = (
+                f"{module.TRADING_RECOVERY_DOCUMENT_PREFIX}{digest}.json"
+            )
+            self.scope = "global"
+            self.file_exists = exists
+            self.persisted = deepcopy({} if persisted is None else persisted)
+            self.memory = deepcopy(
+                self.persisted if memory is None else memory
+            )
+            self.ready_result = True
+            self.save_result = True
+            self.guard_read_failure = guard_read_failure
+            self.guard_invalid = guard_invalid
+            self.forced_reload_failure = False
+            self.failed_reload_calls = set(failed_reload_calls)
+            self.reload_call_count = 0
+            self.set_calls = 0
+            self.save_calls = 0
+            self.no_setter_save_calls = 0
+            self.dirty = False
+            self.get_json_calls = 0
+            self.corrupt_readback = False
+            self.extra_readback = False
+            self.corrupt_clear_readback = False
+
+        def is_ready(self):
+            return self.ready_result
+
+        def set_json(self, _path, value):
+            self.set_calls += 1
+            self.memory = deepcopy(value)
+            self.dirty = True
+
+        def save(self):
+            self.save_calls += 1
+            if not self.dirty:
+                self.no_setter_save_calls += 1
+            if not self.save_result:
+                return False
+            if self.guard_read_failure or self.guard_invalid:
+                return False
+            if self.dirty:
+                self.persisted = deepcopy(self.memory)
+                self.file_exists = True
+            elif self.file_exists:
+                self.persisted = deepcopy(self.persisted)
+            else:
+                self.persisted = {}
+                self.file_exists = True
+            self.memory = deepcopy(self.persisted)
+            self.dirty = False
+            return True
+
+        def reload(self):
+            self.reload_call_count += 1
+            if (
+                self.forced_reload_failure
+                or self.reload_call_count in self.failed_reload_calls
+                or not self.file_exists
+            ):
+                return False
+            self.memory = deepcopy(self.persisted)
+            self.dirty = False
+            return True
+
+        def get_json(self, _path, default=None):
+            self.get_json_calls += 1
+            if self.memory is None:
+                return default
+            value = deepcopy(self.memory)
+            if self.corrupt_readback and isinstance(value, dict):
+                changed = dict(value)
+                changed["stage"] = "corrupted"
+                return changed
+            if self.extra_readback and isinstance(value, dict):
+                changed = dict(value)
+                changed["unexpected"] = "extra"
+                return changed
+            if (
+                self.corrupt_clear_readback
+                and value == module.TRADING_RECOVERY_CLEARED_STATE
+            ):
+                changed = dict(value)
+                changed["unexpected"] = "extra"
+                return changed
+            return value
+
+    class FakeMarkerWidget:
+        _trading_manual_hold_block_reason = module.MerchantRulesWidget._trading_manual_hold_block_reason
+        _trading_controller_is_central_hold = module.MerchantRulesWidget._trading_controller_is_central_hold
+        _trading_controller_is_central_active_cleanup = module.MerchantRulesWidget._trading_controller_is_central_active_cleanup
+        _trading_central_endpoint_is_held = module.MerchantRulesWidget._trading_central_endpoint_is_held
+        _trading_recovery_identity_key = recovery_identity
+        _trading_parse_unresolved_marker_root = parse_marker
+        _trading_inspect_unresolved_marker = inspect_marker
+        _trading_unresolved_marker_failure = marker_failure
+        _trading_read_unresolved_marker = read_marker
+        _trading_unresolved_marker_admission_block = admission_block
+        get_trading_ui_status_lines = get_status_lines
+        has_trading_unresolved_marker = has_marker
+        arm_trading_reconciliation = arm_reconciliation
+        confirm_trading_reconciliation = confirm_reconciliation
+        _trading_write_unresolved_marker = write_marker
+        _trading_clear_unresolved_marker = clear_marker
+
+        def __init__(self, doc, *, runtime_quarantined=False, controller=None):
+            self.doc = doc
+            self.account_key = current_email[0].strip().lower()
+            self.trading_status_message = ""
+            self._trading_runtime_quarantined = runtime_quarantined
+            self._trading_execution_controller = controller
+            self._trading_protocol_manager = None
+            self._trading_recovery_initialization_attempts = set()
+            self.trading_reconciliation_armed = False
+            self.busy = False
+            self._trading_now_ms = lambda: 999
+
+        def _trading_unresolved_doc(self):
+            return self.doc
+
+        def is_trading_ui_busy(self):
+            return self.busy
+
+    fresh_doc = FakeMarkerDoc(exists=False)
+    fresh_widget = FakeMarkerWidget(fresh_doc)
+    fresh_result = inspect_marker(fresh_widget)
+    fresh_status = "\n".join(get_status_lines(fresh_widget))
+    fresh_read = read_marker(fresh_widget)
+    fresh_has_marker = has_marker(fresh_widget)
+    fresh_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(fresh_widget)
+    _expect(
+        fresh_result[0] is fresh_doc
+        and fresh_result[1] is None
+        and fresh_result[2] == "uninitialized"
+        and fresh_read is not None
+        and fresh_read.stage == "read_failed"
+        and not fresh_has_marker
+        and "has not been initialized" in fresh_status.lower()
+        and "could not be verified" not in fresh_status.lower()
+        and "quarantined until explicit reconciliation"
+        not in fresh_status.lower()
+        and "nothing was cleared" in fresh_widget.trading_status_message.lower()
+        and fresh_doc.set_calls == 0
+        and fresh_doc.save_calls == 0
+        and not fresh_doc.file_exists,
+        "MR-14 first-use: marker inspection, status, controls, and reconciliation must not initialize or write storage.",
+    )
+    arm_reconciliation(fresh_widget)
+    _expect(
+        not fresh_widget.trading_reconciliation_armed
+        and fresh_doc.save_calls == 0
+        and fresh_doc.set_calls == 0,
+        "MR-14 first-use: reconciliation controls must stay unavailable and read-only before durable verification.",
+    )
+    _expect(
+        admission_block(fresh_widget, allow_initialize=False) == "marker_unverified"
+        and fresh_doc.save_calls == 0
+        and fresh_doc.set_calls == 0
+        and not fresh_doc.file_exists,
+        "MR-14 first-use: a busy or invalid admission gate must not initialize recovery storage.",
+    )
+    fresh_widget._trading_runtime_quarantined = True
+    _expect(
+        admission_block(fresh_widget, allow_initialize=True)
+        == "reconciliation_required"
+        and fresh_doc.save_calls == 0
+        and fresh_doc.set_calls == 0
+        and not fresh_doc.file_exists,
+        "MR-14 first-use: runtime quarantine must block initialization without writing.",
+    )
+    fresh_widget._trading_runtime_quarantined = False
+    initialized_block = admission_block(fresh_widget, allow_initialize=True)
+    _expect(
+        initialized_block == ""
+        and fresh_doc.file_exists
+        and fresh_doc.persisted == {}
+        and fresh_doc.memory == {}
+        and fresh_doc.no_setter_save_calls == 1
+        and fresh_doc.set_calls == 0
+        and fresh_doc.save_calls == 1
+        and not fresh_doc.dirty,
+        "MR-14 first-use: the guarded admission gate must create empty recovery storage without a setter.",
+    )
+    _expect(
+        admission_block(fresh_widget, allow_initialize=True) == ""
+        and fresh_doc.no_setter_save_calls == 1
+        and fresh_doc.set_calls == 0
+        and fresh_doc.save_calls == 1,
+        "MR-14 first-use: verified empty recovery storage must not repeat its no-setter save.",
+    )
+    status_after_init = "\n".join(get_status_lines(fresh_widget))
+    _expect(
+        "has not been initialized" not in status_after_init.lower()
+        and "could not be verified" not in status_after_init.lower(),
+        "MR-14 first-use: verified empty recovery storage must show no warning.",
+    )
+    created_recovery_docs.clear()
+    current_email[0] = "  Alpha@Example.Test  "
+    fresh_widget.account_key = "ALPHA@example.test"
+    unresolved_doc(fresh_widget)
+    current_email[0] = "beta@example.test"
+    fresh_widget.account_key = "beta@example.test"
+    unresolved_doc(fresh_widget)
+    alpha_recovery_name = (
+        f"{module.TRADING_RECOVERY_DOCUMENT_PREFIX}"
+        f"{sha256(b'alpha@example.test').hexdigest()}.json"
+    )
+    beta_recovery_name = (
+        f"{module.TRADING_RECOVERY_DOCUMENT_PREFIX}"
+        f"{sha256(b'beta@example.test').hexdigest()}.json"
+    )
+    _expect(
+        created_recovery_docs
+        == [
+            (alpha_recovery_name, "global"),
+            (beta_recovery_name, "global"),
+        ]
+        and alpha_recovery_name != beta_recovery_name,
+        "MR-14 recovery storage must normalize the email and use distinct global documents per account.",
+    )
+    current_email[0] = "alpha@example.test"
+    fresh_widget.account_key = "alpha@example.test"
+
+    uninitialized_write_doc = FakeMarkerDoc(exists=False)
+    uninitialized_write_widget = FakeMarkerWidget(uninitialized_write_doc)
+    _expect(
+        not write_marker(uninitialized_write_widget, marker)
+        and uninitialized_write_doc.set_calls == 0
+        and uninitialized_write_doc.save_calls == 0
+        and not uninitialized_write_doc.file_exists,
+        "MR-14 first-use: a new marker must not be written before verified clean recovery storage exists.",
+    )
+
+    first_use_doc = FakeMarkerDoc(exists=True, persisted={})
+    first_use_widget = FakeMarkerWidget(first_use_doc)
+    first_use_written = write_marker(first_use_widget, marker)
+    first_use_readback = read_marker(first_use_widget)
+    _expect(
+        first_use_written
+        and first_use_doc.file_exists
+        and first_use_doc.persisted == marker_payload
+        and first_use_readback == marker
+        and first_use_doc.set_calls == 1
+        and first_use_doc.save_calls == 1
+        and first_use_doc.no_setter_save_calls == 0
+        and has_marker(first_use_widget),
+        "MR-14 first-use: a precommit marker may be written only through set_json, save, reload, and exact readback.",
+    )
+    updated_marker = replace(
+        marker,
+        stage="accept_precommit",
+        reason="synthetic accept marker",
+        created_at_ms=124,
+    )
+    updated_payload = dict(marker_payload)
+    updated_payload.update(
+        stage=updated_marker.stage,
+        reason=updated_marker.reason,
+        created_at_ms=updated_marker.created_at_ms,
+    )
+    _expect(
+        write_marker(first_use_widget, updated_marker)
+        and first_use_doc.persisted == updated_payload
+        and read_marker(first_use_widget) == updated_marker
+        and first_use_doc.set_calls == 2
+        and first_use_doc.save_calls == 2,
+        "MR-14 first-use: the same verified transaction may update its marker stage through the durable save and readback path.",
+    )
+    foreign_markers = (
+        replace(marker, session_id="other-session"),
+        replace(marker, txn_id="other-transaction"),
+        replace(marker, batch_index=9),
+        replace(marker, plan_digest="e" * 64),
+    )
+    for foreign_marker in foreign_markers:
+        _expect(
+            not write_marker(first_use_widget, foreign_marker)
+            and "different" in first_use_widget.trading_status_message.lower()
+            and first_use_doc.persisted == updated_payload
+            and first_use_doc.set_calls == 2
+            and first_use_doc.save_calls == 2,
+            "MR-14 first-use: a competing session, transaction, batch, or plan digest must never overwrite the persisted marker.",
+        )
+    first_use_doc.corrupt_readback = True
+    _expect(
+        not write_marker(first_use_widget, marker)
+        and "readback" in first_use_widget.trading_status_message.lower(),
+        "MR-14 first-use: marker readback with a changed field must fail closed.",
+    )
+    first_use_doc.corrupt_readback = False
+    first_use_doc.extra_readback = True
+    _expect(
+        not write_marker(first_use_widget, marker)
+        and "malformed" in first_use_widget.trading_status_message.lower(),
+        "MR-14 first-use: a marker with unexpected extra fields must block before any write.",
+    )
+    first_use_doc.extra_readback = False
+
+    preserved_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=known_marker_payload,
+        memory={},
+        failed_reload_calls={1},
+    )
+    preserved_widget = FakeMarkerWidget(preserved_doc)
+    preserved_block = admission_block(preserved_widget, allow_initialize=True)
+    _expect(
+        preserved_block == "reconciliation_required"
+        and preserved_doc.persisted == known_marker_payload
+        and preserved_doc.no_setter_save_calls == 1
+        and preserved_doc.set_calls == 0
+        and preserved_doc.reload_call_count == 2,
+        "MR-14 first-use: a guarded no-setter save must preserve an existing marker found on the locked reread.",
+    )
+
+    unreadable_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=known_marker_payload,
+        memory={},
+        failed_reload_calls={1},
+        guard_read_failure=True,
+    )
+    _expect(
+        admission_block(
+            FakeMarkerWidget(unreadable_doc),
+            allow_initialize=True,
+        )
+        == "marker_unverified"
+        and unreadable_doc.persisted == known_marker_payload
+        and unreadable_doc.no_setter_save_calls == 1
+        and unreadable_doc.set_calls == 0,
+        "MR-14 first-use: guarded save refusal on an unreadable existing file must fail closed.",
+    )
+
+    invalid_existing_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=["invalid-existing"],
+        memory={},
+        failed_reload_calls={1},
+        guard_invalid=True,
+    )
+    _expect(
+        admission_block(
+            FakeMarkerWidget(invalid_existing_doc),
+            allow_initialize=True,
+        )
+        == "marker_unverified"
+        and invalid_existing_doc.persisted == ["invalid-existing"]
+        and invalid_existing_doc.no_setter_save_calls == 1
+        and invalid_existing_doc.set_calls == 0,
+        "MR-14 first-use: guarded save refusal on an invalid existing file must fail closed.",
+    )
+
+    cached_nonempty_doc = FakeMarkerDoc(
+        exists=False,
+        persisted={},
+        memory=marker_payload,
+    )
+    cached_nonempty_widget = FakeMarkerWidget(cached_nonempty_doc)
+    _expect(
+        admission_block(cached_nonempty_widget, allow_initialize=True)
+        == "marker_unverified"
+        and cached_nonempty_doc.save_calls == 0
+        and cached_nonempty_doc.set_calls == 0
+        and cached_nonempty_doc.persisted == {},
+        "MR-14 first-use: nonempty unverified cached state must never trigger initialization or a save.",
+    )
+
+    failed_init_doc = FakeMarkerDoc(exists=False)
+    failed_init_doc.save_result = False
+    failed_init_widget = FakeMarkerWidget(failed_init_doc)
+    _expect(
+        admission_block(failed_init_widget, allow_initialize=True)
+        == "marker_unverified"
+        and admission_block(failed_init_widget, allow_initialize=True)
+        == "marker_unverified"
+        and failed_init_doc.no_setter_save_calls == 1
+        and failed_init_doc.save_calls == 1
+        and failed_init_doc.set_calls == 0,
+        "MR-14 first-use: one failed initialization attempt must not repeat its save.",
+    )
+
+    save_failure_doc = FakeMarkerDoc(exists=True, persisted=marker_payload)
+    save_failure_widget = FakeMarkerWidget(save_failure_doc)
+    save_failure_doc.save_result = False
+    _expect(
+        not write_marker(save_failure_widget, updated_marker)
+        and "save" in save_failure_widget.trading_status_message.lower()
+        and save_failure_doc.persisted == marker_payload
+        and save_failure_doc.memory == marker_payload
+        and save_failure_doc.set_calls == 1
+        and save_failure_doc.save_calls == 1,
+        "MR-14 first-use: a failed JsonFactory save must fail closed and reload the prior durable marker.",
+    )
+
+    unbound_doc = FakeMarkerDoc(exists=True, persisted=marker_payload)
+    unbound_doc.ready_result = False
+    unbound_widget = FakeMarkerWidget(unbound_doc)
+    _expect(
+        not write_marker(unbound_widget, marker)
+        and unbound_doc.persisted == marker_payload
+        and unbound_doc.set_calls == 0
+        and unbound_doc.save_calls == 0,
+        "MR-14 first-use: marker writes must fail closed before initialization when the document is not bound.",
+    )
+    failed_reload_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=known_marker_payload,
+    )
+    failed_reload_doc.forced_reload_failure = True
+    failed_reload_widget = FakeMarkerWidget(failed_reload_doc)
+    _expect(
+        not write_marker(failed_reload_widget, marker)
+        and failed_reload_doc.persisted == known_marker_payload
+        and failed_reload_doc.set_calls == 0
+        and failed_reload_doc.save_calls == 0,
+        "MR-14 first-use: marker writes must not overwrite persisted state when a present file cannot reload.",
+    )
+
+    malformed_doc = FakeMarkerDoc(exists=True, persisted=["malformed"])
+    malformed_widget = FakeMarkerWidget(malformed_doc)
+    malformed_status = "\n".join(get_status_lines(malformed_widget))
+    malformed_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(malformed_widget)
+    _expect(
+        not has_marker(malformed_widget)
+        and "marker data is malformed" in malformed_status.lower()
+        and "could not be verified" in malformed_status.lower()
+        and "quarantined until explicit reconciliation"
+        not in malformed_status.lower()
+        and not malformed_widget.trading_reconciliation_armed
+        and "nothing was cleared" in malformed_widget.trading_status_message.lower()
+        and not write_marker(malformed_widget, marker)
+        and not clear_marker(
+            malformed_widget,
+            known_marker_payload["session_id"],
+            known_marker_payload["txn_id"],
+        )
+        and malformed_doc.persisted == ["malformed"]
+        and malformed_doc.set_calls == 0
+        and malformed_doc.save_calls == 0
+        and malformed_doc.name not in malformed_status
+        and malformed_doc.name
+        not in malformed_widget.trading_status_message,
+        "MR-14 first-use: malformed persisted data must stay intact, show an unverified warning, expose no clear path, and keep storage details private.",
+    )
+
+    cached_missing_doc = FakeMarkerDoc(
+        exists=False,
+        persisted={},
+        memory=known_marker_payload,
+    )
+    cached_missing_widget = FakeMarkerWidget(cached_missing_doc)
+    cached_result = inspect_marker(cached_missing_widget)
+    _expect(
+        cached_result[2] == "read_failed"
+        and cached_result[1] is not None
+        and cached_result[1].stage == "read_failed"
+        and not has_marker(cached_missing_widget)
+        and not write_marker(cached_missing_widget, marker)
+        and cached_missing_doc.set_calls == 0
+        and cached_missing_doc.save_calls == 0
+        and cached_missing_doc.persisted == {},
+        "MR-14 first-use: cached marker data must not be discarded as absent when reload fails.",
+    )
+
+    read_failed_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=known_marker_payload,
+    )
+    read_failed_doc.forced_reload_failure = True
+    read_failed_controller = SimpleNamespace(
+        state="quarantined",
+        reason="synthetic",
+        terminal=True,
+    )
+    read_failed_widget = FakeMarkerWidget(
+        read_failed_doc,
+        runtime_quarantined=True,
+        controller=read_failed_controller,
+    )
+    read_failed_status = "\n".join(get_status_lines(read_failed_widget))
+    arm_reconciliation(read_failed_widget)
+    armed_after_unverified = read_failed_widget.trading_reconciliation_armed
+    read_failed_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(read_failed_widget)
+    _expect(
+        not armed_after_unverified
+        and not has_marker(read_failed_widget)
+        and "could not be verified" in read_failed_status.lower()
+        and "marker read did not complete" in read_failed_status.lower()
+        and "in-memory trading quarantine also remains active"
+        in read_failed_status.lower()
+        and "quarantined until explicit reconciliation"
+        not in read_failed_status.lower()
+        and read_failed_widget._trading_runtime_quarantined
+        and read_failed_widget._trading_execution_controller
+        is read_failed_controller
+        and not read_failed_widget.trading_reconciliation_armed
+        and "nothing was cleared"
+        in read_failed_widget.trading_status_message.lower()
+        and not clear_marker(
+            read_failed_widget,
+            known_marker_payload["session_id"],
+            known_marker_payload["txn_id"],
+        )
+        and read_failed_doc.persisted == known_marker_payload
+        and read_failed_doc.set_calls == 0
+        and read_failed_doc.save_calls == 0
+        and read_failed_doc.name not in read_failed_status
+        and read_failed_doc.name
+        not in read_failed_widget.trading_status_message
+        and "alpha@example.test" not in read_failed_status
+        and "alpha@example.test"
+        not in read_failed_widget.trading_status_message,
+        "MR-14 first-use: a read failure must never masquerade as a known transaction, clear a real runtime quarantine, or expose path/account values.",
+    )
+
+    reconciled_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+    )
+    reconciled_controller = SimpleNamespace(
+        state="quarantined",
+        reason="synthetic",
+        terminal=True,
+    )
+    reconciled_widget = FakeMarkerWidget(
+        reconciled_doc,
+        runtime_quarantined=True,
+        controller=reconciled_controller,
+    )
+    reconciled_status = "\n".join(get_status_lines(reconciled_widget))
+    arm_reconciliation(reconciled_widget)
+    armed_for_known_marker = reconciled_widget.trading_reconciliation_armed
+    confirm_reconciliation(reconciled_widget)
+    reconciled_readback = inspect_marker(reconciled_widget)
+    _expect(
+        has_marker(reconciled_widget) is False
+        and armed_for_known_marker
+        and reconciled_doc.persisted == module.TRADING_RECOVERY_CLEARED_STATE
+        and reconciled_readback[1] is None
+        and reconciled_readback[2] == "clean"
+        and not reconciled_widget._trading_runtime_quarantined
+        and reconciled_widget._trading_execution_controller is None
+        and not reconciled_widget.trading_reconciliation_armed
+        and "was cleared without retrying"
+        in reconciled_widget.trading_status_message.lower()
+        and "quarantined until explicit reconciliation"
+        in reconciled_status.lower()
+        and reconciled_doc.set_calls == 1
+        and reconciled_doc.save_calls == 1,
+        "MR-14 first-use: a genuine validated marker must clear only to the exact nonempty cleared state after save/reload/readback.",
+    )
+
+    corrupted_clear_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+    )
+    corrupted_clear_doc.corrupt_clear_readback = True
+    corrupted_clear_widget = FakeMarkerWidget(
+        corrupted_clear_doc,
+        runtime_quarantined=True,
+    )
+    corrupted_clear_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(corrupted_clear_widget)
+    _expect(
+        corrupted_clear_widget._trading_runtime_quarantined
+        and corrupted_clear_doc.persisted
+        == module.TRADING_RECOVERY_CLEARED_STATE
+        and not corrupted_clear_widget.trading_reconciliation_armed
+        and "could not be cleared"
+        in corrupted_clear_widget.trading_status_message.lower(),
+        "MR-14 first-use: a cleared-state readback with an extra field must not release runtime quarantine.",
+    )
+    clear_save_failure_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+    )
+    clear_save_failure_doc.save_result = False
+    clear_save_failure_widget = FakeMarkerWidget(
+        clear_save_failure_doc,
+        runtime_quarantined=True,
+    )
+    clear_save_failure_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(clear_save_failure_widget)
+    _expect(
+        clear_save_failure_widget._trading_runtime_quarantined
+        and clear_save_failure_doc.persisted == marker_payload
+        and clear_save_failure_doc.memory == marker_payload
+        and "could not be cleared"
+        in clear_save_failure_widget.trading_status_message.lower(),
+        "MR-14 first-use: a failed cleared-state save must reload the durable marker and keep quarantine.",
+    )
+
+    runtime_only_doc = FakeMarkerDoc(exists=True, persisted={})
+    runtime_only_controller = SimpleNamespace(
+        state="quarantined",
+        reason="synthetic",
+        terminal=True,
+    )
+    runtime_only_widget = FakeMarkerWidget(
+        runtime_only_doc,
+        runtime_quarantined=True,
+        controller=runtime_only_controller,
+    )
+    arm_reconciliation(runtime_only_widget)
+    runtime_only_armed = runtime_only_widget.trading_reconciliation_armed
+    confirm_reconciliation(runtime_only_widget)
+    _expect(
+        runtime_only_armed
+        and not runtime_only_widget._trading_runtime_quarantined
+        and runtime_only_widget._trading_execution_controller is None
+        and not runtime_only_widget.trading_reconciliation_armed
+        and "in-memory quarantine was cleared"
+        in runtime_only_widget.trading_status_message.lower()
+        and runtime_only_doc.file_exists
+        and runtime_only_doc.persisted == {}
+        and runtime_only_doc.set_calls == 0
+        and runtime_only_doc.save_calls == 0,
+        "MR-14 first-use: a real in-memory runtime quarantine may clear after verified empty recovery storage without writing.",
+    )
+    runtime_uninitialized_doc = FakeMarkerDoc(exists=False)
+    runtime_uninitialized_widget = FakeMarkerWidget(
+        runtime_uninitialized_doc,
+        runtime_quarantined=True,
+    )
+    runtime_uninitialized_widget.trading_reconciliation_armed = True
+    confirm_reconciliation(runtime_uninitialized_widget)
+    runtime_uninitialized_status = "\n".join(
+        get_status_lines(runtime_uninitialized_widget)
+    )
+    _expect(
+        runtime_uninitialized_widget._trading_runtime_quarantined
+        and not runtime_uninitialized_doc.file_exists
+        and runtime_uninitialized_doc.save_calls == 0
+        and runtime_uninitialized_doc.set_calls == 0
+        and "nothing was cleared"
+        in runtime_uninitialized_widget.trading_status_message.lower()
+        and "in-memory trading quarantine remains active"
+        in runtime_uninitialized_status.lower(),
+        "MR-14 first-use: reconciliation must not initialize unverified recovery storage or release runtime quarantine.",
+    )
+
+    wrong_identity_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+    )
+    wrong_identity_widget = FakeMarkerWidget(wrong_identity_doc)
+    _expect(
+        not clear_marker(
+            wrong_identity_widget,
+            "other-session",
+            marker_payload["txn_id"],
+        )
+        and not clear_marker(
+            wrong_identity_widget,
+            marker_payload["session_id"],
+            "other-transaction",
+        )
+        and wrong_identity_doc.persisted == marker_payload
+        and wrong_identity_doc.set_calls == 0
+        and wrong_identity_doc.save_calls == 0,
+        "MR-14 first-use: marker clearing must reject any session or transaction identity mismatch without writing.",
+    )
+
+    second_reload_failure_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+        failed_reload_calls={2},
+    )
+    second_reload_failure_widget = FakeMarkerWidget(second_reload_failure_doc)
+    _expect(
+        not clear_marker(
+            second_reload_failure_widget,
+            marker_payload["session_id"],
+            marker_payload["txn_id"],
+        )
+        and second_reload_failure_doc.persisted == marker_payload
+        and second_reload_failure_doc.set_calls == 0
+        and second_reload_failure_doc.save_calls == 0,
+        "MR-14 first-use: marker clearing must fail closed when the immediate pre-clear verification reload fails.",
+    )
+
+    current_email[0] = "alpha@example.test"
+    restart_marker_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=marker_payload,
+    )
+    restart_marker_widget = FakeMarkerWidget(restart_marker_doc)
+    restart_marker_read = inspect_marker(restart_marker_widget)
+    _expect(
+        restart_marker_read[1] == marker
+        and restart_marker_read[2] == "present"
+        and has_marker(restart_marker_widget)
+        and restart_marker_doc.set_calls == 0
+        and restart_marker_doc.save_calls == 0,
+        "MR-14 first-use: a restarted widget must recover the exact existing marker without writing.",
+    )
+    current_email[0] = "beta@example.test"
+    wrong_account_doc = FakeMarkerDoc(
+        exists=False,
+        email="beta@example.test",
+    )
+    wrong_account_widget = FakeMarkerWidget(wrong_account_doc)
+    wrong_account_read = read_marker(wrong_account_widget)
+    _expect(
+        wrong_account_read is not None
+        and wrong_account_read.stage == "read_failed"
+        and inspect_marker(wrong_account_widget)[2] == "uninitialized"
+        and not has_marker(wrong_account_widget)
+        and wrong_account_doc.set_calls == 0
+        and wrong_account_doc.save_calls == 0,
+        "MR-14 first-use: another account must not see the first account's recovery marker.",
+    )
+    current_email[0] = "alpha@example.test"
+    restart_cleared_doc = FakeMarkerDoc(
+        exists=True,
+        persisted=module.TRADING_RECOVERY_CLEARED_STATE,
+    )
+    restart_cleared_widget = FakeMarkerWidget(restart_cleared_doc)
+    restart_cleared_read = inspect_marker(restart_cleared_widget)
+    _expect(
+        restart_cleared_read[1] is None
+        and restart_cleared_read[2] == "clean"
+        and read_marker(restart_cleared_widget) is None
+        and not has_marker(restart_cleared_widget)
+        and restart_cleared_doc.set_calls == 0
+        and restart_cleared_doc.save_calls == 0,
+        "MR-14 first-use: a cleared recovery document must remain clean across widget restarts.",
+    )
+    identity_change_doc = FakeMarkerDoc(exists=False)
+    identity_change_widget = FakeMarkerWidget(identity_change_doc)
+    current_email[0] = "beta@example.test"
+    identity_change_block = admission_block(
+        identity_change_widget,
+        allow_initialize=True,
+    )
+    current_email[0] = "alpha@example.test"
+    _expect(
+        identity_change_block == "marker_unverified"
+        and identity_change_doc.save_calls == 0
+        and identity_change_doc.set_calls == 0
+        and not identity_change_doc.file_exists,
+        "MR-14 first-use: a changed current identity must block initialization without writing.",
+    )
+
+    carried_gold = _mr14_isolated_function(
+        "_planning_available_carried_gold",
+        {
+            "GLOBAL_CACHE": SimpleNamespace(
+                Inventory=SimpleNamespace(GetGoldOnCharacter=lambda: 1000)
+            ),
+            "_safe_int": module._safe_int,
+        },
+    )
+    gold_widget = SimpleNamespace(_trading_planning_reserved_gold=75)
+    _expect(
+        carried_gold(gold_widget) == 925,
+        "MR-14 review: outgoing trading gold must be excluded from ordinary preview purchasing power.",
+    )
+    gold_widget._trading_planning_reserved_gold = 25
+    _expect(
+        carried_gold(gold_widget) == 975,
+        "MR-14 re-review: provisional reverse gold held for a remote sender must be unavailable to ordinary planning.",
+    )
+    gold_widget._trading_planning_reserved_gold = 0
+    _expect(
+        carried_gold(gold_widget) == 1000,
+        "MR-14 review: ordinary carried gold must remain unchanged when there is no trade reservation.",
+    )
+
+    plan_snapshot = te.TradeLocalSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        1000,
+        20,
+        False,
+        False,
+    )
+    trade_context_rules = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "preview-rule",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [{"model_id": 100, "mode": "send_quantity", "quantity": 1}],
+                "gold_amount": 75,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )
+    preview_plan = tp.TradePlan(
+        outgoing_reservations=[
+            tp.TradeItemReservation(
+                "A",
+                "preview-rule",
+                100,
+                "inv:42",
+                42,
+                1,
+                tp.TRADE_RESERVATION_PLANNED,
+                "inventory",
+                "model:100:stack",
+            )
+        ],
+        incoming_reservations=[
+            tp.TradeItemReservation(
+                "B",
+                "preview-rule",
+                200,
+                "",
+                0,
+                1,
+                tp.TRADE_RESERVATION_PLANNED,
+                "inventory",
+                "model:200:stack",
+            )
+        ],
+        gold_reservations=[
+            tp.TradeGoldReservation(
+                "A",
+                "B",
+                "preview-rule",
+                75,
+                tp.TRADE_RESERVATION_OUTGOING,
+                tp.TRADE_RESERVATION_PLANNED,
+            ),
+            tp.TradeGoldReservation(
+                "B",
+                "A",
+                "preview-rule",
+                75,
+                tp.TRADE_RESERVATION_INCOMING,
+                tp.TRADE_RESERVATION_PLANNED,
+            ),
+        ],
+    )
+
+    incoming_ids = _mr14_isolated_function(
+        "_trading_incoming_reservation_item_ids",
+        {
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+        },
+    )
+    order: list[str] = []
+
+    class PreviewWidget:
+        def __init__(self, *, enabled=True):
+            self.enabled = enabled
+            self.trade_rules = trade_context_rules
+            self.trade_participant_bindings = []
+            self.execute_reservation_scope_active = False
+            self.execute_reserved_item_ids = set()
+            self._trading_planning_reservations_active = False
+            self._trading_planning_reserved_item_ids = set()
+            self._trading_planning_reserved_gold = 0
+            self._trading_completed_received_items = {}
+            self._trading_last_inventory_scan_valid = False
+            self.execution_running = False
+            self._trading_build_calls = 0
+            self._plan_composer = SimpleNamespace(build_plan=self._compose)
+            self._trading_planning = tp
+            self._world = SimpleNamespace(
+                TRADING_LIVE_EXECUTION_ENABLED=enabled,
+            )
+
+        @staticmethod
+        def _safe_int(value, default=0):
+            return int(value) if isinstance(value, int) else default
+
+        def _trading_local_participant_slots(self):
+            return {"A", "B"}
+
+        def _trading_build_plan(self, *, force=False):
+            self._trading_build_calls += 1
+            return preview_plan
+
+        def _trading_scan_lots(self, *, include_storage):
+            self._trading_last_inventory_scan_valid = True
+            return (
+                [
+                    tp.TradeInventoryLot(
+                        "inv:42",
+                        42,
+                        100,
+                        1,
+                        "inventory",
+                        True,
+                        "model:100:stack",
+                        0,
+                        0,
+                    ),
+                    tp.TradeInventoryLot(
+                        "inv:44",
+                        44,
+                        200,
+                        1,
+                        "inventory",
+                        True,
+                        "model:200:stack",
+                        0,
+                        1,
+                    ),
+                ],
+                {100: 250, 200: 250},
+            )
+
+        def _planning_reserved_item_ids(self):
+            reserved = set()
+            if self.execute_reservation_scope_active:
+                reserved.update(self.execute_reserved_item_ids)
+            if self._trading_planning_reservations_active:
+                reserved.update(self._trading_planning_reserved_item_ids)
+            return reserved
+
+        def _planning_available_carried_gold(self):
+            return 1000 - self._trading_planning_reserved_gold
+
+        def _reserve_execute_item_ids(self, item_ids):
+            if self.execute_reservation_scope_active:
+                self.execute_reserved_item_ids.update(int(item_id) for item_id in item_ids)
+
+        def _compose(self, **_kwargs):
+            order.append("compose")
+            self.composed_reserved_ids = self._planning_reserved_item_ids()
+            self.composed_gold = self._planning_available_carried_gold()
+            return SimpleNamespace(entries=[], has_actions=False)
+
+        def _append_trading_plan_entries(self, plan, *, trade_plan=None):
+            order.append("append")
+            self.appended_trade_plan = trade_plan
+            return None
+
+    preview_namespace = {
+        "TRADING_LIVE_EXECUTION_ENABLED": True,
+        "_trading_rules": tr,
+        "_trading_planning": tp,
+        "_safe_int": module._safe_int,
+    }
+    build_plan = _mr14_isolated_function("_build_plan", preview_namespace)
+    incoming_method = incoming_ids
+    preview_widget = PreviewWidget()
+    preview_widget._trading_incoming_reservation_item_ids = (
+        lambda plan: incoming_method(preview_widget, plan)
+    )
+    result = build_plan(preview_widget)
+    _expect(
+        result.entries == []
+        and order == ["compose", "append"]
+        and preview_widget.composed_reserved_ids == {42, 44}
+        and preview_widget.composed_gold == 925
+        and preview_widget.appended_trade_plan is preview_plan
+        and not preview_widget._trading_planning_reservations_active
+        and preview_widget._trading_planning_reserved_item_ids == set()
+        and preview_widget._trading_planning_reserved_gold == 0,
+        "MR-14 review: trading reservations must be visible before ordinary composition and restored afterward.",
+    )
+
+    preview_namespace["TRADING_LIVE_EXECUTION_ENABLED"] = False
+    disabled_build = _mr14_isolated_function("_build_plan", preview_namespace)
+    disabled_append = _mr14_isolated_function(
+        "_append_trading_plan_entries",
+        {"TRADING_LIVE_EXECUTION_ENABLED": False},
+    )
+    disabled_widget = PreviewWidget(enabled=False)
+    disabled_widget._trading_incoming_reservation_item_ids = lambda _plan: set()
+    disabled_widget._append_trading_plan_entries = (
+        lambda plan, **kwargs: disabled_append(disabled_widget, plan, **kwargs)
+    )
+    disabled_result = disabled_build(disabled_widget)
+    _expect(
+        disabled_result.entries == []
+        and disabled_widget._trading_build_calls == 0
+        and not disabled_widget._trading_planning_reservations_active,
+        "MR-14 review: disabled trading must not plan or reserve anything in the ordinary preview path.",
+    )
+
+    signature = _mr14_isolated_function(
+        "_trading_plan_input_signature",
+        {
+            "_trading_rules": tr,
+            "_safe_int": module._safe_int,
+        },
+    )
+
+    class SignatureWidget:
+        def __init__(self):
+            self.merchant_rules_lifecycle_generation = 1
+            self.merchant_rules_profile_generation = 1
+            self._trading_run_id = ""
+            self.trade_rules = trade_context_rules
+            self.trade_participant_bindings = []
+            self.protected_item_model_ids = []
+            self.protected_item_targets = []
+            self.inventory_signature = ((42, 1),)
+            self.gold = 1000
+            self._trading_paid_gold_rules = set()
+            self._trading_completed_run_rule_items = {}
+            self.remote_signature = ()
+            self.snapshot = SimpleNamespace(
+                account_key="acct-a",
+                character_name="Alpha",
+                agent_id=101,
+                map_ready=True,
+                in_outpost=True,
+                map_id=7,
+                region=1,
+                district=2,
+                language=0,
+                party_id=3,
+                group_id=0,
+                isolated=False,
+                gold=None,
+                bag_free_slots=20,
+                storage_open=False,
+                storage_reliable=False,
+            )
+
+        def _trading_local_snapshot(self):
+            return SimpleNamespace(
+                **{
+                    **vars(self.snapshot),
+                    "gold": self.gold,
+                }
+            )
+
+        def _get_inventory_signature(self):
+            return self.inventory_signature
+
+        def _trading_remote_plan_signature(self, _local_snapshot, _bindings):
+            return self.remote_signature
+
+    signature_widget = SignatureWidget()
+    sig_one = signature(signature_widget)
+    sig_same = signature(signature_widget)
+    signature_widget.inventory_signature = ((42, 2),)
+    sig_inventory = signature(signature_widget)
+    signature_widget.gold = 950
+    sig_gold = signature(signature_widget)
+    signature_widget.merchant_rules_profile_generation = 2
+    sig_profile = signature(signature_widget)
+    signature_widget.remote_signature = (("B", False, "missing"),)
+    sig_remote_missing = signature(signature_widget)
+    signature_widget.remote_signature = (
+        ("B", True, "fresh", ("Beta", 202, 7, 0, 0, 0, 0), ((948, 5),), 20),
+    )
+    sig_remote_ready = signature(signature_widget)
+    signature_widget.remote_signature = (
+        ("B", True, "fresh", ("Beta", 202, 7, 0, 0, 0, 0), ((948, 4),), 19),
+    )
+    sig_remote_changed = signature(signature_widget)
+    _expect(
+        sig_one == sig_same
+        and sig_one != sig_inventory
+        and sig_inventory != sig_gold
+        and sig_gold != sig_profile
+        and sig_profile != sig_remote_missing
+        and sig_remote_missing != sig_remote_ready
+        and sig_remote_ready != sig_remote_changed,
+        "MR-14 review: local and bounded remote peer inputs must invalidate the cached preview key.",
+    )
+
+    build_trading_plan = _mr14_isolated_function(
+        "_trading_build_plan",
+        {
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+        },
+    )
+    count = [0]
+
+    class PlanningProxy:
+        def __getattr__(self, name):
+            return getattr(tp, name)
+
+        @staticmethod
+        def plan_trades(context):
+            count[0] += 1
+            return tp.plan_trades(context)
+
+    namespace_plan_proxy = PlanningProxy()
+    cached_build = _mr14_isolated_function(
+        "_trading_build_plan",
+        {
+            "_trading_rules": tr,
+            "_trading_planning": namespace_plan_proxy,
+        },
+    )
+
+    class CachingWidget:
+        def __init__(self):
+            self.signature = "one"
+            self.trade_rules = trade_context_rules
+            self.trade_participant_bindings = [
+                tr.TradeParticipantBinding(
+                    "A",
+                    "acct-a",
+                    tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                    "",
+                ),
+                tr.TradeParticipantBinding(
+                    "B",
+                    "acct-b",
+                    tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                    "",
+                ),
+            ]
+            self._trading_plan_dirty = True
+            self._trading_plan_input_signature_cache = None
+            self._trading_run_id = ""
+            self._trading_completed_run_rule_items = {}
+            self._trading_paid_gold_rules = set()
+            self._trading_last_inventory_scan_valid = False
+            self.trading_plan = tp.TradePlan()
+            self.trading_status_message = ""
+
+        @staticmethod
+        def _trading_account_key(value):
+            return str(value or "").strip().lower()
+
+        def _trading_plan_input_signature(self):
+            return self.signature
+
+        @staticmethod
+        def _trading_local_snapshot():
+            return local_b
+
+        def _trading_scan_lots(self, *, include_storage):
+            self._trading_last_inventory_scan_valid = True
+            return (
+                [
+                    tp.TradeInventoryLot(
+                        "inv:99",
+                        99,
+                        100,
+                        3,
+                        "inventory",
+                        True,
+                        "model:100:stack",
+                        0,
+                        0,
+                    )
+                ],
+                {100: 250},
+            )
+
+        @staticmethod
+        def _trading_planning_peers(local_snapshot, rules, stack_caps, counts, *, bindings_override=None):
+            return {
+                "B": tp.TradePeerSnapshot(
+                    "B",
+                    "acct-b",
+                    "Beta",
+                    {},
+                    {100: 250},
+                    20,
+                    False,
+                    False,
+                    500,
+                    0,
+                    100000,
+                ),
+                "A": tp.TradePeerSnapshot(
+                    "A",
+                    "acct-a",
+                    "Beta",
+                    {100: 3},
+                    {100: 250},
+                    20,
+                    False,
+                    False,
+                    500,
+                    0,
+                    100000,
+                ),
+            }
+
+    caching_widget = CachingWidget()
+    first_plan = cached_build(caching_widget)
+    same_plan = cached_build(caching_widget)
+    caching_widget.signature = "two"
+    second_plan = cached_build(caching_widget)
+    forced_plan = cached_build(caching_widget, force=True)
+    _expect(
+        count[0] == 3
+        and first_plan is same_plan
+        and first_plan is not second_plan
+        and forced_plan is not second_plan,
+        "MR-14 review: unchanged inputs must reuse the trading plan while changed or forced inputs rebuild it.",
+    )
+
+    from dataclasses import replace as dataclass_replace
+
+    actual_prepare = _mr14_isolated_function(
+        "_trading_prepare_remote_plan",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+            "_safe_int": module._safe_int,
+            "replace": dataclass_replace,
+        },
+    )
+    prepare_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "owner-prepare",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 100,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 3,
+                        "from_xunlai": True,
+                    }
+                ],
+                "gold_amount": 25,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )[0]
+    prepare_request = te.TradeBatchRequest(
+        session_id="aaaabbbb",
+        txn_id="ccccdddd",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=tp.TradePlannedBatch(
+            0,
+            "owner-prepare",
+            "A",
+            "B",
+            (),
+            0,
+            (),
+            tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        ),
+        expires_in_ms=30000,
+        rule_item_totals={100: 3},
+        rule_gold_total=25,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+        prepare_remote_sender=True,
+    )
+    prepare_payload = te.build_prepare_request_payload(prepare_request)
+    owner_local_snapshot = te.TradeLocalSnapshot(
+        "acct-a",
+        "Alpha",
+        101,
+        7,
+        1,
+        2,
+        0,
+        3,
+        0,
+        False,
+        True,
+        True,
+        1000,
+        1,
+        True,
+        True,
+    )
+
+    class ActualPrepareOwner:
+        def __init__(self):
+            self.trade_rules = [prepare_rule]
+            self.trade_participant_bindings = restock_bindings
+            self._trading_execution_phase_active = False
+            self._trading_runtime_quarantined = False
+            self._trading_completed_run_rule_items = {}
+            self._trading_paid_gold_run_rules = set()
+            self._trading_last_inventory_scan_valid = False
+            self.trading_status_message = ""
+            self.pause_calls = 0
+            self.scan_calls = 0
+            self.snapshot_calls = 0
+            self.lifecycle_reason = ""
+            self.pending_work = False
+            self.marker_allow_initialize_calls = []
+
+        @staticmethod
+        def _trading_account_key(value):
+            return str(value or "").strip().lower()
+
+        @staticmethod
+        def _trading_parse_item_totals_list(raw_entries, *, allow_empty):
+            if not isinstance(raw_entries, list):
+                return None
+            totals = {}
+            for raw_entry in raw_entries:
+                if not isinstance(raw_entry, Mapping):
+                    return None
+                model_id = raw_entry.get("model_id")
+                quantity = raw_entry.get("quantity")
+                if not isinstance(model_id, int) or isinstance(model_id, bool) or model_id <= 0:
+                    return None
+                if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 0:
+                    return None
+                if quantity:
+                    totals[model_id] = totals.get(model_id, 0) + quantity
+            return totals if totals or allow_empty else None
+
+        def _merchant_rules_has_pending_or_active_work(self, **_kwargs):
+            return self.pending_work
+
+        def _trading_unresolved_marker_admission_block(
+            self,
+            *,
+            allow_initialize=False,
+        ):
+            self.marker_allow_initialize_calls.append(allow_initialize)
+            return ""
+
+        def _trading_incoming_lifecycle_block_reason(self):
+            return self.lifecycle_reason
+
+        def _trading_local_snapshot(self):
+            self.snapshot_calls += 1
+            return owner_local_snapshot
+
+        @staticmethod
+        def _trading_remote_snapshot(account_key):
+            if account_key != "acct-b":
+                return None
+            return te.TradeRemoteSnapshot(
+                "acct-b",
+                "Beta",
+                202,
+                7,
+                1,
+                2,
+                0,
+                3,
+                0,
+                False,
+                True,
+                True,
+                True,
+                True,
+                False,
+                False,
+                False,
+                100000,
+                100010,
+            )
+
+        @staticmethod
+        def _trading_verify_live_peer(*_args):
+            return True, ""
+
+        def _trading_scan_lots(self, *, include_storage):
+            self.scan_calls += 1
+            self._trading_last_inventory_scan_valid = True
+            return (
+                [
+                    tp.TradeInventoryLot(
+                        "xunlai:11",
+                        11,
+                        100,
+                        5,
+                        tr.TRADE_LOCATION_XUNLAI,
+                        True,
+                        "model:100:stack",
+                        0,
+                        0,
+                    )
+                ],
+                {100: 250},
+            )
+
+        @staticmethod
+        def _trading_planning_peers(_snapshot, _rules, _caps, _counts):
+            return {
+                "A": tp.TradePeerSnapshot(
+                    "A",
+                    "acct-a",
+                    "Alpha",
+                    {100: 5},
+                    {100: 250},
+                    1,
+                    True,
+                    True,
+                    1000,
+                    0,
+                    100000,
+                ),
+                "B": tp.TradePeerSnapshot(
+                    "B",
+                    "acct-b",
+                    "Beta",
+                    {},
+                    {100: 250},
+                    20,
+                    False,
+                    False,
+                    500,
+                    0,
+                    100000,
+                ),
+            }
+
+        def _trading_pause_inventory_plus(self):
+            self.pause_calls += 1
+            return True
+
+    actual_owner = ActualPrepareOwner()
+    actual_owner.lifecycle_reason = "Wait for the player to finish loading."
+    lifecycle_prepare = actual_prepare(
+        actual_owner,
+        prepare_payload,
+        te.TRADE_ROLE_SENDER,
+        "A",
+        "B",
+        "aaaabbbb",
+        "ccccdddd",
+    )
+    _expect(
+        not lifecycle_prepare.allowed
+        and lifecycle_prepare.reason == "Wait for the player to finish loading."
+        and actual_owner.pause_calls == 0
+        and actual_owner.scan_calls == 0
+        and actual_owner.snapshot_calls == 0
+        and actual_owner.marker_allow_initialize_calls == [],
+        "MR-14 re-review: incoming prepare must reject a lifecycle block before snapshot, planning, or Inventory Plus pause.",
+    )
+    actual_owner.lifecycle_reason = ""
+    actual_owner.pending_work = True
+    pending_prepare = actual_prepare(
+        actual_owner,
+        prepare_payload,
+        te.TRADE_ROLE_SENDER,
+        "A",
+        "B",
+        "aaaabbbb",
+        "ccccdddd",
+    )
+    _expect(
+        not pending_prepare.allowed
+        and actual_owner.marker_allow_initialize_calls == [False]
+        and actual_owner.pause_calls == 0
+        and actual_owner.scan_calls == 0
+        and actual_owner.snapshot_calls == 0,
+        "MR-14 review: incoming sender admission must not initialize recovery storage while work is pending.",
+    )
+    actual_owner.pending_work = False
+    prepared_result = actual_prepare(
+        actual_owner,
+        prepare_payload,
+        te.TRADE_ROLE_SENDER,
+        "A",
+        "B",
+        "aaaabbbb",
+        "ccccdddd",
+    )
+    prepared_exact = prepared_result.request
+    _expect(
+        prepared_result.allowed
+        and prepared_exact is not None
+        and [(stack.item_id, stack.model_id, stack.quantity) for stack in prepared_exact.batch.items]
+        == [(11, 100, 3)]
+        and prepared_exact.batch.gold_amount == 25
+        and len(prepared_exact.batch.storage_withdrawals) == 1
+        and prepared_exact.batch.storage_withdrawals[0].item_id == 11
+        and prepared_exact.requires_storage_withdrawal
+        and prepared_exact.rule_item_totals == {100: 3}
+        and prepared_exact.rule_gold_total == 25
+        and actual_owner.pause_calls == 1
+        and actual_owner.marker_allow_initialize_calls == [False, True],
+        "MR-14 review: the actual widget prepare callback must build its exact batch, storage withdrawal, and gold from local lots.",
+    )
+
+
+def _test_merchant_rules_mr14_profile_verification(module) -> None:
+    from Sources.icefox.MerchantRules import profiles as profile_owner
+
+    def _copy(value):
+        return json.loads(json.dumps(value))
+
+    def _serialize(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+    def _normalize(payload):
+        if not isinstance(payload, dict):
+            raise ValueError("Synthetic Merchant Rules profile must be a dict.")
+        normalized = _copy(payload)
+        normalized.setdefault("version", 40)
+        normalized.setdefault("debug_logging", False)
+        normalized["trade_participant_bindings"] = _copy(normalized.get("trade_participant_bindings", []) or [])
+        return normalized
+
+    local_binding = [{"owner": "synthetic-account-a"}]
+    legacy_binding = [{"owner": "synthetic-legacy-account"}]
+
+    class _ProfileDocument:
+        def __init__(self, session):
+            self._session = session
+            self._current = _copy(session.active_payload)
+
+        def save(self):
+            self._session.save_calls += 1
+            payload = _copy(self._current)
+            if self._session.after_save is not None:
+                payload = self._session.after_save(payload)
+            self._session.disk_payload = _copy(payload)
+            self._current = _copy(payload)
+            return True
+
+        def reload(self):
+            self._current = _copy(self._session.disk_payload)
+            return True
+
+        def get_json(self, path, default=None):
+            return _copy(self._current) if path == "" else default
+
+    class _ProfileRuntime:
+        def __init__(self, session):
+            self._session = session
+            self.account_key = "synthetic-account-a"
+            self.writes = []
+
+        def write_profile_payload_for_account(self, account_key, payload):
+            self.writes.append((account_key, _copy(payload)))
+            self._session.document._current = _copy(payload)
+
+    class _VerificationSession:
+        def __init__(self, active_payload, *, after_save=None, after_runtime_load=None):
+            self.active_payload = _normalize(active_payload)
+            self.runtime_payload = _copy(self.active_payload)
+            self.disk_payload = _copy(self.active_payload)
+            self.after_save = after_save
+            self.after_runtime_load = after_runtime_load
+            self.save_calls = 0
+            self.reload_calls = 0
+            self.document = _ProfileDocument(self)
+            self._runtime = _ProfileRuntime(self)
+            self._bindings = types.SimpleNamespace(copy_payload=lambda: _copy)
+            self._configuration = types.SimpleNamespace(
+                normalize_profile_payload=_normalize,
+                build_profile_payload=lambda: _copy(self.runtime_payload),
+            )
+
+        def _serialize_profile_payload(self, payload):
+            return _serialize(payload)
+
+        def live_config_doc(self):
+            return self.document
+
+        def _build_shareable_profile_payload(self):
+            return _normalize(self.runtime_payload)
+
+        def reload_profile_from_disk(self, **_kwargs):
+            self.reload_calls += 1
+            loaded = _copy(self.disk_payload)
+            if self.after_runtime_load is not None:
+                loaded = self.after_runtime_load(loaded)
+            self.runtime_payload = _copy(loaded)
+            return True
+
+    def _apply_verified(session, incoming, expected=None):
+        normalized = _normalize(incoming)
+        profile_owner.LiveProfileSession.apply_verified_profile_payload(
+            session,
+            incoming,
+            expected_serialized_payload=_serialize(normalized) if expected is None else expected,
+            operation_description="the MR-14 synthetic profile",
+            include_remote_dispatch=False,
+            include_pending_reload=False,
+        )
+
+    active_empty_binding = {
+        "version": 40,
+        "debug_logging": False,
+        "trade_participant_bindings": local_binding,
+    }
+    for label, incoming in (
+        ("explicit blank", {"version": 40, "debug_logging": False, "trade_participant_bindings": []}),
+        ("missing field", {"version": 40, "debug_logging": False}),
+    ):
+        session = _VerificationSession(active_empty_binding)
+        _apply_verified(session, incoming)
+        written = session._runtime.writes[0][1]
+        _expect(
+            written["trade_participant_bindings"] == local_binding
+            and session.runtime_payload["trade_participant_bindings"] == local_binding
+            and session.reload_calls == 1,
+            f"MR-14 profile verification must keep the local binding for {label} saved-profile bindings.",
+        )
+
+    explicit_session = _VerificationSession(active_empty_binding)
+    _apply_verified(
+        explicit_session,
+        {
+            "version": 40,
+            "debug_logging": False,
+            "trade_participant_bindings": legacy_binding,
+        },
+    )
+    _expect(
+        explicit_session._runtime.writes[0][1]["trade_participant_bindings"] == legacy_binding
+        and explicit_session.runtime_payload["trade_participant_bindings"] == legacy_binding,
+        "MR-14 profile verification must honor an explicit nonempty legacy incoming binding list.",
+    )
+
+    mismatch_session = _VerificationSession(active_empty_binding)
+    mismatched = _normalize({"version": 40, "debug_logging": False, "trade_participant_bindings": []})
+    mismatched["debug_logging"] = True
+    _expect_raises(
+        RuntimeError,
+        lambda: _apply_verified(
+            mismatch_session,
+            {"version": 40, "debug_logging": False, "trade_participant_bindings": []},
+            _serialize(mismatched),
+        ),
+        "MR-14 profile verification must reject a mismatched expected serialization before writing.",
+    )
+    _expect(
+        not mismatch_session._runtime.writes and mismatch_session.save_calls == 0,
+        "MR-14 profile verification wrote after an expected-serialization mismatch.",
+    )
+
+    lost_disk_session = _VerificationSession(
+        active_empty_binding,
+        after_save=lambda payload: {
+            **payload,
+            "trade_participant_bindings": [],
+        },
+    )
+    _expect_raises(
+        RuntimeError,
+        lambda: _apply_verified(
+            lost_disk_session,
+            {"version": 40, "debug_logging": False, "trade_participant_bindings": []},
+        ),
+        "MR-14 profile verification must reject persisted binding readback loss.",
+    )
+    _expect(
+        lost_disk_session.runtime_payload["trade_participant_bindings"] == local_binding
+        and lost_disk_session.reload_calls == 0,
+        "MR-14 profile verification accepted lost disk bindings because the runtime still held them.",
+    )
+
+    other_mismatch_session = _VerificationSession(
+        active_empty_binding,
+        after_runtime_load=lambda payload: {
+            **payload,
+            "debug_logging": True,
+        },
+    )
+    _expect_raises(
+        RuntimeError,
+        lambda: _apply_verified(
+            other_mismatch_session,
+            {"version": 40, "debug_logging": False, "trade_participant_bindings": []},
+        ),
+        "MR-14 profile verification must reject a non-binding setting mismatch after loading.",
+    )
+    _expect(
+        other_mismatch_session._runtime.writes
+        and other_mismatch_session.save_calls == 1
+        and other_mismatch_session.reload_calls == 1,
+        "MR-14 verification did not separate binding readback from full runtime comparison.",
+    )
+
+    retry_session = _VerificationSession(active_empty_binding)
+    retry_incoming = {"version": 40, "debug_logging": False, "trade_participant_bindings": []}
+    _apply_verified(retry_session, retry_incoming)
+    _apply_verified(retry_session, retry_incoming)
+    _expect(
+        retry_session.reload_calls == 2
+        and retry_session.runtime_payload["trade_participant_bindings"] == local_binding
+        and len(retry_session._runtime.writes) == 2,
+        "MR-14 profile verification must settle on retry while the local binding draft persists.",
+    )
+
+    widget_namespace = {"PROFILE_SCOPES": ("shared", "account", "character")}
+    apply_profile_payload = _mr14_isolated_function("_apply_profile_payload", widget_namespace)
+    ensure_initialized = _mr14_isolated_function("_ensure_initialized", widget_namespace)
+
+    class _WidgetSurface:
+        def __init__(
+            self,
+            *,
+            account_key,
+            current_account,
+            bindings,
+            payload,
+            pending,
+            initialized,
+        ):
+            self.catalog_loaded = True
+            self.outpost_entries = [{"id": 1}]
+            self.profile_entries_loaded = {scope: True for scope in widget_namespace["PROFILE_SCOPES"]}
+            self.merchant_rules_lifecycle_generation = 0
+            self._merchant_rules_generation_account_key = account_key
+            self.merchant_rules_profile_generation = 0
+            self._character_profile_candidate_identity = None
+            self._character_profile_candidate_observation = None
+            self._character_profile_candidate_ticks = 0
+            self._character_profile_resolution_target = None
+            self.account_key = account_key
+            self.current_account = current_account
+            self.trade_participant_bindings = _copy(bindings)
+            self._trading_plan_dirty = False
+            self.initialized = initialized
+            self.pending = pending
+            self.loaded_payload = _copy(payload)
+            self.load_observed = []
+            self.load_calls = 0
+            self.mode_loads = 0
+            self.finalize_calls = 0
+            self._active_configuration = types.SimpleNamespace(apply_payload=self._config_apply)
+            self._saved_profile_session = types.SimpleNamespace(reset_account=lambda: None)
+
+        def _refresh_merchant_rules_lifecycle_state(self):
+            pass
+
+        def _get_account_key(self):
+            return self.current_account
+
+        def _clear_retained_multibox_results(self):
+            pass
+
+        def _clear_multibox_batch_runtime(self):
+            pass
+
+        def _mark_character_profile_unresolved(self):
+            pass
+
+        def _clear_character_profile_pending_target(self):
+            pass
+
+        def _merchant_rules_has_pending_or_active_work(self, **_kwargs):
+            return self.pending
+
+        def _debug_log(self, _message):
+            pass
+
+        def _load_multibox_execution_mode(self):
+            self.mode_loads += 1
+
+        def _load_profile(self):
+            self.load_calls += 1
+            self.load_observed.append(
+                (
+                    _copy(self.trade_participant_bindings),
+                    bool(self._trading_plan_dirty),
+                )
+            )
+            self._apply_profile_payload(self.loaded_payload)
+
+        def _load_loaded_profile_provenance(self):
+            pass
+
+        def _reset_runtime_after_profile_load(self):
+            pass
+
+        def _live_config_doc(self):
+            return types.SimpleNamespace(resolved_path=lambda: "synthetic-profile")
+
+        def _config_apply(self, payload):
+            self.trade_participant_bindings = _copy(payload.get("trade_participant_bindings", []) or [])
+            return types.SimpleNamespace(cleanup_targets_changed=False)
+
+        def _finalize_configuration_apply(self, _result):
+            self.finalize_calls += 1
+
+    def _surface(current_account, payload, *, pending=False, initialized=True):
+        surface = _WidgetSurface(
+            account_key="synthetic-account-a",
+            current_account=current_account,
+            bindings=local_binding,
+            payload=payload,
+            pending=pending,
+            initialized=initialized,
+        )
+        surface._apply_profile_payload = types.MethodType(apply_profile_payload, surface)
+        surface._ensure_initialized = types.MethodType(ensure_initialized, surface)
+        return surface
+
+    empty_switch = _surface(
+        "synthetic-account-b",
+        {"version": 40, "trade_participant_bindings": []},
+    )
+    empty_switch._ensure_initialized()
+    _expect(
+        empty_switch.load_observed == [([], True)]
+        and empty_switch.trade_participant_bindings == []
+        and empty_switch.account_key == "synthetic-account-b",
+        "MR-14 actual account switch to an empty profile must clear the old account's bindings before loading.",
+    )
+
+    nonempty_switch = _surface(
+        "synthetic-account-b",
+        {"version": 40, "trade_participant_bindings": legacy_binding},
+    )
+    nonempty_switch._ensure_initialized()
+    _expect(
+        nonempty_switch.load_observed == [([], True)] and nonempty_switch.trade_participant_bindings == legacy_binding,
+        "MR-14 actual account switch to a nonempty profile must not carry the old account binding into the new owner.",
+    )
+
+    busy_switch = _surface(
+        "synthetic-account-b",
+        {"version": 40, "trade_participant_bindings": []},
+        pending=True,
+    )
+    busy_switch._ensure_initialized()
+    _expect(
+        busy_switch.account_key == "synthetic-account-a"
+        and busy_switch.trade_participant_bindings == local_binding
+        and not busy_switch._trading_plan_dirty
+        and busy_switch.load_calls == 0
+        and busy_switch.merchant_rules_profile_generation == 1,
+        "MR-14 busy account transition must keep its existing deferral before the binding reset.",
+    )
+    busy_switch.pending = False
+    busy_switch._ensure_initialized()
+    _expect(
+        busy_switch.load_calls == 1
+        and busy_switch.load_observed == [([], True)]
+        and busy_switch.account_key == "synthetic-account-b"
+        and busy_switch.trade_participant_bindings == []
+        and busy_switch.merchant_rules_profile_generation == 1,
+        "MR-14 deferred account transition must clear and load once after the resolver settles.",
+    )
+
+    same_account = _surface(
+        "synthetic-account-a",
+        {"version": 40, "trade_participant_bindings": []},
+        initialized=False,
+    )
+    same_account._ensure_initialized()
+    _expect(
+        same_account.load_observed == [(local_binding, False)]
+        and same_account.trade_participant_bindings == local_binding
+        and same_account.account_key == "synthetic-account-a",
+        "MR-14 same-account profile loading must retain the local binding without an account-change reset.",
+    )
+
+
+def _test_merchant_rules_mr14_request_hall(module) -> None:
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+    caption_alpha = "Alpha would like to trade with you."
+    open_alpha = "Alpha has yet to make an offer.\n0 items have been offered."
+    open_other = "Other has yet to make an offer.\n0 items have been offered."
+    partner_alpha = "Alpha's Offer:"
+
+    def participant(
+        slot,
+        account,
+        character,
+        agent_id,
+        map_id,
+        region,
+        *,
+        district=0,
+        language=0,
+        ready_guild_hall=False,
+        observed_at_ms=100000,
+    ):
+        return te.TradeParticipantIdentity(
+            slot_id=slot,
+            account_key=account,
+            character_name=character,
+            agent_id=agent_id,
+            map_id=map_id,
+            region=region,
+            district=district,
+            language=language,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            live_presence=True,
+            observed_at_ms=observed_at_ms,
+            ready_guild_hall=ready_guild_hall,
+        )
+
+    hall_local = participant(
+        "B",
+        "acct-b",
+        "Beta",
+        202,
+        179,
+        2,
+        ready_guild_hall=True,
+    )
+    hall_peer = participant(
+        "A",
+        "acct-a",
+        "Alpha",
+        101,
+        179,
+        0,
+    )
+    _expect(
+        te.trade_pair_policy_allows(
+            hall_local,
+            hall_peer,
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: exact verified Hall peers may differ only in region.",
+    )
+    _expect(
+        not te.trade_pair_policy_allows(
+            participant("B", "acct-b", "Beta", 202, 179, 2),
+            hall_peer,
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: region normalization requires ready local Guild Hall evidence.",
+    )
+    _expect(
+        not te.trade_pair_policy_allows(
+            hall_local,
+            participant("A", "acct-a", "Alpha", 101, 179, 0, district=1),
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: district mismatch must still fail.",
+    )
+    _expect(
+        not te.trade_pair_policy_allows(
+            hall_local,
+            participant("A", "acct-a", "Alpha", 101, 179, 0, language=1),
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: language mismatch must still fail.",
+    )
+    _expect(
+        not te.trade_pair_policy_allows(
+            participant("B", "acct-b", "Beta", 202, 7, 2),
+            participant("A", "acct-a", "Alpha", 101, 7, 0),
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: non-Hall maps must retain the strict full tuple comparison.",
+    )
+    _expect(
+        not te.trade_pair_policy_allows(
+            participant(
+                "B",
+                "acct-b",
+                "Beta",
+                202,
+                0,
+                2,
+                ready_guild_hall=True,
+            ),
+            participant("A", "acct-a", "Alpha", 101, 0, 0),
+            now_ms=100000,
+            max_age_ms=30000,
+        ).allowed,
+        "MR-14 Hall: both map IDs must be positive even with Hall readiness.",
+    )
+
+    request_state = {
+        "root_usable": True,
+        "root_frame_id": 88,
+        "view_usable": True,
+        "view_frame_id": 10,
+        "caption_usable": True,
+        "caption_frame_id": 11,
+        "caption_text": caption_alpha,
+        "decline_usable": True,
+        "decline_frame_id": 12,
+        "related_valid": True,
+        "offered_usable": False,
+        "your_offer_usable": False,
+        "partner_usable": False,
+        "available": True,
+    }
+    window_state = {
+        "root_usable": False,
+        "root_frame_id": 0,
+        "offered_usable": False,
+        "offered_text": "",
+        "offered_inside": False,
+        "your_offer_usable": False,
+        "your_offer_inside": False,
+        "request_view_usable": False,
+        "request_caption_usable": False,
+        "request_decline_usable": False,
+        "partner_usable": False,
+        "partner_text": "",
+        "partner_inside": False,
+        "partner_frame_id": 0,
+        "available": True,
+    }
+    clicks: list[str] = []
+    callbacks: list[object] = []
+    native_calls: list[tuple[str, tuple[int, ...]]] = []
+
+    runtime = te.TradeLiveActionRuntime(
+        enqueue_game_thread=lambda callback: callbacks.append(callback),
+        observe_request=lambda: te.TradeRequestObservation(
+            trade_window_usable=bool(request_state["root_usable"]),
+            view_button_usable=bool(request_state["view_usable"]),
+            caption_usable=bool(request_state["caption_usable"]),
+            caption_text=str(request_state["caption_text"]),
+            related_valid=bool(request_state["related_valid"]),
+            view_frame_id=int(request_state["view_frame_id"]),
+            caption_frame_id=int(request_state["caption_frame_id"]),
+            root_frame_id=int(request_state["root_frame_id"]),
+            decline_button_usable=bool(request_state["decline_usable"]),
+            decline_frame_id=int(request_state["decline_frame_id"]),
+            offered_items_usable=bool(request_state["offered_usable"]),
+            your_offer_label_usable=bool(request_state["your_offer_usable"]),
+            observation_available=bool(request_state["available"]),
+            trade_partner_usable=bool(request_state["partner_usable"]),
+        ),
+        observe_trade_window=lambda: te.TradeWindowObservation(
+            root_usable=bool(window_state["root_usable"]),
+            root_frame_id=int(window_state["root_frame_id"]),
+            offered_items_usable=bool(window_state["offered_usable"]),
+            offered_items_text=str(window_state["offered_text"]),
+            offered_items_usable_inside_root=bool(window_state["offered_inside"]),
+            your_offer_label_usable=bool(window_state["your_offer_usable"]),
+            your_offer_label_usable_inside_root=bool(window_state["your_offer_inside"]),
+            request_view_usable=bool(window_state["request_view_usable"]),
+            request_caption_usable=bool(window_state["request_caption_usable"]),
+            observation_available=bool(window_state["available"]),
+            request_decline_usable=bool(window_state["request_decline_usable"]),
+            trade_partner_usable=bool(window_state["partner_usable"]),
+            trade_partner_text=str(window_state["partner_text"]),
+            trade_partner_usable_inside_root=bool(window_state["partner_inside"]),
+            trade_partner_frame_id=int(window_state["partner_frame_id"]),
+        ),
+        click_frame=lambda key: bool(clicks.append(key) or True),
+        click_verified_cancel=lambda root_id: bool(root_id == int(window_state["root_frame_id"]) and (clicks.append("CancelButton") or True)),
+        py_trade_call=lambda name, args: bool(native_calls.append((name, args)) or True),
+        is_item_eligible=lambda _item_id: True,
+        is_item_offered=lambda _item_id: True,
+        is_item_offered_in_trade=lambda _item_id: True,
+        now_ms=lambda: 100000,
+    )
+    adapter = te.LiveTradeActionAdapter(runtime)
+
+    def live_gate():
+        return True, ""
+
+    _expect(
+        te.validate_request_observation(
+            runtime.observe_request(),
+            "Alpha",
+            88,
+        )[0],
+        "MR-14 request: usable root, Caption, View, and Decline form one pending phase.",
+    )
+    request_observation = runtime.observe_request()
+    for label, invalid_caption in (
+        ("bare name", "Alpha"),
+        ("exact name prefix", "Alpha would like to trade"),
+        ("exact name with extra suffix", f"{caption_alpha} extra"),
+        ("wrong requester", "Other would like to trade with you."),
+        ("leading whitespace", f" {caption_alpha}"),
+        ("trailing newline", f"{caption_alpha}\n"),
+    ):
+        _expect(
+            not te.validate_request_observation(
+                replace(request_observation, caption_text=invalid_caption),
+                "Alpha",
+                88,
+            )[0],
+            f"MR-14 request: {label} must be rejected; no substring or permissive name-only match is allowed.",
+        )
+    _expect(
+        not te.validate_request_observation(
+            replace(request_observation, trade_partner_usable=True),
+            "Alpha",
+            88,
+        )[0],
+        "MR-14 request: a residual TradePartner field must prevent the pending-request classification.",
+    )
+
+    def complete_queued(receipt):
+        _expect(len(callbacks) == 1, "MR-14 request: expected one queued callback.")
+        callback = callbacks.pop(0)
+        callback()
+        _expect(receipt.completed, "MR-14 request: queued callback did not complete.")
+        return receipt
+
+    request_state["caption_text"] = "Other would like to trade with you."
+    _expect(
+        not complete_queued(
+            adapter.queue_view_request(
+                "Alpha",
+                live_gate,
+                expected_root_id=88,
+            )
+        ).success,
+        "MR-14 request: queued View must reject a mismatched requester.",
+    )
+    request_state["caption_text"] = caption_alpha
+    _expect(
+        complete_queued(
+            adapter.queue_view_request(
+                "Alpha",
+                live_gate,
+                expected_root_id=88,
+            )
+        ).success,
+        "MR-14 request: queued View must recheck the exact pending phase.",
+    )
+    request_state["root_frame_id"] = 89
+    _expect(
+        not complete_queued(
+            adapter.queue_view_request(
+                "Alpha",
+                live_gate,
+                expected_root_id=88,
+            )
+        ).success,
+        "MR-14 request: queued View must reject a changed root.",
+    )
+    request_state["root_frame_id"] = 88
+    _expect(
+        complete_queued(adapter.queue_decline_request("Alpha", 88, live_gate)).success,
+        "MR-14 request: verified pre-View Decline must click only the captured pending request.",
+    )
+    open_request_state = {
+        "trade_window_usable": False,
+        "view_button_usable": False,
+        "caption_usable": False,
+        "caption_text": "",
+        "related_valid": False,
+        "view_frame_id": 0,
+        "caption_frame_id": 0,
+        "root_frame_id": 0,
+        "decline_button_usable": False,
+        "decline_frame_id": 0,
+        "offered_items_usable": False,
+        "your_offer_label_usable": False,
+        "observation_available": True,
+        "trade_partner_usable": False,
+        "raise": False,
+    }
+    open_window_state = {
+        "root_usable": False,
+        "root_frame_id": 0,
+        "offered_items_usable": False,
+        "offered_items_text": "",
+        "offered_items_usable_inside_root": False,
+        "your_offer_label_usable": False,
+        "your_offer_label_usable_inside_root": False,
+        "request_view_usable": False,
+        "request_caption_usable": False,
+        "request_decline_usable": False,
+        "observation_available": True,
+        "trade_partner_usable": False,
+        "trade_partner_text": "",
+        "trade_partner_usable_inside_root": False,
+        "trade_partner_frame_id": 0,
+        "raise": False,
+    }
+    open_verify_calls: list[tuple[int, str]] = []
+    open_native_calls: list[tuple[str, tuple[int, ...]]] = []
+
+    def observe_open_request():
+        if open_request_state["raise"]:
+            raise RuntimeError("synthetic request observation failure")
+        return te.TradeRequestObservation(
+            trade_window_usable=bool(open_request_state["trade_window_usable"]),
+            view_button_usable=bool(open_request_state["view_button_usable"]),
+            caption_usable=bool(open_request_state["caption_usable"]),
+            caption_text=str(open_request_state["caption_text"]),
+            related_valid=bool(open_request_state["related_valid"]),
+            view_frame_id=int(open_request_state["view_frame_id"]),
+            caption_frame_id=int(open_request_state["caption_frame_id"]),
+            root_frame_id=int(open_request_state["root_frame_id"]),
+            decline_button_usable=bool(open_request_state["decline_button_usable"]),
+            decline_frame_id=int(open_request_state["decline_frame_id"]),
+            offered_items_usable=bool(open_request_state["offered_items_usable"]),
+            your_offer_label_usable=bool(open_request_state["your_offer_label_usable"]),
+            observation_available=bool(open_request_state["observation_available"]),
+            trade_partner_usable=bool(open_request_state["trade_partner_usable"]),
+        )
+
+    def observe_open_window():
+        if open_window_state["raise"]:
+            raise RuntimeError("synthetic window observation failure")
+        return te.TradeWindowObservation(
+            root_usable=bool(open_window_state["root_usable"]),
+            root_frame_id=int(open_window_state["root_frame_id"]),
+            offered_items_usable=bool(open_window_state["offered_items_usable"]),
+            offered_items_text=str(open_window_state["offered_items_text"]),
+            offered_items_usable_inside_root=bool(open_window_state["offered_items_usable_inside_root"]),
+            your_offer_label_usable=bool(open_window_state["your_offer_label_usable"]),
+            your_offer_label_usable_inside_root=bool(open_window_state["your_offer_label_usable_inside_root"]),
+            request_view_usable=bool(open_window_state["request_view_usable"]),
+            request_caption_usable=bool(open_window_state["request_caption_usable"]),
+            observation_available=bool(open_window_state["observation_available"]),
+            request_decline_usable=bool(open_window_state["request_decline_usable"]),
+            trade_partner_usable=bool(open_window_state["trade_partner_usable"]),
+            trade_partner_text=str(open_window_state["trade_partner_text"]),
+            trade_partner_usable_inside_root=bool(open_window_state["trade_partner_usable_inside_root"]),
+            trade_partner_frame_id=int(open_window_state["trade_partner_frame_id"]),
+        )
+
+    open_runtime = te.TradeLiveActionRuntime(
+        enqueue_game_thread=lambda callback: callback(),
+        observe_request=observe_open_request,
+        observe_trade_window=observe_open_window,
+        click_frame=lambda _key: False,
+        py_trade_call=lambda name, args: bool(open_native_calls.append((name, args)) or True),
+        is_item_eligible=lambda _item_id: True,
+        is_item_offered=lambda _item_id: False,
+        is_item_offered_in_trade=lambda _item_id: False,
+        verify_open_peer=lambda agent_id, name: (
+            bool(open_verify_calls.append((int(agent_id), str(name))) or True),
+            "",
+        ),
+    )
+    open_adapter = te.LiveTradeActionAdapter(open_runtime)
+
+    def expect_open_blocked(label):
+        verify_count = len(open_verify_calls)
+        native_count = len(open_native_calls)
+        receipt = open_adapter.queue_open_window(101, "Alpha", live_gate)
+        _expect(
+            not receipt.invoked
+            and not receipt.success
+            and len(open_verify_calls) == verify_count
+            and len(open_native_calls) == native_count,
+            f"MR-14 sender open: {label} must fail before peer verification or open_trade_window.",
+        )
+
+    baseline_open = open_adapter.queue_open_window(101, "Alpha", live_gate)
+    _expect(
+        baseline_open.invoked
+        and baseline_open.success
+        and open_verify_calls == [(101, "Alpha")]
+        and open_native_calls == [("open_trade_window", (101,))],
+        "MR-14 sender open: two available empty interfaces may verify the peer and open once.",
+    )
+    open_request_state["observation_available"] = False
+    expect_open_blocked("an unavailable request observation")
+    open_request_state["observation_available"] = True
+    open_window_state["observation_available"] = False
+    expect_open_blocked("an unavailable trade-window observation")
+    open_window_state["observation_available"] = True
+    open_request_state["raise"] = True
+    expect_open_blocked("a request observation exception")
+    open_request_state["raise"] = False
+    open_window_state["raise"] = True
+    expect_open_blocked("a trade-window observation exception")
+    open_window_state["raise"] = False
+    for field_name in (
+        "trade_window_usable",
+        "view_button_usable",
+        "caption_usable",
+        "decline_button_usable",
+        "offered_items_usable",
+        "your_offer_label_usable",
+        "trade_partner_usable",
+    ):
+        open_request_state[field_name] = True
+        expect_open_blocked(f"residual request field {field_name}")
+        open_request_state[field_name] = False
+    for field_name in (
+        "root_usable",
+        "offered_items_usable",
+        "your_offer_label_usable",
+        "request_view_usable",
+        "request_caption_usable",
+        "request_decline_usable",
+        "trade_partner_usable",
+    ):
+        open_window_state[field_name] = True
+        expect_open_blocked(f"residual window field {field_name}")
+        open_window_state[field_name] = False
+
+    request_state["offered_usable"] = True
+    _expect(
+        not te.validate_request_observation(
+            runtime.observe_request(),
+            "Alpha",
+            88,
+        )[0],
+        "MR-14 request: visible offer fields must not be treated as a pending request.",
+    )
+    request_state["offered_usable"] = False
+    request_state["root_usable"] = False
+    request_state["view_usable"] = False
+    request_state["caption_usable"] = False
+    request_state["decline_usable"] = False
+    request_state["related_valid"] = False
+    window_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=open_alpha,
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+    )
+    _expect(
+        te.validate_window_observation(
+            runtime.observe_trade_window(),
+            "Alpha",
+        )[0],
+        "MR-14 request: post-View requires OfferedItems2 and YourOfferLabel in the current root.",
+    )
+    open_window_observation = runtime.observe_trade_window()
+    _expect(
+        te.classify_window_observation(open_window_observation, "Alpha").phase
+        == te.TRADE_WINDOW_PHASE_OPEN_UNSUBMITTED,
+        "MR-14 request: the canonical zero-stack status must classify as opened-unsubmitted.",
+    )
+    _expect(
+        te.validate_window_observation(
+            replace(
+                open_window_observation,
+                offered_items_text=open_alpha.replace("\n", "\r\n"),
+            ),
+            "Alpha",
+            99,
+        )[0],
+        "MR-14 request: the canonical two-line offer status must support CRLF exactly.",
+    )
+    for label, count_line in (
+        ("singular one", "1 item has been offered."),
+        ("plural seven", "7 items have been offered."),
+    ):
+        _expect(
+            te.validate_window_observation(
+                replace(
+                    open_window_observation,
+                    offered_items_text=f"Alpha has yet to make an offer.\n{count_line}",
+                ),
+                "Alpha",
+                99,
+            )[0],
+            f"MR-14 request: the canonical {label} count line must be accepted.",
+        )
+    for label, invalid_status in (
+        ("bare partner name", "Alpha"),
+        ("name prefix only", "Alpha has yet to make an offer."),
+        ("exact name plus extra words", f"{open_alpha} extra"),
+        ("zero with singular noun", "Alpha has yet to make an offer.\n0 item has been offered."),
+        ("one with plural noun", "Alpha has yet to make an offer.\n1 items have been offered."),
+        ("leading zero", "Alpha has yet to make an offer.\n01 item has been offered."),
+        ("unsupported count", "Alpha has yet to make an offer.\n8 items have been offered."),
+        ("localized text", "Alpha m\u00f6chte handeln.\n0 items have been offered."),
+        ("lone carriage return", open_alpha.replace("\n", "\r")),
+        ("extra trailing newline", f"{open_alpha}\n"),
+    ):
+        _expect(
+            not te.validate_window_observation(
+                replace(open_window_observation, offered_items_text=invalid_status),
+                "Alpha",
+                99,
+            )[0],
+            f"MR-14 request: {label} must be rejected by the exact canonical status grammar.",
+        )
+    changing_observation = replace(
+        open_window_observation,
+        offered_items_text=("The offer from Alpha is being changed.\n" "1 item has been offered."),
+    )
+    changing_classification = te.classify_window_observation(
+        changing_observation,
+        "Alpha",
+        99,
+    )
+    _expect(
+        changing_classification.phase == te.TRADE_WINDOW_PHASE_PEER_CHANGING
+        and not te.validate_window_observation(changing_observation, "Alpha", 99)[0],
+        "MR-14 request: the verified changing-offer status must be recognized but never treated as action-ready.",
+    )
+    submitted_window_observation = replace(
+        open_window_observation,
+        offered_items_usable=False,
+        offered_items_text="",
+        offered_items_usable_inside_root=False,
+        trade_partner_usable=True,
+        trade_partner_text=partner_alpha,
+        trade_partner_usable_inside_root=True,
+        trade_partner_frame_id=77,
+    )
+    _expect(
+        te.validate_window_observation(
+            submitted_window_observation,
+            "Alpha",
+            99,
+        )[0]
+        and te.classify_window_observation(
+            submitted_window_observation,
+            "Alpha",
+            99,
+        ).phase
+        == te.TRADE_WINDOW_PHASE_PEER_SUBMITTED,
+        "MR-14 request: the exact submitted-peer TradePartner label must be a separate valid phase.",
+    )
+    for label, wrong_partner_text in (
+        ("bare partner name", "Alpha"),
+        ("exact name plus offer words without grammar", "Alpha Offer"),
+        ("exact name substring without colon", "Alpha's Offer"),
+        ("wrong partner", "Other's Offer:"),
+        ("trailing whitespace", f"{partner_alpha} "),
+        ("extra line", f"{partner_alpha}\n"),
+    ):
+        _expect(
+            not te.validate_window_observation(
+                replace(
+                    submitted_window_observation,
+                    trade_partner_text=wrong_partner_text,
+                ),
+                "Alpha",
+                99,
+            )[0],
+            f"MR-14 request: submitted-peer label case {label} must be rejected.",
+        )
+    transition_observation = replace(
+        open_window_observation,
+        trade_partner_usable=True,
+        trade_partner_text=partner_alpha,
+        trade_partner_usable_inside_root=True,
+        trade_partner_frame_id=77,
+    )
+    _expect(
+        te.classify_window_observation(
+            transition_observation,
+            "Alpha",
+            99,
+        ).phase
+        == te.TRADE_WINDOW_PHASE_TRANSITIONAL
+        and not te.validate_window_observation(
+            transition_observation,
+            "Alpha",
+            99,
+        )[0],
+        "MR-14 request: simultaneous partner fields may be recognized as a transition but cannot authorize action.",
+    )
+    window_state["request_decline_usable"] = True
+    _expect(
+        not te.validate_window_observation(
+            runtime.observe_trade_window(),
+            "Alpha",
+        )[0],
+        "MR-14 request: post-View must reject a residual pending-request Decline button.",
+    )
+    window_state["request_decline_usable"] = False
+    window_state["offered_text"] = open_other
+    wrong_partner_window = adapter.observe_trade_window("Alpha")
+    _expect(
+        not te.validate_window_observation(
+            wrong_partner_window,
+            "Alpha",
+        )[0]
+        and wrong_partner_window.offered_items_usable,
+        "MR-14 request: post-View OfferedItems2 must exactly match the partner.",
+    )
+
+    local_snapshot = te.TradeLocalSnapshot(
+        account_key="acct-b",
+        character_name="Beta",
+        agent_id=202,
+        map_id=179,
+        region=2,
+        district=0,
+        language=0,
+        party_id=0,
+        group_id=0,
+        isolated=False,
+        map_ready=True,
+        in_outpost=True,
+        gold=100,
+        bag_free_slots=20,
+        storage_open=False,
+        storage_reliable=False,
+        ready_guild_hall=True,
+    )
+    remote_snapshot = te.TradeRemoteSnapshot(
+        account_key="acct-a",
+        character_name="Alpha",
+        agent_id=101,
+        map_id=179,
+        region=0,
+        district=0,
+        language=0,
+        party_id=0,
+        group_id=0,
+        isolated=False,
+        map_ready=True,
+        in_outpost=True,
+        slot_active=True,
+        is_account=True,
+        is_hero=False,
+        is_pet=False,
+        is_npc=False,
+        last_updated_tick=100,
+        current_tick=100,
+    )
+    now_box = [100000]
+    verify_live = [True]
+    batch = tp.TradePlannedBatch(
+        0,
+        "request-hall",
+        "A",
+        "B",
+        (),
+        10,
+        (),
+        tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    request = te.TradeBatchRequest(
+        session_id="11112222",
+        txn_id="33334444",
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot="B",
+        peer_slot="A",
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        batch=batch,
+        expires_in_ms=60000,
+        rule_item_totals={},
+        rule_gold_total=10,
+        rule_batch_count=1,
+        run_id="0123456789abcdef",
+    )
+    bindings = te.TradeExecutionBindings(
+        now_ms=lambda: now_box[0],
+        get_local_snapshot=lambda: local_snapshot,
+        get_remote_snapshot=lambda _account: remote_snapshot,
+        get_offer_candidates=lambda: (),
+        capture_inventory_state=lambda: None,
+        action_adapter=adapter,
+        protocol_manager=None,
+        authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+        prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+        verify_live_peer=lambda *_args: (
+            verify_live[0],
+            "The live peer check failed." if not verify_live[0] else "",
+        ),
+        incoming_lifecycle_block_reason=lambda: "",
+        read_unresolved_marker=lambda: None,
+        write_unresolved_marker=lambda _marker: True,
+        clear_unresolved_marker=lambda *_args: True,
+        get_remote_snapshot_result=lambda _account: (te.TradeRemoteSnapshotLookup(snapshot=remote_snapshot)),
+    )
+
+    def make_controller(manager):
+        controller = te.TradeExecutionController(request, bindings)
+        controller.bindings = te.replace(bindings, protocol_manager=manager)
+        controller._initialized = True
+        controller.plan_digest = "e" * 64
+        controller.channel = manager.open_channel(
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            peer_account_key=request.peer_account_key,
+            local_slot="B",
+            peer_slot="A",
+            now_ms=now_box[0],
+            expires_at_ms=now_box[0] + 60000,
+            claim_local=True,
+        )
+        controller.state = te.TRADE_EXECUTION_WAITING_REQUEST
+        return controller
+
+    gate_controller = make_controller(tpro.TradeProtocolManager("acct-b", "queued-readiness-gates"))
+    gate_controller.window_root_id = 99
+    window_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=open_alpha,
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+        available=True,
+    )
+    callbacks.clear()
+    native_calls.clear()
+    clicks.clear()
+    gate_controller.state = te.TRADE_EXECUTION_OFFERING
+    blocked_offer_ready = adapter.queue_offer_item(
+        11,
+        1,
+        "Alpha",
+        99,
+        gate_controller._action_live_gate,
+    )
+    complete_queued(blocked_offer_ready)
+    _expect(
+        not blocked_offer_ready.invoked and not blocked_offer_ready.success and native_calls == [],
+        "MR-14 window readiness: queued offer must fail before readiness even when the window grammar is exact.",
+    )
+    gate_controller.state = te.TRADE_EXECUTION_SUBMITTING
+    blocked_submit_ready = adapter.queue_submit_offer(
+        0,
+        "Alpha",
+        99,
+        (),
+        gate_controller._action_live_gate,
+    )
+    complete_queued(blocked_submit_ready)
+    _expect(
+        not blocked_submit_ready.invoked and not blocked_submit_ready.success and clicks == [],
+        "MR-14 window readiness: queued submit must fail before bilateral readiness even with an exact open window.",
+    )
+
+    def pump_protocol_message(
+        source_manager,
+        destination_manager,
+        source_account,
+        destination_account,
+        source_channel,
+        current,
+    ):
+        for _ in range(256):
+            if source_channel is None or not source_channel.has_pending_outgoing_message:
+                break
+            outgoing = source_manager.poll_outgoing(current)
+            if not outgoing:
+                current += 50
+                continue
+            _peer, envelope = outgoing[0]
+            routed = destination_manager.route_envelope(
+                sender_account_key=source_account,
+                receiver_account_key=destination_account,
+                envelope=envelope,
+                now_ms=current,
+            )
+            if routed.ack_envelope is not None:
+                source_manager.route_envelope(
+                    sender_account_key=destination_account,
+                    receiver_account_key=source_account,
+                    envelope=routed.ack_envelope,
+                    now_ms=current,
+                )
+            current += 50
+        _expect(
+            source_channel is not None and not source_channel.has_pending_outgoing_message,
+            "MR-14 request: protocol message must finish before the next closure stage.",
+        )
+        return current
+
+    def drain_cancel_notices(manager, controller):
+        peer_manager = tpro.TradeProtocolManager("acct-a", "request-peer")
+        peer_channel = peer_manager.open_channel(
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            peer_account_key="acct-b",
+            local_slot="A",
+            peer_slot="B",
+            now_ms=now_box[0],
+            expires_at_ms=now_box[0] + 60000,
+            claim_local=False,
+        )
+        current = now_box[0]
+        pump_protocol_message(
+            manager,
+            peer_manager,
+            "acct-b",
+            "acct-a",
+            controller.channel,
+            current,
+        )
+        return peer_manager, peer_channel, peer_manager.pop_events()
+
+    def receive_peer_cancel_confirmation(
+        peer_manager,
+        peer_channel,
+        manager,
+        controller,
+        *,
+        phase="closed",
+        reason_code="request_changed",
+        current=None,
+    ):
+        current = now_box[0] if current is None else int(current)
+        peer_channel.start_message(
+            tpro.TRADE_PROTOCOL_KIND_CANCEL,
+            {
+                "type": "cancel",
+                "phase": phase,
+                "closed": phase == "closed",
+                "session_id": request.session_id,
+                "txn_id": request.txn_id,
+                "plan_digest": "e" * 64,
+                "role": te.TRADE_ROLE_SENDER,
+                "account_key": "acct-a",
+                "character_name": "Alpha",
+                "reason_code": reason_code,
+            },
+            current,
+        )
+        current = pump_protocol_message(
+            peer_manager,
+            manager,
+            "acct-a",
+            "acct-b",
+            peer_channel,
+            current,
+        )
+        events = manager.pop_events()
+        for event in events:
+            controller.handle_protocol_event(event)
+        return current, events
+
+    request_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        view_usable=True,
+        view_frame_id=10,
+        caption_usable=True,
+        caption_frame_id=11,
+        caption_text=caption_alpha,
+        decline_usable=True,
+        decline_frame_id=12,
+        related_valid=True,
+        offered_usable=False,
+        your_offer_usable=False,
+    )
+    window_state.update(
+        root_usable=False,
+        root_frame_id=0,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=False,
+        request_caption_usable=False,
+    )
+    callbacks.clear()
+    clicks.clear()
+    manager = tpro.TradeProtocolManager("acct-b", "receiver-flow")
+    controller = make_controller(manager)
+    controller.update(now_box[0])
+    _expect(
+        controller.state == te.TRADE_EXECUTION_REQUEST_PENDING and controller.pending_request is not None,
+        "MR-14 request: receiver must capture one coherent pre-View request phase.",
+    )
+    now_box[0] += 100
+    controller.update(now_box[0])
+    _expect(
+        controller.state == te.TRADE_EXECUTION_VIEW_REQUEST_QUEUED and len(callbacks) == 1 and clicks == [],
+        "MR-14 request: View must be queued behind the exact request-phase gate.",
+    )
+    callbacks.pop()()
+    _expect(
+        clicks == ["ViewButton"],
+        "MR-14 request: the queued View click must run once on the game-thread cut.",
+    )
+    now_box[0] += 100
+    controller.update(now_box[0])
+    _expect(
+        controller.state == te.TRADE_EXECUTION_WAITING_TRADE_WINDOW,
+        "MR-14 request: successful View moves to exact post-View verification.",
+    )
+    request_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        view_usable=False,
+        caption_usable=False,
+        decline_usable=False,
+        related_valid=False,
+        offered_usable=True,
+        your_offer_usable=True,
+    )
+    window_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=open_alpha,
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+        request_view_usable=False,
+        request_caption_usable=False,
+    )
+    now_box[0] += 100
+    controller.update(now_box[0])
+    _expect(
+        controller.state == te.TRADE_EXECUTION_WINDOW_READY_SENDING
+        and controller.window_root_id == 99
+        and controller.pending_request is None,
+        "MR-14 request: exact post-View ownership is independently verified before readiness is sent.",
+    )
+
+    cut_manager = tpro.TradeProtocolManager("acct-b", "queued-cut-controls")
+    cut_controller = make_controller(cut_manager)
+    request_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        view_usable=True,
+        view_frame_id=10,
+        caption_usable=True,
+        caption_frame_id=11,
+        caption_text=caption_alpha,
+        decline_usable=True,
+        decline_frame_id=12,
+        related_valid=True,
+        offered_usable=False,
+        your_offer_usable=False,
+    )
+    window_state.update(root_usable=False, root_frame_id=0)
+    callbacks.clear()
+    clicks.clear()
+    cut_controller.update(now_box[0])
+    now_box[0] += 100
+    cut_controller.update(now_box[0])
+    _expect(
+        cut_controller.state == te.TRADE_EXECUTION_VIEW_REQUEST_QUEUED and len(callbacks) == 1,
+        "MR-14 request: queued-cut fixture must reach the pending View callback.",
+    )
+    request_state["decline_frame_id"] = 13
+    callbacks.pop()()
+    _expect(
+        clicks == [],
+        "MR-14 request: changed controls before the queued cut must block View.",
+    )
+    request_state["decline_frame_id"] = 12
+
+    wrong_manager = tpro.TradeProtocolManager("acct-b", "wrong-post-view")
+    wrong_controller = make_controller(wrong_manager)
+    wrong_controller.state = te.TRADE_EXECUTION_WAITING_TRADE_WINDOW
+    wrong_controller.next_action_at_ms = 0
+    window_state["offered_text"] = open_other
+    clicks.clear()
+    wrong_controller.update(now_box[0] + 100)
+    _expect(
+        wrong_controller.state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not wrong_controller.terminal
+        and wrong_manager.claims.is_claimed("acct-b", now_box[0] + 100)
+        and clicks == [],
+        "MR-14 request: wrong post-View identity must hold without clicking or releasing the claim.",
+    )
+
+    loading_manager = tpro.TradeProtocolManager("acct-b", "delayed-request-controls")
+    loading_controller = make_controller(loading_manager)
+    request_state.update(
+        root_usable=False,
+        root_frame_id=0,
+        view_usable=False,
+        caption_usable=False,
+        decline_usable=False,
+        caption_text="",
+        related_valid=False,
+        offered_usable=False,
+        your_offer_usable=False,
+        partner_usable=False,
+        available=False,
+    )
+    window_state.update(
+        root_usable=False,
+        root_frame_id=0,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+        available=True,
+    )
+    loading_controller.next_action_at_ms = 0
+    loading_controller.update(now_box[0] + 300)
+    _expect(
+        loading_controller.state == te.TRADE_EXECUTION_WAITING_REQUEST
+        and loading_manager.claims.is_claimed("acct-b", now_box[0] + 300),
+        "MR-14 request: unavailable initializing observations wait within "
+        "the bounded phase instead of failing immediately.",
+    )
+    request_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        view_usable=True,
+        caption_usable=False,
+        decline_usable=False,
+        caption_text="",
+        related_valid=False,
+        partner_usable=False,
+        available=True,
+    )
+    window_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        request_view_usable=True,
+        request_caption_usable=False,
+        request_decline_usable=False,
+    )
+    loading_controller.next_action_at_ms = 0
+    loading_controller.update(now_box[0] + 400)
+    _expect(
+        loading_controller.state == te.TRADE_EXECUTION_WAITING_REQUEST
+        and loading_controller.request_validation_code == "request_controls_initializing",
+        "MR-14 request: partially initialized same-root controls wait until a stable exact observation exists.",
+    )
+    request_state.update(
+        view_usable=True,
+        caption_usable=True,
+        caption_frame_id=11,
+        caption_text="Other would like to trade with you.",
+        decline_usable=True,
+        decline_frame_id=12,
+        related_valid=True,
+    )
+    window_state.update(
+        request_view_usable=True,
+        request_caption_usable=True,
+        request_decline_usable=True,
+    )
+    loading_controller.next_action_at_ms = 0
+    loading_controller.update(now_box[0] + 500)
+    _expect(
+        loading_controller.state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not loading_controller.terminal
+        and loading_manager.claims.is_claimed("acct-b", now_box[0] + 500)
+        and clicks == [],
+        "MR-14 request: a clearly wrong requester holds immediately instead of waiting for a timeout or clicking.",
+    )
+
+    opened_manager = tpro.TradeProtocolManager("acct-b", "opened-before-view")
+    opened_controller = make_controller(opened_manager)
+    request_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        view_usable=False,
+        caption_usable=False,
+        decline_usable=False,
+        related_valid=False,
+        offered_usable=True,
+        your_offer_usable=True,
+    )
+    window_state.update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=open_alpha,
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+        request_view_usable=False,
+        request_caption_usable=False,
+    )
+    clicks.clear()
+    opened_controller.update(now_box[0] + 200)
+    _expect(
+        opened_controller.state == te.TRADE_EXECUTION_CANCEL_HOLD and not opened_controller.terminal and clicks == [],
+        "MR-14 request: an already-open interface before View must hold and never auto-View.",
+    )
+
+    decline_manager = tpro.TradeProtocolManager("acct-b", "pre-view-decline")
+    decline_controller = make_controller(decline_manager)
+    request_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        view_usable=True,
+        view_frame_id=10,
+        caption_usable=True,
+        caption_frame_id=11,
+        caption_text=caption_alpha,
+        decline_usable=True,
+        decline_frame_id=12,
+        related_valid=True,
+        offered_usable=False,
+        your_offer_usable=False,
+    )
+    window_state.update(
+        root_usable=True,
+        root_frame_id=88,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=True,
+        request_caption_usable=True,
+    )
+    callbacks.clear()
+    clicks.clear()
+    decline_controller.cancel("The incoming request is no longer coordinated.")
+    _expect(
+        decline_controller.state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and len(callbacks) == 1
+        and decline_manager.claims.is_claimed("acct-b", now_box[0]),
+        "MR-14 request: pre-View cancellation must retain the claim while Decline is queued.",
+    )
+    callbacks.pop()()
+    request_state.update(
+        root_usable=False,
+        view_usable=False,
+        caption_usable=False,
+        decline_usable=False,
+        related_valid=False,
+        offered_usable=False,
+        your_offer_usable=False,
+    )
+    window_state.update(
+        root_usable=False,
+        root_frame_id=0,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+    )
+    peer_manager, peer_channel, notice_events = drain_cancel_notices(
+        decline_manager,
+        decline_controller,
+    )
+    _expect(
+        clicks == ["DeclineButton"]
+        and len(notice_events) == 1
+        and notice_events[0].message.kind == tpro.TRADE_PROTOCOL_KIND_CANCEL
+        and notice_events[0].message.payload.get("phase") == "stop"
+        and notice_events[0].message.payload.get("closed") is False
+        and notice_events[0].message.payload.get("reason_code") == "local_cancelled"
+        and "reason" not in notice_events[0].message.payload,
+        "MR-14 request: visible pre-View Decline must click once and carry only a bounded stop code.",
+    )
+    _expect(
+        not decline_controller.terminal
+        and decline_controller.state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and decline_manager.claims.is_claimed("acct-b", now_box[0]),
+        "MR-14 request: stop notice fragment acknowledgements must not release the peer or claim.",
+    )
+    now_box[0] += 100
+    decline_controller.update(now_box[0])
+    now_box[0] += 100
+    decline_controller.update(now_box[0])
+    _expect(
+        not decline_controller.terminal
+        and decline_controller.cancel_closed_message_started
+        and decline_controller.channel is not None
+        and decline_controller.channel.has_pending_outgoing_message,
+        "MR-14 request: verified local closure must send its own closed confirmation once.",
+    )
+    now_box[0] = pump_protocol_message(
+        decline_manager,
+        peer_manager,
+        "acct-b",
+        "acct-a",
+        decline_controller.channel,
+        now_box[0],
+    )
+    closed_events = peer_manager.pop_events()
+    _expect(
+        len(closed_events) == 1
+        and closed_events[0].message.payload.get("phase") == "closed"
+        and closed_events[0].message.payload.get("closed") is True,
+        "MR-14 request: the closure confirmation must use the existing CANCEL kind with an explicit closed flag.",
+    )
+    _expect(
+        not decline_controller.terminal and decline_manager.claims.is_claimed("acct-b", now_box[0]),
+        "MR-14 request: delivery of the local closure notice alone must not release the claim.",
+    )
+    now_box[0], peer_closed_events = receive_peer_cancel_confirmation(
+        peer_manager,
+        peer_channel,
+        decline_manager,
+        decline_controller,
+        reason_code="local_cancelled",
+        current=now_box[0],
+    )
+    _expect(
+        len(peer_closed_events) == 1
+        and decline_controller.state == te.TRADE_EXECUTION_SKIPPED
+        and decline_controller.terminal
+        and not decline_manager.claims.is_claimed("acct-b", now_box[0]),
+        "MR-14 request: release occurs only after fresh local closure and authenticated peer closure confirmation.",
+    )
+    decline_controller.update(now_box[0] + 100)
+    _expect(
+        clicks == ["DeclineButton"],
+        "MR-14 request: confirmed closure must never repeat Decline.",
+    )
+
+    peer_reason_controller = make_controller(tpro.TradeProtocolManager("acct-b", "peer-reason"))
+    peer_reason_controller.state = te.TRADE_EXECUTION_WAITING_TRADE_WINDOW
+    request_state.update(root_usable=False, offered_usable=False, your_offer_usable=False)
+    window_state.update(
+        root_usable=False,
+        offered_usable=False,
+        your_offer_usable=False,
+    )
+    peer_event = tpro.TradeProtocolEvent(
+        peer_account_key="acct-a",
+        session_id=request.session_id,
+        txn_id=request.txn_id,
+        message=tpro.TradeProtocolMessage(
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            kind=tpro.TRADE_PROTOCOL_KIND_CANCEL,
+            payload={
+                "type": "cancel",
+                "phase": "stop",
+                "closed": False,
+                "session_id": request.session_id,
+                "txn_id": request.txn_id,
+                "plan_digest": "e" * 64,
+                "role": te.TRADE_ROLE_SENDER,
+                "account_key": "acct-a",
+                "character_name": "Alpha",
+                "reason_code": "request_changed",
+            },
+            digest="",
+            received_at_ms=now_box[0],
+            fragment_sequence=1,
+        ),
+    )
+    peer_reason_controller.handle_protocol_event(peer_event)
+    _expect(
+        peer_reason_controller.state == te.TRADE_EXECUTION_CANCEL_VERIFYING
+        and peer_reason_controller.reason == te.TRADE_PEER_CANCEL_REASON_LABELS["request_changed"],
+        "MR-14 request: known peer reason codes must map to locally authored fixed text.",
+    )
+    private_reason_controller = make_controller(tpro.TradeProtocolManager("acct-b", "private-reason"))
+    private_reason_controller.state = te.TRADE_EXECUTION_WAITING_TRADE_WINDOW
+    private_reason_controller.handle_protocol_event(
+        tpro.TradeProtocolEvent(
+            peer_account_key="acct-a",
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            message=tpro.TradeProtocolMessage(
+                session_id=request.session_id,
+                txn_id=request.txn_id,
+                kind=tpro.TRADE_PROTOCOL_KIND_CANCEL,
+                payload={
+                    "type": "cancel",
+                    "phase": "stop",
+                    "closed": False,
+                    "session_id": request.session_id,
+                    "txn_id": request.txn_id,
+                    "plan_digest": "e" * 64,
+                    "role": te.TRADE_ROLE_SENDER,
+                    "account_key": "acct-a",
+                    "character_name": "Alpha",
+                    "reason_code": "totally_unknown_code_Alpha",
+                    "reason": "Unrelated PrinterText acct-b 11112222",
+                },
+                digest="",
+                received_at_ms=now_box[0],
+                fragment_sequence=1,
+            ),
+        )
+    )
+    _expect(
+        private_reason_controller.reason == te.TRADE_PEER_CANCEL_REASON_FALLBACK
+        and "PrinterText" not in private_reason_controller.reason
+        and "totally_unknown_code_Alpha" not in private_reason_controller.reason
+        and "Alpha" not in private_reason_controller.reason
+        and "acct-b" not in private_reason_controller.reason
+        and "11112222" not in private_reason_controller.reason,
+        "MR-14 request: arbitrary peer text and unknown codes must map to the fixed fallback.",
+    )
+    unavailable_manager = tpro.TradeProtocolManager("acct-b", "unavailable-closure")
+    unavailable_controller = make_controller(unavailable_manager)
+    unavailable_controller.state = te.TRADE_EXECUTION_WAITING_TRADE_WINDOW
+    request_state.update(
+        root_usable=False,
+        offered_usable=False,
+        your_offer_usable=False,
+        available=False,
+    )
+    window_state.update(
+        root_usable=False,
+        offered_usable=False,
+        your_offer_usable=False,
+        available=True,
+    )
+    unavailable_controller.window_deadline_ms = now_box[0] - 1
+    unavailable_controller.next_action_at_ms = 0
+    unavailable_controller.update(now_box[0])
+    _expect(
+        unavailable_controller.state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not unavailable_controller.terminal
+        and unavailable_manager.claims.is_claimed("acct-b", now_box[0]),
+        "MR-14 request: unavailable frame observation must hold instead of proving closure.",
+    )
+    request_state["available"] = True
+    verify_live[0] = False
+    _expect(
+        not unavailable_controller._verified_closure_surfaces_absent(),
+        "MR-14 request: closure proof requires a freshly allowed live pair and map readiness.",
+    )
+    verify_live[0] = True
+    window_state["request_decline_usable"] = True
+    _expect(
+        not unavailable_controller._verified_closure_surfaces_absent(),
+        "MR-14 request: closure proof must reject a residual post-View Decline control.",
+    )
+    window_state["request_decline_usable"] = False
+
+    private_request = types.SimpleNamespace(
+        local_account_key="acct-b",
+        local_character_name="Beta",
+        peer_account_key="acct-a",
+        peer_character_name="Alpha",
+        session_id="11112222",
+        txn_id="33334444",
+    )
+    safe_controller = types.SimpleNamespace(
+        state=te.TRADE_EXECUTION_SKIPPED,
+        reason="The exact request changed before View.",
+        terminal=True,
+        request=private_request,
+        plan_digest="",
+    )
+    sanitized_controller = types.SimpleNamespace(
+        state=te.TRADE_EXECUTION_BLOCKED,
+        reason="Alpha acct-b 11112222 failed.",
+        terminal=True,
+        request=private_request,
+        plan_digest="",
+    )
+    reason_helper = _mr14_isolated_function(
+        "_trading_controller_status_reason",
+        {"_trading_execution": te},
+    )
+    _expect(
+        reason_helper(
+            types.SimpleNamespace(),
+            safe_controller,
+            "Trading stopped.",
+        )
+        == "The exact request changed before View.",
+        "MR-14 status: a safe original failure reason must be retained exactly.",
+    )
+    _expect(
+        "Alpha"
+        not in reason_helper(
+            types.SimpleNamespace(),
+            sanitized_controller,
+            "Trading stopped.",
+        ),
+        "MR-14 status: unsafe identifiers must be removed before display or logs.",
+    )
+    _expect(
+        reason_helper(
+            types.SimpleNamespace(),
+            private_reason_controller,
+            "Trading stopped.",
+        )
+        == te.TRADE_PEER_CANCEL_REASON_FALLBACK,
+        "MR-14 status: unknown peer text must display only the fixed fallback label.",
+    )
+    logs: list[str] = []
+    log_widget = types.SimpleNamespace(
+        _trading_last_debug_state=None,
+        _debug_log=lambda message: logs.append(str(message)),
+    )
+    log_widget._trading_controller_status_reason = types.MethodType(
+        reason_helper,
+        log_widget,
+    )
+    log_state = _mr14_isolated_function(
+        "_trading_log_controller_state",
+        {"_trading_execution": te},
+    )
+    log_state(log_widget, safe_controller)
+    log_state(log_widget, safe_controller)
+    log_state(log_widget, sanitized_controller)
+    log_state(log_widget, sanitized_controller)
+    _expect(
+        len(logs) == 2
+        and logs[0].endswith("The exact request changed before View.")
+        and "Alpha" not in logs[1]
+        and "acct-b" not in logs[1],
+        "MR-14 status: failure debug must be privacy-safe and emitted once per state and reason.",
+    )
+    status_lines = _mr14_isolated_function(
+        "get_trading_ui_status_lines",
+        {"TRADING_LIVE_EXECUTION_ENABLED": False},
+    )
+    active_widget = types.SimpleNamespace(
+        trading_status_message="Trading preview: 1 batch(es).",
+        _trading_execution_controller=types.SimpleNamespace(
+            state=te.TRADE_EXECUTION_OFFERING,
+            reason="",
+            terminal=False,
+            request=private_request,
+            plan_digest="",
+        ),
+    )
+    active_widget._trading_controller_status_reason = types.MethodType(
+        reason_helper,
+        active_widget,
+    )
+    for name in ('_trading_manual_hold_block_reason', '_trading_controller_is_central_hold', '_trading_controller_is_central_active_cleanup', '_trading_central_endpoint_is_held'):
+        setattr(active_widget, name, types.MethodType(getattr(module.MerchantRulesWidget, name), active_widget))
+    active_lines = status_lines(active_widget)
+    _expect(
+        sum(line.startswith("Trading execution:") for line in active_lines) == 1,
+        "MR-14 status: an active controller line must appear once.",
+    )
+    active_widget._trading_execution_controller.terminal = True
+    active_widget.trading_status_message = "The exact request changed before View."
+    _expect(
+        sum(line.startswith("Trading execution:") for line in status_lines(active_widget)) == 0
+        and status_lines(active_widget)[0] == "The exact request changed before View.",
+        "MR-14 status: a terminal reason must not be duplicated by the controller summary.",
+    )
+
+    no_rule_widget = types.SimpleNamespace(
+        _trading_execution_controller=types.SimpleNamespace(terminal=True),
+        _trading_last_failure_reason="The earlier request changed before View.",
+        _trading_build_plan=lambda force=False: tp.TradePlan(),
+        _trading_local_participant_slots=lambda: set(),
+        _reserve_execute_item_ids=lambda _ids: None,
+        _trading_incoming_reservation_item_ids=lambda _plan: set(),
+        _trading_skipped_pairs=set(),
+        trade_rules=[],
+        trading_running=True,
+        _trading_run_active=True,
+        _trading_cancel_requested=False,
+        _trading_next_batch_at_ms=0,
+        _trading_last_debug_state=None,
+    )
+    no_rule_widget._trading_central_context_active = lambda: module.MerchantRulesWidget._trading_central_context_active(no_rule_widget)
+    no_rule_widget._trading_controller_is_central_hold = types.MethodType(module.MerchantRulesWidget._trading_controller_is_central_hold, no_rule_widget)
+    failed_widget = types.SimpleNamespace(**vars(no_rule_widget))
+    failed_widget._trading_central_context_active = lambda: module.MerchantRulesWidget._trading_central_context_active(failed_widget)
+    failed_widget._trading_controller_is_central_hold = types.MethodType(module.MerchantRulesWidget._trading_controller_is_central_hold, failed_widget)
+    enabled_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "failed-pair",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 100,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 1,
+                    }
+                ],
+                "gold_amount": 0,
+            }
+        ]
+    )
+    failed_widget.trade_rules = enabled_rule
+    failed_widget._trading_last_failure_reason = "The exact request changed before View."
+    start_next = _mr14_isolated_function(
+        "_trading_start_next_coordinator_batch",
+        {
+            "_trading_execution": te,
+            "_trading_planning": tp,
+            "_trading_rules": tr,
+        },
+    )
+    _expect(
+        not start_next(failed_widget)
+        and failed_widget.trading_status_message == "The exact request changed before View.",
+        "MR-14 status: coordinator handoff must retain a failed pair's original reason.",
+    )
+    _expect(
+        not start_next(no_rule_widget) and no_rule_widget.trading_status_message == "No enabled trading rules.",
+        "MR-14 status: no enabled rule must remain distinct from a failed trade pair.",
+    )
+
+    fake_map = types.SimpleNamespace(
+        guild_hall=True,
+        GetMapID=lambda: 179,
+        GetRegion=lambda: (0, "Region"),
+        GetDistrict=lambda: 0,
+        GetLanguage=lambda: (0, "English"),
+        IsMapReady=lambda: True,
+        IsOutpost=lambda: True,
+        IsGuildHall=lambda: fake_map.guild_hall,
+    )
+    snapshot_function = _mr14_isolated_function(
+        "_trading_local_snapshot",
+        {
+            "Map": fake_map,
+            "Player": types.SimpleNamespace(
+                GetAccountEmail=lambda: "acct-b",
+                GetName=lambda: "Beta",
+                GetAgentID=lambda: 202,
+            ),
+            "GLOBAL_CACHE": types.SimpleNamespace(
+                Party=types.SimpleNamespace(GetPartyID=lambda: 0),
+                ShMem=types.SimpleNamespace(
+                    GetAccountGroupByEmail=lambda _account: 0,
+                    IsAccountIsolated=lambda _account: False,
+                ),
+                Inventory=types.SimpleNamespace(
+                    GetGoldOnCharacter=lambda: 100,
+                    GetFreeSlotCount=lambda: 20,
+                    IsStorageOpen=lambda: False,
+                ),
+            ),
+            "_trading_execution": te,
+            "_safe_int": module._safe_int,
+        },
+    )
+    ready_hall_snapshot = snapshot_function(
+        types.SimpleNamespace(_trading_account_key=lambda value: str(value or "").strip().lower())
+    )
+    _expect(
+        ready_hall_snapshot is not None
+        and ready_hall_snapshot.ready_guild_hall
+        and (
+            ready_hall_snapshot.map_id,
+            ready_hall_snapshot.region,
+            ready_hall_snapshot.district,
+            ready_hall_snapshot.language,
+        )
+        == (179, 0, 0, 0),
+        "MR-14 Hall: local snapshot readiness must come from supported Map.IsGuildHall evidence.",
+    )
+    same_map = _mr14_isolated_function(
+        "_is_same_map_as_account",
+        {
+            "Map": fake_map,
+            "_safe_int": module._safe_int,
+            "_normalize_multibox_account_email": (module._normalize_multibox_account_email),
+        },
+    )
+    verified_calls: list[tuple[str, str, int]] = []
+    verify_live_ok = [True]
+    account = types.SimpleNamespace(
+        AccountEmail="acct-a",
+        AgentData=types.SimpleNamespace(
+            CharacterName="Alpha",
+            AgentID=101,
+        ),
+    )
+    map_widget = types.SimpleNamespace(
+        _get_account_map_tuple=lambda _account: (179, 2, 0, 0),
+        _trading_verify_live_peer=lambda account_key, character, agent_id: (
+            bool(verified_calls.append((account_key, character, agent_id)) or verify_live_ok[0]),
+            "",
+        ),
+    )
+    _expect(
+        same_map(map_widget, account) and verified_calls == [("acct-a", "Alpha", 101)],
+        "MR-14 Multibox: Hall region difference requires current exact live peer identity.",
+    )
+    verify_live_ok[0] = False
+    _expect(
+        not same_map(map_widget, account),
+        "MR-14 Multibox: Hall display must fail closed when the peer identity is not live.",
+    )
+    fake_map.guild_hall = False
+    verified_calls.clear()
+    _expect(
+        not same_map(map_widget, account) and not verified_calls,
+        "MR-14 Multibox: ordinary maps must keep the strict four-field comparison.",
+    )
+    _expect(
+        same_map(
+            types.SimpleNamespace(
+                _get_account_map_tuple=lambda _account: (179, 0, 0, 0),
+                _trading_verify_live_peer=lambda *_args: (_ for _ in ()).throw(
+                    AssertionError("Exact ordinary maps must not call live Hall verification.")
+                ),
+            ),
+            account,
+        ),
+        "MR-14 Multibox: exact ordinary map matches remain unchanged.",
+    )
+
+    pair_now = [200000]
+
+    def make_pair_endpoint(
+        *,
+        owner,
+        role,
+        account,
+        character,
+        agent_id,
+        peer_account,
+        peer_character,
+        peer_agent_id,
+        local_slot,
+        peer_slot,
+    ):
+        local_snapshot = te.TradeLocalSnapshot(
+            account_key=account,
+            character_name=character,
+            agent_id=agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            gold=100,
+            bag_free_slots=20,
+            storage_open=False,
+            storage_reliable=False,
+        )
+        remote_snapshot = te.TradeRemoteSnapshot(
+            account_key=peer_account,
+            character_name=peer_character,
+            agent_id=peer_agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            slot_active=True,
+            is_account=True,
+            is_hero=False,
+            is_pet=False,
+            is_npc=False,
+            last_updated_tick=100,
+            current_tick=100,
+        )
+        state = {
+            "root_usable": True,
+            "root_frame_id": 99,
+            "offered_usable": True,
+            "offered_text": (f"{peer_character} has yet to make an offer.\n" "0 items have been offered."),
+            "offered_inside": True,
+            "your_offer_usable": True,
+            "your_offer_inside": True,
+            "request_view_usable": False,
+            "request_caption_usable": False,
+            "request_decline_usable": False,
+            "partner_usable": False,
+            "partner_text": "",
+            "partner_inside": False,
+            "partner_frame_id": 0,
+        }
+        callbacks = []
+        actions = []
+        clicks = []
+        runtime = te.TradeLiveActionRuntime(
+            enqueue_game_thread=lambda callback: callbacks.append(callback),
+            observe_request=lambda: te.TradeRequestObservation(
+                False,
+                False,
+                False,
+                "",
+                False,
+                0,
+                0,
+                observation_available=True,
+                trade_partner_usable=False,
+            ),
+            observe_trade_window=lambda: te.TradeWindowObservation(
+                root_usable=bool(state["root_usable"]),
+                root_frame_id=int(state["root_frame_id"]),
+                offered_items_usable=bool(state["offered_usable"]),
+                offered_items_text=str(state["offered_text"]),
+                offered_items_usable_inside_root=bool(state["offered_inside"]),
+                your_offer_label_usable=bool(state["your_offer_usable"]),
+                your_offer_label_usable_inside_root=bool(state["your_offer_inside"]),
+                request_view_usable=bool(state["request_view_usable"]),
+                request_caption_usable=bool(state["request_caption_usable"]),
+                observation_available=True,
+                request_decline_usable=bool(state["request_decline_usable"]),
+                trade_partner_usable=bool(state["partner_usable"]),
+                trade_partner_text=str(state["partner_text"]),
+                trade_partner_usable_inside_root=bool(state["partner_inside"]),
+                trade_partner_frame_id=int(state["partner_frame_id"]),
+            ),
+            click_frame=lambda key: bool(clicks.append(key) or True),
+            click_verified_cancel=lambda root_id: bool(root_id == int(state["root_frame_id"]) and (clicks.append("CancelButton") or True)),
+            py_trade_call=lambda name, args: bool(actions.append((name, args)) or True),
+            is_item_eligible=lambda _item_id: True,
+            is_item_offered=lambda _item_id: True,
+            is_item_offered_in_trade=lambda _item_id: True,
+            verify_open_peer=lambda _agent, _name: (True, ""),
+            now_ms=lambda: pair_now[0],
+        )
+        adapter = te.LiveTradeActionAdapter(runtime)
+        manager = tpro.TradeProtocolManager(account, owner)
+        channel = manager.open_channel(
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            peer_account_key=peer_account,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            now_ms=pair_now[0],
+            expires_at_ms=pair_now[0] + 60000,
+            claim_local=True,
+        )
+        pair_request = te.TradeBatchRequest(
+            session_id=request.session_id,
+            txn_id=request.txn_id,
+            local_role=role,
+            coordinator=role == te.TRADE_ROLE_SENDER,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            local_account_key=account,
+            local_character_name=character,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=batch,
+            expires_in_ms=60000,
+            rule_item_totals={},
+            rule_gold_total=10,
+            rule_batch_count=1,
+            run_id="0123456789abcdef",
+        )
+        endpoint_bindings = te.TradeExecutionBindings(
+            now_ms=lambda: pair_now[0],
+            get_local_snapshot=lambda: local_snapshot,
+            get_remote_snapshot=lambda _account: remote_snapshot,
+            get_offer_candidates=lambda: (),
+            capture_inventory_state=lambda: None,
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+            prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+            verify_live_peer=lambda *_args: (True, ""),
+            incoming_lifecycle_block_reason=lambda: "",
+            read_unresolved_marker=lambda: None,
+            write_unresolved_marker=lambda _marker: True,
+            clear_unresolved_marker=lambda *_args: True,
+            get_remote_snapshot_result=lambda _account: te.TradeRemoteSnapshotLookup(snapshot=remote_snapshot),
+        )
+        controller = te.TradeExecutionController(pair_request, endpoint_bindings)
+        controller._initialized = True
+        controller.plan_digest = "e" * 64
+        controller.channel = channel
+        controller.window_root_id = 99
+        controller.state = te.TRADE_EXECUTION_WINDOW_READY
+        controller.next_action_at_ms = 0
+        controller.local_window_ready = True
+        controller.local_window_ready_message_started = True
+        controller.local_window_ready_delivered = True
+        controller.peer_window_ready = True
+        controller.window_deadline_ms = pair_now[0] + te.TRADE_WINDOW_DEADLINE_MS
+        return {
+            "controller": controller,
+            "manager": manager,
+            "state": state,
+            "runtime": runtime,
+            "callbacks": callbacks,
+            "actions": actions,
+            "clicks": clicks,
+            "account": account,
+            "peer_account": peer_account,
+        }
+
+    def make_pair(prefix):
+        return (
+            make_pair_endpoint(
+                owner=f"{prefix}-a",
+                role=te.TRADE_ROLE_SENDER,
+                account="acct-a",
+                character="Alpha",
+                agent_id=101,
+                peer_account="acct-b",
+                peer_character="Beta",
+                peer_agent_id=202,
+                local_slot="A",
+                peer_slot="B",
+            ),
+            make_pair_endpoint(
+                owner=f"{prefix}-b",
+                role=te.TRADE_ROLE_RECEIVER,
+                account="acct-b",
+                character="Beta",
+                agent_id=202,
+                peer_account="acct-a",
+                peer_character="Alpha",
+                peer_agent_id=101,
+                local_slot="B",
+                peer_slot="A",
+            ),
+        )
+
+    def drain_endpoint_callbacks(endpoint, label):
+        _expect(
+            len(endpoint["callbacks"]) == 1,
+            f"MR-14 closure: {label} must queue exactly one verified cancel action.",
+        )
+        endpoint["callbacks"].pop(0)()
+        state = endpoint["state"]
+        state.update(
+            root_usable=False,
+            root_frame_id=0,
+            offered_usable=False,
+            offered_text="",
+            offered_inside=False,
+            your_offer_usable=False,
+            your_offer_inside=False,
+            request_view_usable=False,
+            request_caption_usable=False,
+            request_decline_usable=False,
+            partner_usable=False,
+            partner_text="",
+            partner_inside=False,
+            partner_frame_id=0,
+        )
+
+    def deliver_protocol_messages(source, destination, label):
+        handled = []
+        for _ in range(8):
+            channel = source["controller"].channel
+            if channel is None or not channel.has_pending_outgoing_message:
+                break
+            outgoing = source["manager"].poll_outgoing(pair_now[0])
+            if not outgoing:
+                break
+            _peer, envelope = outgoing[0]
+            routed = destination["manager"].route_envelope(
+                sender_account_key=source["account"],
+                receiver_account_key=destination["account"],
+                envelope=envelope,
+                now_ms=pair_now[0],
+            )
+            if routed.ack_envelope is not None:
+                source["manager"].route_envelope(
+                    sender_account_key=destination["account"],
+                    receiver_account_key=source["account"],
+                    envelope=routed.ack_envelope,
+                    now_ms=pair_now[0],
+                )
+            events = destination["manager"].pop_events()
+            for event in events:
+                destination["controller"].handle_protocol_event(event)
+                handled.append(event)
+        _expect(
+            handled,
+            f"MR-14 closure: {label} must produce an application event, not only fragment acknowledgements.",
+        )
+        return handled
+
+    def arm_window_ready_consent(endpoint):
+        controller = endpoint["controller"]
+        tracker = tpro.TradeConsentTracker(
+            session_id=controller.request.session_id,
+            txn_id=controller.request.txn_id,
+            plan_digest=controller.plan_digest,
+            local_account_key=controller.request.local_account_key,
+            local_character_name=controller.request.local_character_name,
+            peer_account_key=controller.request.peer_account_key,
+            peer_character_name=controller.request.peer_character_name,
+            expires_at_ms=int(controller.channel.expires_at_ms),
+        )
+        tracker.record_proposal(pair_now[0])
+        tracker.local_accepted = True
+        tracker.local_consent_sent_at_ms = pair_now[0]
+        tracker.peer_accepted = True
+        tracker.peer_consent_received_at_ms = pair_now[0]
+        controller.consent_tracker = tracker
+
+    def reset_window_readiness(endpoint, state, root_frame_id=0):
+        controller = endpoint["controller"]
+        controller.state = state
+        controller.window_root_id = root_frame_id
+        controller.pending_request = None
+        controller.next_action_at_ms = 0
+        controller.local_window_ready = False
+        controller.local_window_ready_message_started = False
+        controller.local_window_ready_delivered = False
+        controller.peer_window_ready = False
+        controller.peer_window_ready_received_at_ms = -1
+        controller.window_peer_submitted_seen = False
+        controller.commit_started = False
+        controller.local_submitted = False
+        controller.peer_submitted = False
+        controller.accept_queued = False
+        controller.window_deadline_ms = min(
+            pair_now[0] + te.TRADE_WINDOW_DEADLINE_MS,
+            int(controller.channel.expires_at_ms),
+        )
+
+    saved_pair_now = pair_now[0]
+    asymmetric_sender, asymmetric_receiver = make_pair("window-ready-asymmetric")
+    arm_window_ready_consent(asymmetric_sender)
+    arm_window_ready_consent(asymmetric_receiver)
+    reset_window_readiness(
+        asymmetric_sender,
+        te.TRADE_EXECUTION_WAITING_TRADE_WINDOW,
+    )
+    reset_window_readiness(
+        asymmetric_receiver,
+        te.TRADE_EXECUTION_WAITING_REQUEST,
+    )
+    asymmetric_receiver["state"].update(
+        root_usable=False,
+        root_frame_id=0,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+    )
+    asymmetric_sender["controller"].update(pair_now[0])
+    _expect(
+        asymmetric_sender["controller"].state == te.TRADE_EXECUTION_WINDOW_READY_SENDING
+        and asymmetric_sender["controller"].local_window_ready
+        and not asymmetric_sender["controller"]._window_ready_active(pair_now[0])
+        and asymmetric_sender["actions"] == []
+        and asymmetric_sender["callbacks"] == [],
+        "MR-14 window readiness: sender open sends one readiness receipt but cannot act before receiver readiness.",
+    )
+    pair_now[0] += 50
+    deliver_protocol_messages(
+        asymmetric_sender,
+        asymmetric_receiver,
+        "early sender window readiness",
+    )
+    _expect(
+        asymmetric_receiver["controller"].peer_window_ready
+        and not asymmetric_receiver["controller"].local_window_ready
+        and asymmetric_receiver["controller"].state == te.TRADE_EXECUTION_WAITING_REQUEST
+        and asymmetric_receiver["callbacks"] == []
+        and asymmetric_receiver["actions"] == [],
+        "MR-14 window readiness: early sender readiness is stored but never "
+        "substitutes for receiver View and own open proof.",
+    )
+    pair_now[0] += 50
+    asymmetric_sender["controller"].update(pair_now[0])
+    _expect(
+        asymmetric_sender["controller"].state == te.TRADE_EXECUTION_WAITING_PEER_WINDOW_READY
+        and asymmetric_sender["controller"].local_window_ready_delivered
+        and not asymmetric_sender["controller"].peer_window_ready
+        and asymmetric_sender["actions"] == [],
+        "MR-14 window readiness: acknowledged local delivery still waits for explicit peer readiness.",
+    )
+    asymmetric_receiver["state"].update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=("Alpha has yet to make an offer.\n" "0 items have been offered."),
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+    )
+    asymmetric_receiver["controller"].state = te.TRADE_EXECUTION_WAITING_TRADE_WINDOW
+    asymmetric_receiver["controller"].window_root_id = 0
+    asymmetric_receiver["controller"].next_action_at_ms = 0
+    pair_now[0] += 50
+    asymmetric_receiver["controller"].update(pair_now[0])
+    _expect(
+        asymmetric_receiver["controller"].state == te.TRADE_EXECUTION_WINDOW_READY_SENDING
+        and asymmetric_receiver["controller"].local_window_ready,
+        "MR-14 window readiness: receiver sends its own readiness only after "
+        "its opened window is independently verified.",
+    )
+    pair_now[0] += 50
+    deliver_protocol_messages(
+        asymmetric_receiver,
+        asymmetric_sender,
+        "receiver window readiness",
+    )
+    _expect(
+        asymmetric_sender["controller"].state == te.TRADE_EXECUTION_WINDOW_READY
+        and asymmetric_sender["controller"]._window_ready_bilateral()
+        and asymmetric_sender["actions"] == [],
+        "MR-14 window readiness: peer readiness releases only the bilateral open gate, not an offer action.",
+    )
+    pair_now[0] += 50
+    asymmetric_receiver["controller"].update(pair_now[0])
+    _expect(
+        asymmetric_receiver["controller"].state == te.TRADE_EXECUTION_WINDOW_READY
+        and asymmetric_receiver["controller"]._window_ready_bilateral()
+        and asymmetric_receiver["actions"] == []
+        and asymmetric_receiver["callbacks"] == [],
+        "MR-14 window readiness: both roles reach ready only after own delivery and explicit peer readiness.",
+    )
+    duplicate_ready_payload = {
+        "v": 1,
+        "type": te.TRADE_WINDOW_READY_RECEIPT_TYPE,
+        "session_id": request.session_id,
+        "txn_id": request.txn_id,
+        "plan_digest": "e" * 64,
+        "batch_index": 0,
+        "role": te.TRADE_ROLE_RECEIVER,
+        "account_key": "acct-b",
+        "character_name": "Beta",
+    }
+    duplicate_ready_event = tpro.TradeProtocolEvent(
+        peer_account_key="acct-b",
+        session_id=request.session_id,
+        txn_id=request.txn_id,
+        message=tpro.TradeProtocolMessage(
+            request.session_id,
+            request.txn_id,
+            tpro.TRADE_PROTOCOL_KIND_RECEIPT,
+            duplicate_ready_payload,
+            "",
+            pair_now[0],
+            1,
+        ),
+    )
+    sender_next_action = asymmetric_sender["controller"].next_action_at_ms
+    asymmetric_sender["controller"].handle_protocol_event(duplicate_ready_event)
+    asymmetric_sender["controller"].handle_protocol_event(duplicate_ready_event)
+    _expect(
+        asymmetric_sender["controller"].state == te.TRADE_EXECUTION_WINDOW_READY
+        and asymmetric_sender["controller"].next_action_at_ms == sender_next_action
+        and asymmetric_sender["actions"] == [],
+        "MR-14 window readiness: a duplicate readiness receipt must not reset or reopen a completed gate.",
+    )
+
+    wrong_sender, wrong_receiver = make_pair("window-ready-wrong")
+    arm_window_ready_consent(wrong_receiver)
+    reset_window_readiness(
+        wrong_receiver,
+        te.TRADE_EXECUTION_WAITING_REQUEST,
+    )
+    wrong_receiver["state"].update(
+        root_usable=False,
+        root_frame_id=0,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+    )
+    valid_peer_ready_payload = {
+        "v": 1,
+        "type": te.TRADE_WINDOW_READY_RECEIPT_TYPE,
+        "session_id": request.session_id,
+        "txn_id": request.txn_id,
+        "plan_digest": "e" * 64,
+        "batch_index": 0,
+        "role": te.TRADE_ROLE_SENDER,
+        "account_key": "acct-a",
+        "character_name": "Alpha",
+    }
+    valid_peer_ready_message = tpro.TradeProtocolMessage(
+        request.session_id,
+        request.txn_id,
+        tpro.TRADE_PROTOCOL_KIND_RECEIPT,
+        valid_peer_ready_payload,
+        "",
+        pair_now[0],
+        1,
+    )
+    _expect(
+        wrong_receiver["controller"]._validate_window_ready_receipt(
+            valid_peer_ready_message,
+            pair_now[0],
+        )[0],
+        "MR-14 window readiness: the exact authenticated peer receipt baseline must validate.",
+    )
+    for label, override in (
+        ("wrong role", {"role": te.TRADE_ROLE_RECEIVER}),
+        ("wrong account", {"account_key": "acct-b"}),
+        ("wrong character", {"character_name": "Other"}),
+        ("wrong batch", {"batch_index": 1}),
+        ("wrong digest", {"plan_digest": "f" * 64}),
+        ("wrong session", {"session_id": "99990000"}),
+        ("wrong transaction", {"txn_id": "99990000"}),
+        ("boolean version", {"v": True}),
+    ):
+        invalid_payload = dict(valid_peer_ready_payload)
+        invalid_payload.update(override)
+        invalid_message = replace(
+            valid_peer_ready_message,
+            payload=invalid_payload,
+        )
+        _expect(
+            not wrong_receiver["controller"]._validate_window_ready_receipt(
+                invalid_message,
+                pair_now[0],
+            )[0],
+            f"MR-14 window readiness: {label} must fail exact receipt authentication.",
+        )
+    stale_ready_message = replace(
+        valid_peer_ready_message,
+        received_at_ms=(pair_now[0] - te.TRADE_PROTOCOL_RESPONSE_DEADLINE_MS - 1),
+    )
+    _expect(
+        not wrong_receiver["controller"]._validate_window_ready_receipt(
+            stale_ready_message,
+            pair_now[0],
+        )[0],
+        "MR-14 window readiness: an expired receipt timestamp must be rejected.",
+    )
+    extra_field_message = replace(
+        valid_peer_ready_message,
+        payload=dict(valid_peer_ready_payload, unexpected="ignored"),
+    )
+    _expect(
+        not wrong_receiver["controller"]._validate_window_ready_receipt(
+            extra_field_message,
+            pair_now[0],
+        )[0],
+        "MR-14 window readiness: unexpected payload fields must fail the exact receipt contract.",
+    )
+    wrong_ready_event = tpro.TradeProtocolEvent(
+        peer_account_key=wrong_sender["account"],
+        session_id=request.session_id,
+        txn_id=request.txn_id,
+        message=replace(
+            valid_peer_ready_message,
+            payload=dict(
+                valid_peer_ready_payload,
+                role=te.TRADE_ROLE_RECEIVER,
+            ),
+        ),
+    )
+    wrong_receiver["controller"].handle_protocol_event(wrong_ready_event)
+    _expect(
+        not wrong_receiver["controller"].peer_window_ready
+        and wrong_receiver["controller"].state != te.TRADE_EXECUTION_WINDOW_READY
+        and wrong_receiver["callbacks"] == []
+        and wrong_receiver["actions"] == [],
+        "MR-14 window readiness: a wrong receipt holds safely without opening or clicking a trade action.",
+    )
+
+    timeout_sender, timeout_receiver = make_pair("window-ready-timeout")
+    arm_window_ready_consent(timeout_sender)
+    reset_window_readiness(
+        timeout_sender,
+        te.TRADE_EXECUTION_WAITING_TRADE_WINDOW,
+    )
+    timeout_sender["controller"].update(pair_now[0])
+    deliver_protocol_messages(
+        timeout_sender,
+        timeout_receiver,
+        "timeout readiness traffic",
+    )
+    pair_now[0] += 10
+    timeout_sender["controller"].update(pair_now[0])
+    _expect(
+        timeout_sender["controller"].state == te.TRADE_EXECUTION_WAITING_PEER_WINDOW_READY,
+        "MR-14 window readiness: a delivered local receipt waits for the explicit peer receipt.",
+    )
+    pair_now[0] = int(timeout_sender["controller"].window_deadline_ms) + 100
+    timeout_sender["controller"].update(pair_now[0])
+    _expect(
+        timeout_sender["controller"].state != te.TRADE_EXECUTION_WINDOW_READY and timeout_sender["actions"] == [],
+        "MR-14 window readiness: a missing peer receipt expires safely and never queues offer or submit actions.",
+    )
+
+    partner_cancel, _partner_cancel_peer = make_pair("window-ready-partner-cancel")
+    cancel_peer_name = partner_cancel["controller"].request.peer_character_name
+    partner_cancel["state"].update(
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        partner_usable=True,
+        partner_text=f"{cancel_peer_name}'s Offer:",
+        partner_inside=True,
+        partner_frame_id=77,
+    )
+    _expect(
+        not partner_cancel["controller"]._verified_closure_surfaces_absent(),
+        "MR-14 window readiness: TradePartner must participate in the verified closure absence proof.",
+    )
+    partner_cancel["controller"].cancel("The verified submitted-peer window is no longer coordinated.")
+    _expect(
+        partner_cancel["controller"].state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and len(partner_cancel["callbacks"]) == 1,
+        "MR-14 window readiness: cancellation must accept the alternate verified TradePartner phase.",
+    )
+    drain_endpoint_callbacks(
+        partner_cancel,
+        "partner-field cancellation",
+    )
+    _expect(
+        partner_cancel["clicks"] == ["CancelButton"] and partner_cancel["actions"] == [],
+        "MR-14 window readiness: alternate-field cancellation clicks the exact Cancel button once.",
+    )
+
+    changed_sender, _changed_peer = make_pair("window-ready-changed-after-submit")
+    changed_peer_name = changed_sender["controller"].request.peer_character_name
+    changed_sender["state"].update(
+        root_usable=True,
+        root_frame_id=99,
+        offered_usable=True,
+        offered_text=(f"The offer from {changed_peer_name} is being changed.\n" "1 item has been offered."),
+        offered_inside=True,
+        your_offer_usable=True,
+        your_offer_inside=True,
+        partner_usable=False,
+        partner_text="",
+        partner_inside=False,
+        partner_frame_id=0,
+    )
+    changed_controller = changed_sender["controller"]
+    changed_controller.state = te.TRADE_EXECUTION_WAITING_PEER_SUBMIT
+    changed_controller.local_submitted = True
+    changed_controller.peer_submitted = True
+    changed_controller.commit_started = True
+    changed_controller.response_deadline_ms = pair_now[0] + te.TRADE_PROTOCOL_RESPONSE_DEADLINE_MS
+    changed_sender["callbacks"].clear()
+    changed_sender["controller"].update(pair_now[0])
+    _expect(
+        changed_sender["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+        and changed_sender["callbacks"] == []
+        and changed_sender["actions"] == [],
+        "MR-14 window readiness: a peer offer change after a submitted state "
+        "must quarantine and never accept stale text.",
+    )
+    pair_now[0] = saved_pair_now
+
+    pair_a, pair_b = make_pair("closure-success")
+    pair_a["controller"].cancel("The incoming request is no longer coordinated.")
+    drain_endpoint_callbacks(pair_a, "sender")
+    pair_a["controller"].update(pair_now[0])
+    stop_events = deliver_protocol_messages(pair_a, pair_b, "stop")
+    _expect(
+        stop_events[-1].message.payload.get("phase") == "stop"
+        and not pair_a["controller"].terminal
+        and pair_a["manager"].claims.is_claimed("acct-a", pair_now[0]),
+        "MR-14 closure: the sender must stay held after stop delivery and fragment ACK.",
+    )
+    drain_endpoint_callbacks(pair_b, "receiver")
+    pair_b["controller"].update(pair_now[0])
+    pair_b["controller"].update(pair_now[0])
+    pair_a["controller"].update(pair_now[0])
+    _expect(
+        pair_a["controller"].cancel_closed_message_started and pair_b["controller"].cancel_closed_message_started,
+        "MR-14 closure: both endpoints must send closed confirmations only after local closure.",
+    )
+    closed_to_peer = deliver_protocol_messages(pair_a, pair_b, "sender closed")
+    closed_to_sender = deliver_protocol_messages(pair_b, pair_a, "receiver closed")
+    pair_now[0] += 100
+    pair_b["controller"].update(pair_now[0])
+    _expect(
+        closed_to_peer[-1].message.payload.get("closed") is True
+        and closed_to_sender[-1].message.payload.get("closed") is True
+        and pair_a["controller"].terminal
+        and pair_b["controller"].terminal
+        and pair_a["controller"].state == te.TRADE_EXECUTION_SKIPPED
+        and pair_b["controller"].state == te.TRADE_EXECUTION_SKIPPED
+        and not pair_a["manager"].claims.is_claimed("acct-a", pair_now[0])
+        and not pair_b["manager"].claims.is_claimed("acct-b", pair_now[0]),
+        "MR-14 closure: both endpoints may release only after fresh local closure and delivered peer confirmation.",
+    )
+
+    delayed_a, delayed_b = make_pair("closure-missing")
+    delayed_a["controller"].cancel("The incoming request is no longer coordinated.")
+    drain_endpoint_callbacks(delayed_a, "missing-closure sender")
+    delayed_a["controller"].update(pair_now[0])
+    deliver_protocol_messages(delayed_a, delayed_b, "missing-closure stop")
+    drain_endpoint_callbacks(delayed_b, "missing-closure receiver")
+    delayed_b["controller"].update(pair_now[0])
+    delayed_b["controller"].update(pair_now[0])
+    delayed_a["controller"].update(pair_now[0])
+    deliver_protocol_messages(delayed_a, delayed_b, "missing-closure sender closed")
+    pair_now[0] += 100
+    delayed_a["controller"].update(pair_now[0])
+    _expect(
+        not delayed_a["controller"].terminal
+        and delayed_a["controller"].cancel_closed_delivered
+        and delayed_a["manager"].claims.is_claimed("acct-a", pair_now[0]),
+        "MR-14 closure: missing peer closure must keep the delivered side held.",
+    )
+    saved_now = pair_now[0]
+    pair_now[0] = saved_now + 9000
+    delayed_a["controller"].update(pair_now[0])
+    _expect(
+        delayed_a["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not delayed_a["controller"].terminal
+        and delayed_a["manager"].claims.is_claimed("acct-a", pair_now[0]),
+        "MR-14 closure: a bounded missing-confirmation timeout must hold with the claim retained.",
+    )
+    pair_now[0] = saved_now
+
+    digest_a, digest_b = make_pair("closure-validation")
+    digest_a["controller"].cancel("The incoming request is no longer coordinated.")
+    drain_endpoint_callbacks(digest_a, "digest sender")
+    digest_a["controller"].update(pair_now[0])
+    deliver_protocol_messages(digest_a, digest_b, "digest stop")
+    drain_endpoint_callbacks(digest_b, "digest receiver")
+    digest_b["controller"].update(pair_now[0])
+    digest_b["controller"].update(pair_now[0])
+    digest_a["controller"].update(pair_now[0])
+    deliver_protocol_messages(digest_a, digest_b, "digest sender closed")
+    pair_now[0] += 100
+    digest_a["controller"].update(pair_now[0])
+    valid_payload = {
+        "type": "cancel",
+        "phase": "closed",
+        "closed": True,
+        "session_id": request.session_id,
+        "txn_id": request.txn_id,
+        "plan_digest": "e" * 64,
+        "role": te.TRADE_ROLE_RECEIVER,
+        "account_key": "acct-b",
+        "character_name": "Beta",
+        "reason_code": "local_cancelled",
+    }
+    wrong_digest_payload = dict(valid_payload, plan_digest="f" * 64)
+    wrong_digest_event = tpro.TradeProtocolEvent(
+        peer_account_key="acct-b",
+        session_id=request.session_id,
+        txn_id=request.txn_id,
+        message=tpro.TradeProtocolMessage(
+            request.session_id,
+            request.txn_id,
+            tpro.TRADE_PROTOCOL_KIND_CANCEL,
+            wrong_digest_payload,
+            "",
+            pair_now[0],
+            1,
+        ),
+    )
+    stale_event = tpro.TradeProtocolEvent(
+        peer_account_key="acct-b",
+        session_id=request.session_id,
+        txn_id="99990000",
+        message=wrong_digest_event.message,
+    )
+    digest_a["controller"].handle_protocol_event(wrong_digest_event)
+    digest_a["controller"].handle_protocol_event(stale_event)
+    _expect(
+        not digest_a["controller"].terminal
+        and not digest_a["controller"].cancel_peer_closed
+        and digest_a["manager"].claims.is_claimed("acct-a", pair_now[0]),
+        "MR-14 closure: stale or wrong-digest confirmations must not mark the peer closed or release.",
+    )
+    valid_event = tpro.TradeProtocolEvent(
+        peer_account_key="acct-b",
+        session_id=request.session_id,
+        txn_id=request.txn_id,
+        message=tpro.TradeProtocolMessage(
+            request.session_id,
+            request.txn_id,
+            tpro.TRADE_PROTOCOL_KIND_CANCEL,
+            valid_payload,
+            "",
+            pair_now[0],
+            1,
+        ),
+    )
+    digest_a["controller"].handle_protocol_event(valid_event)
+    digest_a["controller"].handle_protocol_event(valid_event)
+    _expect(
+        digest_a["controller"].terminal and digest_a["controller"].state == te.TRADE_EXECUTION_SKIPPED,
+        "MR-14 closure: a valid confirmation releases once and a duplicate remains harmless.",
+    )
+
+    simultaneous_a, simultaneous_b = make_pair("closure-simultaneous")
+    simultaneous_a["controller"].cancel("The incoming request is no longer coordinated.")
+    simultaneous_b["controller"].cancel("Trading was cancelled before offer submission.")
+    drain_endpoint_callbacks(simultaneous_a, "simultaneous sender")
+    drain_endpoint_callbacks(simultaneous_b, "simultaneous receiver")
+    simultaneous_a["controller"].update(pair_now[0])
+    simultaneous_b["controller"].update(pair_now[0])
+    deliver_protocol_messages(simultaneous_a, simultaneous_b, "simultaneous stop A")
+    deliver_protocol_messages(simultaneous_b, simultaneous_a, "simultaneous stop B")
+    simultaneous_a["controller"].update(pair_now[0])
+    simultaneous_b["controller"].update(pair_now[0])
+    deliver_protocol_messages(simultaneous_a, simultaneous_b, "simultaneous closed A")
+    deliver_protocol_messages(simultaneous_b, simultaneous_a, "simultaneous closed B")
+    pair_now[0] += 100
+    simultaneous_a["controller"].update(pair_now[0])
+    simultaneous_b["controller"].update(pair_now[0])
+    _expect(
+        simultaneous_a["controller"].terminal
+        and simultaneous_b["controller"].terminal
+        and simultaneous_a["clicks"] == ["CancelButton"]
+        and simultaneous_b["clicks"] == ["CancelButton"]
+        and simultaneous_a["actions"] == []
+        and simultaneous_b["actions"] == [],
+        "MR-14 closure: simultaneous local cancellation must converge with one Cancel click per side.",
+    )
+
+    expiry_a, _expiry_b = make_pair("closure-expiry")
+    expiry_at_ms = int(expiry_a["controller"].channel.expires_at_ms)
+    pair_now[0] = expiry_at_ms
+    _expect(
+        expiry_a["manager"].poll_outgoing(expiry_at_ms) == []
+        and not expiry_a["manager"].claims.is_claimed("acct-a", expiry_at_ms),
+        "MR-14 closure: the existing manager expiry path must close and release before the controller runs.",
+    )
+    expiry_a["controller"].update(expiry_at_ms)
+    _expect(
+        expiry_a["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not expiry_a["controller"].terminal
+        and expiry_a["manager"].claims.is_claimed("acct-a", expiry_at_ms)
+        and expiry_a["manager"].poll_outgoing(expiry_at_ms) == [],
+        "MR-14 closure: an already-expired channel must hold, protect its claim, and never reopen or send.",
+    )
+
+    uncertain_a, _uncertain_b = make_pair("closure-uncertain")
+    pair_now[0] += 1000
+    uncertain_a["controller"].cancel("The incoming request is no longer coordinated.")
+    uncertain_a["state"].update(
+        root_usable=False,
+        root_frame_id=0,
+        offered_usable=False,
+        offered_text="",
+        offered_inside=False,
+        your_offer_usable=False,
+        your_offer_inside=False,
+        request_view_usable=False,
+        request_caption_usable=False,
+        request_decline_usable=False,
+    )
+    pair_now[0] += 3000
+    uncertain_a["controller"].update(pair_now[0])
+    _expect(
+        uncertain_a["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not uncertain_a["controller"].terminal
+        and uncertain_a["manager"].claims.is_claimed("acct-a", pair_now[0]),
+        "MR-14 closure: an uncertain queued cancel receipt must hold instead of releasing.",
+    )
+    uncertain_a["callbacks"].pop(0)()
+
+    def make_route_endpoint(label):
+        pair_now[0] += 1000
+        endpoint, _unused_peer = make_pair(label)
+        return endpoint
+
+    def expect_precommit_route(endpoint, label, expected_code):
+        controller = endpoint["controller"]
+        _expect(
+            not controller.terminal
+            and controller.state
+            in (
+                te.TRADE_EXECUTION_CANCEL_QUEUED,
+                te.TRADE_EXECUTION_CANCEL_VERIFYING,
+                te.TRADE_EXECUTION_CANCEL_HOLD,
+            )
+            and endpoint["manager"].claims.is_claimed("acct-a", pair_now[0])
+            and controller.cancel_reason_code == expected_code,
+            f"MR-14 closure route: {label} must use the precommit closure path.",
+        )
+        if endpoint["callbacks"]:
+            drain_endpoint_callbacks(endpoint, label)
+
+    route_ep = make_route_endpoint("route-window-ready")
+    route_ep["state"]["offered_text"] = "Other"
+    route_ep["controller"].state = te.TRADE_EXECUTION_WINDOW_READY
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "changed window at window-ready",
+        "trade_window_changed",
+    )
+
+    route_ep = make_route_endpoint("route-offer-receipt")
+    route_ep["controller"].state = te.TRADE_EXECUTION_OFFER_QUEUED
+    route_ep["controller"].action_receipt = te.TradeQueuedAction("offer_item")
+    route_ep["controller"].action_started_at_ms = pair_now[0] - te.TRADE_ACTION_RECEIPT_DEADLINE_MS - 1
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "offer receipt not completed",
+        "offer_not_verified",
+    )
+
+    route_ep = make_route_endpoint("route-offer-identity")
+    route_ep["controller"].state = te.TRADE_EXECUTION_OFFER_QUEUED
+    route_ep["controller"].pending_offer_item_id = 0
+    route_ep["controller"].pending_offer_quantity = 0
+    route_ep["controller"].action_receipt = te.TradeQueuedAction(
+        "offer_item",
+        completed=True,
+        invoked=True,
+        success=True,
+    )
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "invalid receipt item identity",
+        "offer_not_verified",
+    )
+
+    route_ep = make_route_endpoint("route-primary-offer-missing")
+    route_adapter = te.LiveTradeActionAdapter(
+        te.replace(
+            route_ep["runtime"],
+            is_item_offered=lambda _item_id: False,
+            is_item_offered_in_trade=lambda _item_id: True,
+        )
+    )
+    route_ep["controller"].bindings = te.replace(
+        route_ep["controller"].bindings,
+        action_adapter=route_adapter,
+    )
+    route_ep["controller"].state = te.TRADE_EXECUTION_OFFER_QUEUED
+    route_ep["controller"].pending_offer_item_id = 77
+    route_ep["controller"].pending_offer_model_id = 948
+    route_ep["controller"].pending_offer_quantity = 5
+    route_ep["controller"].action_started_at_ms = pair_now[0]
+    route_ep["controller"].action_receipt = te.TradeQueuedAction(
+        "offer_item",
+        completed=True,
+        invoked=True,
+        success=True,
+    )
+    route_ep["controller"].update(pair_now[0])
+    pair_now[0] += te.TRADE_OFFER_SETTLE_MS
+    route_ep["controller"].update(pair_now[0])
+    _expect(
+        route_ep["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and not route_ep["controller"].terminal,
+        "MR-14 closure route: a settled primary offer flag miss must wait within the bounded verify deadline.",
+    )
+    pair_now[0] = int(route_ep["controller"].offer_observe_deadline_ms) + 1
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "primary item missing from PyTrade",
+        "offer_not_verified",
+    )
+
+    route_ep = make_route_endpoint("route-secondary-offer-discrepancy")
+    route_adapter = te.LiveTradeActionAdapter(
+        te.replace(
+            route_ep["runtime"],
+            is_item_offered=lambda _item_id: True,
+            is_item_offered_in_trade=lambda _item_id: False,
+        )
+    )
+    route_ep["controller"].bindings = te.replace(
+        route_ep["controller"].bindings,
+        action_adapter=route_adapter,
+    )
+    route_ep["controller"].state = te.TRADE_EXECUTION_OFFER_QUEUED
+    route_ep["controller"].pending_offer_item_id = 77
+    route_ep["controller"].pending_offer_model_id = 948
+    route_ep["controller"].pending_offer_quantity = 5
+    route_ep["controller"].action_started_at_ms = pair_now[0]
+    route_ep["controller"].action_receipt = te.TradeQueuedAction(
+        "offer_item",
+        completed=True,
+        invoked=True,
+        success=True,
+    )
+    route_ep["controller"].update(pair_now[0])
+    pair_now[0] += te.TRADE_OFFER_SETTLE_MS
+    route_ep["controller"].update(pair_now[0])
+    _expect(
+        route_ep["controller"].state == te.TRADE_EXECUTION_VERIFY_OFFER
+        and not route_ep["controller"].terminal
+        and route_ep["controller"].offered_item_quantities == {77: 5},
+        "MR-14 closure route: a stale secondary offered flag must not veto a real positive primary result.",
+    )
+
+    route_ep = make_route_endpoint("route-verify-window")
+    route_ep["state"]["offered_text"] = "Other"
+    route_ep["controller"].state = te.TRADE_EXECUTION_VERIFY_OFFER
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "changed window before submission",
+        "trade_window_changed",
+    )
+
+    route_ep = make_route_endpoint("route-verify-offer")
+    route_ep["controller"].state = te.TRADE_EXECUTION_VERIFY_OFFER
+    route_ep["controller"].offered_item_ids = [77]
+    route_adapter = te.LiveTradeActionAdapter(
+        te.replace(
+            route_ep["runtime"],
+            is_item_offered=lambda _item_id: False,
+        )
+    )
+    route_ep["controller"].bindings = te.replace(
+        route_ep["controller"].bindings,
+        action_adapter=route_adapter,
+    )
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "local offer missing before submit",
+        "offer_not_verified",
+    )
+
+    route_ep = make_route_endpoint("route-offer-helper")
+    route_ep["controller"].state = te.TRADE_EXECUTION_OFFERING
+    route_ep["controller"].window_root_id = 0
+    route_ep["controller"].update(pair_now[0])
+    expect_precommit_route(
+        route_ep,
+        "missing identity in offer helper",
+        "trade_window_changed",
+    )
+
+    route_ep = make_route_endpoint("route-submit-helper")
+    route_ep["controller"].offered_item_ids = [77]
+    route_adapter = te.LiveTradeActionAdapter(
+        te.replace(
+            route_ep["runtime"],
+            is_item_offered=lambda _item_id: False,
+        )
+    )
+    route_ep["controller"].bindings = te.replace(
+        route_ep["controller"].bindings,
+        action_adapter=route_adapter,
+    )
+    route_ep["controller"]._start_submit_action(pair_now[0])
+    _expect(
+        not route_ep["controller"].commit_started,
+        "MR-14 closure route: pre-submit verification failure must not enter commit state.",
+    )
+    expect_precommit_route(
+        route_ep,
+        "submit helper offer verification failure",
+        "offer_not_verified",
+    )
+
+    route_ep = make_route_endpoint("route-submit-marker")
+    route_ep["controller"].offered_item_ids = [77]
+    route_ep["controller"].bindings = te.replace(
+        route_ep["controller"].bindings,
+        write_unresolved_marker=lambda _marker: False,
+    )
+    route_ep["controller"]._start_submit_action(pair_now[0])
+    _expect(
+        not route_ep["controller"].commit_started,
+        "MR-14 closure route: a pre-submit marker failure must not enter commit state.",
+    )
+    expect_precommit_route(
+        route_ep,
+        "submit helper marker failure",
+        "controller_stopped",
+    )
+
+
+def _test_merchant_rules_mr14_offer_timing_diagnostics(module) -> None:
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+    session_id = "a1b2c3d4"
+    txn_id = "b1c2d3e4"
+    clock = [400000]
+
+    _expect(
+        te.TRADE_OFFER_SETTLE_MS == 1_000
+        and te.TRADE_OFFER_OBSERVE_INTERVAL_MS > 0
+        and te.TRADE_OFFER_OBSERVE_INTERVAL_MS < te.TRADE_ACTION_RECEIPT_DEADLINE_MS,
+        "MR-14 offer timing: settling must match the proven one-second reference and remain bounded.",
+    )
+
+    def make_endpoint(
+        label: str,
+        role: str,
+        *,
+        items=(),
+        gold_amount: int = 0,
+        gold_direction: str = tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        debug: bool = False,
+        primary_value: bool = True,
+        secondary_value: bool = True,
+        transaction_id: str = txn_id,
+    ):
+        is_sender = role == te.TRADE_ROLE_SENDER
+        account = "synthetic-a" if is_sender else "synthetic-b"
+        character = "Synthetic Alpha" if is_sender else "Synthetic Beta"
+        peer_account = "synthetic-b" if is_sender else "synthetic-a"
+        peer_character = "Synthetic Beta" if is_sender else "Synthetic Alpha"
+        local_slot = "A" if is_sender else "B"
+        peer_slot = "B" if is_sender else "A"
+        state = {
+            "root_usable": False,
+            "root_frame_id": 0,
+            "offered_usable": False,
+            "offered_text": "",
+            "offered_inside": False,
+            "your_offer_usable": False,
+            "your_offer_inside": False,
+            "request_view_usable": False,
+            "request_caption_usable": False,
+            "request_decline_usable": False,
+            "partner_usable": False,
+            "partner_text": "",
+            "partner_inside": False,
+            "partner_frame_id": 0,
+            "available": True,
+        }
+        callbacks: list[object] = []
+        native_calls: list[tuple[str, tuple[int, ...], int]] = []
+        clicks: list[tuple[str, int]] = []
+        primary_calls: list[int] = []
+        secondary_calls: list[int] = []
+        primary_box = {
+            "value": bool(primary_value),
+            "items": {int(stack.item_id): bool(primary_value) for stack in items},
+        }
+        secondary_box = {"value": bool(secondary_value)}
+        debug_box = {"value": bool(debug)}
+        marker_box: dict[str, object] = {}
+        marker_write_allowed = [True]
+        local_snapshot = te.TradeLocalSnapshot(
+            account_key=account,
+            character_name=character,
+            agent_id=101 if is_sender else 202,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            gold=100,
+            bag_free_slots=20,
+            storage_open=False,
+            storage_reliable=False,
+        )
+        remote_snapshot = te.TradeRemoteSnapshot(
+            account_key=peer_account,
+            character_name=peer_character,
+            agent_id=202 if is_sender else 101,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            slot_active=True,
+            is_account=True,
+            is_hero=False,
+            is_pet=False,
+            is_npc=False,
+            last_updated_tick=100,
+            current_tick=100,
+        )
+        runtime = te.TradeLiveActionRuntime(
+            enqueue_game_thread=lambda callback: callbacks.append(callback),
+            observe_request=lambda: te.TradeRequestObservation(
+                trade_window_usable=False,
+                view_button_usable=False,
+                caption_usable=False,
+                caption_text="",
+                related_valid=False,
+                view_frame_id=0,
+                caption_frame_id=0,
+                root_frame_id=0,
+                decline_button_usable=False,
+                decline_frame_id=0,
+                offered_items_usable=False,
+                your_offer_label_usable=False,
+                observation_available=bool(state["available"]),
+                trade_partner_usable=False,
+            ),
+            observe_trade_window=lambda: te.TradeWindowObservation(
+                root_usable=bool(state["root_usable"]),
+                root_frame_id=int(state["root_frame_id"]),
+                offered_items_usable=bool(state["offered_usable"]),
+                offered_items_text=str(state["offered_text"]),
+                offered_items_usable_inside_root=bool(state["offered_inside"]),
+                your_offer_label_usable=bool(state["your_offer_usable"]),
+                your_offer_label_usable_inside_root=bool(state["your_offer_inside"]),
+                request_view_usable=bool(state["request_view_usable"]),
+                request_caption_usable=bool(state["request_caption_usable"]),
+                observation_available=bool(state["available"]),
+                request_decline_usable=bool(state["request_decline_usable"]),
+                trade_partner_usable=bool(state["partner_usable"]),
+                trade_partner_text=str(state["partner_text"]),
+                trade_partner_usable_inside_root=bool(state["partner_inside"]),
+                trade_partner_frame_id=int(state["partner_frame_id"]),
+            ),
+            click_frame=lambda key: bool(clicks.append((str(key), clock[0])) or True),
+            click_verified_cancel=lambda root_id: bool(
+                root_id == int(state["root_frame_id"]) and (clicks.append(("CancelButton", clock[0])) or True)
+            ),
+            click_verified_accept=lambda root_id: bool(
+                root_id == int(state["root_frame_id"]) and (clicks.append(("AcceptButton", clock[0])) or True)
+            ),
+            py_trade_call=lambda name, args: bool(
+                native_calls.append((str(name), tuple(int(value) for value in args), clock[0])) or True
+            ),
+            is_item_eligible=lambda _item_id: True,
+            is_item_offered=lambda item_id: bool(
+                primary_calls.append(int(item_id))
+                or primary_box["value"]
+                or primary_box["items"].get(int(item_id), False)
+            ),
+            is_item_offered_in_trade=lambda item_id: bool(
+                secondary_calls.append(int(item_id)) or secondary_box["value"]
+            ),
+            verify_open_peer=lambda *_args: (True, ""),
+            now_ms=lambda: clock[0],
+        )
+        adapter = te.LiveTradeActionAdapter(runtime)
+        batch = tp.TradePlannedBatch(
+            0,
+            label,
+            "A",
+            "B",
+            tuple(items),
+            int(gold_amount),
+            (),
+            gold_direction,
+        )
+        request = te.TradeBatchRequest(
+            session_id=session_id,
+            txn_id=transaction_id,
+            local_role=role,
+            coordinator=is_sender,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            local_account_key=account,
+            local_character_name=character,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=batch,
+            expires_in_ms=60_000,
+            rule_item_totals={int(stack.model_id): int(stack.quantity) for stack in items},
+            rule_gold_total=max(0, int(gold_amount)),
+            rule_batch_count=1,
+            run_id="0123456789abcdef",
+        )
+        manager = tpro.TradeProtocolManager(account, f"{label}-{role}")
+        channel = manager.open_channel(
+            session_id=session_id,
+            txn_id=transaction_id,
+            peer_account_key=peer_account,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            now_ms=clock[0],
+            expires_at_ms=clock[0] + 60_000,
+            claim_local=True,
+        )
+        bindings = te.TradeExecutionBindings(
+            now_ms=lambda: clock[0],
+            get_local_snapshot=lambda: local_snapshot,
+            get_remote_snapshot=lambda _account: remote_snapshot,
+            get_offer_candidates=lambda: tuple(
+                te.TradeOfferCandidate(
+                    item_id=int(stack.item_id),
+                    model_id=int(stack.model_id),
+                    variant_key=str(stack.variant_key),
+                    quantity=max(10, int(stack.quantity)),
+                    eligible=True,
+                )
+                for stack in items
+            ),
+            capture_inventory_state=lambda: te.TradeInventoryState(
+                item_counts={},
+                gold=int(local_snapshot.gold or 0),
+            ),
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=lambda *_args: te.TradePlanAuthorization(True),
+            prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+            verify_live_peer=lambda *_args: (True, ""),
+            incoming_lifecycle_block_reason=lambda: "",
+            read_unresolved_marker=lambda: marker_box.get("marker"),
+            write_unresolved_marker=lambda marker: (
+                marker_box.__setitem__("marker", marker) is None if marker_write_allowed[0] else False
+            ),
+            clear_unresolved_marker=lambda *_args: marker_box.pop("marker", None) is not None,
+            get_remote_snapshot_result=lambda _account: te.TradeRemoteSnapshotLookup(snapshot=remote_snapshot),
+            debug_enabled=lambda: bool(debug_box["value"]),
+        )
+        controller = te.TradeExecutionController(request, bindings)
+        controller._initialized = True
+        controller.plan_digest = "e" * 64
+        controller.channel = channel
+        controller.window_root_id = 99
+        controller.state = te.TRADE_EXECUTION_WINDOW_READY
+        controller.next_action_at_ms = 0
+        controller.local_window_ready = True
+        controller.local_window_ready_message_started = True
+        controller.local_window_ready_delivered = True
+        controller.peer_window_ready = True
+        controller.window_deadline_ms = clock[0] + te.TRADE_WINDOW_DEADLINE_MS
+        return {
+            "controller": controller,
+            "manager": manager,
+            "state": state,
+            "callbacks": callbacks,
+            "native_calls": native_calls,
+            "clicks": clicks,
+            "primary_calls": primary_calls,
+            "secondary_calls": secondary_calls,
+            "primary_box": primary_box,
+            "secondary_box": secondary_box,
+            "debug_box": debug_box,
+            "marker_box": marker_box,
+            "marker_write_allowed": marker_write_allowed,
+            "account": account,
+            "peer_account": peer_account,
+        }
+
+    def set_window(endpoint, phase: str) -> None:
+        state = endpoint["state"]
+        peer_name = endpoint["controller"].request.peer_character_name
+        state.update(
+            root_usable=False,
+            root_frame_id=0,
+            offered_usable=False,
+            offered_text="",
+            offered_inside=False,
+            your_offer_usable=False,
+            your_offer_inside=False,
+            request_view_usable=False,
+            request_caption_usable=False,
+            request_decline_usable=False,
+            partner_usable=False,
+            partner_text="",
+            partner_inside=False,
+            partner_frame_id=0,
+            available=True,
+        )
+        if phase == "open":
+            state.update(
+                root_usable=True,
+                root_frame_id=99,
+                offered_usable=True,
+                offered_text=f"{peer_name} has yet to make an offer.\n0 items have been offered.",
+                offered_inside=True,
+                your_offer_usable=True,
+                your_offer_inside=True,
+            )
+        elif phase == "peer_submitted":
+            state.update(
+                root_usable=True,
+                root_frame_id=99,
+                your_offer_usable=True,
+                your_offer_inside=True,
+                partner_usable=True,
+                partner_text=f"{peer_name}'s Offer:",
+                partner_inside=True,
+                partner_frame_id=77,
+            )
+        elif phase == "transitional":
+            state.update(
+                root_usable=True,
+                root_frame_id=99,
+                offered_usable=True,
+                offered_text=f"{peer_name} has yet to make an offer.\n0 items have been offered.",
+                offered_inside=True,
+                your_offer_usable=True,
+                your_offer_inside=True,
+                partner_usable=True,
+                partner_text=f"{peer_name}'s Offer:",
+                partner_inside=True,
+                partner_frame_id=77,
+            )
+        elif phase == "changing":
+            state.update(
+                root_usable=True,
+                root_frame_id=99,
+                offered_usable=True,
+                offered_text=f"The offer from {peer_name} is being changed.\n1 item has been offered.",
+                offered_inside=True,
+                your_offer_usable=True,
+                your_offer_inside=True,
+            )
+        elif phase == "wrong_partner":
+            state.update(
+                root_usable=True,
+                root_frame_id=99,
+                your_offer_usable=True,
+                your_offer_inside=True,
+                partner_usable=True,
+                partner_text="Synthetic Stranger's Offer:",
+                partner_inside=True,
+                partner_frame_id=77,
+            )
+        elif phase == "wrong_root":
+            state.update(
+                root_usable=True,
+                root_frame_id=123,
+                offered_usable=True,
+                offered_text=f"{peer_name} has yet to make an offer.\n0 items have been offered.",
+                offered_inside=True,
+                your_offer_usable=True,
+                your_offer_inside=True,
+            )
+        elif phase == "absent":
+            pass
+        elif phase == "unavailable":
+            state.update(root_usable=True, root_frame_id=99, available=False)
+        else:
+            raise AssertionError(f"Unsupported synthetic window phase: {phase}")
+
+    def drain_callback(endpoint, label: str):
+        _expect(
+            len(endpoint["callbacks"]) == 1,
+            f"MR-14 offer timing: {label} must queue exactly one game-thread action.",
+        )
+        callback = endpoint["callbacks"].pop(0)
+        callback()
+        return endpoint["controller"].action_receipt
+
+    def deliver(source, destination, label: str) -> None:
+        cursor = clock[0]
+        delivered = 0
+        for _ in range(128):
+            channel = source["controller"].channel
+            if channel is None or not channel.has_pending_outgoing_message:
+                break
+            outgoing = source["manager"].poll_outgoing(cursor)
+            if not outgoing:
+                cursor += 20
+                continue
+            _peer, envelope = outgoing[0]
+            routed = destination["manager"].route_envelope(
+                sender_account_key=source["account"],
+                receiver_account_key=destination["account"],
+                envelope=envelope,
+                now_ms=cursor,
+            )
+            if routed.ack_envelope is not None:
+                source["manager"].route_envelope(
+                    sender_account_key=destination["account"],
+                    receiver_account_key=source["account"],
+                    envelope=routed.ack_envelope,
+                    now_ms=cursor,
+                )
+            for event in destination["manager"].pop_events():
+                clock[0] = cursor
+                destination["controller"].handle_protocol_event(event)
+                delivered += 1
+            cursor += 20
+        clock[0] = cursor
+        _expect(
+            delivered > 0,
+            f"MR-14 offer timing: {label} must deliver an authenticated application message.",
+        )
+
+    item_stack = tp.TradeOfferStack(
+        lot_key="",
+        item_id=77,
+        model_id=948,
+        variant_key="model:948:stack",
+        quantity=5,
+        source_location=tr.TRADE_LOCATION_INVENTORY,
+    )
+
+    delayed = make_endpoint(
+        "offer-delayed-flags",
+        te.TRADE_ROLE_SENDER,
+        items=(item_stack,),
+        debug=True,
+        primary_value=False,
+        secondary_value=False,
+    )
+    set_window(delayed, "open")
+    delayed["controller"].update(clock[0])
+    delayed["controller"].update(clock[0])
+    drain_callback(delayed, "delayed offer")
+    delayed["controller"].update(clock[0])
+    _expect(
+        delayed["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and delayed["native_calls"] == [("offer_item", (77, 5), clock[0])]
+        and delayed["primary_calls"] == []
+        and delayed["callbacks"] == [],
+        "MR-14 offer timing: the exact partial quantity must be sent once and observed only after settling.",
+    )
+    clock[0] += te.TRADE_OFFER_SETTLE_MS
+    delayed["controller"].update(clock[0])
+    _expect(
+        delayed["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and delayed["primary_calls"] == [77]
+        and delayed["secondary_calls"] == [77]
+        and delayed["callbacks"] == [],
+        "MR-14 offer timing: a settled false primary flag must wait without reoffering.",
+    )
+    delayed["primary_box"]["value"] = True
+    delayed["secondary_box"]["value"] = False
+    clock[0] += te.TRADE_OFFER_OBSERVE_INTERVAL_MS
+    delayed["controller"].update(clock[0])
+    _expect(
+        delayed["controller"].state == te.TRADE_EXECUTION_VERIFY_OFFER
+        and delayed["controller"].offered_item_quantities == {77: 5}
+        and delayed["native_calls"] == [("offer_item", (77, 5), 400000)]
+        and delayed["callbacks"] == [],
+        "MR-14 offer timing: delayed primary success must advance once without inferring quantity or reoffering.",
+    )
+    detailed_logs: list[str] = []
+    log_console: list[str] = []
+    log_state = _mr14_isolated_function(
+        "_trading_log_controller_state",
+        {
+            "_trading_execution": te,
+            "ConsoleLog": lambda _module, message, _kind: log_console.append(str(message)),
+            "Console": types.SimpleNamespace(MessageType=types.SimpleNamespace(Warning="warning")),
+            "MODULE_NAME": "Merchant Rules",
+        },
+    )
+    diagnostic_widget = types.SimpleNamespace(
+        debug_logging=True,
+        _trading_last_failure_log_key=None,
+        _trading_last_debug_state=None,
+        _debug_log=lambda message: detailed_logs.append(str(message)),
+    )
+    log_state(diagnostic_widget, delayed["controller"])
+    first_debug_count = len(detailed_logs)
+    log_state(diagnostic_widget, delayed["controller"])
+    detailed_text = "\n".join(detailed_logs)
+    _expect(
+        first_debug_count == len(detailed_logs)
+        and "event=offer_native_result" in detailed_text
+        and "model_id=948" in detailed_text
+        and "planned_quantity=5" in detailed_text
+        and "event=offer_observe" in detailed_text
+        and "primary_flag=true" in detailed_text
+        and "secondary_flag=false" in detailed_text
+        and "elapsed_ms=1100" in detailed_text
+        and "event=offer_flag_discrepancy" in detailed_text
+        and "Synthetic Alpha" not in detailed_text
+        and "synthetic-a" not in detailed_text
+        and "synthetic-b" not in detailed_text,
+        "MR-14 diagnostics: detailed offer events must be exact, privacy-safe, and deduplicated.",
+    )
+
+    timeout = make_endpoint(
+        "offer-primary-timeout",
+        te.TRADE_ROLE_SENDER,
+        items=(item_stack,),
+        debug=False,
+        primary_value=False,
+        secondary_value=True,
+    )
+    set_window(timeout, "open")
+    timeout["controller"].update(clock[0])
+    timeout["controller"].update(clock[0])
+    drain_callback(timeout, "timeout offer")
+    timeout["controller"].update(clock[0])
+    clock[0] += te.TRADE_OFFER_SETTLE_MS
+    timeout["controller"].update(clock[0])
+    clock[0] = int(timeout["controller"].offer_observe_deadline_ms) + 1
+    timeout["controller"].update(clock[0])
+    _expect(
+        timeout["controller"].state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and timeout["controller"].primary_failure_code == "offer_not_verified"
+        and "not observed in PyTrade" in timeout["controller"].primary_failure_reason
+        and timeout["secondary_calls"] == []
+        and timeout["controller"].diagnostic_events == []
+        and len(timeout["callbacks"]) == 1,
+        "MR-14 offer timing: primary timeout must stop once, avoid disabled diagnostics, and never treat "
+        "the secondary flag as a safeguard.",
+    )
+    essential_logs: list[str] = []
+    disabled_logs: list[str] = []
+    disabled_console_widget = types.SimpleNamespace(
+        debug_logging=False,
+        _trading_last_failure_log_key=None,
+        _trading_last_debug_state=None,
+        _debug_log=lambda message: disabled_logs.append(str(message)),
+    )
+    log_state_with_console = _mr14_isolated_function(
+        "_trading_log_controller_state",
+        {
+            "_trading_execution": te,
+            "ConsoleLog": lambda _module, message, _kind: essential_logs.append(str(message)),
+            "Console": types.SimpleNamespace(MessageType=types.SimpleNamespace(Warning="warning")),
+            "MODULE_NAME": "Merchant Rules",
+        },
+    )
+    log_state_with_console(disabled_console_widget, timeout["controller"])
+    log_state_with_console(disabled_console_widget, timeout["controller"])
+    essential_text = "\n".join(essential_logs)
+    _expect(
+        len(essential_logs) == 1
+        and disabled_logs == []
+        and "txn=b1c2d3e4" in essential_text
+        and "FAILED" in essential_text
+        and timeout["controller"].primary_failure_reason in essential_text
+        and "Synthetic Alpha" not in essential_text
+        and "Synthetic Beta" not in essential_text
+        and "synthetic-a" not in essential_text
+        and "synthetic-b" not in essential_text
+        and "a1b2c3d4" not in essential_text,
+        "MR-14 diagnostics: the immutable primary failure must log once with debug off and no private identity.",
+    )
+    timeout["controller"].request = te.replace(
+        timeout["controller"].request,
+        txn_id="b1c2d3e5",
+    )
+    log_state_with_console(disabled_console_widget, timeout["controller"])
+    _expect(
+        len(essential_logs) == 2 and "txn=b1c2d3e5" in essential_logs[-1],
+        "MR-14 diagnostics: a new transaction must reset essential-log deduplication.",
+    )
+
+    sender, receiver = (
+        make_endpoint("sender-first", te.TRADE_ROLE_SENDER, items=(item_stack,)),
+        make_endpoint("sender-first", te.TRADE_ROLE_RECEIVER),
+    )
+    set_window(sender, "open")
+    set_window(receiver, "open")
+    sender["controller"].update(clock[0])
+    sender["controller"].update(clock[0])
+    drain_callback(sender, "sender-first sender offer")
+    sender["controller"].update(clock[0])
+    sender["primary_box"]["value"] = True
+    clock[0] += te.TRADE_OFFER_SETTLE_MS
+    sender["controller"].update(clock[0])
+    _expect(
+        sender["controller"].state == te.TRADE_EXECUTION_VERIFY_OFFER,
+        "MR-14 sender-first: sender offer must pass the bounded primary check before submission.",
+    )
+    receiver["controller"].update(clock[0])
+    _expect(
+        receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and receiver["callbacks"] == []
+        and receiver["native_calls"] == [],
+        "MR-14 sender-first: receiver must wait after bilateral readiness and never offer or submit blindly.",
+    )
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    sender["controller"].update(clock[0])
+    sender["controller"].update(clock[0])
+    drain_callback(sender, "sender-first sender submit")
+    sender["controller"].update(clock[0])
+    _expect(
+        sender["controller"].local_submitted
+        and sender["controller"].state == te.TRADE_EXECUTION_SUBMIT_RECEIPT_SENDING
+        and receiver["callbacks"] == [],
+        "MR-14 sender-first: sender submits once and publishes an authenticated receipt; receiver still waits.",
+    )
+    set_window(receiver, "peer_submitted")
+    receiver["controller"].update(clock[0])
+    _expect(
+        receiver["controller"].peer_submitted is False
+        and receiver["controller"].window_peer_submitted_seen
+        and receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and receiver["callbacks"] == [],
+        "MR-14 sender-first: submitted UI without the authenticated sender receipt must remain insufficient.",
+    )
+    deliver(sender, receiver, "sender submitted receipt")
+    receiver["controller"].update(clock[0])
+    _expect(
+        receiver["controller"].peer_submitted
+        and receiver["controller"].state == te.TRADE_EXECUTION_SUBMITTING
+        and receiver["callbacks"] == [],
+        "MR-14 sender-first: exact receipt plus exact UI releases only the receiver submit phase.",
+    )
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    receiver["controller"].update(clock[0])
+    _expect(
+        len(receiver["callbacks"]) == 1 and receiver["controller"].state == te.TRADE_EXECUTION_SUBMIT_QUEUED,
+        "MR-14 sender-first: receiver queues its own single submission only after both sender proofs.",
+    )
+    drain_callback(receiver, "sender-first receiver submit")
+    receiver["controller"].update(clock[0])
+    _expect(
+        receiver["controller"].local_submitted
+        and receiver["marker_box"].get("marker") is not None
+        and receiver["state"].get("partner_usable") is True,
+        "MR-14 sender-first: receiver marker and exact submitted phase remain intact after its single submit.",
+    )
+    set_window(sender, "peer_submitted")
+    sender["controller"].update(clock[0])
+    _expect(
+        sender["controller"].state == te.TRADE_EXECUTION_WAITING_PEER_SUBMIT and sender["callbacks"] == [],
+        "MR-14 sender-first: sender cannot accept from local submission alone.",
+    )
+    deliver(receiver, sender, "receiver submitted receipt")
+    sender["controller"].update(clock[0])
+    sender["controller"].update(clock[0])
+    _expect(
+        sender["controller"].state == te.TRADE_EXECUTION_ACCEPT_QUEUED
+        and len(sender["callbacks"]) == 1
+        and sender["controller"].action_receipt.label == te.TRADE_ACTION_ACCEPT_TRADE,
+        "MR-14 sender-first: acceptance is queued only after both submissions and exact submitted UI.",
+    )
+
+    seven_stacks = tuple(
+        tp.TradeOfferStack(
+            lot_key="",
+            item_id=77 + index,
+            model_id=948 + index,
+            variant_key=f"model:{948 + index}:stack",
+            quantity=index + 2,
+            source_location=tr.TRADE_LOCATION_INVENTORY,
+        )
+        for index in range(7)
+    )
+    seven_item_ids = tuple(int(stack.item_id) for stack in seven_stacks)
+    seven_quantities = {int(stack.item_id): int(stack.quantity) for stack in seven_stacks}
+
+    def event_total(endpoint, event_name: str) -> int:
+        return sum(1 for event in endpoint["controller"].diagnostic_events if event.event == event_name)
+
+    multi_sender = make_endpoint(
+        "seven-stack-sender",
+        te.TRADE_ROLE_SENDER,
+        items=seven_stacks,
+        debug=True,
+        primary_value=False,
+        secondary_value=False,
+    )
+    multi_receiver = make_endpoint(
+        "seven-stack-receiver",
+        te.TRADE_ROLE_RECEIVER,
+    )
+    set_window(multi_sender, "open")
+    set_window(multi_receiver, "open")
+    multi_start_ms = clock[0]
+    multi_sender["controller"].next_action_at_ms = multi_start_ms + te.TRADE_SUBMIT_DELAY_MS
+    multi_receiver["controller"].update(clock[0])
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_WINDOW_READY
+        and multi_sender["native_calls"] == []
+        and multi_sender["callbacks"] == [],
+        "MR-14 multi-stack timing: the sender must wait for the existing bilateral submit delay before offering.",
+    )
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    multi_sender["controller"].update(clock[0])
+    multi_sender["controller"].update(clock[0])
+    expected_multi_native_calls = [
+        (
+            "offer_item",
+            (int(stack.item_id), int(stack.quantity)),
+            multi_start_ms + te.TRADE_SUBMIT_DELAY_MS + index * te.TRADE_OFFER_STEP_DELAY_MS,
+        )
+        for index, stack in enumerate(seven_stacks)
+    ]
+    for index in range(len(seven_stacks)):
+        _expect(
+            len(multi_sender["callbacks"]) == 1,
+            f"MR-14 multi-stack timing: planned stack {index + 1} must queue exactly one native offer action.",
+        )
+        drain_callback(multi_sender, f"seven-stack offer {index + 1}")
+        multi_sender["controller"].update(clock[0])
+        if index < len(seven_stacks) - 1:
+            _expect(
+                multi_sender["controller"].state == te.TRADE_EXECUTION_OFFERING
+                and multi_sender["native_calls"] == expected_multi_native_calls[: index + 1]
+                and multi_sender["primary_calls"] == []
+                and multi_sender["secondary_calls"] == []
+                and multi_sender["controller"].offered_item_ids == []
+                and multi_sender["controller"].offered_item_quantities == {}
+                and multi_sender["controller"].staged_offer_item_ids == list(seven_item_ids[: index + 1])
+                and multi_sender["callbacks"] == [],
+                "MR-14 multi-stack timing: each successful native offer must stage once, remain unverified, "
+                "and advance after only the short inter-offer gap.",
+            )
+            clock[0] += te.TRADE_OFFER_STEP_DELAY_MS
+            multi_sender["controller"].update(clock[0])
+        else:
+            _expect(
+                multi_sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+                and multi_sender["native_calls"] == expected_multi_native_calls
+                and multi_sender["primary_calls"] == []
+                and multi_sender["secondary_calls"] == []
+                and multi_sender["controller"].offered_item_ids == []
+                and multi_sender["controller"].offered_item_quantities == {}
+                and multi_sender["controller"].staged_offer_item_ids == list(seven_item_ids)
+                and multi_sender["controller"].offer_observe_started_at_ms == clock[0]
+                and multi_sender["controller"].offer_observe_deadline_ms > clock[0]
+                and multi_sender["controller"].offer_observe_deadline_ms
+                <= multi_sender["controller"].window_deadline_ms
+                and multi_sender["controller"].next_action_at_ms == clock[0] + te.TRADE_OFFER_SETTLE_MS
+                and event_total(multi_sender, "offer_native_result") == 7
+                and event_total(multi_sender, "offer_settle_wait") == 1
+                and multi_sender["callbacks"] == [],
+                "MR-14 multi-stack timing: seven exact native offers must share one bounded settle phase, "
+                "with no primary observation or verification before settling.",
+            )
+    _expect(
+        clock[0] < multi_sender["controller"].window_deadline_ms,
+        "MR-14 multi-stack timing: all seven offers must be staged well inside the existing window deadline.",
+    )
+    settle_started_at_ms = clock[0]
+    clock[0] += te.TRADE_OFFER_SETTLE_MS - 1
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and multi_sender["primary_calls"] == []
+        and multi_sender["secondary_calls"] == []
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_sender["callbacks"] == [],
+        "MR-14 multi-stack timing: the shared settling phase must not observe early or reoffer any stack.",
+    )
+    clock[0] += 1
+    for item_id in seven_item_ids[:3]:
+        multi_sender["primary_box"]["items"][int(item_id)] = True
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and multi_sender["controller"].offer_observe_started_at_ms == settle_started_at_ms
+        and multi_sender["primary_calls"] == list(seven_item_ids)
+        and multi_sender["secondary_calls"] == list(seven_item_ids)
+        and multi_sender["controller"].offered_item_ids == []
+        and multi_sender["controller"].offered_item_quantities == {}
+        and multi_sender["controller"].staged_offer_item_ids == list(seven_item_ids)
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_sender["callbacks"] == [],
+        "MR-14 multi-stack timing: delayed primary flags must poll every exact offered ID without "
+        "marking any ID verified or repeating an offer.",
+    )
+    event_count_before_unchanged_poll = len(multi_sender["controller"].diagnostic_events)
+    clock[0] += te.TRADE_OFFER_OBSERVE_INTERVAL_MS
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and len(multi_sender["controller"].diagnostic_events) == event_count_before_unchanged_poll
+        and multi_sender["primary_calls"] == list(seven_item_ids) * 2
+        and multi_sender["controller"].offered_item_ids == []
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_sender["callbacks"] == [],
+        "MR-14 multi-stack timing: unchanged flag polls must not duplicate diagnostics or native offers.",
+    )
+    for item_id in seven_item_ids[3:]:
+        multi_sender["primary_box"]["items"][int(item_id)] = True
+    clock[0] += te.TRADE_OFFER_OBSERVE_INTERVAL_MS
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_VERIFY_OFFER
+        and multi_sender["primary_calls"] == list(seven_item_ids) * 3
+        and multi_sender["secondary_calls"] == list(seven_item_ids) * 3
+        and multi_sender["controller"].offered_item_ids == list(seven_item_ids)
+        and multi_sender["controller"].offered_item_quantities == seven_quantities
+        and multi_sender["controller"].staged_offer_item_ids == []
+        and multi_sender["controller"].next_action_at_ms == clock[0] + te.TRADE_SUBMIT_DELAY_MS
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_sender["callbacks"] == []
+        and event_total(multi_sender, "offer_native_result") == 7
+        and event_total(multi_sender, "offer_settle_wait") == 1
+        and event_total(multi_sender, "offer_observe") == 11
+        and event_total(multi_sender, "offer_flag_discrepancy") == 7,
+        "MR-14 multi-stack timing: only after all delayed primary flags pass may every exact ID and "
+        "quantity enter the verified offer set.",
+    )
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    multi_sender["controller"].update(clock[0])
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].state == te.TRADE_EXECUTION_SUBMIT_QUEUED
+        and len(multi_sender["callbacks"]) == 1
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and multi_receiver["callbacks"] == []
+        and multi_receiver["native_calls"] == [],
+        "MR-14 multi-stack timing: all verified IDs must reach one sender submission while the receiver "
+        "still waits without offering or submitting.",
+    )
+    drain_callback(multi_sender, "seven-stack sender submit")
+    multi_sender["controller"].update(clock[0])
+    _expect(
+        multi_sender["controller"].local_submitted
+        and multi_sender["controller"].state == te.TRADE_EXECUTION_SUBMIT_RECEIPT_SENDING
+        and multi_sender["native_calls"] == expected_multi_native_calls
+        and multi_sender["clicks"] == [("SubmitOfferButton", clock[0])]
+        and clock[0] < multi_sender["controller"].window_deadline_ms
+        and clock[0] < multi_receiver["controller"].response_deadline_ms,
+        "MR-14 multi-stack timing: the sender must submit once after the shared verification and leave "
+        "ordinary receiver response time inside the same deadlines.",
+    )
+    set_window(multi_receiver, "peer_submitted")
+    multi_receiver["controller"].update(clock[0])
+    _expect(
+        not multi_receiver["controller"].peer_submitted
+        and multi_receiver["controller"].window_peer_submitted_seen
+        and multi_receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and multi_receiver["callbacks"] == []
+        and multi_receiver["native_calls"] == [],
+        "MR-14 multi-stack timing: exact submitted UI without the authenticated sender receipt remains insufficient.",
+    )
+    deliver(multi_sender, multi_receiver, "seven-stack sender receipt")
+    multi_receiver["controller"].update(clock[0])
+    _expect(
+        multi_receiver["controller"].peer_submitted
+        and multi_receiver["controller"].state == te.TRADE_EXECUTION_SUBMITTING
+        and multi_receiver["callbacks"] == []
+        and multi_receiver["native_calls"] == [],
+        "MR-14 multi-stack timing: exact receipt plus exact submitted UI releases only the receiver submit phase.",
+    )
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    multi_receiver["controller"].update(clock[0])
+    _expect(
+        len(multi_receiver["callbacks"]) == 1
+        and multi_receiver["controller"].state == te.TRADE_EXECUTION_SUBMIT_QUEUED,
+        "MR-14 multi-stack timing: the receiver must queue its single submission after the existing delay.",
+    )
+    drain_callback(multi_receiver, "seven-stack receiver submit")
+    multi_receiver["controller"].update(clock[0])
+    _expect(
+        multi_receiver["controller"].local_submitted
+        and multi_receiver["clicks"] == [("SubmitOfferButton", clock[0])]
+        and multi_receiver["native_calls"] == []
+        and clock[0] < multi_receiver["controller"].window_deadline_ms,
+        "MR-14 multi-stack timing: remaining sender-first receiver work must fit the unchanged window deadline.",
+    )
+
+    missing_sender = make_endpoint(
+        "seven-stack-primary-missing",
+        te.TRADE_ROLE_SENDER,
+        items=seven_stacks,
+        debug=False,
+        primary_value=False,
+        secondary_value=True,
+    )
+    set_window(missing_sender, "open")
+    for item_id in seven_item_ids[:-1]:
+        missing_sender["primary_box"]["items"][int(item_id)] = True
+    missing_start_ms = clock[0]
+    missing_sender["controller"].update(clock[0])
+    missing_sender["controller"].update(clock[0])
+    expected_missing_native_calls = [
+        (
+            "offer_item",
+            (int(stack.item_id), int(stack.quantity)),
+            missing_start_ms + index * te.TRADE_OFFER_STEP_DELAY_MS,
+        )
+        for index, stack in enumerate(seven_stacks)
+    ]
+    for index in range(len(seven_stacks)):
+        _expect(
+            len(missing_sender["callbacks"]) == 1,
+            f"MR-14 multi-stack missing primary: stack {index + 1} must queue once.",
+        )
+        drain_callback(missing_sender, f"seven-stack missing-primary offer {index + 1}")
+        missing_sender["controller"].update(clock[0])
+        if index < len(seven_stacks) - 1:
+            _expect(
+                missing_sender["controller"].state == te.TRADE_EXECUTION_OFFERING
+                and missing_sender["controller"].offered_item_ids == [],
+                "MR-14 multi-stack missing primary: staging must continue without marking any offer verified.",
+            )
+            clock[0] += te.TRADE_OFFER_STEP_DELAY_MS
+            missing_sender["controller"].update(clock[0])
+    clock[0] += te.TRADE_OFFER_SETTLE_MS
+    missing_sender["controller"].update(clock[0])
+    _expect(
+        missing_sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+        and missing_sender["primary_calls"] == list(seven_item_ids)
+        and missing_sender["secondary_calls"] == []
+        and missing_sender["controller"].offered_item_ids == []
+        and missing_sender["controller"].offered_item_quantities == {}
+        and missing_sender["controller"].staged_offer_item_ids == list(seven_item_ids)
+        and missing_sender["native_calls"] == expected_missing_native_calls
+        and missing_sender["callbacks"] == [],
+        "MR-14 multi-stack missing primary: one delayed false flag must block verification and never reoffer.",
+    )
+    clock[0] = int(missing_sender["controller"].offer_observe_deadline_ms) + 1
+    missing_sender["controller"].update(clock[0])
+    _expect(
+        missing_sender["controller"].state == te.TRADE_EXECUTION_CANCEL_QUEUED
+        and missing_sender["controller"].primary_failure_code == "offer_not_verified"
+        and not missing_sender["controller"].commit_started
+        and not missing_sender["controller"].local_submitted
+        and missing_sender["controller"].offered_item_ids == []
+        and missing_sender["controller"].offered_item_quantities == {}
+        and missing_sender["controller"].staged_offer_item_ids == list(seven_item_ids)
+        and missing_sender["native_calls"] == expected_missing_native_calls
+        and missing_sender["secondary_calls"] == []
+        and missing_sender["clicks"] == []
+        and len(missing_sender["callbacks"]) == 1
+        and missing_sender["controller"].diagnostic_events == [],
+        "MR-14 multi-stack missing primary: a permanent primary false must fail closed before submit "
+        "without reoffering, inferring quantity, or emitting disabled diagnostics.",
+    )
+
+    receipt_receiver = make_endpoint(
+        "receipt-before-ui",
+        te.TRADE_ROLE_RECEIVER,
+    )
+    set_window(receipt_receiver, "open")
+    receipt_receiver["controller"].update(clock[0])
+    receipt_payload = {
+        "type": "offer_submitted",
+        "session_id": session_id,
+        "txn_id": txn_id,
+        "plan_digest": receipt_receiver["controller"].plan_digest,
+        "batch_index": 0,
+        "role": te.TRADE_ROLE_SENDER,
+        "account_key": "synthetic-a",
+        "character_name": "Synthetic Alpha",
+    }
+    receipt_event = tpro.TradeProtocolEvent(
+        peer_account_key="synthetic-a",
+        session_id=session_id,
+        txn_id=txn_id,
+        message=tpro.TradeProtocolMessage(
+            session_id,
+            txn_id,
+            tpro.TRADE_PROTOCOL_KIND_RECEIPT,
+            receipt_payload,
+            "",
+            clock[0],
+            1,
+        ),
+    )
+    receipt_receiver["controller"].handle_protocol_event(receipt_event)
+    receipt_receiver["controller"].update(clock[0])
+    _expect(
+        receipt_receiver["controller"].peer_submitted
+        and receipt_receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and receipt_receiver["callbacks"] == [],
+        "MR-14 sender-first: an early authentic receipt waits for the exact submitted UI.",
+    )
+    set_window(receipt_receiver, "transitional")
+    receipt_receiver["controller"].update(clock[0])
+    _expect(
+        receipt_receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+        and receipt_receiver["callbacks"] == [],
+        "MR-14 sender-first: a bounded ordinary UI transition must not release or reject the receiver.",
+    )
+    set_window(receipt_receiver, "peer_submitted")
+    receipt_receiver["controller"].update(clock[0])
+    _expect(
+        receipt_receiver["controller"].state == te.TRADE_EXECUTION_SUBMITTING and receipt_receiver["callbacks"] == [],
+        "MR-14 sender-first: delayed UI releases the receiver only on the bounded submit delay.",
+    )
+
+    for label, override, received_at in (
+        ("wrong account", {"account_key": "synthetic-c"}, clock[0]),
+        ("stale receipt", {}, int(receipt_receiver["controller"].channel.created_at_ms) - 1),
+    ):
+        invalid_receiver = make_endpoint(
+            f"invalid-receipt-{label.replace(' ', '-')}",
+            te.TRADE_ROLE_RECEIVER,
+        )
+        set_window(invalid_receiver, "open")
+        invalid_receiver["controller"].update(clock[0])
+        payload = dict(receipt_payload, **override)
+        invalid_receiver["controller"].handle_protocol_event(
+            tpro.TradeProtocolEvent(
+                peer_account_key="synthetic-a",
+                session_id=session_id,
+                txn_id=txn_id,
+                message=tpro.TradeProtocolMessage(
+                    session_id,
+                    txn_id,
+                    tpro.TRADE_PROTOCOL_KIND_RECEIPT,
+                    payload,
+                    "",
+                    received_at,
+                    1,
+                ),
+            )
+        )
+        _expect(
+            not invalid_receiver["controller"].peer_submitted
+            and invalid_receiver["controller"].state == te.TRADE_EXECUTION_CANCEL_QUEUED
+            and invalid_receiver["controller"].action_receipt.label == te.TRADE_ACTION_CANCEL_VERIFIED
+            and invalid_receiver["callbacks"] != []
+            and invalid_receiver["native_calls"] == [],
+            f"MR-14 sender-first: {label} receipt must fail shut without submission or acceptance.",
+        )
+        invalid_receiver["callbacks"].clear()
+
+    ambiguous_receiver = make_endpoint(
+        "ambiguous-receiver-window",
+        te.TRADE_ROLE_RECEIVER,
+    )
+    set_window(ambiguous_receiver, "open")
+    ambiguous_receiver["controller"].update(clock[0])
+    set_window(ambiguous_receiver, "wrong_partner")
+    ambiguous_receiver["controller"].update(clock[0])
+    _expect(
+        ambiguous_receiver["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and ambiguous_receiver["clicks"] == []
+        and ambiguous_receiver["callbacks"] == [],
+        "MR-14 sender-first: an explicit wrong partner must hold without clicking an unrelated window.",
+    )
+    unknown_root_receiver = make_endpoint(
+        "unknown-root-before-submit",
+        te.TRADE_ROLE_RECEIVER,
+    )
+    set_window(unknown_root_receiver, "open")
+    unknown_root_receiver["controller"].update(clock[0])
+    set_window(unknown_root_receiver, "wrong_root")
+    unknown_root_receiver["controller"].update(clock[0])
+    _expect(
+        unknown_root_receiver["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and unknown_root_receiver["clicks"] == []
+        and unknown_root_receiver["callbacks"] == [],
+        "MR-14 sender-first: a replacement root before submission must hold and never be adopted for Cancel.",
+    )
+
+    zero_pair_sender = make_endpoint("zero-gold-sender", te.TRADE_ROLE_SENDER)
+    set_window(zero_pair_sender, "open")
+    zero_pair_sender["controller"].update(clock[0])
+    zero_pair_sender["controller"].update(clock[0])
+    drain_callback(zero_pair_sender, "zero-gold sender submit")
+    zero_pair_sender["controller"].update(clock[0])
+    _expect(
+        zero_pair_sender["clicks"] == [("SubmitOfferButton", clock[0])]
+        and zero_pair_sender["native_calls"] == []
+        and zero_pair_sender["controller"].local_submitted,
+        "MR-14 gold cases: zero-gold sender-first submission clicks Submit once without inventing a gold call.",
+    )
+
+    forward_gold = make_endpoint(
+        "forward-gold",
+        te.TRADE_ROLE_SENDER,
+        gold_amount=5,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    set_window(forward_gold, "open")
+    forward_gold["controller"].update(clock[0])
+    forward_gold["controller"].update(clock[0])
+    gold_receipt = drain_callback(forward_gold, "forward-gold setter")
+    _expect(
+        forward_gold["native_calls"] == [("submit_offer", (5,), clock[0])]
+        and gold_receipt.gold_setter_succeeded
+        and gold_receipt.completed is False
+        and forward_gold["clicks"] == [],
+        "MR-14 gold cases: forward gold uses one exact native gold setter before the Submit click.",
+    )
+    clock[0] += te.TRADE_SUBMIT_GOLD_DELAY_MS
+    forward_gold["controller"].update(clock[0])
+    drain_callback(forward_gold, "forward-gold submit click")
+    _expect(
+        forward_gold["clicks"] == [("SubmitOfferButton", clock[0])]
+        and forward_gold["native_calls"][0][0] == "submit_offer",
+        "MR-14 gold cases: forward gold submits once only after the exact setter and existing delay.",
+    )
+
+    reverse_sender = make_endpoint(
+        "reverse-gold-sender",
+        te.TRADE_ROLE_SENDER,
+        gold_amount=5,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    reverse_receiver = make_endpoint(
+        "reverse-gold-receiver",
+        te.TRADE_ROLE_RECEIVER,
+        gold_amount=5,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+    )
+    set_window(reverse_sender, "open")
+    set_window(reverse_receiver, "open")
+    reverse_sender["controller"].update(clock[0])
+    reverse_sender["controller"].update(clock[0])
+    drain_callback(reverse_sender, "reverse-gold empty sender submit")
+    reverse_sender["controller"].update(clock[0])
+    reverse_receiver["controller"].update(clock[0])
+    set_window(reverse_receiver, "peer_submitted")
+    deliver(reverse_sender, reverse_receiver, "reverse-gold sender receipt")
+    reverse_receiver["controller"].update(clock[0])
+    clock[0] += te.TRADE_SUBMIT_DELAY_MS
+    reverse_receiver["controller"].update(clock[0])
+    reverse_receipt = drain_callback(reverse_receiver, "reverse-gold receiver setter")
+    _expect(
+        reverse_sender["native_calls"] == []
+        and len(reverse_sender["clicks"]) == 1
+        and reverse_sender["clicks"][0][0] == "SubmitOfferButton"
+        and reverse_receiver["native_calls"] == [("submit_offer", (5,), clock[0])]
+        and reverse_receipt.gold_setter_succeeded,
+        "MR-14 gold cases: reverse gold keeps the sender-first empty submission, then receiver pays exactly once.",
+    )
+    clock[0] += te.TRADE_SUBMIT_GOLD_DELAY_MS
+    reverse_receiver["controller"].update(clock[0])
+    drain_callback(reverse_receiver, "reverse-gold receiver click")
+    _expect(
+        reverse_receiver["clicks"] == [("SubmitOfferButton", clock[0])],
+        "MR-14 gold cases: reverse gold clicks Submit once after its delayed exact gold setter.",
+    )
+
+    recheck = make_endpoint("cancel-root-recheck", te.TRADE_ROLE_SENDER)
+    set_window(recheck, "open")
+    recheck["controller"].cancel("The planned item offer was not observed in PyTrade.")
+    _expect(
+        recheck["controller"].state == te.TRADE_EXECUTION_CANCEL_QUEUED and len(recheck["callbacks"]) == 1,
+        "MR-14 cancel: an exact opened transaction queues one supported Cancel action.",
+    )
+    set_window(recheck, "wrong_root")
+    recheck_receipt = drain_callback(recheck, "wrong-root cancel recheck")
+    _expect(
+        not recheck_receipt.invoked and not recheck_receipt.success and recheck["clicks"] == [],
+        "MR-14 cancel: same-root and transaction revalidation must prevent a click after the root changes.",
+    )
+    recheck["controller"].update(clock[0])
+    _expect(
+        recheck["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD and recheck["clicks"] == [],
+        "MR-14 cancel: a changed root holds without touching the replacement window.",
+    )
+
+    # Exercise the actual widget-side frame binding, not merely the synthetic controller.
+    verified_cancel_clicks = []
+    fake_cancel = types.SimpleNamespace(is_usable=True, click=lambda: verified_cancel_clicks.append("cancel"))
+    fake_root = types.SimpleNamespace(
+        is_usable=True,
+        frame_id=99,
+        is_ancestor_of=lambda frame: frame is fake_cancel and relation[0],
+    )
+    relation = [False]
+    cancel_binding = _mr14_isolated_function(
+        "_trading_click_verified_cancel",
+        {
+            "Frame": lambda key: fake_root if key == "root" else fake_cancel,
+            "FrameId": types.SimpleNamespace(TradeWindow="root", CancelButton="cancel"),
+        },
+    )
+    _expect(
+        not cancel_binding(None, 99) and not verified_cancel_clicks,
+        "MR-14 cancel: a generic usable Cancel outside the root must not be clicked.",
+    )
+    relation[0] = True
+    _expect(
+        not cancel_binding(None, 123) and not verified_cancel_clicks,
+        "MR-14 cancel: re-resolved root must match the transaction root immediately before click.",
+    )
+    fake_cancel.is_usable = False
+    _expect(
+        not cancel_binding(None, 99) and not verified_cancel_clicks,
+        "MR-14 cancel: unusable same-root Cancel must not be clicked.",
+    )
+    fake_cancel.is_usable = True
+    _expect(
+        cancel_binding(None, 99) and verified_cancel_clicks == ["cancel"],
+        "MR-14 cancel: exactly one click on verified descendant of the exact root.",
+    )
+
+    unknown = make_endpoint("cancel-unknown-observation", te.TRADE_ROLE_SENDER)
+    set_window(unknown, "open")
+    unknown["controller"].cancel("The planned item offer was not observed in PyTrade.")
+    drain_callback(unknown, "unknown-observation cancel")
+    set_window(unknown, "unavailable")
+    unknown["controller"].update(clock[0])
+    clock[0] = int(unknown["controller"].cancel_deadline_ms) + 1
+    unknown["controller"].update(clock[0])
+    _expect(
+        unknown["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not unknown["controller"].terminal
+        and len(unknown["clicks"]) == 1
+        and unknown["clicks"][0][0] == "CancelButton"
+        and len(unknown["callbacks"]) == 0,
+        "MR-14 cancel: unavailable observations must hold after one click and never repeat Cancel.",
+    )
+
+    closure_sender = make_endpoint("closure-sender", te.TRADE_ROLE_SENDER)
+    closure_receiver = make_endpoint("closure-receiver", te.TRADE_ROLE_RECEIVER)
+    set_window(closure_sender, "open")
+    set_window(closure_receiver, "open")
+    original_failure = "The planned item offer was not observed in PyTrade."
+    closure_sender["controller"].cancel(original_failure)
+    drain_callback(closure_sender, "closure sender Cancel")
+    closure_receiver["controller"].commit_started = True
+    closure_receiver["controller"].local_submitted = True
+    deliver(closure_sender, closure_receiver, "closure stop to committed receiver")
+    _expect(
+        closure_receiver["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+        and closure_receiver["controller"].primary_failure_code == "offer_not_verified"
+        and closure_receiver["marker_box"].get("marker") is not None
+        and closure_receiver["marker_box"]["marker"].reason == closure_receiver["controller"].primary_failure_reason
+        and closure_receiver["clicks"] == [],
+        "MR-14 cancel: a committed peer quarantines with the mapped original code, preserves its marker, "
+        "and performs no uncertain Cancel click.",
+    )
+    closure_sender["controller"].update(clock[0])
+    set_window(closure_sender, "absent")
+    closure_sender["controller"].update(clock[0])
+    _expect(
+        closure_sender["controller"].local_closure_observed
+        and closure_sender["controller"].primary_failure_reason == original_failure
+        and len(closure_sender["clicks"]) == 1
+        and closure_sender["clicks"][0][0] == "CancelButton",
+        "MR-14 cancel: local physical closure must be recorded distinctly while the original reason remains immutable.",
+    )
+    clock[0] = int(closure_sender["controller"].cancel_notice_deadline_ms) + 1
+    closure_sender["controller"].update(clock[0])
+    closure_sender["controller"].update(clock[0])
+    _expect(
+        closure_sender["controller"].state == te.TRADE_EXECUTION_CANCEL_HOLD
+        and not closure_sender["controller"].terminal
+        and closure_sender["controller"].local_closure_observed
+        and closure_sender["controller"].primary_failure_reason == original_failure
+        and "Local trade interfaces closed" in closure_sender["controller"].secondary_outcome_reason
+        and len(closure_sender["clicks"]) == 1
+        and closure_sender["clicks"][0][0] == "CancelButton"
+        and closure_receiver["marker_box"].get("marker") is not None,
+        "MR-14 cancel: unavailable peer confirmation holds after local closure without clearing the peer marker "
+        "or repeating an action.",
+    )
+
+    local_plan = tp.TradePeerSnapshot(
+        "local_account",
+        "synthetic-a",
+        "Synthetic Alpha",
+        {948: 5},
+        {948: 250},
+        20,
+        False,
+        False,
+        100,
+        0,
+        100_000,
+    )
+    plan_binding = (
+        tr.TradeParticipantBinding(
+            "B",
+            "synthetic-b",
+            tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+            "",
+        ),
+    )
+    plan_rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "cache-reason",
+                "enabled": True,
+                "sender_slot": tr.TRADE_LOCAL_ACCOUNT_SLOT,
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 5,
+                    }
+                ],
+                "gold_amount": 0,
+            }
+        ]
+    )[0]
+
+    def plan_reason(peers):
+        return (
+            tp.plan_trades(
+                tp.TradePlanningContext(
+                    rules=(plan_rule,),
+                    participant_bindings=plan_binding,
+                    local_account_key="synthetic-a",
+                    local_character_name="Synthetic Alpha",
+                    lots_by_slot={
+                        tr.TRADE_LOCAL_ACCOUNT_SLOT: (
+                            tp.TradeInventoryLot(
+                                "inv:77",
+                                77,
+                                948,
+                                5,
+                                tr.TRADE_LOCATION_INVENTORY,
+                                True,
+                                "model:948:stack",
+                                0,
+                                0,
+                            ),
+                        )
+                    },
+                    peers=peers,
+                    stack_capacity_by_model={948: 250},
+                )
+            )
+            .rule_results[0]
+            .reason
+        )
+
+    missing_reason = plan_reason({tr.TRADE_LOCAL_ACCOUNT_SLOT: local_plan})
+    mismatch_reason = plan_reason(
+        {
+            tr.TRADE_LOCAL_ACCOUNT_SLOT: local_plan,
+            "B": tp.TradePeerSnapshot(
+                "B",
+                "synthetic-x",
+                "Synthetic Beta",
+                {},
+                {948: 250},
+                20,
+                False,
+                False,
+                None,
+                0,
+                100_000,
+            ),
+        }
+    )
+    stale_reason = plan_reason(
+        {
+            tr.TRADE_LOCAL_ACCOUNT_SLOT: local_plan,
+            "B": tp.TradePeerSnapshot(
+                "B",
+                "synthetic-b",
+                "Synthetic Beta",
+                {948: 1},
+                {948: 250},
+                20,
+                False,
+                False,
+                None,
+                0,
+                100_000,
+                tp.TRADE_PEER_FRESHNESS_STALE,
+                "The peer shared-memory presence is stale.",
+            ),
+        }
+    )
+    _expect(
+        "unavailable" in missing_reason
+        and "does not match the participant binding" in mismatch_reason
+        and "presence is stale" in stale_reason
+        and "not fresh" not in missing_reason + mismatch_reason + stale_reason,
+        "MR-14 preview reasons: missing, binding mismatch, and actual stale snapshots must remain distinct.",
+    )
+
+    remote_account_box: dict[str, object] = {"account": None}
+    remote_signature = _mr14_isolated_function(
+        "_trading_remote_plan_signature",
+        {
+            "GLOBAL_CACHE": types.SimpleNamespace(
+                ShMem=types.SimpleNamespace(GetAccountDataFromEmail=lambda _account: remote_account_box["account"])
+            ),
+            "_safe_int": module._safe_int,
+        },
+    )
+    remote_state_box = {"state": "missing", "counts": {948: 1}, "free": 20, "character": "Synthetic Beta"}
+    remote_owner = types.SimpleNamespace(
+        _trading_account_key=lambda value: str(value or "").strip().lower(),
+        _trading_remote_snapshot_result=lambda _account: te.TradeRemoteSnapshotLookup(
+            snapshot=(
+                te.TradeRemoteSnapshot(
+                    "synthetic-b",
+                    remote_state_box["character"],
+                    202,
+                    7,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    False,
+                    True,
+                    True,
+                    True,
+                    True,
+                    False,
+                    False,
+                    False,
+                    100,
+                    100,
+                )
+                if remote_state_box["state"] == "fresh"
+                else None
+            ),
+            reason=(
+                ""
+                if remote_state_box["state"] == "fresh"
+                else (
+                    "The peer shared-memory presence is stale."
+                    if remote_state_box["state"] == "stale"
+                    else "Peer account is unavailable."
+                )
+            ),
+        ),
+        _trading_account_inventory_data=lambda _account: (
+            dict(remote_state_box["counts"]),
+            remote_state_box["free"],
+        ),
+    )
+    remote_binding = tr.TradeParticipantBinding(
+        "B",
+        "synthetic-b",
+        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+        "",
+    )
+    signature_local = te.TradeLocalSnapshot(
+        "synthetic-a",
+        "Synthetic Alpha",
+        101,
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        False,
+        True,
+        True,
+        100,
+        20,
+        False,
+        False,
+    )
+    signature_missing = remote_signature(remote_owner, signature_local, (remote_binding,))
+    remote_account_box["account"] = types.SimpleNamespace(
+        AccountEmail="synthetic-b",
+        AgentData=types.SimpleNamespace(
+            CharacterName="Synthetic Beta",
+            AgentID=202,
+            Map=types.SimpleNamespace(MapID=7, Region=0, District=0, Language=0),
+        ),
+        AgentPartyData=types.SimpleNamespace(PartyID=0),
+        IsolationGroupID=0,
+        IsIsolated=False,
+        IsSlotActive=True,
+        IsAccount=True,
+        IsHero=False,
+        IsPet=False,
+        IsNPC=False,
+    )
+    remote_state_box["state"] = "fresh"
+    signature_arrived = remote_signature(remote_owner, signature_local, (remote_binding,))
+    remote_state_box["counts"] = {948: 2}
+    signature_count_changed = remote_signature(remote_owner, signature_local, (remote_binding,))
+    remote_state_box["free"] = 19
+    signature_capacity_changed = remote_signature(remote_owner, signature_local, (remote_binding,))
+    remote_state_box["state"] = "stale"
+    signature_stale = remote_signature(remote_owner, signature_local, (remote_binding,))
+    _expect(
+        signature_missing != signature_arrived
+        and signature_arrived != signature_count_changed
+        and signature_count_changed != signature_capacity_changed
+        and signature_capacity_changed != signature_stale,
+        "MR-14 preview cache: unavailable startup peer data and later identity, count, capacity, or stale "
+        "changes must invalidate the bounded remote signature.",
+    )
+
+    class ThrottleTimer:
+        def __init__(self, expired):
+            self.expired = expired
+            self.calls = 0
+
+        def IsExpired(self):
+            self.calls += 1
+            return self.expired
+
+        def Reset(self):
+            return None
+
+    signature_calls = [0]
+    plan_calls = [0]
+
+    class PlanningProxy:
+        def __getattr__(self, name):
+            return getattr(tp, name)
+
+        @staticmethod
+        def plan_trades(_context):
+            plan_calls[0] += 1
+            return tp.TradePlan()
+
+    throttled_build = _mr14_isolated_function(
+        "_trading_build_plan",
+        {
+            "_trading_rules": tr,
+            "_trading_planning": PlanningProxy(),
+        },
+    )
+    timer = ThrottleTimer(False)
+    cached_plan = tp.TradePlan()
+    throttle_widget = types.SimpleNamespace(
+        _trading_preview_refresh_timer=timer,
+        _trading_plan_input_signature_cache=("remote-missing",),
+        _trading_plan_dirty=False,
+        trading_plan=cached_plan,
+        _trading_plan_input_signature=lambda: (
+            signature_calls.__setitem__(0, signature_calls[0] + 1) or "remote-ready"
+        ),
+        trade_rules=(plan_rule,),
+        trade_participant_bindings=(remote_binding,),
+    )
+    _expect(
+        throttled_build(throttle_widget) is cached_plan
+        and signature_calls[0] == 0
+        and plan_calls[0] == 0
+        and timer.calls == 1,
+        "MR-14 preview cache: the existing refresh timer must prevent remote signature work before expiry.",
+    )
+
+
+def _test_merchant_rules_mr14_inflight_acceptance(module) -> None:
+    from collections.abc import Mapping
+    from copy import deepcopy
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+    session_id = "a7b8c9d0"
+    txn_id = "b8c9d0e1"
+    plan_digest = "e" * 64
+    item_key = (948, "model:948:stack")
+    sender_email = "alpha.synthetic@example.test"
+    receiver_email = "beta.synthetic@example.test"
+    sender_character = "Synthetic Alpha"
+    receiver_character = "Synthetic Beta"
+    clock = [600_000]
+    lifecycle_box = [""]
+
+    work_reasons = _mr14_isolated_function(
+        "_merchant_rules_pending_or_active_work_reasons",
+        {},
+    )
+    has_work = _mr14_isolated_function(
+        "_merchant_rules_has_pending_or_active_work",
+        {},
+    )
+    marker_failure = _mr14_isolated_function(
+        "_trading_unresolved_marker_failure",
+        {"_trading_execution": te},
+    )
+    parse_marker = _mr14_isolated_function(
+        "_trading_parse_unresolved_marker_root",
+        {
+            "_trading_execution": te,
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+            "TRADING_RECOVERY_MARKER_KEYS": module.TRADING_RECOVERY_MARKER_KEYS,
+        },
+    )
+    inspect_marker = _mr14_isolated_function(
+        "_trading_inspect_unresolved_marker",
+        {},
+    )
+    read_marker = _mr14_isolated_function(
+        "_trading_read_unresolved_marker",
+        {},
+    )
+    admission_block = _mr14_isolated_function(
+        "_trading_unresolved_marker_admission_block",
+        {},
+    )
+    in_flight_block = _mr14_isolated_function(
+        "_trading_in_flight_acceptance_block",
+        {"_trading_execution": te},
+    )
+    write_marker = _mr14_isolated_function(
+        "_trading_write_unresolved_marker",
+        {},
+    )
+    clear_marker = _mr14_isolated_function(
+        "_trading_clear_unresolved_marker",
+        {
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+        },
+    )
+    authorize = _mr14_isolated_function(
+        "_trading_authorize_incoming_plan",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_safe_int": module._safe_int,
+            "Mapping": Mapping,
+        },
+    )
+    account_key = _mr14_isolated_function(
+        "_trading_account_key",
+        {},
+    )
+
+    verified_accept_clicks: list[str] = []
+    accept_relation = [False]
+    fake_accept = SimpleNamespace(
+        is_usable=True,
+        click=lambda: verified_accept_clicks.append("accept"),
+    )
+    fake_root = SimpleNamespace(
+        is_usable=True,
+        frame_id=99,
+        is_ancestor_of=lambda frame: frame is fake_accept and accept_relation[0],
+    )
+    verified_accept_binding = _mr14_isolated_function(
+        "_trading_click_verified_accept",
+        {
+            "Frame": lambda key: fake_root if key == "root" else fake_accept,
+            "FrameId": SimpleNamespace(
+                TradeWindow="root",
+                AcceptButton="accept",
+            ),
+        },
+    )
+    _expect(
+        not verified_accept_binding(None, 99) and not verified_accept_clicks,
+        "MR-14 in-flight accept: Accept outside the owned trade root must not be clicked.",
+    )
+    accept_relation[0] = True
+    _expect(
+        not verified_accept_binding(None, 124) and not verified_accept_clicks,
+        "MR-14 in-flight accept: a replaced trade root must not adopt its Accept control.",
+    )
+    fake_accept.is_usable = False
+    _expect(
+        not verified_accept_binding(None, 99) and not verified_accept_clicks,
+        "MR-14 in-flight accept: an unusable same-root Accept control must not be clicked.",
+    )
+    fake_accept.is_usable = True
+    _expect(
+        verified_accept_binding(None, 99) and verified_accept_clicks == ["accept"],
+        "MR-14 in-flight accept: exactly one click is permitted on the verified same-root control.",
+    )
+
+    class SyntheticJsonDocument:
+        def __init__(self, account):
+            digest = sha256(account.encode("utf-8")).hexdigest()
+            self.name = f"{module.TRADING_RECOVERY_DOCUMENT_PREFIX}{digest}.json"
+            self.scope = "global"
+            self.file_exists = True
+            self.persisted: object = {}
+            self.memory: object = {}
+            self.ready = True
+            self.forced_reload_failure = False
+            self.failed_reload_calls: set[int] = set()
+            self.clean_reload_calls: set[int] = set()
+            self.reload_calls = 0
+            self.set_calls = 0
+            self.save_calls = 0
+            self.clear_set_times: list[int] = []
+            self.dirty = False
+
+        def is_ready(self):
+            return bool(self.ready)
+
+        def set_json(self, _path, value):
+            self.set_calls += 1
+            self.memory = deepcopy(value)
+            self.dirty = True
+            if value == module.TRADING_RECOVERY_CLEARED_STATE:
+                self.clear_set_times.append(int(clock[0]))
+
+        def save(self):
+            self.save_calls += 1
+            if not bool(self.ready):
+                return False
+            if self.dirty:
+                self.persisted = deepcopy(self.memory)
+                self.file_exists = True
+                self.dirty = False
+            elif not self.file_exists:
+                self.persisted = {}
+                self.file_exists = True
+                self.memory = {}
+            return True
+
+        def reload(self):
+            self.reload_calls += 1
+            if self.reload_calls in self.clean_reload_calls:
+                self.persisted = deepcopy(module.TRADING_RECOVERY_CLEARED_STATE)
+            if self.forced_reload_failure or self.reload_calls in self.failed_reload_calls or not self.file_exists:
+                return False
+            self.memory = deepcopy(self.persisted)
+            self.dirty = False
+            return True
+
+        def get_json(self, _path, default=None):
+            return default if self.memory is None else deepcopy(self.memory)
+
+    rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "inflight-zero-gold",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 5,
+                    }
+                ],
+                "gold_amount": 0,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )[0]
+    participant_bindings = tr.normalize_trade_participant_bindings(
+        [
+            tr.TradeParticipantBinding(
+                "A",
+                sender_email,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+            tr.TradeParticipantBinding(
+                "B",
+                receiver_email,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+        ]
+    )
+
+    def make_endpoint(
+        case_label: str,
+        role: str,
+        *,
+        delay_ms: int,
+        unavailable_ms: int,
+        accept_order: list[str] | None = None,
+    ):
+        is_sender = role == te.TRADE_ROLE_SENDER
+        account = sender_email if is_sender else receiver_email
+        peer_account = receiver_email if is_sender else sender_email
+        character = sender_character if is_sender else receiver_character
+        peer_character = receiver_character if is_sender else sender_character
+        local_slot = "A" if is_sender else "B"
+        peer_slot = "B" if is_sender else "A"
+        local_agent_id = 101 if is_sender else 202
+        peer_agent_id = 202 if is_sender else 101
+        state = {
+            "phase": "open",
+            "available": True,
+            "offered": False,
+            "accepted_at_ms": 0,
+            "unavailable_until_ms": 0,
+            "apply_at_ms": 0,
+            "capture_events": [],
+        }
+        callbacks: list[object] = []
+        native_calls: list[tuple[str, tuple[int, ...]]] = []
+        generic_clicks: list[str] = []
+        submit_clicks: list[int] = []
+        accept_clicks: list[int] = []
+        cancel_clicks: list[int] = []
+        doc = SyntheticJsonDocument(account)
+        manager = tpro.TradeProtocolManager(
+            account,
+            f"merchant-rules:{case_label}:{role}",
+        )
+        channel = manager.open_channel(
+            session_id=session_id,
+            txn_id=txn_id,
+            peer_account_key=peer_account,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            now_ms=clock[0],
+            expires_at_ms=clock[0] + 30_000,
+            claim_local=True,
+        )
+        local_snapshot = te.TradeLocalSnapshot(
+            account_key=account,
+            character_name=character,
+            agent_id=local_agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            gold=100,
+            bag_free_slots=20,
+            storage_open=False,
+            storage_reliable=False,
+        )
+        remote_snapshot = te.TradeRemoteSnapshot(
+            account_key=peer_account,
+            character_name=peer_character,
+            agent_id=peer_agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            slot_active=True,
+            is_account=True,
+            is_hero=False,
+            is_pet=False,
+            is_npc=False,
+            last_updated_tick=100,
+            current_tick=100,
+        )
+        pre_counts = {item_key: 10} if is_sender else {}
+        post_counts = {item_key: 5}
+        pre_inventory = te.TradeInventoryState(pre_counts, 100)
+        post_inventory = te.TradeInventoryState(post_counts, 100)
+        lots = (
+            [
+                tp.TradeInventoryLot(
+                    "inv:77",
+                    77,
+                    948,
+                    10,
+                    tr.TRADE_LOCATION_INVENTORY,
+                    True,
+                    "model:948:stack",
+                    0,
+                    0,
+                )
+            ]
+            if is_sender
+            else []
+        )
+
+        def observe_request():
+            return te.TradeRequestObservation(
+                trade_window_usable=False,
+                view_button_usable=False,
+                caption_usable=False,
+                caption_text="",
+                related_valid=False,
+                view_frame_id=0,
+                caption_frame_id=0,
+                root_frame_id=0,
+                decline_button_usable=False,
+                decline_frame_id=0,
+                offered_items_usable=False,
+                your_offer_label_usable=False,
+                observation_available=bool(state["available"]),
+                trade_partner_usable=False,
+            )
+
+        def observe_window():
+            phase = str(state["phase"])
+            if phase == "unavailable":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=99,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=False,
+                    your_offer_label_usable_inside_root=False,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=False,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase == "replaced":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=124,
+                    offered_items_usable=True,
+                    offered_items_text=("Synthetic Stranger has yet to make an offer.\n" "0 items have been offered."),
+                    offered_items_usable_inside_root=True,
+                    your_offer_label_usable=True,
+                    your_offer_label_usable_inside_root=True,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=True,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase == "closed":
+                return te.TradeWindowObservation(
+                    root_usable=False,
+                    root_frame_id=0,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=False,
+                    your_offer_label_usable_inside_root=False,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=bool(state["available"]),
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase == "peer_submitted":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=99,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=True,
+                    your_offer_label_usable_inside_root=True,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=True,
+                    request_decline_usable=False,
+                    trade_partner_usable=True,
+                    trade_partner_text=f"{peer_character}'s Offer:",
+                    trade_partner_usable_inside_root=True,
+                    trade_partner_frame_id=77,
+                )
+            return te.TradeWindowObservation(
+                root_usable=True,
+                root_frame_id=99,
+                offered_items_usable=True,
+                offered_items_text=(f"{peer_character} has yet to make an offer.\n" "0 items have been offered."),
+                offered_items_usable_inside_root=True,
+                your_offer_label_usable=True,
+                your_offer_label_usable_inside_root=True,
+                request_view_usable=False,
+                request_caption_usable=False,
+                observation_available=True,
+                request_decline_usable=False,
+                trade_partner_usable=False,
+                trade_partner_text="",
+                trade_partner_usable_inside_root=False,
+                trade_partner_frame_id=0,
+            )
+
+        def click_frame(key):
+            generic_clicks.append(str(key))
+            if key == "SubmitOfferButton":
+                submit_clicks.append(int(clock[0]))
+                return True
+            return False
+
+        def click_verified_accept(root_id):
+            if int(root_id) != 99 or state["phase"] != "peer_submitted":
+                return False
+            accept_clicks.append(int(clock[0]))
+            if accept_order is not None:
+                accept_order.append(str(role))
+            state["accepted_at_ms"] = int(clock[0])
+            state["unavailable_until_ms"] = int(clock[0]) + int(unavailable_ms)
+            state["apply_at_ms"] = int(clock[0]) + int(delay_ms)
+            state["phase"] = "closed"
+            state["offered"] = False
+            return True
+
+        def click_verified_cancel(_root_id):
+            cancel_clicks.append(int(clock[0]))
+            return True
+
+        def py_trade_call(name, args):
+            native_calls.append((str(name), tuple(int(value) for value in args)))
+            if name == "offer_item":
+                state["offered"] = True
+                return True
+            return False
+
+        def capture_inventory_state():
+            if int(state["accepted_at_ms"]) <= 0:
+                return pre_inventory
+            if int(clock[0]) < int(state["unavailable_until_ms"]):
+                state["capture_events"].append("unavailable")
+                return None
+            if int(clock[0]) < int(state["apply_at_ms"]):
+                state["capture_events"].append("unchanged")
+                return pre_inventory
+            state["capture_events"].append("applied")
+            return post_inventory
+
+        runtime = te.TradeLiveActionRuntime(
+            enqueue_game_thread=lambda callback: callbacks.append(callback),
+            observe_request=observe_request,
+            observe_trade_window=observe_window,
+            click_frame=click_frame,
+            click_verified_cancel=click_verified_cancel,
+            click_verified_accept=click_verified_accept,
+            py_trade_call=py_trade_call,
+            is_item_eligible=lambda _item_id: True,
+            is_item_offered=lambda _item_id: bool(state["offered"]),
+            is_item_offered_in_trade=lambda _item_id: bool(state["offered"]),
+            verify_open_peer=lambda *_args: (True, ""),
+            now_ms=lambda: clock[0],
+        )
+        adapter = te.LiveTradeActionAdapter(runtime)
+
+        recovery_identity = _mr14_isolated_function(
+            "_trading_recovery_identity_key",
+            {
+                "Map": SimpleNamespace(IsMapReady=lambda: True),
+                "Player": SimpleNamespace(
+                    IsPlayerLoaded=lambda: True,
+                    GetAccountEmail=lambda: account,
+                ),
+                "TRADING_RECOVERY_EMAIL_PATTERN": module.TRADING_RECOVERY_EMAIL_PATTERN,
+            },
+        )
+        unresolved_doc = _mr14_isolated_function(
+            "_trading_unresolved_doc",
+            {
+                "JsonFactory": lambda _name, _scope="global": doc,
+                "sha256": sha256,
+                "TRADING_RECOVERY_DOCUMENT_PREFIX": module.TRADING_RECOVERY_DOCUMENT_PREFIX,
+            },
+        )
+        widget_type = type(
+            "SyntheticIntegratedTradingWidget",
+            (),
+            {
+                "_merchant_rules_pending_or_active_work_reasons": work_reasons,
+                "_merchant_rules_has_pending_or_active_work": has_work,
+                "_trading_recovery_identity_key": recovery_identity,
+                "_trading_unresolved_doc": unresolved_doc,
+                "_trading_unresolved_marker_failure": marker_failure,
+                "_trading_parse_unresolved_marker_root": parse_marker,
+                "_trading_inspect_unresolved_marker": inspect_marker,
+                "_trading_read_unresolved_marker": read_marker,
+                "_trading_unresolved_marker_admission_block": admission_block,
+                "_trading_in_flight_acceptance_block": in_flight_block,
+                "_trading_write_unresolved_marker": write_marker,
+                "_trading_clear_unresolved_marker": clear_marker,
+                "_trading_authorize_incoming_plan": authorize,
+                "_trading_incoming_lifecycle_block_reason": lambda self: str(self.lifecycle_box[0] or ""),
+            },
+        )
+        widget = widget_type()
+        widget.account_key = account
+        widget._trading_protocol_manager = manager
+        widget._trading_execution_controller = None
+        widget._trading_recovery_initialization_attempts = set()
+        widget._trading_runtime_quarantined = False
+        widget._trading_execution_phase_active = False
+        widget._trading_incoming_pause_handle = None
+        widget._trading_now_ms = lambda: clock[0]
+        widget._trading_account_key = account_key
+        widget._trading_local_snapshot = lambda: local_snapshot
+        widget._trading_remote_snapshot = lambda _account: remote_snapshot
+        widget._trading_remote_snapshot_result = lambda _account: te.TradeRemoteSnapshotLookup(snapshot=remote_snapshot)
+        widget._trading_scan_lots = lambda *, include_storage: (
+            list(lots),
+            {948: 250},
+        )
+        widget._trading_last_inventory_scan_valid = True
+        widget._trading_pause_inventory_plus = lambda: True
+        widget._trading_completed_run_rule_items = {}
+        widget._trading_paid_gold_run_rules = set()
+        widget.trade_rules = (rule,)
+        widget.trade_participant_bindings = participant_bindings
+        widget.trading_status_message = ""
+        widget.lifecycle_box = lifecycle_box
+        widget.merchant_rules_owned_work_count = 0
+        widget.merchant_rules_owned_action_count = 0
+        widget.merchant_rules_remote_dispatch_count = 0
+        widget.execution_running = False
+        widget.travel_preview_running = False
+        widget.identify_running = False
+        widget.instant_destroy_running = False
+        widget.salvage_running = False
+        widget.storage_scan_running = False
+        widget.auto_cleanup_running = False
+        widget.gold_balance_running = False
+        widget.manual_vendor_running = False
+        widget.icon_xunlai_open_running = False
+        widget.inventory_shortcuts_live_action_running = False
+        widget._is_multibox_batch_running = lambda: False
+        widget.multibox_pending_accounts = ()
+        widget.multibox_running_email = ""
+        widget.pending_multibox_profile_reload = None
+        widget._merchant_rules_staged_multibox_reload_requests = set()
+
+        batch = tp.TradePlannedBatch(
+            batch_index=0,
+            rule_id="inflight-zero-gold",
+            sender_slot="A",
+            receiver_slot="B",
+            items=(
+                tp.TradeOfferStack(
+                    lot_key="",
+                    item_id=77 if is_sender else 0,
+                    model_id=948,
+                    variant_key="model:948:stack",
+                    quantity=5,
+                    source_location=tr.TRADE_LOCATION_INVENTORY,
+                ),
+            ),
+            gold_amount=0,
+            storage_withdrawals=(),
+            gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        )
+        request = te.TradeBatchRequest(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_role=role,
+            coordinator=is_sender,
+            local_slot=local_slot,
+            peer_slot=peer_slot,
+            local_account_key=account,
+            local_character_name=character,
+            peer_account_key=peer_account,
+            peer_character_name=peer_character,
+            batch=batch,
+            expires_in_ms=30_000,
+            rule_item_totals={948: 5},
+            rule_gold_total=0,
+            rule_batch_count=1,
+            run_id="0123456789abcdef",
+        )
+        bindings = te.TradeExecutionBindings(
+            now_ms=lambda: clock[0],
+            get_local_snapshot=lambda: local_snapshot,
+            get_remote_snapshot=lambda _account: remote_snapshot,
+            get_offer_candidates=lambda: (
+                (
+                    te.TradeOfferCandidate(
+                        item_id=77,
+                        model_id=948,
+                        variant_key="model:948:stack",
+                        quantity=10,
+                        eligible=True,
+                    ),
+                )
+                if is_sender
+                else ()
+            ),
+            capture_inventory_state=capture_inventory_state,
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=widget._trading_authorize_incoming_plan,
+            prepare_remote_plan=lambda *_args: te.TradePrepareResult(False),
+            verify_live_peer=lambda *_args: (True, ""),
+            incoming_lifecycle_block_reason=widget._trading_incoming_lifecycle_block_reason,
+            read_unresolved_marker=widget._trading_read_unresolved_marker,
+            write_unresolved_marker=widget._trading_write_unresolved_marker,
+            clear_unresolved_marker=widget._trading_clear_unresolved_marker,
+            get_remote_snapshot_result=widget._trading_remote_snapshot_result,
+            debug_enabled=lambda: False,
+        )
+        controller = te.TradeExecutionController(request, bindings)
+        controller._initialized = True
+        controller.plan_digest = plan_digest
+        controller.plan_payload = te.build_batch_plan_payload(request)
+        controller.channel = channel
+        controller.window_root_id = 99
+        controller.state = te.TRADE_EXECUTION_WINDOW_READY
+        controller.local_window_ready = True
+        controller.local_window_ready_message_started = True
+        controller.local_window_ready_delivered = True
+        controller.peer_window_ready = True
+        controller.window_deadline_ms = clock[0] + te.TRADE_WINDOW_DEADLINE_MS
+        controller.pre_inventory_state = pre_inventory
+        widget._trading_execution_controller = controller
+        return {
+            "role": role,
+            "account": account,
+            "character": character,
+            "peer_account": peer_account,
+            "peer_character": peer_character,
+            "state": state,
+            "doc": doc,
+            "manager": manager,
+            "widget": widget,
+            "controller": controller,
+            "callbacks": callbacks,
+            "native_calls": native_calls,
+            "generic_clicks": generic_clicks,
+            "submit_clicks": submit_clicks,
+            "accept_clicks": accept_clicks,
+            "cancel_clicks": cancel_clicks,
+            "pre_inventory": pre_inventory,
+            "post_inventory": post_inventory,
+        }
+
+    def drain(endpoint, label: str):
+        _expect(
+            len(endpoint["callbacks"]) == 1,
+            f"MR-14 in-flight accept: {label} must queue exactly one game-thread action.",
+        )
+        callback = endpoint["callbacks"].pop(0)
+        callback()
+        return endpoint["controller"].action_receipt
+
+    def pump_protocol(sender, receiver) -> None:
+        for _ in range(120):
+            progressed = False
+            for source, destination in (
+                (sender, receiver),
+                (receiver, sender),
+            ):
+                outgoing = source["manager"].poll_outgoing(int(clock[0]))
+                for _peer_account, envelope in outgoing:
+                    routed = destination["manager"].route_envelope(
+                        sender_account_key=source["account"],
+                        receiver_account_key=destination["account"],
+                        envelope=envelope,
+                        now_ms=int(clock[0]),
+                    )
+                    if routed.ack_envelope is not None:
+                        source["manager"].route_envelope(
+                            sender_account_key=destination["account"],
+                            receiver_account_key=source["account"],
+                            envelope=routed.ack_envelope,
+                            now_ms=int(clock[0]),
+                        )
+                    for event in destination["manager"].pop_events():
+                        destination["controller"].handle_protocol_event(event)
+                    progressed = True
+            if not progressed:
+                return
+            clock[0] += 20
+        raise AssertionError("MR-14 in-flight accept: protocol delivery did not settle.")
+
+    def receipt_for(endpoint, signed_quantity: int):
+        return tpro.TradeOutcomeReceipt(
+            session_id=session_id,
+            txn_id=txn_id,
+            batch_index=0,
+            side=endpoint["role"],
+            account_key=endpoint["account"],
+            character_name=endpoint["character"],
+            plan_digest=plan_digest,
+            items=(
+                tpro.TradeItemDelta(
+                    model_id=948,
+                    variant_key="model:948:stack",
+                    signed_quantity=int(signed_quantity),
+                ),
+            ),
+            gold_before=100,
+            gold_after=100,
+            observed_at_ms=int(clock[0]),
+            expires_at_ms=int(clock[0]) + te.TRADE_PROTOCOL_SNAPSHOT_MAX_AGE_MS,
+        )
+
+    def prepare_marker_doc(endpoint, stage: str) -> te.TradeUnresolvedMarker:
+        marker = te.TradeUnresolvedMarker(
+            session_id=session_id,
+            txn_id=txn_id,
+            batch_index=0,
+            plan_digest=plan_digest,
+            stage=stage,
+            reason="Synthetic exact unresolved transaction.",
+            created_at_ms=int(clock[0]),
+        )
+        _expect(
+            endpoint["widget"]._trading_write_unresolved_marker(marker),
+            "MR-14 in-flight accept: synthetic marker setup must use the real widget persistence path.",
+        )
+        endpoint["controller"].unresolved_marker = marker
+        endpoint["controller"].unresolved_marker_written = True
+        return marker
+
+    def run_case(
+        case_label: str,
+        update_order: str,
+        delays: Mapping[str, tuple[int, int]],
+        *,
+        run_outcome_negatives: bool,
+    ) -> None:
+        accept_order: list[str] = []
+        sender = make_endpoint(
+            case_label,
+            te.TRADE_ROLE_SENDER,
+            delay_ms=delays["sender"][0],
+            unavailable_ms=delays["sender"][1],
+            accept_order=accept_order,
+        )
+        receiver = make_endpoint(
+            case_label,
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=delays["receiver"][0],
+            unavailable_ms=delays["receiver"][1],
+            accept_order=accept_order,
+        )
+        ordered = (sender, receiver) if update_order == "sender-first" else (receiver, sender)
+
+        sender["controller"].update(clock[0])
+        sender["controller"].update(clock[0])
+        drain(sender, f"{case_label} offer")
+        sender["controller"].update(clock[0])
+        receiver["controller"].update(clock[0])
+        _expect(
+            sender["controller"].state == te.TRADE_EXECUTION_OFFER_QUEUED
+            and receiver["controller"].state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+            and receiver["callbacks"] == [],
+            "MR-14 in-flight accept: sender offers once while the receiver waits for the sender submission.",
+        )
+        clock[0] += te.TRADE_OFFER_SETTLE_MS
+        sender["controller"].update(clock[0])
+        _expect(
+            sender["controller"].state == te.TRADE_EXECUTION_VERIFY_OFFER
+            and sender["native_calls"] == [("offer_item", (77, 5))],
+            "MR-14 in-flight accept: the exact 5-from-10 offer advances only after its settled primary flag.",
+        )
+        clock[0] += te.TRADE_SUBMIT_DELAY_MS
+        sender["controller"].update(clock[0])
+        sender["controller"].update(clock[0])
+        sender_submit = drain(sender, f"{case_label} sender submit")
+        sender["controller"].update(clock[0])
+        _expect(
+            sender_submit is not None
+            and sender_submit.submit_click_requested
+            and sender_submit.success
+            and sender["controller"].local_submitted
+            and sender["doc"].persisted["stage"] == "submit_precommit",
+            "MR-14 in-flight accept: sender submits once after persisting its exact submitted marker.",
+        )
+
+        receiver["state"]["phase"] = "peer_submitted"
+        pump_protocol(sender, receiver)
+        sender["controller"].update(clock[0])
+        receiver["controller"].update(clock[0])
+        _expect(
+            receiver["controller"].state == te.TRADE_EXECUTION_SUBMITTING and receiver["controller"].peer_submitted,
+            "MR-14 in-flight accept: receiver submits only after the authenticated sender receipt and UI.",
+        )
+        clock[0] += te.TRADE_SUBMIT_DELAY_MS
+        receiver["controller"].update(clock[0])
+        receiver_submit = drain(receiver, f"{case_label} receiver submit")
+        receiver["controller"].update(clock[0])
+        _expect(
+            receiver_submit is not None
+            and receiver_submit.submit_click_requested
+            and receiver_submit.success
+            and receiver["controller"].local_submitted
+            and receiver["doc"].persisted["stage"] == "submit_precommit",
+            "MR-14 in-flight accept: receiver submits once and keeps its own submitted marker.",
+        )
+        pump_protocol(sender, receiver)
+        receiver["controller"].update(clock[0])
+        _expect(
+            receiver["controller"].state == te.TRADE_EXECUTION_WAITING_PEER_SUBMIT,
+            "MR-14 in-flight accept: receiver reaches the exact bilateral submitted acceptance phase.",
+        )
+
+        strict_original = receiver["widget"]._trading_authorize_incoming_plan(
+            receiver["controller"].plan_payload,
+            te.TRADE_ROLE_RECEIVER,
+            "B",
+            "A",
+        )
+        _expect(
+            not strict_original.allowed and "unresolved trade" in strict_original.reason.lower(),
+            "MR-14 in-flight accept: original strict re-admission must reject the receiver's own submitted marker.",
+        )
+        context = receiver["controller"]._acceptance_reauthorization_context(clock[0])
+        _expect(
+            context is not None and receiver["widget"]._trading_in_flight_acceptance_block(context) == "",
+            "MR-14 in-flight accept: exact controller context must authorize only this live acceptance.",
+        )
+        base_marker_payload = deepcopy(receiver["doc"].persisted)
+        negative_set_calls = receiver["doc"].set_calls
+        negative_save_calls = receiver["doc"].save_calls
+
+        def restore_doc():
+            receiver["doc"].file_exists = True
+            receiver["doc"].ready = True
+            receiver["doc"].forced_reload_failure = False
+            receiver["doc"].failed_reload_calls = set()
+            receiver["doc"].persisted = deepcopy(base_marker_payload)
+            receiver["doc"].memory = deepcopy(base_marker_payload)
+            receiver["doc"].dirty = False
+
+        def mutate_marker(mutator):
+            mutation = deepcopy(base_marker_payload)
+            mutator(mutation)
+            receiver["doc"].persisted = mutation
+            receiver["doc"].memory = deepcopy(mutation)
+            receiver["doc"].dirty = False
+            block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+            restore_doc()
+            return str(block).lower()
+
+        block = mutate_marker(lambda value: value.update(session_id="ffffffff"))
+        _expect(
+            "another transaction" in block,
+            "MR-14 in-flight accept: a preexisting foreign marker must block acceptance.",
+        )
+        receiver["doc"].persisted = {"malformed": True}
+        receiver["doc"].memory = {"malformed": True}
+        receiver["doc"].dirty = False
+        malformed_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        restore_doc()
+        _expect(
+            "malformed" in str(malformed_block).lower(),
+            "MR-14 in-flight accept: a malformed persisted marker must block acceptance.",
+        )
+        receiver["doc"].forced_reload_failure = True
+        read_failed_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        restore_doc()
+        _expect(
+            "read failed" in str(read_failed_block).lower(),
+            "MR-14 in-flight accept: a recovery marker read failure must block acceptance.",
+        )
+        stage_block = mutate_marker(lambda value: value.update(stage="accept_precommit"))
+        _expect(
+            "stage" in stage_block,
+            "MR-14 in-flight accept: a marker at the wrong expected stage must block acceptance.",
+        )
+        batch_block = mutate_marker(lambda value: value.update(batch_index=1))
+        digest_block = mutate_marker(lambda value: value.update(plan_digest="f" * 64))
+        _expect(
+            "another transaction" in batch_block and "another transaction" in digest_block,
+            "MR-14 in-flight accept: wrong batch or plan digest marker identity must block acceptance.",
+        )
+        wrong_account_box = receiver["widget"]._trading_in_flight_acceptance_block(
+            te.replace(context, local_account_key="gamma.synthetic@example.test")
+        )
+        _expect(
+            "did not match" in str(wrong_account_box).lower(),
+            "MR-14 in-flight accept: a context for another account must block acceptance.",
+        )
+        wrong_owner_box = receiver["widget"]._trading_in_flight_acceptance_block(
+            te.replace(
+                context,
+                controller_identity=int(context.controller_identity) + 1,
+            )
+        )
+        _expect(
+            "active local controller" in str(wrong_owner_box).lower(),
+            "MR-14 in-flight accept: a context not owned by the active controller must block acceptance.",
+        )
+
+        claim = receiver["manager"].claims.get_claim(
+            receiver["account"],
+            clock[0],
+        )
+        _expect(claim is not None, "MR-14 in-flight accept: synthetic claim setup is required.")
+        receiver["manager"].claims.release(
+            receiver["account"],
+            receiver["manager"].local_owner_id,
+            session_id,
+        )
+        lost_claim_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        receiver["manager"].claims._claims[receiver["manager"].local_account_key] = claim
+        _expect(
+            "claim" in str(lost_claim_block).lower(),
+            "MR-14 in-flight accept: loss of the exact local claim must block acceptance.",
+        )
+        receiver["widget"].salvage_running = True
+        busy_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        receiver["widget"].salvage_running = False
+        lifecycle_box[0] = "Synthetic cleanup still running."
+        cleanup_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        lifecycle_box[0] = ""
+        receiver["widget"]._trading_runtime_quarantined = True
+        quarantine_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        receiver["widget"]._trading_runtime_quarantined = False
+        _expect(
+            "salvage" in str(busy_block).lower()
+            and "lifecycle cleanup" in str(cleanup_block).lower()
+            and "quarantined" in str(quarantine_block).lower(),
+            "MR-14 in-flight accept: unrelated busy work, lifecycle cleanup, and quarantine must each block specifically.",
+        )
+        original_window_root = receiver["controller"].window_root_id
+        receiver["controller"].window_root_id = 124
+        wrong_window_block = receiver["widget"]._trading_in_flight_acceptance_block(context)
+        receiver["controller"].window_root_id = original_window_root
+        _expect(
+            "exact trade window" in str(wrong_window_block).lower(),
+            "MR-14 in-flight accept: a replaced window root must block reauthorization.",
+        )
+        _expect(
+            receiver["doc"].set_calls == negative_set_calls and receiver["doc"].save_calls == negative_save_calls,
+            "MR-14 in-flight accept: failed reauthorization checks must remain read-only.",
+        )
+
+        original_phase = receiver["state"]["phase"]
+        for blocked_phase in ("open", "unavailable", "replaced"):
+            receiver["state"]["phase"] = blocked_phase
+            _expect(
+                not receiver["controller"]._verified_closure_surfaces_absent(),
+                "MR-14 in-flight accept: unavailable, unrelated, or still-open interfaces are never closure.",
+            )
+        receiver["state"]["phase"] = "closed"
+        _expect(
+            receiver["controller"]._verified_closure_surfaces_absent(),
+            "MR-14 in-flight accept: reliably absent exact request and trade surfaces establish closure.",
+        )
+        receiver["state"]["phase"] = original_phase
+
+        sender["state"]["phase"] = "peer_submitted"
+        sender["controller"].update(clock[0])
+        receiver["controller"].update(clock[0])
+        _expect(
+            sender["controller"].state == te.TRADE_EXECUTION_ACCEPT_QUEUED
+            and receiver["controller"].state == te.TRADE_EXECUTION_ACCEPT_QUEUED
+            and sender["doc"].persisted["stage"] == "accept_precommit"
+            and receiver["doc"].persisted["stage"] == "accept_precommit",
+            "MR-14 in-flight accept: both endpoints queue acceptance after exact in-flight reauthorization.",
+        )
+        accept_marker_payload = deepcopy(receiver["doc"].persisted)
+
+        for endpoint in ordered:
+            label = f"{case_label} {endpoint['role']} accept"
+            accept_receipt = drain(endpoint, label)
+            _expect(
+                accept_receipt is not None
+                and accept_receipt.success
+                and len(endpoint["accept_clicks"]) == 1
+                and "AcceptButton" not in endpoint["generic_clicks"],
+                f"MR-14 in-flight accept: {label} must use one verified same-root Accept click only.",
+            )
+            endpoint["controller"].update(clock[0])
+            _expect(
+                endpoint["controller"].state == te.TRADE_EXECUTION_WAITING_TRADE_COMPLETION
+                and endpoint["doc"].persisted is not None,
+                f"MR-14 in-flight accept: {label} must keep its marker through completion observation.",
+            )
+
+        clock[0] += te.TRADE_COMPLETION_SETTLE_MS
+        for _ in range(90):
+            if (
+                sender["controller"].state == te.TRADE_EXECUTION_COMPLETE
+                and receiver["controller"].state == te.TRADE_EXECUTION_COMPLETE
+            ):
+                break
+            for endpoint in ordered:
+                endpoint["controller"].update(clock[0])
+            pump_protocol(sender, receiver)
+            for endpoint in ordered:
+                endpoint["controller"].update(clock[0])
+            pump_protocol(sender, receiver)
+            if not (
+                sender["controller"].state == te.TRADE_EXECUTION_COMPLETE
+                and receiver["controller"].state == te.TRADE_EXECUTION_COMPLETE
+            ):
+                clock[0] += te.TRADE_OUTCOME_OBSERVE_INTERVAL_MS
+
+        _expect(
+            sender["controller"].state == te.TRADE_EXECUTION_COMPLETE
+            and receiver["controller"].state == te.TRADE_EXECUTION_COMPLETE,
+            "MR-14 in-flight accept: both delayed-inventory endpoints must complete only after exact bilateral reconciliation.",
+        )
+        _expect(
+            sender["controller"].local_outcome_receipt is not None
+            and sender["controller"].peer_outcome_receipt is not None
+            and receiver["controller"].local_outcome_receipt is not None
+            and receiver["controller"].peer_outcome_receipt is not None
+            and [
+                (
+                    delta.model_id,
+                    delta.variant_key,
+                    delta.signed_quantity,
+                )
+                for delta in sender["controller"].local_outcome_receipt.items
+            ]
+            == [(948, "model:948:stack", -5)]
+            and [
+                (
+                    delta.model_id,
+                    delta.variant_key,
+                    delta.signed_quantity,
+                )
+                for delta in receiver["controller"].local_outcome_receipt.items
+            ]
+            == [(948, "model:948:stack", 5)],
+            "MR-14 in-flight accept: both endpoints must exchange exact signed item, variant, and zero-gold receipts.",
+        )
+        latest_outcome_observed_at = max(
+            int(sender["controller"].local_outcome_receipt.observed_at_ms),
+            int(receiver["controller"].local_outcome_receipt.observed_at_ms),
+        )
+        for endpoint in (sender, receiver):
+            _expect(
+                "applied" in endpoint["state"]["capture_events"]
+                and endpoint["widget"]._trading_read_unresolved_marker() is None
+                and endpoint["doc"].persisted == module.TRADING_RECOVERY_CLEARED_STATE
+                and len(endpoint["doc"].clear_set_times) == 1
+                and int(endpoint["doc"].clear_set_times[0]) >= latest_outcome_observed_at
+                and len(endpoint["accept_clicks"]) == 1
+                and len(endpoint["submit_clicks"]) == 1
+                and endpoint["manager"].claims.get_claim(
+                    endpoint["account"],
+                    clock[0],
+                )
+                is None,
+                "MR-14 in-flight accept: markers clear only after exact receipts, exact readback, one action, and claim release.",
+            )
+        capture_events = sender["state"]["capture_events"] + receiver["state"]["capture_events"]
+        _expect(
+            "unchanged" in capture_events and "unavailable" in capture_events,
+            "MR-14 in-flight accept: both normal unchanged and unavailable propagation snapshots must be observed before success.",
+        )
+        _expect(
+            accept_order == [str(endpoint["role"]) for endpoint in ordered],
+            f"MR-14 in-flight accept: {update_order} must retain the exact endpoint acceptance order.",
+        )
+
+        cleared_state = deepcopy(receiver["doc"].persisted)
+        orphan_set_calls = receiver["doc"].set_calls
+        orphan_save_calls = receiver["doc"].save_calls
+        receiver["doc"].persisted = deepcopy(accept_marker_payload)
+        receiver["doc"].memory = deepcopy(accept_marker_payload)
+        orphan_inspection = receiver["widget"]._trading_inspect_unresolved_marker()
+        orphan_block = receiver["widget"]._trading_unresolved_marker_admission_block(allow_initialize=False)
+        receiver["doc"].persisted = deepcopy(cleared_state)
+        receiver["doc"].memory = deepcopy(cleared_state)
+        _expect(
+            orphan_inspection[1] is not None
+            and orphan_inspection[2] == "present"
+            and orphan_block == "reconciliation_required",
+            "MR-14 in-flight accept: a restarted endpoint must recover and block on its orphan marker without writing.",
+        )
+        _expect(
+            receiver["doc"].set_calls == orphan_set_calls and receiver["doc"].save_calls == orphan_save_calls,
+            "MR-14 in-flight accept: restart orphan recovery must not write or clear storage.",
+        )
+
+        if not run_outcome_negatives:
+            return
+
+        mismatch_endpoint = make_endpoint(
+            "negative-outcome-mismatch",
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(mismatch_endpoint, "accept_precommit")
+        mismatch_endpoint["controller"].state = te.TRADE_EXECUTION_WAITING_PEER_OUTCOME
+        mismatch_endpoint["controller"].local_outcome_receipt = receipt_for(
+            mismatch_endpoint,
+            5,
+        )
+        peer_sender = {
+            "role": te.TRADE_ROLE_SENDER,
+            "account": sender_email,
+            "character": sender_character,
+        }
+        mismatch_endpoint["controller"].peer_outcome_receipt = receipt_for(
+            peer_sender,
+            -4,
+        )
+        clear_before = len(mismatch_endpoint["doc"].clear_set_times)
+        mismatch_endpoint["controller"]._reconcile_outcomes(clock[0])
+        _expect(
+            mismatch_endpoint["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and mismatch_endpoint["doc"].persisted
+            and len(mismatch_endpoint["doc"].clear_set_times) == clear_before,
+            "MR-14 in-flight accept: mismatched signed outcomes must quarantine and retain the marker.",
+        )
+
+        missing_endpoint = make_endpoint(
+            "negative-missing-outcome",
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(missing_endpoint, "accept_precommit")
+        missing_endpoint["controller"].state = te.TRADE_EXECUTION_WAITING_PEER_OUTCOME
+        missing_endpoint["controller"].local_outcome_receipt = receipt_for(
+            missing_endpoint,
+            5,
+        )
+        missing_endpoint["controller"].response_deadline_ms = clock[0] - 1
+        missing_endpoint["controller"].update(clock[0])
+        _expect(
+            missing_endpoint["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and missing_endpoint["controller"].primary_failure_stage == "peer_outcome_timeout"
+            and missing_endpoint["doc"].persisted
+            and not missing_endpoint["doc"].clear_set_times,
+            "MR-14 in-flight accept: a missing peer outcome must quarantine without clearing its marker.",
+        )
+
+        changed_endpoint = make_endpoint(
+            "negative-changed-marker",
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(changed_endpoint, "accept_precommit")
+        changed_endpoint["doc"].persisted["created_at_ms"] += 1
+        changed_endpoint["doc"].memory = deepcopy(changed_endpoint["doc"].persisted)
+        changed_endpoint["controller"].state = te.TRADE_EXECUTION_WAITING_PEER_OUTCOME
+        changed_endpoint["controller"].local_outcome_receipt = receipt_for(
+            changed_endpoint,
+            5,
+        )
+        changed_endpoint["controller"].peer_outcome_receipt = receipt_for(
+            peer_sender,
+            -5,
+        )
+        changed_endpoint["controller"]._reconcile_outcomes(clock[0])
+        _expect(
+            changed_endpoint["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and changed_endpoint["doc"].persisted
+            and not changed_endpoint["doc"].clear_set_times,
+            "MR-14 in-flight accept: a changed full marker must block automatic clearing.",
+        )
+
+        # After the controller verifies its marker, the helper must still observe
+        # the exact present marker on both inspections before writing a clear.
+        for reload_offset in (2, 3):
+            disappeared = make_endpoint(
+                f"negative-disappeared-marker-{reload_offset}",
+                te.TRADE_ROLE_RECEIVER,
+                delay_ms=0,
+                unavailable_ms=0,
+            )
+            prepare_marker_doc(disappeared, "accept_precommit")
+            controller = disappeared["controller"]
+            document = disappeared["doc"]
+            controller.state = te.TRADE_EXECUTION_WAITING_PEER_OUTCOME
+            controller.local_outcome_receipt = receipt_for(disappeared, 5)
+            controller.peer_outcome_receipt = receipt_for(peer_sender, -5)
+            document.clean_reload_calls.add(document.reload_calls + reload_offset)
+            controller._reconcile_outcomes(clock[0])
+            _expect(
+                controller.state == te.TRADE_EXECUTION_QUARANTINED
+                and controller.primary_failure_stage == "marker_clear_failed"
+                and not document.clear_set_times
+                and controller.unresolved_marker_written,
+                f"MR-14 in-flight accept: marker disappearance at clear inspection {reload_offset - 1} must quarantine without a clear write.",
+            )
+
+        lost_clear_claim = make_endpoint(
+            "negative-clear-claim",
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(lost_clear_claim, "accept_precommit")
+        lost_clear_claim["manager"].claims.release(
+            lost_clear_claim["account"],
+            lost_clear_claim["manager"].local_owner_id,
+            session_id,
+        )
+        lost_clear_claim["controller"].state = te.TRADE_EXECUTION_WAITING_PEER_OUTCOME
+        lost_clear_claim["controller"].local_outcome_receipt = receipt_for(
+            lost_clear_claim,
+            5,
+        )
+        lost_clear_claim["controller"].peer_outcome_receipt = receipt_for(
+            peer_sender,
+            -5,
+        )
+        lost_clear_claim["controller"]._reconcile_outcomes(clock[0])
+        _expect(
+            lost_clear_claim["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and lost_clear_claim["doc"].persisted
+            and not lost_clear_claim["doc"].clear_set_times,
+            "MR-14 in-flight accept: exact local claim ownership is required before automatic clear.",
+        )
+        essential_logs: list[str] = []
+        log_controller_state = _mr14_isolated_function(
+            "_trading_log_controller_state",
+            {
+                "_trading_execution": te,
+                "ConsoleLog": lambda _module, message, _kind: essential_logs.append(str(message)),
+                "Console": SimpleNamespace(MessageType=SimpleNamespace(Warning="warning")),
+                "MODULE_NAME": "Merchant Rules",
+            },
+        )
+        disabled_log_widget = SimpleNamespace(
+            debug_logging=False,
+            _trading_last_failure_log_key=None,
+            _trading_last_debug_state=None,
+            _debug_log=lambda _message: None,
+        )
+        log_controller_state(
+            disabled_log_widget,
+            lost_clear_claim["controller"],
+        )
+        log_controller_state(
+            disabled_log_widget,
+            lost_clear_claim["controller"],
+        )
+        _expect(
+            len(essential_logs) == 1
+            and f"txn={txn_id}" in essential_logs[0]
+            and "claim" in essential_logs[0].lower()
+            and sender_email not in essential_logs[0]
+            and receiver_email not in essential_logs[0],
+            "MR-14 in-flight accept: the specific primary reason must log once with debug off and transaction correlation.",
+        )
+
+        wrong_delta = make_endpoint(
+            "negative-wrong-delta",
+            te.TRADE_ROLE_SENDER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(wrong_delta, "accept_precommit")
+        wrong_delta["controller"].bindings = te.replace(
+            wrong_delta["controller"].bindings,
+            capture_inventory_state=lambda: te.TradeInventoryState(
+                {item_key: 6},
+                100,
+            ),
+        )
+        wrong_delta["controller"].outcome_observe_deadline_ms = clock[0] + te.TRADE_OUTCOME_OBSERVE_DEADLINE_MS
+        wrong_delta["controller"]._capture_and_start_outcome_receipt(clock[0])
+        _expect(
+            wrong_delta["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and wrong_delta["controller"].primary_failure_stage == "local_delta_mismatch"
+            and wrong_delta["doc"].persisted
+            and not wrong_delta["doc"].clear_set_times,
+            "MR-14 in-flight accept: a wrong local delta must quarantine immediately and never clear.",
+        )
+
+        no_progress = make_endpoint(
+            "negative-delayed-timeout",
+            te.TRADE_ROLE_SENDER,
+            delay_ms=0,
+            unavailable_ms=0,
+        )
+        prepare_marker_doc(no_progress, "accept_precommit")
+        no_progress_pre = no_progress["pre_inventory"]
+        no_progress["controller"].bindings = te.replace(
+            no_progress["controller"].bindings,
+            capture_inventory_state=lambda: no_progress_pre,
+        )
+        no_progress["controller"].outcome_observe_deadline_ms = clock[0] - 1
+        no_progress["controller"]._capture_and_start_outcome_receipt(clock[0])
+        _expect(
+            no_progress["controller"].state == te.TRADE_EXECUTION_QUARANTINED
+            and no_progress["controller"].primary_failure_stage == "post_trade_snapshot"
+            and no_progress["doc"].persisted
+            and not no_progress["doc"].clear_set_times,
+            "MR-14 in-flight accept: bounded unchanged propagation must time out to quarantine, never success.",
+        )
+
+    run_case(
+        "sender-first-success",
+        "sender-first",
+        {
+            "sender": (650, 0),
+            "receiver": (900, 450),
+        },
+        run_outcome_negatives=True,
+    )
+    clock[0] += 1_000
+    run_case(
+        "receiver-first-success",
+        "receiver-first",
+        {
+            "sender": (1_050, 700),
+            "receiver": (750, 0),
+        },
+        run_outcome_negatives=False,
+    )
+
+
+def _test_merchant_rules_mr14_channel_binding(module) -> None:
+    from collections.abc import Mapping
+    from copy import deepcopy
+    from dataclasses import replace
+    from hashlib import sha256
+
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+    session_id = "c9d0e1f2"
+    txn_id = "d0e1f2a3"
+    run_id = "0123456789abcdef"
+    item_key = (948, "model:948:stack")
+    sender_email = "alpha.synthetic@example.test"
+    receiver_email = "beta.synthetic@example.test"
+    sender_character = "Synthetic Alpha"
+    receiver_character = "Synthetic Beta"
+    clock = [700_000]
+
+    work_reasons = _mr14_isolated_function(
+        "_merchant_rules_pending_or_active_work_reasons",
+        {},
+    )
+    has_work = _mr14_isolated_function(
+        "_merchant_rules_has_pending_or_active_work",
+        {},
+    )
+    marker_failure = _mr14_isolated_function(
+        "_trading_unresolved_marker_failure",
+        {"_trading_execution": te},
+    )
+    parse_marker = _mr14_isolated_function(
+        "_trading_parse_unresolved_marker_root",
+        {
+            "_trading_execution": te,
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+            "TRADING_RECOVERY_MARKER_KEYS": module.TRADING_RECOVERY_MARKER_KEYS,
+        },
+    )
+    inspect_marker = _mr14_isolated_function(
+        "_trading_inspect_unresolved_marker",
+        {},
+    )
+    read_marker = _mr14_isolated_function(
+        "_trading_read_unresolved_marker",
+        {},
+    )
+    admission_block = _mr14_isolated_function(
+        "_trading_unresolved_marker_admission_block",
+        {},
+    )
+    in_flight_block = _mr14_isolated_function(
+        "_trading_in_flight_acceptance_block",
+        {"_trading_execution": te},
+    )
+    write_marker = _mr14_isolated_function(
+        "_trading_write_unresolved_marker",
+        {},
+    )
+    clear_marker = _mr14_isolated_function(
+        "_trading_clear_unresolved_marker",
+        {
+            "TRADING_RECOVERY_CLEARED_STATE": module.TRADING_RECOVERY_CLEARED_STATE,
+        },
+    )
+    authorize = _mr14_isolated_function(
+        "_trading_authorize_incoming_plan",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_safe_int": module._safe_int,
+            "Mapping": Mapping,
+        },
+    )
+    account_key = _mr14_isolated_function(
+        "_trading_account_key",
+        {},
+    )
+    prepare_remote_plan = _mr14_isolated_function(
+        "_trading_prepare_remote_plan",
+        {
+            "TRADING_LIVE_EXECUTION_ENABLED": True,
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+            "_safe_int": module._safe_int,
+            "replace": replace,
+        },
+    )
+    create_prepare_responder = _mr14_isolated_function(
+        "_trading_create_prepare_responder_controller",
+        {
+            "_trading_execution": te,
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+            "_safe_int": module._safe_int,
+        },
+    )
+    create_incoming_controller = _mr14_isolated_function(
+        "_trading_create_incoming_controller",
+        {
+            "_trading_execution": te,
+            "_trading_protocol": tpro,
+            "_trading_rules": tr,
+            "_trading_planning": tp,
+            "_safe_int": module._safe_int,
+            "Mapping": Mapping,
+            "_trading_create_prepare_responder_controller": create_prepare_responder,
+        },
+    )
+    process_protocol_events = _mr14_isolated_function(
+        "_trading_process_protocol_events",
+        {
+            "_trading_protocol": tpro,
+            "_trading_create_incoming_controller": create_incoming_controller,
+        },
+    )
+
+    def parse_item_totals_list(raw_entries, *, allow_empty):
+        if not isinstance(raw_entries, list):
+            return None
+        totals = {}
+        for raw_entry in raw_entries:
+            if not isinstance(raw_entry, Mapping):
+                return None
+            model_id = raw_entry.get("model_id")
+            quantity = raw_entry.get("quantity")
+            if not isinstance(model_id, int) or isinstance(model_id, bool) or model_id <= 0:
+                return None
+            if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 0:
+                return None
+            if quantity:
+                totals[model_id] = totals.get(model_id, 0) + quantity
+        if not totals and not allow_empty:
+            return None
+        return totals
+
+    def planning_peers(_snapshot, _rules, _caps, _counts):
+        return {
+            "A": tp.TradePeerSnapshot(
+                "A",
+                sender_email,
+                sender_character,
+                {948: 10},
+                {948: 250},
+                1,
+                True,
+                True,
+                1000,
+                0,
+                100000,
+            ),
+            "B": tp.TradePeerSnapshot(
+                "B",
+                receiver_email,
+                receiver_character,
+                {},
+                {948: 250},
+                20,
+                False,
+                False,
+                500,
+                0,
+                100000,
+            ),
+        }
+
+    class SyntheticJsonDocument:
+        def __init__(self, account):
+            digest = sha256(account.encode("utf-8")).hexdigest()
+            self.name = f"{module.TRADING_RECOVERY_DOCUMENT_PREFIX}{digest}.json"
+            self.scope = "global"
+            self.file_exists = True
+            self.persisted: object = {}
+            self.memory: object = {}
+            self.ready = True
+            self.forced_reload_failure = False
+            self.failed_reload_calls: set[int] = set()
+            self.clean_reload_calls: set[int] = set()
+            self.reload_calls = 0
+            self.set_calls = 0
+            self.save_calls = 0
+            self.clear_set_times: list[int] = []
+            self.dirty = False
+
+        def is_ready(self):
+            return bool(self.ready)
+
+        def set_json(self, _path, value):
+            self.set_calls += 1
+            self.memory = deepcopy(value)
+            self.dirty = True
+            if value == module.TRADING_RECOVERY_CLEARED_STATE:
+                self.clear_set_times.append(int(clock[0]))
+
+        def save(self):
+            self.save_calls += 1
+            if not bool(self.ready):
+                return False
+            if self.dirty:
+                self.persisted = deepcopy(self.memory)
+                self.file_exists = True
+                self.dirty = False
+            elif not self.file_exists:
+                self.persisted = {}
+                self.file_exists = True
+                self.memory = {}
+            return True
+
+        def reload(self):
+            self.reload_calls += 1
+            if self.reload_calls in self.clean_reload_calls:
+                self.persisted = deepcopy(module.TRADING_RECOVERY_CLEARED_STATE)
+            if self.forced_reload_failure or self.reload_calls in self.failed_reload_calls or not self.file_exists:
+                return False
+            self.memory = deepcopy(self.persisted)
+            self.dirty = False
+            return True
+
+        def get_json(self, _path, default=None):
+            return default if self.memory is None else deepcopy(self.memory)
+
+    rule = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": "channel-binding-zero-gold",
+                "enabled": True,
+                "sender_slot": "A",
+                "receiver_slot": "B",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 5,
+                    }
+                ],
+                "gold_amount": 0,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )[0]
+    participant_bindings = tr.normalize_trade_participant_bindings(
+        [
+            tr.TradeParticipantBinding(
+                "A",
+                sender_email,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+            tr.TradeParticipantBinding(
+                "B",
+                receiver_email,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+        ]
+    )
+
+    def make_endpoint(
+        case_label: str,
+        role: str,
+        *,
+        delay_ms: int,
+        unavailable_ms: int,
+        accept_order: list[str] | None = None,
+    ):
+        is_sender = role == te.TRADE_ROLE_SENDER
+        account = sender_email if is_sender else receiver_email
+        peer_account = receiver_email if is_sender else sender_email
+        character = sender_character if is_sender else receiver_character
+        peer_character = receiver_character if is_sender else sender_character
+        local_slot = "A" if is_sender else "B"
+        peer_slot = "B" if is_sender else "A"
+        local_agent_id = 101 if is_sender else 202
+        peer_agent_id = 202 if is_sender else 101
+        state = {
+            "phase": "absent",
+            "request_pending": False,
+            "available": True,
+            "offered": False,
+            "accepted_at_ms": 0,
+            "unavailable_until_ms": 0,
+            "apply_at_ms": 0,
+            "capture_events": [],
+        }
+        peer_box: dict[str, object] = {}
+        callbacks: list[object] = []
+        native_calls: list[tuple[str, tuple[int, ...]]] = []
+        generic_clicks: list[str] = []
+        submit_clicks: list[int] = []
+        accept_clicks: list[int] = []
+        cancel_clicks: list[int] = []
+        doc = SyntheticJsonDocument(account)
+        manager = tpro.TradeProtocolManager(
+            account,
+            f"merchant-rules:{case_label}:{role}",
+        )
+        local_snapshot = te.TradeLocalSnapshot(
+            account_key=account,
+            character_name=character,
+            agent_id=local_agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            gold=100,
+            bag_free_slots=20,
+            storage_open=False,
+            storage_reliable=False,
+        )
+        remote_snapshot = te.TradeRemoteSnapshot(
+            account_key=peer_account,
+            character_name=peer_character,
+            agent_id=peer_agent_id,
+            map_id=7,
+            region=0,
+            district=0,
+            language=0,
+            party_id=0,
+            group_id=0,
+            isolated=False,
+            map_ready=True,
+            in_outpost=True,
+            slot_active=True,
+            is_account=True,
+            is_hero=False,
+            is_pet=False,
+            is_npc=False,
+            last_updated_tick=100,
+            current_tick=100,
+        )
+        pre_counts = {item_key: 10} if is_sender else {}
+        post_counts = {item_key: 5}
+        pre_inventory = te.TradeInventoryState(pre_counts, 100)
+        post_inventory = te.TradeInventoryState(post_counts, 100)
+        lots = (
+            [
+                tp.TradeInventoryLot(
+                    "inv:77",
+                    77,
+                    948,
+                    10,
+                    tr.TRADE_LOCATION_INVENTORY,
+                    True,
+                    "model:948:stack",
+                    0,
+                    0,
+                )
+            ]
+            if is_sender
+            else []
+        )
+
+        def observe_request():
+            if bool(state["request_pending"]) and bool(state["available"]):
+                return te.TradeRequestObservation(
+                    trade_window_usable=True,
+                    view_button_usable=True,
+                    caption_usable=True,
+                    caption_text=f"{peer_character} would like to trade with you.",
+                    related_valid=True,
+                    view_frame_id=31,
+                    caption_frame_id=32,
+                    root_frame_id=99,
+                    decline_button_usable=True,
+                    decline_frame_id=33,
+                    offered_items_usable=False,
+                    your_offer_label_usable=False,
+                    observation_available=True,
+                    trade_partner_usable=False,
+                )
+            return te.TradeRequestObservation(
+                trade_window_usable=False,
+                view_button_usable=False,
+                caption_usable=False,
+                caption_text="",
+                related_valid=False,
+                view_frame_id=0,
+                caption_frame_id=0,
+                root_frame_id=0,
+                decline_button_usable=False,
+                decline_frame_id=0,
+                offered_items_usable=False,
+                your_offer_label_usable=False,
+                observation_available=bool(state["available"]),
+                trade_partner_usable=False,
+            )
+
+        def observe_window():
+            phase = str(state["phase"])
+            if phase == "unavailable":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=99,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=False,
+                    your_offer_label_usable_inside_root=False,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=False,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase == "replaced":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=124,
+                    offered_items_usable=True,
+                    offered_items_text="Synthetic Stranger has yet to make an offer.\n0 items have been offered.",
+                    offered_items_usable_inside_root=True,
+                    your_offer_label_usable=True,
+                    your_offer_label_usable_inside_root=True,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=True,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase in ("absent", "closed"):
+                return te.TradeWindowObservation(
+                    root_usable=False,
+                    root_frame_id=0,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=False,
+                    your_offer_label_usable_inside_root=False,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=bool(state["available"]),
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+            if phase == "peer_submitted":
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=99,
+                    offered_items_usable=False,
+                    offered_items_text="",
+                    offered_items_usable_inside_root=False,
+                    your_offer_label_usable=True,
+                    your_offer_label_usable_inside_root=True,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=True,
+                    request_decline_usable=False,
+                    trade_partner_usable=True,
+                    trade_partner_text=f"{peer_character}'s Offer:",
+                    trade_partner_usable_inside_root=True,
+                    trade_partner_frame_id=77,
+                )
+            return te.TradeWindowObservation(
+                root_usable=True,
+                root_frame_id=99,
+                offered_items_usable=True,
+                offered_items_text=f"{peer_character} has yet to make an offer.\n0 items have been offered.",
+                offered_items_usable_inside_root=True,
+                your_offer_label_usable=True,
+                your_offer_label_usable_inside_root=True,
+                request_view_usable=False,
+                request_caption_usable=False,
+                observation_available=True,
+                request_decline_usable=False,
+                trade_partner_usable=False,
+                trade_partner_text="",
+                trade_partner_usable_inside_root=False,
+                trade_partner_frame_id=0,
+            )
+
+        def click_frame(key):
+            generic_clicks.append(str(key))
+            if key == "ViewButton":
+                if not bool(state["request_pending"]):
+                    return False
+                state["request_pending"] = False
+                state["phase"] = "open"
+                return True
+            if key == "SubmitOfferButton":
+                submit_clicks.append(int(clock[0]))
+                return True
+            return False
+
+        def click_verified_accept(root_id):
+            if int(root_id) != 99 or state["phase"] != "peer_submitted":
+                return False
+            accept_clicks.append(int(clock[0]))
+            if accept_order is not None:
+                accept_order.append(str(role))
+            state["accepted_at_ms"] = int(clock[0])
+            state["unavailable_until_ms"] = int(clock[0]) + int(unavailable_ms)
+            state["apply_at_ms"] = int(clock[0]) + int(delay_ms)
+            state["phase"] = "closed"
+            state["offered"] = False
+            return True
+
+        def click_verified_cancel(_root_id):
+            cancel_clicks.append(int(clock[0]))
+            return True
+
+        def py_trade_call(name, args):
+            native_calls.append((str(name), tuple(int(value) for value in args)))
+            if name == "open_trade_window":
+                if args != (peer_agent_id,) or state["phase"] != "absent":
+                    return False
+                state["phase"] = "open"
+                peer_state = peer_box.get("state")
+                if isinstance(peer_state, dict):
+                    peer_state["request_pending"] = True
+                return True
+            if name == "offer_item":
+                if args != (77, 5):
+                    return False
+                state["offered"] = True
+                return True
+            return False
+
+        def capture_inventory_state():
+            if int(state["accepted_at_ms"]) <= 0:
+                return pre_inventory
+            if int(clock[0]) < int(state["unavailable_until_ms"]):
+                state["capture_events"].append("unavailable")
+                return None
+            if int(clock[0]) < int(state["apply_at_ms"]):
+                state["capture_events"].append("unchanged")
+                return pre_inventory
+            state["capture_events"].append("applied")
+            return post_inventory
+
+        runtime = te.TradeLiveActionRuntime(
+            enqueue_game_thread=lambda callback: callbacks.append(callback),
+            observe_request=observe_request,
+            observe_trade_window=observe_window,
+            click_frame=click_frame,
+            click_verified_cancel=click_verified_cancel,
+            click_verified_accept=click_verified_accept,
+            py_trade_call=py_trade_call,
+            is_item_eligible=lambda _item_id: True,
+            is_item_offered=lambda _item_id: bool(state["offered"]),
+            is_item_offered_in_trade=lambda _item_id: bool(state["offered"]),
+            verify_open_peer=lambda *_args: (True, ""),
+            now_ms=lambda: clock[0],
+        )
+        adapter = te.LiveTradeActionAdapter(runtime)
+        lifecycle_box = [""]
+
+        recovery_identity = _mr14_isolated_function(
+            "_trading_recovery_identity_key",
+            {
+                "Map": type("SyntheticMap", (), {"IsMapReady": staticmethod(lambda: True)}),
+                "Player": type(
+                    "SyntheticPlayer",
+                    (),
+                    {
+                        "IsPlayerLoaded": staticmethod(lambda: True),
+                        "GetAccountEmail": staticmethod(lambda: account),
+                    },
+                )(),
+                "TRADING_RECOVERY_EMAIL_PATTERN": module.TRADING_RECOVERY_EMAIL_PATTERN,
+            },
+        )
+        unresolved_doc = _mr14_isolated_function(
+            "_trading_unresolved_doc",
+            {
+                "JsonFactory": lambda _name, _scope="global": doc,
+                "sha256": sha256,
+                "TRADING_RECOVERY_DOCUMENT_PREFIX": module.TRADING_RECOVERY_DOCUMENT_PREFIX,
+            },
+        )
+        widget_type = type(
+            "SyntheticChannelBindingWidget",
+            (),
+            {
+                "_trading_central_context_active": module.MerchantRulesWidget._trading_central_context_active,
+                "_trading_controller_is_central_hold": module.MerchantRulesWidget._trading_controller_is_central_hold,
+                "_trading_central_transfer_configuration": module.MerchantRulesWidget._trading_central_transfer_configuration,
+                "_merchant_rules_pending_or_active_work_reasons": work_reasons,
+                "_merchant_rules_has_pending_or_active_work": has_work,
+                "_trading_recovery_identity_key": recovery_identity,
+                "_trading_unresolved_doc": unresolved_doc,
+                "_trading_unresolved_marker_failure": marker_failure,
+                "_trading_parse_unresolved_marker_root": parse_marker,
+                "_trading_inspect_unresolved_marker": inspect_marker,
+                "_trading_read_unresolved_marker": read_marker,
+                "_trading_unresolved_marker_admission_block": admission_block,
+                "_trading_in_flight_acceptance_block": in_flight_block,
+                "_trading_write_unresolved_marker": write_marker,
+                "_trading_clear_unresolved_marker": clear_marker,
+                "_trading_authorize_incoming_plan": authorize,
+                "_trading_prepare_remote_plan": prepare_remote_plan,
+                "_trading_create_incoming_controller": create_incoming_controller,
+                "_trading_create_prepare_responder_controller": create_prepare_responder,
+                "_trading_process_protocol_events": process_protocol_events,
+                "_trading_central_controller_key": staticmethod(module.MerchantRulesWidget._trading_central_controller_key),
+                "_trading_plan_event_has_central_binding": staticmethod(module.MerchantRulesWidget._trading_plan_event_has_central_binding),
+                "_trading_parse_item_totals_list": staticmethod(parse_item_totals_list),
+                "_trading_planning_peers": staticmethod(planning_peers),
+                "_trading_scan_lots": lambda self, *, include_storage: (list(lots), {948: 250}),
+                "_trading_pause_inventory_plus": lambda self: True,
+                "_trading_incoming_lifecycle_block_reason": lambda self: str(self.lifecycle_box[0] or ""),
+                "_trading_log_controller_state": lambda self, _controller: None,
+            },
+        )
+        widget = widget_type()
+        widget.account_key = account
+        widget._trading_protocol_manager = manager
+        widget._trading_execution_controller = None
+        widget._trading_seen_plan_sessions = {}
+        widget._trading_recovery_initialization_attempts = set()
+        widget._trading_runtime_quarantined = False
+        widget._trading_execution_phase_active = False
+        widget._trading_incoming_pause_handle = None
+        widget._trading_last_debug_state = None
+        widget._trading_last_failure_log_key = None
+        widget._trading_now_ms = lambda: clock[0]
+        widget._trading_account_key = account_key
+        widget._trading_local_snapshot = lambda: local_snapshot
+        widget._trading_remote_snapshot = lambda _account: remote_snapshot
+        widget._trading_remote_snapshot_result = lambda _account: te.TradeRemoteSnapshotLookup(snapshot=remote_snapshot)
+        widget._trading_verify_live_peer = lambda *_args: (True, "")
+        widget._trading_last_inventory_scan_valid = True
+        widget._trading_completed_run_rule_items = {}
+        widget._trading_paid_gold_run_rules = set()
+        widget.trade_rules = (rule,)
+        widget.trade_participant_bindings = participant_bindings
+        widget.trading_status_message = ""
+        widget.trading_running = False
+        widget.lifecycle_box = lifecycle_box
+        widget.merchant_rules_owned_work_count = 0
+        widget.merchant_rules_owned_action_count = 0
+        widget.merchant_rules_remote_dispatch_count = 0
+        widget.execution_running = False
+        widget.travel_preview_running = False
+        widget.identify_running = False
+        widget.instant_destroy_running = False
+        widget.salvage_running = False
+        widget.storage_scan_running = False
+        widget.auto_cleanup_running = False
+        widget.gold_balance_running = False
+        widget.manual_vendor_running = False
+        widget.icon_xunlai_open_running = False
+        widget.inventory_shortcuts_live_action_running = False
+        widget._is_multibox_batch_running = lambda: False
+        widget.multibox_pending_accounts = ()
+        widget.multibox_running_email = ""
+        widget.pending_multibox_profile_reload = None
+        widget._merchant_rules_staged_multibox_reload_requests = set()
+
+        endpoint = {
+            "role": role,
+            "account": account,
+            "character": character,
+            "peer_account": peer_account,
+            "peer_character": peer_character,
+            "local_slot": local_slot,
+            "peer_slot": peer_slot,
+            "state": state,
+            "peer_box": peer_box,
+            "doc": doc,
+            "manager": manager,
+            "widget": widget,
+            "callbacks": callbacks,
+            "native_calls": native_calls,
+            "generic_clicks": generic_clicks,
+            "submit_clicks": submit_clicks,
+            "accept_clicks": accept_clicks,
+            "cancel_clicks": cancel_clicks,
+            "pre_inventory": pre_inventory,
+            "post_inventory": post_inventory,
+            "lifecycle_box": lifecycle_box,
+        }
+        bindings = te.TradeExecutionBindings(
+            now_ms=lambda: clock[0],
+            get_local_snapshot=lambda: local_snapshot,
+            get_remote_snapshot=lambda _account: remote_snapshot,
+            get_offer_candidates=lambda: (
+                (
+                    te.TradeOfferCandidate(
+                        item_id=77,
+                        model_id=948,
+                        variant_key="model:948:stack",
+                        quantity=10,
+                        eligible=True,
+                    ),
+                )
+                if is_sender
+                else ()
+            ),
+            capture_inventory_state=capture_inventory_state,
+            action_adapter=adapter,
+            protocol_manager=manager,
+            authorize_incoming_plan=widget._trading_authorize_incoming_plan,
+            prepare_remote_plan=widget._trading_prepare_remote_plan,
+            verify_live_peer=widget._trading_verify_live_peer,
+            incoming_lifecycle_block_reason=widget._trading_incoming_lifecycle_block_reason,
+            read_unresolved_marker=widget._trading_read_unresolved_marker,
+            write_unresolved_marker=widget._trading_write_unresolved_marker,
+            clear_unresolved_marker=widget._trading_clear_unresolved_marker,
+            get_remote_snapshot_result=widget._trading_remote_snapshot_result,
+            debug_enabled=lambda: False,
+        )
+        endpoint["bindings"] = bindings
+        widget._trading_controller_bindings = lambda: endpoint["bindings"]
+        return endpoint
+
+    def initiator_request(endpoint, mode: str):
+        is_sender = endpoint["role"] == te.TRADE_ROLE_SENDER
+        if mode == "normal":
+            _expect(is_sender, "MR-14 channel binding: the normal initiator must be the sender.")
+            items = (
+                tp.TradeOfferStack(
+                    lot_key="",
+                    item_id=77,
+                    model_id=948,
+                    variant_key="model:948:stack",
+                    quantity=5,
+                    source_location=tr.TRADE_LOCATION_INVENTORY,
+                ),
+            )
+            prepare_remote_sender = False
+        else:
+            _expect(not is_sender, "MR-14 channel binding: the remote-prepare initiator must be the receiver.")
+            items = ()
+            prepare_remote_sender = True
+        batch = tp.TradePlannedBatch(
+            batch_index=0,
+            rule_id="channel-binding-zero-gold",
+            sender_slot="A",
+            receiver_slot="B",
+            items=items,
+            gold_amount=0,
+            storage_withdrawals=(),
+            gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        )
+        return te.TradeBatchRequest(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_role=endpoint["role"],
+            coordinator=True,
+            local_slot=endpoint["local_slot"],
+            peer_slot=endpoint["peer_slot"],
+            local_account_key=endpoint["account"],
+            local_character_name=endpoint["character"],
+            peer_account_key=endpoint["peer_account"],
+            peer_character_name=endpoint["peer_character"],
+            batch=batch,
+            expires_in_ms=30_000,
+            rule_item_totals={948: 5},
+            rule_gold_total=0,
+            rule_batch_count=1,
+            run_id=run_id,
+            prepare_remote_sender=prepare_remote_sender,
+        )
+
+    def start_initiator(endpoint, mode: str):
+        request = initiator_request(endpoint, mode)
+        controller = te.TradeExecutionController(request, endpoint["bindings"])
+        endpoint["widget"]._trading_execution_controller = controller
+        endpoint["widget"].trading_running = True
+        _expect(
+            controller.start(),
+            "MR-14 channel binding: the initiator must start through the actual controller.",
+        )
+        expected_state = (
+            te.TRADE_EXECUTION_COORDINATOR_PLAN_SENDING
+            if mode == "normal"
+            else te.TRADE_EXECUTION_PREPARE_REQUEST_SENDING
+        )
+        channel = endpoint["manager"].get_channel(
+            endpoint["peer_account"],
+            session_id,
+            txn_id,
+        )
+        _expect(
+            controller.state == expected_state
+            and channel is not None
+            and channel.local_slot == endpoint["local_slot"]
+            and channel.peer_slot == endpoint["peer_slot"],
+            "MR-14 channel binding: controller.start must open the outgoing exact-slotted channel.",
+        )
+        return controller
+
+    def drain(endpoint, label: str):
+        _expect(
+            len(endpoint["callbacks"]) == 1,
+            f"MR-14 channel binding: {label} must queue exactly one game-thread action.",
+        )
+        callback = endpoint["callbacks"].pop(0)
+        callback()
+        controller = endpoint["widget"]._trading_execution_controller
+        _expect(
+            controller is not None,
+            f"MR-14 channel binding: {label} must retain its active controller.",
+        )
+        return controller.action_receipt
+
+    def deliver_message(
+        source,
+        destination,
+        *,
+        process_events: bool,
+        on_incoming=None,
+        duplicate_results=None,
+    ):
+        for _ in range(320):
+            outgoing = source["manager"].poll_outgoing(int(clock[0]))
+            if not outgoing:
+                return None, None, None
+            for _peer_account, envelope in outgoing:
+                routed = destination["manager"].route_envelope(
+                    sender_account_key=source["account"],
+                    receiver_account_key=destination["account"],
+                    envelope=envelope,
+                    now_ms=int(clock[0]),
+                )
+                channel = destination["manager"].get_channel(
+                    source["account"],
+                    session_id,
+                    txn_id,
+                )
+                if on_incoming is not None:
+                    on_incoming(destination, envelope, routed, channel)
+                if duplicate_results is not None and not duplicate_results:
+                    duplicate = destination["manager"].route_envelope(
+                        sender_account_key=source["account"],
+                        receiver_account_key=destination["account"],
+                        envelope=envelope,
+                        now_ms=int(clock[0]),
+                    )
+                    duplicate_results.append((bool(duplicate.duplicate), duplicate.event is None))
+                if routed.ack_envelope is not None:
+                    source["manager"].route_envelope(
+                        sender_account_key=destination["account"],
+                        receiver_account_key=source["account"],
+                        envelope=routed.ack_envelope,
+                        now_ms=int(clock[0]),
+                    )
+                if routed.event is not None:
+                    if process_events:
+                        destination["widget"]._trading_process_protocol_events()
+                    return routed.event, envelope, channel
+            clock[0] += 1
+        raise AssertionError("MR-14 channel binding: protocol delivery did not complete.")
+
+    def pump_protocol(
+        first,
+        second,
+        *,
+        on_incoming=None,
+        duplicate_results=None,
+        settle_all: bool = False,
+    ) -> None:
+        if not settle_all:
+            for source, destination in (
+                (first, second),
+                (second, first),
+            ):
+                event, envelope, _channel = deliver_message(
+                    source,
+                    destination,
+                    process_events=True,
+                    on_incoming=on_incoming,
+                    duplicate_results=duplicate_results,
+                )
+                if event is not None or envelope is not None:
+                    clock[0] += 20
+                    return
+            return
+        for _ in range(200):
+            progressed = False
+            for source, destination in (
+                (first, second),
+                (second, first),
+            ):
+                event, envelope, _channel = deliver_message(
+                    source,
+                    destination,
+                    process_events=True,
+                    on_incoming=on_incoming,
+                    duplicate_results=duplicate_results,
+                )
+                if event is not None or envelope is not None:
+                    progressed = True
+            if not progressed:
+                return
+            clock[0] += 20
+        raise AssertionError("MR-14 channel binding: protocol traffic did not settle.")
+
+    def connect_case(case_label: str, update_order: str, accept_order: list[str] | None = None):
+        if update_order == "sender-first":
+            sender_delay = (650, 0)
+            receiver_delay = (900, 450)
+        else:
+            sender_delay = (1_050, 700)
+            receiver_delay = (750, 0)
+        sender = make_endpoint(
+            f"{case_label}-sender",
+            te.TRADE_ROLE_SENDER,
+            delay_ms=sender_delay[0],
+            unavailable_ms=sender_delay[1],
+            accept_order=accept_order,
+        )
+        receiver = make_endpoint(
+            f"{case_label}-receiver",
+            te.TRADE_ROLE_RECEIVER,
+            delay_ms=receiver_delay[0],
+            unavailable_ms=receiver_delay[1],
+            accept_order=accept_order,
+        )
+        sender["peer_box"]["state"] = receiver["state"]
+        receiver["peer_box"]["state"] = sender["state"]
+        ordered = (sender, receiver) if update_order == "sender-first" else (receiver, sender)
+        return sender, receiver, ordered
+
+    def run_admitted_readiness(
+        case_label: str,
+        mode: str,
+        update_order: str,
+        accept_order: list[str] | None = None,
+    ):
+        sender, receiver, ordered = connect_case(
+            case_label,
+            update_order,
+            accept_order,
+        )
+        initiator = sender if mode == "normal" else receiver
+        responder = receiver if mode == "normal" else sender
+        start_initiator(initiator, mode)
+        _expect(
+            responder["manager"].get_channel(
+                responder["peer_account"],
+                session_id,
+                txn_id,
+            )
+            is None
+            and responder["widget"]._trading_execution_controller is None,
+            "MR-14 channel binding: the responder must begin with no channel and no controller.",
+        )
+        observed: dict[str, object] = {"blank": False, "channel": None, "event": None, "envelope": None}
+
+        def on_incoming(destination, envelope, routed, channel):
+            if channel is None or destination["widget"]._trading_execution_controller is not None:
+                return
+            if channel.local_slot == "" and channel.peer_slot == "":
+                observed["blank"] = True
+                observed["channel"] = channel
+            if routed.event is not None:
+                _expect(
+                    channel.local_slot == "" and channel.peer_slot == "",
+                    "MR-14 channel binding: the real incoming channel must have both slots empty before admission.",
+                )
+                observed["event"] = routed.event
+                observed["envelope"] = envelope
+
+        duplicate_results: list[tuple[bool, bool]] = []
+        pump_protocol(
+            sender,
+            receiver,
+            on_incoming=on_incoming,
+            duplicate_results=duplicate_results,
+        )
+        _expect(
+            bool(observed["blank"]) and observed["event"] is not None,
+            "MR-14 channel binding: real incoming admission must observe the blank channel and completed plan event.",
+        )
+        _expect(
+            duplicate_results == [(True, True)],
+            "MR-14 channel binding: a duplicated real fragment must be accepted as a duplicate without a second event.",
+        )
+        responder_controller = responder["widget"]._trading_execution_controller
+        _expect(
+            responder_controller is not None
+            and responder_controller.channel is observed["channel"]
+            and responder_controller.channel
+            is responder["manager"].get_channel(
+                responder["peer_account"],
+                session_id,
+                txn_id,
+            )
+            and responder_controller.channel.local_slot == responder["local_slot"]
+            and responder_controller.channel.peer_slot == responder["peer_slot"],
+            "MR-14 channel binding: admission must bind the existing registered incoming channel once.",
+        )
+        replay_controller = responder["widget"]._trading_create_incoming_controller(observed["event"])
+        _expect(
+            replay_controller is None and responder["widget"]._trading_execution_controller is responder_controller,
+            "MR-14 channel binding: a replayed completed plan event must not create a second controller.",
+        )
+
+        for _ in range(180):
+            for endpoint in ordered:
+                controller = endpoint["widget"]._trading_execution_controller
+                if controller is None:
+                    continue
+                controller.update(int(clock[0]))
+                while endpoint["callbacks"]:
+                    callback = endpoint["callbacks"].pop(0)
+                    callback()
+                _expect(
+                    not controller.terminal,
+                    f"MR-14 channel binding: {endpoint['role']} precondition failed: {controller.reason}",
+                )
+            pump_protocol(sender, receiver)
+            sender_controller = sender["widget"]._trading_execution_controller
+            receiver_controller = receiver["widget"]._trading_execution_controller
+            if (
+                sender_controller is not None
+                and receiver_controller is not None
+                and sender_controller.state == te.TRADE_EXECUTION_WINDOW_READY
+                and receiver_controller.state == te.TRADE_EXECUTION_WINDOW_READY
+            ):
+                break
+            clock[0] += 20
+        else:
+            raise AssertionError("MR-14 channel binding: admitted endpoints did not reach genuine readiness.")
+
+        sender_controller = sender["widget"]._trading_execution_controller
+        receiver_controller = receiver["widget"]._trading_execution_controller
+        _expect(
+            sender_controller is not None
+            and receiver_controller is not None
+            and sender_controller.state == te.TRADE_EXECUTION_WINDOW_READY
+            and receiver_controller.state == te.TRADE_EXECUTION_WINDOW_READY
+            and sender_controller.local_window_ready
+            and sender_controller.peer_window_ready
+            and receiver_controller.local_window_ready
+            and receiver_controller.peer_window_ready
+            and sender_controller.channel.local_slot == "A"
+            and sender_controller.channel.peer_slot == "B"
+            and receiver_controller.channel.local_slot == "B"
+            and receiver_controller.channel.peer_slot == "A"
+            and sender["native_calls"] == [("open_trade_window", (202,))]
+            and receiver["generic_clicks"] == ["ViewButton"]
+            and sender["submit_clicks"] == []
+            and receiver["submit_clicks"] == []
+            and sender["accept_clicks"] == []
+            and receiver["accept_clicks"] == []
+            and not sender["callbacks"]
+            and not receiver["callbacks"]
+            and sender["doc"].persisted == {}
+            and receiver["doc"].persisted == {},
+            "MR-14 channel binding: both endpoints must reach genuine readiness without prefill or forced state.",
+        )
+        return {
+            "sender": sender,
+            "receiver": receiver,
+            "ordered": ordered,
+            "update_order": update_order,
+            "mode": mode,
+            "responder": responder,
+            "duplicate_results": duplicate_results,
+        }
+
+    def advance_to_sender_submit_queue(case):
+        sender = case["sender"]
+        receiver = case["receiver"]
+        update_order = case["update_order"]
+        sender_controller = sender["widget"]._trading_execution_controller
+        receiver_controller = receiver["widget"]._trading_execution_controller
+        _expect(
+            sender_controller is not None and receiver_controller is not None,
+            "MR-14 channel binding: both admitted controllers are required for trade actions.",
+        )
+        clock[0] += te.TRADE_ACCEPT_DELAY_MS
+        if update_order == "receiver-first":
+            receiver_controller.update(int(clock[0]))
+        sender_controller.update(int(clock[0]))
+        sender_controller.update(int(clock[0]))
+        offer_receipt = drain(sender, "sender offer")
+        sender_controller.update(int(clock[0]))
+        if update_order == "sender-first":
+            receiver_controller.update(int(clock[0]))
+        _expect(
+            offer_receipt is not None
+            and offer_receipt.invoked
+            and offer_receipt.success
+            and sender_controller.state == te.TRADE_EXECUTION_OFFER_QUEUED
+            and receiver_controller.state == te.TRADE_EXECUTION_WAITING_SENDER_SUBMIT
+            and sender["native_calls"] == [("open_trade_window", (202,)), ("offer_item", (77, 5))]
+            and sender["callbacks"] == []
+            and receiver["callbacks"] == [],
+            "MR-14 channel binding: the sender must offer exactly five from ten only after genuine readiness.",
+        )
+        clock[0] += te.TRADE_OFFER_SETTLE_MS
+        sender_controller.update(int(clock[0]))
+        _expect(
+            sender_controller.state == te.TRADE_EXECUTION_VERIFY_OFFER,
+            "MR-14 channel binding: exact offered-item verification must follow one settling phase.",
+        )
+        clock[0] += te.TRADE_SUBMIT_DELAY_MS
+        sender_controller.update(int(clock[0]))
+        sender_controller.update(int(clock[0]))
+        _expect(
+            sender_controller.state == te.TRADE_EXECUTION_SUBMIT_QUEUED
+            and sender_controller.commit_started
+            and len(sender["callbacks"]) == 1
+            and sender["doc"].persisted.get("stage") == "submit_precommit"
+            and sender["doc"].persisted.get("plan_digest") == sender_controller.plan_digest,
+            "MR-14 channel binding: sender submission must queue after one exact persisted submit marker.",
+        )
+
+    def finish_positive_trade(case) -> None:
+        sender = case["sender"]
+        receiver = case["receiver"]
+        ordered = case["ordered"]
+        accept_order = case["accept_order"]
+        sender_controller = sender["widget"]._trading_execution_controller
+        receiver_controller = receiver["widget"]._trading_execution_controller
+        _expect(
+            sender_controller is not None and receiver_controller is not None,
+            "MR-14 channel binding: both controllers must remain active through the trade.",
+        )
+        sender_submit = drain(sender, "sender submit")
+        sender_controller.update(int(clock[0]))
+        _expect(
+            sender_submit is not None
+            and sender_submit.submit_click_requested
+            and sender_submit.success
+            and sender_controller.local_submitted
+            and sender["doc"].persisted.get("stage") == "submit_precommit"
+            and len(sender["submit_clicks"]) == 1,
+            "MR-14 channel binding: the bound sender channel must submit exactly once.",
+        )
+        receiver["state"]["phase"] = "peer_submitted"
+        pump_protocol(sender, receiver)
+        for endpoint in ordered:
+            endpoint["widget"]._trading_execution_controller.update(int(clock[0]))
+        _expect(
+            receiver_controller.state == te.TRADE_EXECUTION_SUBMITTING and receiver_controller.peer_submitted,
+            "MR-14 channel binding: receiver submission must wait for the authenticated sender receipt and exact UI.",
+        )
+        clock[0] += te.TRADE_SUBMIT_DELAY_MS
+        receiver_controller.update(int(clock[0]))
+        receiver_submit = drain(receiver, "receiver submit")
+        receiver_controller.update(int(clock[0]))
+        _expect(
+            receiver_submit is not None
+            and receiver_submit.submit_click_requested
+            and receiver_submit.success
+            and receiver_controller.local_submitted
+            and receiver["doc"].persisted.get("stage") == "submit_precommit"
+            and len(receiver["submit_clicks"]) == 1,
+            "MR-14 channel binding: the receiver's existing bound channel must allow one receiver submit.",
+        )
+        pump_protocol(sender, receiver)
+        receiver_controller.update(int(clock[0]))
+        _expect(
+            receiver_controller.state == te.TRADE_EXECUTION_WAITING_PEER_SUBMIT,
+            "MR-14 channel binding: receiver submission must reach bilateral submitted readiness.",
+        )
+        sender["state"]["phase"] = "peer_submitted"
+        for endpoint in ordered:
+            endpoint["widget"]._trading_execution_controller.update(int(clock[0]))
+        _expect(
+            sender_controller.state == te.TRADE_EXECUTION_ACCEPT_QUEUED
+            and receiver_controller.state == te.TRADE_EXECUTION_ACCEPT_QUEUED
+            and sender["doc"].persisted.get("stage") == "accept_precommit"
+            and receiver["doc"].persisted.get("stage") == "accept_precommit"
+            and len(sender["callbacks"]) == 1
+            and len(receiver["callbacks"]) == 1,
+            "MR-14 channel binding: both endpoints must queue acceptance after exact in-flight reauthorization.",
+        )
+        for endpoint in ordered:
+            label = f"{case['update_order']} {endpoint['role']} accept"
+            accept_receipt = drain(endpoint, label)
+            _expect(
+                accept_receipt is not None
+                and accept_receipt.success
+                and len(endpoint["accept_clicks"]) == 1
+                and "AcceptButton" not in endpoint["generic_clicks"],
+                f"MR-14 channel binding: {label} must use one verified same-root Accept click.",
+            )
+            endpoint["widget"]._trading_execution_controller.update(int(clock[0]))
+            _expect(
+                endpoint["widget"]._trading_execution_controller.state == te.TRADE_EXECUTION_WAITING_TRADE_COMPLETION,
+                f"MR-14 channel binding: {label} must retain its marker through completion observation.",
+            )
+        clock[0] += te.TRADE_COMPLETION_SETTLE_MS
+        for _ in range(90):
+            if (
+                sender_controller.state == te.TRADE_EXECUTION_COMPLETE
+                and receiver_controller.state == te.TRADE_EXECUTION_COMPLETE
+            ):
+                break
+            for endpoint in ordered:
+                endpoint["widget"]._trading_execution_controller.update(int(clock[0]))
+            pump_protocol(sender, receiver, settle_all=True)
+            for endpoint in ordered:
+                endpoint["widget"]._trading_execution_controller.update(int(clock[0]))
+            pump_protocol(sender, receiver, settle_all=True)
+            if not (
+                sender_controller.state == te.TRADE_EXECUTION_COMPLETE
+                and receiver_controller.state == te.TRADE_EXECUTION_COMPLETE
+            ):
+                clock[0] += te.TRADE_OUTCOME_OBSERVE_INTERVAL_MS
+        _expect(
+            sender_controller.state == te.TRADE_EXECUTION_COMPLETE
+            and receiver_controller.state == te.TRADE_EXECUTION_COMPLETE,
+            "MR-14 channel binding: both endpoints must complete only after exact bilateral reconciliation.",
+        )
+        sender_receipt = sender_controller.local_outcome_receipt
+        receiver_receipt = receiver_controller.local_outcome_receipt
+        _expect(
+            sender_receipt is not None
+            and receiver_receipt is not None
+            and sender_controller.peer_outcome_receipt is not None
+            and receiver_controller.peer_outcome_receipt is not None
+            and [(delta.model_id, delta.variant_key, delta.signed_quantity) for delta in sender_receipt.items]
+            == [(948, "model:948:stack", -5)]
+            and [(delta.model_id, delta.variant_key, delta.signed_quantity) for delta in receiver_receipt.items]
+            == [(948, "model:948:stack", 5)]
+            and sender_receipt.gold_before == 100
+            and sender_receipt.gold_after == 100
+            and receiver_receipt.gold_before == 100
+            and receiver_receipt.gold_after == 100
+            and accept_order == [endpoint["role"] for endpoint in ordered],
+            "MR-14 channel binding: exact signed five-from-ten, zero-gold receipts and endpoint order are required.",
+        )
+        latest_outcome_observed_at = max(
+            int(sender_receipt.observed_at_ms),
+            int(receiver_receipt.observed_at_ms),
+        )
+        capture_events = sender["state"]["capture_events"] + receiver["state"]["capture_events"]
+        for endpoint in (sender, receiver):
+            _expect(
+                "applied" in endpoint["state"]["capture_events"]
+                and endpoint["widget"]._trading_read_unresolved_marker() is None
+                and endpoint["doc"].persisted == module.TRADING_RECOVERY_CLEARED_STATE
+                and len(endpoint["doc"].clear_set_times) == 1
+                and int(endpoint["doc"].clear_set_times[0]) >= latest_outcome_observed_at
+                and len(endpoint["submit_clicks"]) == 1
+                and len(endpoint["accept_clicks"]) == 1
+                and endpoint["manager"].claims.get_claim(endpoint["account"], int(clock[0])) is None,
+                "MR-14 channel binding: each marker must clear only after exact reconciliation, one action each, and claim release.",
+            )
+        _expect(
+            "unchanged" in capture_events
+            and "unavailable" in capture_events
+            and sender["native_calls"] == [("open_trade_window", (202,)), ("offer_item", (77, 5))]
+            and receiver["native_calls"] == []
+            and len(sender["callbacks"]) == 0
+            and len(receiver["callbacks"]) == 0,
+            "MR-14 channel binding: both propagation orderings must complete with exact native action counts.",
+        )
+
+    def deliver_pending_event(case_label: str, mode: str):
+        sender, receiver, _ordered = connect_case(case_label, "sender-first")
+        source = sender if mode == "normal" else receiver
+        destination = receiver if mode == "normal" else sender
+        start_initiator(source, mode)
+        event, envelope, channel = deliver_message(
+            source,
+            destination,
+            process_events=False,
+        )
+        _expect(
+            event is not None
+            and envelope is not None
+            and channel is not None
+            and channel.local_slot == ""
+            and channel.peer_slot == ""
+            and destination["widget"]._trading_execution_controller is None,
+            "MR-14 channel binding: a synthetic negative admission must still use a real blank incoming channel.",
+        )
+        return {
+            "sender": sender,
+            "receiver": receiver,
+            "responder": destination,
+            "event": event,
+            "channel": channel,
+        }
+
+    def assert_rejected_without_trade_side_effects(endpoint, reason_fragment: str, label: str) -> None:
+        controller = endpoint["widget"]._trading_execution_controller
+        reason_text = (
+            (
+                str(getattr(controller, "reason", "") or "")
+                + " "
+                + str(getattr(controller, "primary_failure_reason", "") or "")
+            )
+            .strip()
+            .lower()
+            if controller is not None
+            else ""
+        )
+        persisted = endpoint["doc"].persisted
+        marker_present = isinstance(persisted, dict) and "stage" in persisted
+        _expect(
+            controller is not None
+            and reason_fragment in reason_text
+            and endpoint["callbacks"] == []
+            and endpoint["native_calls"] == []
+            and endpoint["submit_clicks"] == []
+            and endpoint["accept_clicks"] == []
+            and endpoint["cancel_clicks"] == []
+            and not marker_present
+            and not endpoint["doc"].clear_set_times
+            and not controller.commit_started
+            and not controller.local_submitted
+            and not controller.accept_queued,
+            f"MR-14 channel binding: {label} must reject with a specific reason and no unsafe action or marker clear.",
+        )
+
+    for case_label, mode, update_order in (
+        ("normal-sender-first", "normal", "sender-first"),
+        ("prepare-receiver-first", "remote_prepare", "receiver-first"),
+    ):
+        accept_order: list[str] = []
+        case = run_admitted_readiness(
+            case_label,
+            mode,
+            update_order,
+            accept_order,
+        )
+        case["accept_order"] = accept_order
+        advance_to_sender_submit_queue(case)
+        finish_positive_trade(case)
+
+    slot_negatives = (
+        ("partial-local-slot", "", "B", "local logical participant slot is unbound"),
+        ("partial-peer-slot", "B", "", "peer logical participant slot is unbound"),
+        ("mismatched-peer-slot", "B", "C", "peer logical participant slot does not match"),
+        ("swapped-slots", "A", "B", "local logical participant slot does not match"),
+    )
+    for case_label, local_slot, peer_slot, reason_fragment in slot_negatives:
+        pending = deliver_pending_event(case_label, "normal")
+        pending["channel"].local_slot = local_slot
+        pending["channel"].peer_slot = peer_slot
+        pending["responder"]["widget"]._trading_process_protocol_events()
+        _expect(
+            pending["channel"].local_slot == local_slot and pending["channel"].peer_slot == peer_slot,
+            f"MR-14 channel binding: {case_label} must never repair or rebind nonblank or partial slots.",
+        )
+        assert_rejected_without_trade_side_effects(
+            pending["responder"],
+            reason_fragment,
+            case_label,
+        )
+
+    account_negatives = (
+        (
+            "local-account-mismatch",
+            "local_account_key",
+            "gamma.synthetic@example.test",
+            "local account does not match",
+        ),
+        (
+            "peer-account-mismatch",
+            "peer_account_key",
+            "gamma.synthetic@example.test",
+            "peer account does not match",
+        ),
+    )
+    for case_label, attribute, value, reason_fragment in account_negatives:
+        pending = deliver_pending_event(case_label, "normal")
+        setattr(pending["channel"], attribute, value)
+        pending["responder"]["widget"]._trading_process_protocol_events()
+        assert_rejected_without_trade_side_effects(
+            pending["responder"],
+            reason_fragment,
+            case_label,
+        )
+        _expect(
+            pending["channel"].local_slot == ""
+            and pending["channel"].peer_slot == ""
+            and pending["responder"]["manager"].claims.get_claim(
+                pending["responder"]["account"],
+                int(clock[0]),
+            )
+            is None,
+            f"MR-14 channel binding: {case_label} must reject before claim or slot binding.",
+        )
+
+    expired_channel = deliver_pending_event("expired-channel", "normal")
+    expired_channel["channel"].expires_at_ms = int(clock[0]) - 1
+    original_expiry = int(expired_channel["channel"].expires_at_ms)
+    expired_channel["responder"]["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(
+        expired_channel["responder"],
+        "expired",
+        "expired-channel",
+    )
+    _expect(
+        int(expired_channel["channel"].expires_at_ms) == original_expiry
+        and expired_channel["channel"].local_slot == ""
+        and expired_channel["channel"].peer_slot == ""
+        and expired_channel["responder"]["manager"].claims.get_claim(
+            expired_channel["responder"]["account"],
+            int(clock[0]),
+        )
+        is None,
+        "MR-14 channel binding: an expired incoming channel must not be revived, claimed, or bound.",
+    )
+
+    closed_channel = deliver_pending_event("closed-channel", "normal")
+    closed_channel["channel"].close("Synthetic closed incoming channel.")
+    closed_channel["responder"]["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(
+        closed_channel["responder"],
+        "closed",
+        "closed-channel",
+    )
+
+    lost_channel = deliver_pending_event("lost-channel", "normal")
+    lost_channel["responder"]["manager"].close_channel(
+        lost_channel["responder"]["peer_account"],
+        session_id,
+        txn_id,
+        "Synthetic lost incoming channel.",
+    )
+    lost_channel["responder"]["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(
+        lost_channel["responder"],
+        "unavailable",
+        "lost-channel",
+    )
+
+    lost_claim = deliver_pending_event("lost-claim", "normal")
+    lost_manager = lost_claim["responder"]["manager"]
+    original_activate = lost_manager.activate_local_claim
+
+    def claim_and_release(session, now, ttl):
+        claimed, reason = original_activate(session, now, ttl)
+        if claimed:
+            lost_manager.release_local_claim(session)
+        return claimed, reason
+
+    lost_manager.activate_local_claim = claim_and_release
+    lost_claim["responder"]["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(
+        lost_claim["responder"],
+        "claim",
+        "lost-claim",
+    )
+
+    # Authorization/preparation are synchronous and can outlive the incoming
+    # channel. Advance the clock inside the real callback before it returns.
+    for mode, field in (
+        ("normal", "authorize_incoming_plan"),
+        ("remote_prepare", "prepare_remote_plan"),
+    ):
+        pending = deliver_pending_event(f"expiry-during-{mode}", mode)
+        responder = pending["responder"]
+        channel = pending["channel"]
+        original_deadline = int(channel.expires_at_ms)
+        original_marker = deepcopy(responder["doc"].persisted)
+        actual = getattr(responder["bindings"], field)
+
+        def authorize_then_expire(*args, _actual=actual, _deadline=original_deadline):
+            result = _actual(*args)
+            _expect(result.allowed, "The real incoming authorization must pass before the injected delay.")
+            clock[0] = _deadline
+            return result
+
+        responder["bindings"] = replace(responder["bindings"], **{field: authorize_then_expire})
+        responder["widget"]._trading_controller_bindings = lambda: responder["bindings"]
+        responder["widget"]._trading_process_protocol_events()
+        assert_rejected_without_trade_side_effects(responder, "expired", f"expiry-during-{mode}")
+        _expect(
+            channel.local_slot == ""
+            and channel.peer_slot == ""
+            and channel.expires_at_ms == original_deadline
+            and responder["manager"].claims.get_claim(responder["account"], int(clock[0])) is None
+            and responder["doc"].persisted == original_marker,
+            f"MR-14 channel binding: expiration during {mode} must not extend or bind a channel or retain a claim.",
+        )
+
+    # Receiver-as-coordinator authorizes the prepared plan after the real
+    # remote-sender admission. Its original outgoing channel must not be revived.
+    sender, coordinator, _ = connect_case("expiry-during-prepared-plan", "sender-first")
+    coordinator_controller = start_initiator(coordinator, "remote_prepare")
+    event, _, _ = deliver_message(coordinator, sender, process_events=True)
+    _expect(event is not None, "The actual remote sender must receive the prepare request.")
+    coordinator_controller.update(int(clock[0]))
+    _expect(
+        coordinator_controller.state == te.TRADE_EXECUTION_WAITING_PREPARED_PLAN,
+        "The receiver coordinator must await the actual prepared plan.",
+    )
+    event, _, coordinator_channel = deliver_message(sender, coordinator, process_events=False)
+    _expect(
+        event is not None and coordinator_channel is coordinator_controller.channel,
+        "The actual prepared plan must use the original coordinator channel.",
+    )
+    original_deadline = int(coordinator_channel.expires_at_ms)
+    original_marker = deepcopy(coordinator["doc"].persisted)
+    actual_authorize = coordinator_controller.bindings.authorize_incoming_plan
+
+    def prepared_authorize_then_expire(*args):
+        result = actual_authorize(*args)
+        _expect(result.allowed, "Real prepared-plan authorization must pass before the injected delay.")
+        clock[0] = original_deadline
+        return result
+
+    coordinator_controller.bindings = replace(
+        coordinator_controller.bindings,
+        authorize_incoming_plan=prepared_authorize_then_expire,
+    )
+    coordinator["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(coordinator, "expired", "expiry-during-prepared-plan")
+    _expect(
+        coordinator_controller.terminal
+        and coordinator_channel.expires_at_ms == original_deadline
+        and not coordinator_channel.has_pending_outgoing_message
+        and coordinator["manager"].claims.get_claim(coordinator["account"], int(clock[0])) is None
+        and coordinator["doc"].persisted == original_marker,
+        "MR-14 channel binding: expired prepared-plan authorization must not extend the channel, queue consent, or retain a claim.",
+    )
+
+    expired_claim = deliver_pending_event("expired-claim", "normal")
+    expired_manager = expired_claim["responder"]["manager"]
+    original_expired_activate = expired_manager.activate_local_claim
+
+    def claim_then_expire(session, now, ttl):
+        claimed, reason = original_expired_activate(session, now, ttl)
+        if claimed:
+            claim = expired_manager.claims.get_claim(
+                expired_manager.local_account_key,
+                int(now),
+            )
+            if claim is not None:
+                expired_manager.claims._claims[expired_manager.local_account_key] = replace(
+                    claim, expires_at_ms=int(now)
+                )
+        return claimed, reason
+
+    expired_manager.activate_local_claim = claim_then_expire
+    expired_claim["responder"]["widget"]._trading_process_protocol_events()
+    assert_rejected_without_trade_side_effects(
+        expired_claim["responder"],
+        "claim",
+        "expired-claim",
+    )
+
+    for case_label, mutator in (
+        (
+            "bad-prepared-participant",
+            lambda prepared: replace(
+                prepared,
+                peer_account_key="gamma.synthetic@example.test",
+            ),
+        ),
+        (
+            "swapped-prepared-slots",
+            lambda prepared: replace(
+                prepared,
+                local_slot="B",
+                peer_slot="A",
+            ),
+        ),
+    ):
+        pending = deliver_pending_event(case_label, "remote_prepare")
+        responder = pending["responder"]
+        actual_prepare = responder["bindings"].prepare_remote_plan
+
+        def invalid_prepare(*args, _actual_prepare=actual_prepare, _mutator=mutator):
+            result = _actual_prepare(*args)
+            if result.allowed and result.request is not None:
+                return te.TradePrepareResult(
+                    True,
+                    result.reason,
+                    _mutator(result.request),
+                )
+            return result
+
+        responder["bindings"] = te.replace(
+            responder["bindings"],
+            prepare_remote_plan=invalid_prepare,
+        )
+        responder["widget"]._trading_controller_bindings = lambda: responder["bindings"]
+        responder["widget"]._trading_process_protocol_events()
+        assert_rejected_without_trade_side_effects(
+            responder,
+            "role-bound",
+            case_label,
+        )
+        _expect(
+            pending["channel"].local_slot == "" and pending["channel"].peer_slot == "",
+            f"MR-14 channel binding: {case_label} must reject before binding the remote sender channel.",
+        )
+
+    rebound_accept_order: list[str] = []
+    rebound = run_admitted_readiness(
+        "queued-rebind",
+        "normal",
+        "sender-first",
+        rebound_accept_order,
+    )
+    rebound["accept_order"] = rebound_accept_order
+    advance_to_sender_submit_queue(rebound)
+    rebound_channel = rebound["sender"]["widget"]._trading_execution_controller.channel
+    rebound_channel.local_slot = ""
+    rebound_channel.peer_slot = ""
+    rebound_receipt = drain(rebound["sender"], "queued rebound submit")
+    _expect(
+        rebound_receipt is not None
+        and not rebound_receipt.invoked
+        and not rebound_receipt.success
+        and rebound["sender"]["submit_clicks"] == []
+        and rebound_channel.local_slot == ""
+        and rebound_channel.peer_slot == ""
+        and rebound["sender"]["doc"].persisted.get("stage") == "submit_precommit"
+        and not rebound["sender"]["doc"].clear_set_times,
+        "MR-14 channel binding: a queued commit must reject unbound slots without repairing them or clearing its marker.",
+    )
+    rebound["sender"]["widget"]._trading_execution_controller.update(int(clock[0]))
+    _expect(
+        rebound["sender"]["widget"]._trading_execution_controller.state == te.TRADE_EXECUTION_QUARANTINED
+        and not rebound["sender"]["doc"].clear_set_times
+        and rebound["sender"]["accept_clicks"] == [],
+        "MR-14 channel binding: a failed queued commit must quarantine and retain the unresolved marker.",
+    )
+
+
+def _test_merchant_rules_mr14_r2_ui_selection(module) -> None:
+    from copy import deepcopy
+    from hashlib import sha256
+    from types import SimpleNamespace
+
+    tui = module._trading_ui
+    tr = module._trading_rules
+
+    class SyntheticJsonDocument:
+        def __init__(self, name: str, scope: str) -> None:
+            self.name = name
+            self.scope = scope
+            self.file_exists = False
+            self.ready = True
+            self.reload_fail = False
+            self.fail_save = False
+            self.persisted: object = {}
+            self.memory: object = {}
+            self.set_calls = 0
+            self.save_calls = 0
+
+        def is_ready(self) -> bool:
+            return bool(self.ready)
+
+        def reload(self) -> bool:
+            if self.reload_fail or not self.file_exists or not self.ready:
+                return False
+            self.memory = deepcopy(self.persisted)
+            return True
+
+        def get_json(self, _path: str, default=None):
+            return deepcopy(default if self.memory is None else self.memory)
+
+        def set_json(self, _path: str, value: object) -> None:
+            self.set_calls += 1
+            self.memory = deepcopy(value)
+
+        def save(self) -> bool:
+            self.save_calls += 1
+            if self.fail_save or not self.ready:
+                return False
+            self.persisted = deepcopy(self.memory)
+            self.file_exists = True
+            return True
+
+    documents: dict[tuple[str, str], SyntheticJsonDocument] = {}
+
+    def factory(name: str, scope: str = "global") -> SyntheticJsonDocument:
+        key = (str(name), str(scope))
+        document = documents.get(key)
+        if document is None:
+            document = SyntheticJsonDocument(*key)
+            documents[key] = document
+        return document
+
+    alpha_email = "alpha.ui.synthetic@example.test"
+    omega_email = "omega.ui.synthetic@example.test"
+    beta_email = "beta.ui.synthetic@example.test"
+    gamma_email = "gamma.ui.synthetic@example.test"
+    delta_email = "delta.ui.synthetic@example.test"
+    offline_email = "offline.ui.synthetic@example.test"
+
+    def active_account(email: str, name: str):
+        return SimpleNamespace(
+            AccountEmail=email,
+            AgentData=SimpleNamespace(CharacterName=name),
+        )
+
+    beta_account = active_account(beta_email, "Synthetic Beta")
+    gamma_account = active_account(gamma_email, "Synthetic Gamma")
+    delta_account = active_account(delta_email, "Synthetic Delta")
+
+    active_account_email = [alpha_email]
+    active_character_name = ["Synthetic Alpha"]
+    active_accounts = [beta_account, gamma_account, delta_account]
+
+    beta_digest = sha256(beta_email.encode("utf-8")).hexdigest()
+    gamma_digest = sha256(gamma_email.encode("utf-8")).hexdigest()
+    delta_digest = sha256(delta_email.encode("utf-8")).hexdigest()
+
+    def local_trust_doc(email: str) -> SyntheticJsonDocument:
+        digest = sha256(email.encode("utf-8")).hexdigest()
+        name = f"{module.TRADING_TRUST_DOCUMENT_PREFIX}{digest}.json"
+        return factory(name, "global")
+
+    def persisted_flags(document: SyntheticJsonDocument) -> dict[str, tuple[bool, bool]]:
+        if not isinstance(document.persisted, dict):
+            return {}
+        raw_entries = document.persisted.get("trusted_coordinators", [])
+        if not isinstance(raw_entries, list):
+            return {}
+        result: dict[str, tuple[bool, bool]] = {}
+        for raw_entry in raw_entries:
+            if not isinstance(raw_entry, dict):
+                continue
+            result[str(raw_entry.get("account_digest", ""))] = (
+                bool(raw_entry.get("allow_gold", False)),
+                bool(raw_entry.get("allow_xunlai", False)),
+            )
+        return result
+
+    class TrustFrameImGui:
+        def __init__(
+            self,
+            *,
+            selection=None,
+            gold=None,
+            xunlai=None,
+            save: bool = False,
+            revoke_index=None,
+        ) -> None:
+            self.selection = selection
+            self.gold = gold
+            self.xunlai = xunlai
+            self.save = bool(save)
+            self.revoke_index = revoke_index
+            self.text_lines: list[str] = []
+            self.combo_current = -999
+            self.combo_items: tuple[str, ...] = ()
+            self.gold_checkbox_value = None
+            self.xunlai_checkbox_value = None
+            self.save_rendered = False
+
+        def text_wrapped(self, text: str) -> None:
+            self.text_lines.append(str(text))
+
+        def separator(self, *_args, **_kwargs) -> None:
+            return None
+
+        def separator_text(self, *_args, **_kwargs) -> None:
+            return None
+
+        def same_line(self, *_args, **_kwargs) -> None:
+            return None
+
+        def combo(self, label: str, current: int, items) -> int:
+            if "mr_trade_trust_account" in label:
+                self.combo_current = int(current)
+                self.combo_items = tuple(str(item) for item in items)
+                return int(current if self.selection is None else self.selection)
+            return int(current)
+
+        def checkbox(self, label: str, value: bool) -> bool:
+            if "mr_trade_trust_add_gold" in label:
+                self.gold_checkbox_value = bool(value)
+                return bool(value if self.gold is None else self.gold)
+            if "mr_trade_trust_add_xunlai" in label:
+                self.xunlai_checkbox_value = bool(value)
+                return bool(value if self.xunlai is None else self.xunlai)
+            return bool(value)
+
+        def button(self, label: str) -> bool:
+            if "Save Trusted Coordinator" in label:
+                self.save_rendered = True
+                return bool(self.save)
+            if (
+                "Revoke Trusted Coordinator##mr_trade_trust_revoke_" in label
+                and self.revoke_index is not None
+            ):
+                try:
+                    return int(label.rsplit("_", 1)[-1]) == int(self.revoke_index)
+                except ValueError:
+                    return False
+            return False
+
+    def draw_trust(**kwargs) -> TrustFrameImGui:
+        gui = TrustFrameImGui(**kwargs)
+        tui._draw_trust_editor(gui, widget)
+        return gui
+
+    original_factory = module.JsonFactory
+    original_player = module.Player
+    original_map = module.Map
+    module.JsonFactory = factory
+    module.Player = SimpleNamespace(
+        GetAccountEmail=lambda: active_account_email[0],
+        GetName=lambda: active_character_name[0],
+        IsPlayerLoaded=lambda: True,
+    )
+    module.Map = SimpleNamespace(IsMapReady=lambda: True)
+    try:
+        widget = object.__new__(module.MerchantRulesWidget)
+        widget.account_key = alpha_email
+        widget._trading_protocol_manager = None
+        widget._trading_execution_controller = None
+        widget._get_multibox_accounts = lambda: list(active_accounts)
+        widget._active_configuration = SimpleNamespace()
+        widget.trade_participant_bindings = [
+            tr.TradeParticipantBinding(
+                "offline",
+                offline_email,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            )
+        ]
+        widget._trading_trust_cache_identity = ""
+        widget._trading_trust_cache_doc_name = ""
+        widget._trading_trust_cache_state = "uninitialized"
+        widget._trading_trust_cache_entries = []
+        widget._trading_trust_cache_reason = ""
+        widget._trading_trust_cache_loaded_at_ms = -1
+        widget._trading_trust_status_message = ""
+        widget._trading_trust_draft_owner_identity = ""
+        widget._trading_trust_draft_account_digest = ""
+        widget._trading_trust_draft_allow_gold = False
+        widget._trading_trust_draft_allow_xunlai = False
+        widget._trading_trust_draft_saved_ready = False
+        widget._trading_trust_draft_saved_present = False
+        widget._trading_trust_draft_saved_allow_gold = False
+        widget._trading_trust_draft_saved_allow_xunlai = False
+        widget._trading_now_ms = lambda: 10_000
+
+        initial_frame = draw_trust()
+        empty_status = "No trusted coordinator accounts are saved for this account."
+        _expect(
+            sum(empty_status in line for line in initial_frame.text_lines) == 1
+            and initial_frame.combo_current == 0
+            and initial_frame.combo_items
+            == (
+                "Choose an active coordinator account",
+                "Synthetic Beta",
+                "Synthetic Gamma",
+                "Synthetic Delta",
+            )
+            and not any("Synthetic Offline" in item for item in initial_frame.combo_items)
+            and not initial_frame.save_rendered,
+            "MR-14 R2 UI: an empty trust editor must show one status, an explicit placeholder, and only active accounts.",
+        )
+        alpha_doc = local_trust_doc(alpha_email)
+        _expect(
+            not alpha_doc.file_exists
+            and alpha_doc.save_calls == 0
+            and persisted_flags(alpha_doc) == {},
+            "MR-14 R2 UI: merely opening the editor must not grant trust.",
+        )
+
+        widget.save_trading_trusted_coordinator(
+            "",
+            allow_gold=True,
+            allow_xunlai=True,
+        )
+        _expect(
+            not alpha_doc.file_exists
+            and alpha_doc.save_calls == 0
+            and persisted_flags(alpha_doc) == {},
+            "MR-14 R2 UI: Save without a selected coordinator must not create a grant.",
+        )
+
+        selection_frame = draw_trust(selection=2)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, False, False)
+            and not alpha_doc.file_exists
+            and not selection_frame.save,
+            "MR-14 R2 UI: selecting a non-first coordinator must keep its exact digest with both defaults off.",
+        )
+        idle_frame = draw_trust()
+        _expect(
+            idle_frame.combo_current == 2
+            and idle_frame.combo_items[2] == "Synthetic Gamma"
+            and idle_frame.gold_checkbox_value is False
+            and idle_frame.xunlai_checkbox_value is False
+            and widget.get_trading_trust_draft() == (gamma_digest, False, False)
+            and not alpha_doc.file_exists,
+            "MR-14 R2 UI: an idle redraw must retain the non-first selection and must not save it.",
+        )
+
+        active_accounts[:] = [gamma_account, delta_account, beta_account]
+        reordered_frame = draw_trust()
+        _expect(
+            reordered_frame.combo_current == 1
+            and reordered_frame.combo_items[1] == "Synthetic Gamma"
+            and widget.get_trading_trust_draft() == (gamma_digest, False, False),
+            "MR-14 R2 UI: reordered active accounts must keep selection by exact digest.",
+        )
+
+        gold_frame = draw_trust(gold=True)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, True, False)
+            and not gold_frame.save,
+            "MR-14 R2 UI: changing the gold checkbox must keep it independent from Xunlai.",
+        )
+        gold_idle = draw_trust()
+        _expect(
+            gold_idle.gold_checkbox_value is True and gold_idle.xunlai_checkbox_value is False,
+            "MR-14 R2 UI: an idle redraw must preserve the gold edit before Save.",
+        )
+        xunlai_frame = draw_trust(xunlai=True)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, True, True)
+            and not xunlai_frame.save,
+            "MR-14 R2 UI: changing Xunlai must preserve the independent gold edit.",
+        )
+        both_idle = draw_trust()
+        _expect(
+            both_idle.gold_checkbox_value is True and both_idle.xunlai_checkbox_value is True,
+            "MR-14 R2 UI: both draft flags must remain visible across an idle redraw.",
+        )
+        draw_trust(save=True)
+        save_status_frame = draw_trust()
+        _expect(
+            persisted_flags(alpha_doc) == {gamma_digest: (True, True)}
+            and widget.get_trading_trust_draft() == (gamma_digest, True, True)
+            and any("saved for this account only" in line for line in save_status_frame.text_lines),
+            "MR-14 R2 UI: a later Save frame must persist the selected digest and exact flags through the real host repository.",
+        )
+
+        draw_trust(gold=False)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, False, True),
+            "MR-14 R2 UI: changing one saved-grant permission must not alter the other.",
+        )
+        draw_trust()
+        draw_trust(save=True)
+        _expect(
+            persisted_flags(alpha_doc) == {gamma_digest: (False, True)},
+            "MR-14 R2 UI: a second independent Save frame must persist only the edited permission.",
+        )
+
+        beta_select = draw_trust(selection=3)
+        _expect(
+            widget.get_trading_trust_draft() == (beta_digest, False, False)
+            and not beta_select.save,
+            "MR-14 R2 UI: selecting a new coordinator must not copy the previous coordinator's flags.",
+        )
+        draw_trust(gold=True)
+        draw_trust(save=True)
+        _expect(
+            persisted_flags(alpha_doc)
+            == {
+                gamma_digest: (False, True),
+                beta_digest: (True, False),
+            },
+            "MR-14 R2 UI: saving another grant must preserve the existing saved grant.",
+        )
+
+        draw_trust(selection=1)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, False, True),
+            "MR-14 R2 UI: selecting an existing grant again must reload its saved flags independently.",
+        )
+
+        draw_trust(selection=3)
+        _expect(
+            widget.get_trading_trust_draft() == (beta_digest, True, False),
+            "MR-14 R2 UI: selecting Beta must load Beta's saved gold-only grant.",
+        )
+        draw_trust(gold=False, xunlai=False)
+        _expect(
+            widget.get_trading_trust_draft() == (beta_digest, False, False),
+            "MR-14 R2 UI: draft edits may differ from the saved snapshot before Save.",
+        )
+        if not isinstance(alpha_doc.persisted, dict):
+            raise AssertionError("MR-14 R2 UI test fixture requires a persisted trust document.")
+        for raw_entry in alpha_doc.persisted.get("trusted_coordinators", []):
+            if isinstance(raw_entry, dict) and raw_entry.get("account_digest") == beta_digest:
+                raw_entry["allow_gold"] = True
+                raw_entry["allow_xunlai"] = True
+        alpha_doc.memory = deepcopy(alpha_doc.persisted)
+        save_calls_before_stale = alpha_doc.save_calls
+        draw_trust(save=True)
+        stale_status_frame = draw_trust()
+        _expect(
+            alpha_doc.save_calls == save_calls_before_stale
+            and persisted_flags(alpha_doc)
+            == {
+                gamma_digest: (False, True),
+                beta_digest: (True, True),
+            }
+            and widget.get_trading_trust_draft() == ("", False, False)
+            and any(
+                "changed after this coordinator was selected" in line
+                for line in stale_status_frame.text_lines
+            ),
+            "MR-14 R2 UI: Save must reject a draft when the selected grant changed outside the draft.",
+        )
+
+        draw_trust(selection=3)
+        _expect(
+            widget.get_trading_trust_draft() == (beta_digest, True, True),
+            "MR-14 R2 UI: re-selecting after a stale rejection must load the new persisted flags.",
+        )
+        draw_trust(revoke_index=1)
+        revoke_status_frame = draw_trust()
+        _expect(
+            persisted_flags(alpha_doc) == {gamma_digest: (False, True)}
+            and widget.get_trading_trust_draft() == ("", False, False)
+            and any("was revoked" in line for line in revoke_status_frame.text_lines),
+            "MR-14 R2 UI: revoking from the saved row must remove the exact grant and clear its draft.",
+        )
+
+        draw_trust(selection=1)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, False, True),
+            "MR-14 R2 UI: a valid non-first selection is required before testing invalid combo results.",
+        )
+        invalid_high = draw_trust(selection=99)
+        invalid_high_idle = draw_trust()
+        _expect(
+            widget.get_trading_trust_draft() == ("", False, False)
+            and invalid_high.combo_current == 1
+            and not invalid_high.save_rendered,
+            "MR-14 R2 UI: an out-of-range combo index must reject the selection instead of clamping to an identity.",
+        )
+        _expect(
+            invalid_high_idle.combo_current == 0
+            and not invalid_high_idle.save_rendered,
+            "MR-14 R2 UI: the frame after an invalid combo result must return to the explicit placeholder.",
+        )
+        draw_trust(selection=2)
+        _expect(
+            widget.get_trading_trust_draft() == (delta_digest, False, False),
+            "MR-14 R2 UI: a valid second coordinator selection must be possible after rejection.",
+        )
+        invalid_low = draw_trust(selection=-1)
+        invalid_low_idle = draw_trust()
+        _expect(
+            widget.get_trading_trust_draft() == ("", False, False)
+            and invalid_low.combo_current == 2
+            and not invalid_low.save_rendered,
+            "MR-14 R2 UI: a negative combo index must reject the selection.",
+        )
+        _expect(
+            invalid_low_idle.combo_current == 0
+            and not invalid_low_idle.save_rendered,
+            "MR-14 R2 UI: the frame after a negative combo result must return to the explicit placeholder.",
+        )
+
+        draw_trust(selection=2)
+        active_accounts[:] = [gamma_account, beta_account]
+        unavailable_frame = draw_trust()
+        save_calls_before_unavailable = alpha_doc.save_calls
+        widget.save_trading_trusted_coordinator(
+            delta_digest,
+            allow_gold=True,
+            allow_xunlai=True,
+        )
+        _expect(
+            widget.get_trading_trust_draft() == ("", False, False)
+            and unavailable_frame.combo_current == 0
+            and unavailable_frame.combo_items
+            == (
+                "Choose an active coordinator account",
+                "Synthetic Gamma",
+                "Synthetic Beta",
+            )
+            and not unavailable_frame.save_rendered
+            and alpha_doc.save_calls == save_calls_before_unavailable
+            and persisted_flags(alpha_doc) == {gamma_digest: (False, True)},
+            "MR-14 R2 UI: a selected coordinator that leaves the active list must clear its draft and cannot Save.",
+        )
+
+        active_accounts[:] = [beta_account, gamma_account, delta_account]
+        draw_trust(selection=2)
+        _expect(
+            widget.get_trading_trust_draft() == (gamma_digest, False, True),
+            "MR-14 R2 UI: setup for the local-owner switch must select an existing grant.",
+        )
+        active_account_email[0] = omega_email
+        active_character_name[0] = "Synthetic Omega"
+        widget.account_key = omega_email
+        _expect(
+            widget.get_trading_trust_draft() == ("", False, False)
+            and widget.get_trading_trusted_coordinators() == [],
+            "MR-14 R2 UI: reusing the widget for another local account must clear the draft and use that account's trust only.",
+        )
+        omega_frame = draw_trust()
+        _expect(
+            sum(empty_status in line for line in omega_frame.text_lines) == 1
+            and omega_frame.combo_current == 0
+            and persisted_flags(alpha_doc) == {gamma_digest: (False, True)},
+            "MR-14 R2 UI: switching local accounts must not copy or alter the previous account's saved grant.",
+        )
+
+        omega_doc = local_trust_doc(omega_email)
+        omega_doc.file_exists = True
+        omega_doc.persisted = {
+            "schema": "unexpected",
+            "trusted_coordinators": [],
+        }
+        omega_doc.memory = deepcopy(omega_doc.persisted)
+        widget._trading_trust_cache_loaded_at_ms = -1
+        error_idle = draw_trust()
+        error_select = draw_trust(selection=2)
+        error_save = draw_trust(save=True)
+        error_status = "unreadable or invalid"
+        omega_before = deepcopy(omega_doc.persisted)
+        _expect(
+            sum(error_status in line for line in error_idle.text_lines) == 1
+            and widget.get_trading_trust_draft() == (gamma_digest, False, False)
+            and omega_doc.set_calls == 0
+            and omega_doc.save_calls == 0
+            and omega_doc.persisted == omega_before
+            and any(error_status in line for line in error_select.text_lines)
+            and any(error_status in line for line in error_save.text_lines)
+            and sum(error_status in line for line in error_save.text_lines) == 1,
+            "MR-14 R2 UI: malformed trust must fail closed on Save and show its warning once.",
+        )
+    finally:
+        module.JsonFactory = original_factory
+        module.Player = original_player
+        module.Map = original_map
+
+    account_labels = {
+        "acct-local": "Synthetic Alpha (this account)",
+        "acct-beta": "Synthetic Beta",
+        "acct-gamma": "Synthetic Gamma",
+        "acct-delta": "Synthetic Delta",
+    }
+    account_order = ["acct-local", "acct-beta", "acct-gamma", "acct-delta"]
+    binding_host = object.__new__(module.MerchantRulesWidget)
+    binding_host._active_configuration = SimpleNamespace()
+    binding_host.trade_rules = []
+    binding_host.trade_participant_bindings = []
+    binding_host._trading_plan_dirty = False
+    binding_host._trading_build_plan = lambda: None
+    binding_host.trading_item_picker_rule_id = ""
+    binding_host.trading_item_search_text = ""
+    binding_host.get_trading_account_options = lambda: [
+        (account_key, account_labels[account_key])
+        for account_key in account_order
+    ]
+
+    class BindingFrameImGui:
+        def __init__(
+            self,
+            *,
+            account=None,
+            endpoint=None,
+            character=None,
+        ) -> None:
+            self.account = account
+            self.endpoint = endpoint
+            self.character = character
+            self.account_current = -999
+            self.endpoint_current = -999
+            self.character_values: list[tuple[str, str]] = []
+
+        def text_wrapped(self, *_args, **_kwargs) -> None:
+            return None
+
+        def separator(self, *_args, **_kwargs) -> None:
+            return None
+
+        def combo(self, label: str, current: int, _items) -> int:
+            if "mr_trade_binding_account" in label:
+                self.account_current = int(current)
+                return int(current if self.account is None else self.account)
+            if "mr_trade_binding_endpoint" in label:
+                self.endpoint_current = int(current)
+                return int(current if self.endpoint is None else self.endpoint)
+            return int(current)
+
+        def input_text(self, label: str, value: str) -> str:
+            self.character_values.append((str(label), str(value)))
+            return str(value if self.character is None else self.character)
+
+        def button(self, _label: str) -> bool:
+            return False
+
+    class RuleFrameImGui:
+        def __init__(self, overrides: dict[str, bool] | None = None) -> None:
+            self.overrides = dict(overrides or {})
+            self.checkbox_values: dict[str, bool] = {}
+
+        def text_wrapped(self, *_args, **_kwargs) -> None:
+            return None
+
+        def separator(self, *_args, **_kwargs) -> None:
+            return None
+
+        def combo(self, _label: str, current: int, _items) -> int:
+            return int(current)
+
+        def input_text(self, _label: str, value: str) -> str:
+            return str(value)
+
+        def checkbox(self, label: str, value: bool) -> bool:
+            self.checkbox_values[str(label)] = bool(value)
+            for token, override in self.overrides.items():
+                if token in label:
+                    return bool(override)
+            return bool(value)
+
+        def button(self, _label: str) -> bool:
+            return False
+
+    binding_host.set_trading_bindings(
+        [
+            tr.TradeParticipantBinding(
+                "slot_1",
+                "acct-beta",
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            )
+        ]
+    )
+    binding_host._trading_plan_dirty = False
+    binding_idle = BindingFrameImGui()
+    tui._draw_binding_editor(
+        binding_idle,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    _expect(
+        binding_idle.account_current == 2 and not binding_host._trading_plan_dirty,
+        "MR-14 R2 UI: an idle binding redraw must derive the account index from the canonical binding.",
+    )
+
+    binding_choose = BindingFrameImGui(account=3)
+    tui._draw_binding_editor(
+        binding_choose,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    _expect(
+        binding_host.get_trading_bindings()[0].account_key == "acct-gamma"
+        and binding_host._trading_plan_dirty,
+        "MR-14 R2 UI: choosing a non-first binding account must persist its exact key through the host setter.",
+    )
+    binding_host._trading_plan_dirty = False
+    binding_gamma_idle = BindingFrameImGui()
+    tui._draw_binding_editor(
+        binding_gamma_idle,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    _expect(
+        binding_gamma_idle.account_current == 3 and not binding_host._trading_plan_dirty,
+        "MR-14 R2 UI: a later binding redraw must retain the persisted Gamma account without rewriting it.",
+    )
+
+    binding_exact = BindingFrameImGui(endpoint=1, character="Synthetic Gamma")
+    tui._draw_binding_editor(
+        binding_exact,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    binding_after_exact = binding_host.get_trading_bindings()[0]
+    _expect(
+        binding_after_exact.endpoint_kind == tr.TRADE_ENDPOINT_EXACT_CHARACTER
+        and binding_after_exact.character_name == "Synthetic Gamma",
+        "MR-14 R2 UI: changing the destination must persist the exact character destination.",
+    )
+    binding_host._trading_plan_dirty = False
+    binding_exact_idle = BindingFrameImGui()
+    tui._draw_binding_editor(
+        binding_exact_idle,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    _expect(
+        binding_exact_idle.endpoint_current == 1
+        and binding_exact_idle.character_values[0][1] == "Synthetic Gamma"
+        and not binding_host._trading_plan_dirty,
+        "MR-14 R2 UI: a later redraw must preserve the persisted binding destination and character.",
+    )
+
+    binding_delta = BindingFrameImGui(account=4)
+    tui._draw_binding_editor(
+        binding_delta,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    binding_after_delta = binding_host.get_trading_bindings()[0]
+    _expect(
+        binding_after_delta.account_key == "acct-delta"
+        and binding_after_delta.endpoint_kind == tr.TRADE_ENDPOINT_EXACT_CHARACTER
+        and binding_after_delta.character_name == "Synthetic Gamma",
+        "MR-14 R2 UI: changing the binding account must preserve its independently persisted destination.",
+    )
+    account_order[:] = ["acct-local", "acct-delta", "acct-beta", "acct-gamma"]
+    binding_host._trading_plan_dirty = False
+    binding_reordered = BindingFrameImGui()
+    tui._draw_binding_editor(
+        binding_reordered,
+        binding_host,
+        binding_host.get_trading_bindings(),
+    )
+    _expect(
+        binding_reordered.account_current == 2
+        and binding_host.get_trading_bindings()[0] == binding_after_delta
+        and not binding_host._trading_plan_dirty,
+        "MR-14 R2 UI: reordered account choices must retain the binding by canonical account key.",
+    )
+
+    binding_host.set_trading_bindings(
+        [
+            tr.TradeParticipantBinding(
+                "slot_1",
+                "acct-beta",
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+            tr.TradeParticipantBinding(
+                "slot_2",
+                "acct-gamma",
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+            tr.TradeParticipantBinding(
+                "slot_3",
+                "acct-delta",
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+        ]
+    )
+    binding_host.set_trading_rules(
+        [
+            tr.TradeRule(
+                rule_id="trade-ui-r2",
+                enabled=False,
+                sender_slot="slot_1",
+                receiver_slot="slot_2",
+                sender_slots=("slot_1",),
+                receiver_slots=("slot_2",),
+            )
+        ]
+    )
+    binding_host._trading_plan_dirty = False
+
+    def draw_rule_frame(overrides: dict[str, bool] | None = None):
+        gui = RuleFrameImGui(overrides)
+        canonical_rule = binding_host.get_trading_rules()[0]
+        updated_rule = tui._draw_rule_editor(
+            gui,
+            binding_host,
+            canonical_rule,
+            0,
+            binding_host.get_trading_bindings(),
+        )
+        if updated_rule != canonical_rule:
+            binding_host.set_trading_rules([updated_rule])
+        return gui, updated_rule
+
+    rule_idle, _rule_unchanged = draw_rule_frame()
+    _expect(
+        not binding_host._trading_plan_dirty
+        and rule_idle.checkbox_values
+        and sum(
+            bool(value)
+            for label, value in rule_idle.checkbox_values.items()
+            if "mr_trade_rule_sender" in label or "mr_trade_rule_receiver" in label
+        )
+        == 2,
+        "MR-14 R2 UI: an idle rule redraw must derive sender and receiver checks from the canonical rule.",
+    )
+
+    draw_rule_frame({"mr_trade_rule_sender_0_slot_3": True})
+    rule_after_sender_add = binding_host.get_trading_rules()[0]
+    _expect(
+        rule_after_sender_add.sender_slots == ("slot_1", "slot_3")
+        and rule_after_sender_add.receiver_slots == ("slot_2",),
+        "MR-14 R2 UI: adding a non-first sender slot must persist it without changing the receiver.",
+    )
+    binding_host._trading_plan_dirty = False
+    rule_sender_idle, _rule_sender_unchanged = draw_rule_frame()
+    _expect(
+        not binding_host._trading_plan_dirty
+        and any(
+            "mr_trade_rule_sender_0_slot_1" in label and value is True
+            for label, value in rule_sender_idle.checkbox_values.items()
+        )
+        and any(
+            "mr_trade_rule_sender_0_slot_3" in label and value is True
+            for label, value in rule_sender_idle.checkbox_values.items()
+        )
+        and any(
+            "mr_trade_rule_receiver_0_slot_2" in label and value is True
+            for label, value in rule_sender_idle.checkbox_values.items()
+        ),
+        "MR-14 R2 UI: later rule redraws must preserve the persisted sender and receiver selections.",
+    )
+
+    draw_rule_frame({"mr_trade_rule_sender_0_slot_1": False})
+    rule_after_sender_remove = binding_host.get_trading_rules()[0]
+    _expect(
+        rule_after_sender_remove.sender_slots == ("slot_3",)
+        and rule_after_sender_remove.receiver_slots == ("slot_2",),
+        "MR-14 R2 UI: removing one sender slot must persist the remaining exact sender slot.",
+    )
+    draw_rule_frame({"mr_trade_rule_receiver_0_slot_3": True})
+    rule_after_receiver_add = binding_host.get_trading_rules()[0]
+    _expect(
+        rule_after_receiver_add.sender_slots == ("slot_3",)
+        and rule_after_receiver_add.receiver_slots == ("slot_2", "slot_3"),
+        "MR-14 R2 UI: adding a non-first receiver must persist independently from the sender.",
+    )
+    draw_rule_frame({"mr_trade_rule_receiver_0_slot_2": False})
+    rule_after_receiver_remove = binding_host.get_trading_rules()[0]
+    _expect(
+        rule_after_receiver_remove.sender_slots == ("slot_3",)
+        and rule_after_receiver_remove.receiver_slots == ("slot_3",),
+        "MR-14 R2 UI: removing one receiver must persist the remaining exact receiver selection.",
+    )
+    binding_host._trading_plan_dirty = False
+    rule_final_idle, _rule_final_unchanged = draw_rule_frame()
+    _expect(
+        not binding_host._trading_plan_dirty
+        and any(
+            "mr_trade_rule_sender_0_slot_3" in label and value is True
+            for label, value in rule_final_idle.checkbox_values.items()
+        )
+        and any(
+            "mr_trade_rule_receiver_0_slot_3" in label and value is True
+            for label, value in rule_final_idle.checkbox_values.items()
+        )
+        and not any(
+            "mr_trade_rule_sender_0_slot_1" in label and value is True
+            for label, value in rule_final_idle.checkbox_values.items()
+        )
+        and not any(
+            "mr_trade_rule_receiver_0_slot_2" in label and value is True
+            for label, value in rule_final_idle.checkbox_values.items()
+        ),
+        "MR-14 R2 UI: a final idle frame must reflect the persisted sender and receiver selections.",
+    )
+
+
+def _test_merchant_rules_mr14_r2_central_trust_repository(module) -> None:
+    from copy import deepcopy
+    from hashlib import sha256
+
+    class SyntheticJsonDocument:
+        def __init__(self, name: str, scope: str) -> None:
+            self.name = name
+            self.scope = scope
+            self.file_exists = False
+            self.ready = True
+            self.reload_fail = False
+            self.fail_save = False
+            self.persisted: object = {}
+            self.memory: object = {}
+            self.set_calls = 0
+            self.save_calls = 0
+
+        def is_ready(self) -> bool:
+            return bool(self.ready)
+
+        def reload(self) -> bool:
+            if self.reload_fail or not self.file_exists or not self.ready:
+                return False
+            self.memory = deepcopy(self.persisted)
+            return True
+
+        def get_json(self, _path: str, default=None):
+            return deepcopy(default if self.memory is None else self.memory)
+
+        def set_json(self, _path: str, value: object) -> None:
+            self.set_calls += 1
+            self.memory = deepcopy(value)
+
+        def save(self) -> bool:
+            self.save_calls += 1
+            if self.fail_save or not self.ready:
+                return False
+            self.persisted = deepcopy(self.memory)
+            self.file_exists = True
+            return True
+
+    documents: dict[tuple[str, str], SyntheticJsonDocument] = {}
+
+    def factory(name: str, scope: str = "global") -> SyntheticJsonDocument:
+        key = (str(name), str(scope))
+        document = documents.get(key)
+        if document is None:
+            document = SyntheticJsonDocument(*key)
+            documents[key] = document
+        return document
+
+    original_factory = module.JsonFactory
+    module.JsonFactory = factory
+    try:
+        widget = object.__new__(module.MerchantRulesWidget)
+        clock = [10_000]
+        active_account = ["alpha.synthetic@example.test"]
+        coordinator_a = "coordinator.one.synthetic@example.test"
+        coordinator_b = "coordinator.two.synthetic@example.test"
+        widget._trading_recovery_identity_key = lambda: active_account[0]
+        widget._trading_trust_cache_identity = ""
+        widget._trading_trust_cache_doc_name = ""
+        widget._trading_trust_cache_state = "uninitialized"
+        widget._trading_trust_cache_entries = []
+        widget._trading_trust_cache_reason = ""
+        widget._trading_trust_cache_loaded_at_ms = -1
+        widget._trading_trust_status_message = ""
+        widget._trading_now_ms = lambda: int(clock[0])
+
+        _expect(
+            widget._trading_trust_set_account(
+                coordinator_a,
+                allow_gold=False,
+                allow_xunlai=False,
+            ),
+            "MR-14 R2 trust: a new account-owned trust document must initialize, save, and read back exactly.",
+        )
+        alpha_digest = sha256(active_account[0].encode("utf-8")).hexdigest()
+        alpha_name = f"{module.TRADING_TRUST_DOCUMENT_PREFIX}{alpha_digest}.json"
+        alpha_doc = documents.get((alpha_name, "global"))
+        _expect(
+            alpha_doc is not None
+            and alpha_doc.file_exists
+            and alpha_doc.save_calls == 1
+            and alpha_doc.persisted.get("schema") == module.TRADING_TRUST_SCHEMA
+            and len(alpha_doc.persisted.get("trusted_coordinators", [])) == 1
+            and alpha_name.startswith(module.TRADING_TRUST_DOCUMENT_PREFIX)
+            and alpha_name != module.TRADING_RECOVERY_DOCUMENT_PREFIX,
+            "MR-14 R2 trust: first use must persist only in the separate account-scoped namespace and read back.",
+        )
+        trusted, code, allow_gold, allow_xunlai = widget._trading_trust_authorization(coordinator_a)
+        _expect(
+            trusted and not code and not allow_gold and not allow_xunlai,
+            "MR-14 R2 trust: exact coordinator trust must default gold and regular Xunlai permissions off.",
+        )
+        _expect(
+            widget._trading_trust_set_account(
+                coordinator_b,
+                allow_gold=True,
+                allow_xunlai=False,
+            ),
+            "MR-14 R2 trust: multiple exact trusted coordinator accounts must be allowed.",
+        )
+        entries = list(widget._trading_trust_cache_entries)
+        entry_a = next(
+            entry for entry in entries if entry.account_digest == sha256(coordinator_a.encode("utf-8")).hexdigest()
+        )
+        _expect(
+            len(entries) == 2
+            and widget._trading_trust_update_digest(
+                entry_a.account_digest,
+                allow_gold=True,
+                allow_xunlai=True,
+            ),
+            "MR-14 R2 trust: independent permissions must update in place after verified readback.",
+        )
+        trusted, _code, allow_gold, allow_xunlai = widget._trading_trust_authorization(coordinator_a)
+        _expect(
+            trusted and allow_gold and allow_xunlai,
+            "MR-14 R2 trust: explicit gold and regular Xunlai opt-in must apply to the exact coordinator.",
+        )
+
+        active_account[0] = "beta.synthetic@example.test"
+        widget._trading_trust_cache_identity = ""
+        trusted, code, allow_gold, allow_xunlai = widget._trading_trust_authorization(coordinator_a)
+        beta_digest = sha256(active_account[0].encode("utf-8")).hexdigest()
+        beta_name = f"{module.TRADING_TRUST_DOCUMENT_PREFIX}{beta_digest}.json"
+        _expect(
+            not trusted
+            and code == "trust_unavailable"
+            and not allow_gold
+            and not allow_xunlai
+            and beta_name != alpha_name
+            and widget._trading_trust_set_account(
+                coordinator_a,
+                allow_gold=True,
+                allow_xunlai=True,
+            ),
+            "MR-14 R2 trust: an account switch must use a different document and must never copy trust.",
+        )
+        active_account[0] = "alpha.synthetic@example.test"
+        widget._trading_trust_cache_identity = ""
+        _expect(
+            widget._trading_trust_revoke_digest(entry_a.account_digest),
+            "MR-14 R2 trust: local revoke must persist after guarded readback.",
+        )
+        trusted, code, allow_gold, allow_xunlai = widget._trading_trust_authorization(coordinator_a)
+        _expect(
+            not trusted and code == "trust_unavailable" and not allow_gold and not allow_xunlai,
+            "MR-14 R2 trust: revoked trust must fail closed until explicitly granted again.",
+        )
+
+        malformed_name = (
+            f"{module.TRADING_TRUST_DOCUMENT_PREFIX}"
+            f"{sha256('malformed.synthetic@example.test'.encode('utf-8')).hexdigest()}.json"
+        )
+        malformed_doc = factory(malformed_name, "global")
+        malformed_doc.file_exists = True
+        malformed_doc.persisted = {
+            "schema": "unexpected",
+            "trusted_coordinators": [],
+        }
+        malformed_doc.memory = deepcopy(malformed_doc.persisted)
+        active_account[0] = "malformed.synthetic@example.test"
+        widget._trading_trust_cache_identity = ""
+        malformed_before = deepcopy(malformed_doc.persisted)
+        _expect(
+            not widget._trading_trust_set_account(
+                coordinator_a,
+                allow_gold=True,
+                allow_xunlai=True,
+            )
+            and malformed_doc.set_calls == 0
+            and malformed_doc.save_calls == 0
+            and malformed_doc.persisted == malformed_before,
+            "MR-14 R2 trust: malformed existing trust must fail closed and must never be overwritten.",
+        )
+
+        unreadable_name = (
+            f"{module.TRADING_TRUST_DOCUMENT_PREFIX}"
+            f"{sha256('unreadable.synthetic@example.test'.encode('utf-8')).hexdigest()}.json"
+        )
+        unreadable_doc = factory(unreadable_name, "global")
+        unreadable_doc.file_exists = True
+        unreadable_doc.reload_fail = True
+        unreadable_doc.persisted = {"existing": "unreadable"}
+        unreadable_doc.memory = deepcopy(unreadable_doc.persisted)
+        active_account[0] = "unreadable.synthetic@example.test"
+        widget._trading_trust_cache_identity = ""
+        _expect(
+            not widget._trading_trust_set_account(
+                coordinator_a,
+                allow_gold=True,
+                allow_xunlai=True,
+            )
+            and unreadable_doc.set_calls == 0
+            and unreadable_doc.save_calls == 0
+            and unreadable_doc.persisted == {"existing": "unreadable"},
+            "MR-14 R2 trust: unreadable existing trust must fail closed without overwrite or recovery-file reuse.",
+        )
+    finally:
+        module.JsonFactory = original_factory
+
+    _test_merchant_rules_mr14_r2_ui_selection(module)
+
+
+def _test_merchant_rules_mr14_r2_central_run_lifecycle(module) -> None:
+    from copy import deepcopy
+
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+
+    coordinator_account = "coord.synthetic@example.test"
+    sender_account = "sender.synthetic@example.test"
+    receiver_account = "receiver.synthetic@example.test"
+    coordinator_character = "Synthetic Coordinator"
+    sender_character = "Synthetic Sender"
+    receiver_character = "Synthetic Receiver"
+    account_character = {
+        coordinator_account: coordinator_character,
+        sender_account: sender_character,
+        receiver_account: receiver_character,
+    }
+    account_agent = {
+        coordinator_account: 101,
+        sender_account: 202,
+        receiver_account: 303,
+    }
+    agent_account = {value: key for key, value in account_agent.items()}
+    item_key = (948, "model:948:stack")
+
+    def run_case(
+        case_name: str,
+        rule_specs: list[tuple[str, str, str, int]],
+        slot_accounts: dict[str, str],
+        initial_quantities: dict[str, int],
+        initial_free_slots: dict[str, int],
+        *,
+        initial_gold: dict[str, int] | None = None,
+        allow_gold_for: tuple[str, ...] = (),
+        suppress_control_for: dict[str, str] | None = None,
+        stack_capacity: int = 250,
+        expected_terminal: str = "complete",
+        deny_trust_for: str = "",
+        competing_claim_for: str = "",
+        ambiguous_after_submit: bool = False,
+        follower_configuration: str = "mirror",
+        raw_rule_dicts: list[dict[str, object]] | None = None,
+        reject_prepare_pair_index: int = -1,
+        run_next_after_safe_failure: bool = False,
+        run_next_after_success: bool = False,
+        next_run_rule_dicts: list[dict[str, object]] | None = None,
+        next_run_slot_accounts: dict[str, str] | None = None,
+        capture_preview: bool = False,
+        capture_initial_preview_accounts: tuple[str, ...] = (),
+    ) -> dict[str, object]:
+        clock = [1_200_000]
+        initial_gold_values = initial_gold or {}
+        worlds: dict[str, dict[str, int | bool]] = {
+            account: {
+                "quantity": int(initial_quantities.get(account, 0)),
+                "gold": int(initial_gold_values.get(account, 100)),
+                "free_slots": int(initial_free_slots.get(account, 20)),
+                "applied": False,
+                "settled": False,
+            }
+            for account in account_character
+        }
+        endpoint_states: dict[str, dict[str, object]] = {
+            account: {
+                "phase": "absent",
+                "request_pending": False,
+                "available": True,
+                "offered": False,
+                "submitted": False,
+                "accepted": False,
+                "peer": "",
+                "requester": "",
+                "last_offer": (),
+                "submitted_gold": 0,
+                "callbacks": [],
+                "native_calls": [],
+                "generic_clicks": [],
+                "submit_clicks": [],
+                "accept_clicks": [],
+                "cancel_clicks": [],
+                "capture_events": [],
+            }
+            for account in account_character
+        }
+        widgets_by_account: dict[str, object] = {}
+        widget_records: dict[str, dict[str, object]] = {}
+
+        rule_dicts = (
+            deepcopy(raw_rule_dicts)
+            if raw_rule_dicts is not None
+            else [
+                {
+                    "rule_id": rule_id,
+                    "enabled": True,
+                    "sender_slot": sender_slot,
+                    "receiver_slot": receiver_slot,
+                    "items": [
+                        {
+                            "model_id": 948,
+                            "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                            "quantity": int(quantity),
+                        }
+                    ],
+                    "gold_amount": 0,
+                    "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+                }
+                for rule_id, sender_slot, receiver_slot, quantity in rule_specs
+            ]
+        )
+        normalized_rules = tr.normalize_trade_rules(rule_dicts)
+        participant_bindings = tr.normalize_trade_participant_bindings(
+            [
+                tr.TradeParticipantBinding(
+                    slot,
+                    account,
+                    tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                    "",
+                )
+                for slot, account in slot_accounts.items()
+            ]
+        )
+        local_configurations: dict[str, tuple[list[Any], list[Any]]] = {}
+        for account in account_character:
+            if account == coordinator_account:
+                continue
+            if follower_configuration == "empty":
+                local_configurations[account] = ([], [])
+            elif follower_configuration == "conflicting":
+                central_rule_id = (
+                    normalized_rules[0].rule_id
+                    if normalized_rules
+                    else "local-conflict"
+                )
+                local_configurations[account] = (
+                    tr.normalize_trade_rules(
+                        [
+                            {
+                                "rule_id": central_rule_id,
+                                "enabled": True,
+                                "sender_slot": "C",
+                                "receiver_slot": "B",
+                                "items": [
+                                    {
+                                        "model_id": 948,
+                                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                                        "quantity": 99,
+                                    }
+                                ],
+                                "gold_amount": 0,
+                                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+                            },
+                            {
+                                "rule_id": "local-unrelated-valid",
+                                "enabled": True,
+                                "sender_slot": "U",
+                                "receiver_slot": "V",
+                                "items": [
+                                    {
+                                        "model_id": 948,
+                                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                                        "quantity": 1,
+                                    }
+                                ],
+                                "gold_amount": 0,
+                                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+                            },
+                            {
+                                "rule_id": "local-unrelated-disabled",
+                                "enabled": False,
+                                "sender_slot": "V",
+                                "receiver_slot": "U",
+                                "items": [
+                                    {
+                                        "model_id": 948,
+                                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                                        "quantity": 1,
+                                    }
+                                ],
+                                "gold_amount": 0,
+                                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+                            },
+                        ]
+                    ),
+                    tr.normalize_trade_participant_bindings(
+                        [
+                            tr.TradeParticipantBinding(
+                                "B",
+                                receiver_account,
+                                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                                "",
+                            ),
+                            tr.TradeParticipantBinding(
+                                "C",
+                                sender_account,
+                                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                                "",
+                            ),
+                            tr.TradeParticipantBinding(
+                                "U",
+                                coordinator_account,
+                                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                                "",
+                            ),
+                            tr.TradeParticipantBinding(
+                                "V",
+                                sender_account,
+                                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                                "",
+                            ),
+                        ]
+                    ),
+                )
+        reject_prepare_state = {"active": reject_prepare_pair_index >= 0}
+
+        for account in account_character:
+            manager = tpro.TradeProtocolManager(
+                account,
+                f"merchant-rules:r2:{case_name}:{account}",
+            )
+            widget = object.__new__(module.MerchantRulesWidget)
+            widget._fixture_account = account
+            widget.account_key = account
+            widget._active_configuration = types.SimpleNamespace()
+            widget._multibox_batch = types.SimpleNamespace()
+            widget._owned_work_session = types.SimpleNamespace()
+            widget.debug_logging = False
+            local_rules, local_bindings = local_configurations.get(
+                account,
+                (normalized_rules, participant_bindings),
+            )
+            widget.trade_rules = local_rules
+            widget.trade_participant_bindings = local_bindings
+            widget._trading_protocol_manager = manager
+            widget._trading_execution_controller = None
+            widget._trading_seen_plan_sessions = {}
+            widget._trading_central_released_controllers = {}
+            widget._trading_central_dispatch_log_keys = {}
+            widget._trading_last_debug_state = None
+            widget._trading_last_failure_log_key = None
+            widget._trading_last_failure_reason = ""
+            widget._trading_generator_running = False
+            widget._trading_execution_phase_active = False
+            widget._trading_run_active = False
+            widget._trading_cancel_requested = False
+            widget._trading_next_batch_at_ms = 0
+            widget._trading_storage_generator = None
+            widget._trading_incoming_pause_handle = None
+            widget._trading_runtime_quarantined = False
+            widget._trading_completed_run_rule_items = {}
+            widget._trading_completed_received_items = {}
+            widget._trading_paid_gold_rules = set()
+            widget._trading_paid_gold_run_rules = set()
+            widget._trading_skipped_pairs = set()
+            widget._trading_replan_counts = {}
+            widget._trading_run_completed_any = False
+            widget._trading_recorded_outcome_keys = set()
+            widget._trading_central_coordinator_state = None
+            widget._trading_central_endpoint_context = None
+            widget._trading_central_ledger = tpro.CentralRunLedger()
+            widget._trading_central_pair_assignments = {}
+            widget._trading_central_control_outbox = {}
+            widget._trading_central_generation = 0
+            widget._trading_central_completed_runs = {}
+            widget._trading_central_manual_hold_reason = ""
+            widget._trading_central_last_run_summary = None
+            widget._trading_central_denied_admissions = {}
+            widget._trading_central_pause_account = ""
+            widget._trading_central_stop_sent = set()
+            widget._trading_trust_cache_identity = ""
+            widget._trading_trust_cache_doc_name = ""
+            widget._trading_trust_cache_state = "uninitialized"
+            widget._trading_trust_cache_entries = []
+            widget._trading_trust_cache_reason = ""
+            widget._trading_trust_cache_loaded_at_ms = -1
+            widget._trading_trust_status_message = ""
+            widget.trading_status_message = ""
+            widget.trading_running = False
+            widget.execution_running = False
+            widget.travel_preview_running = False
+            widget.identify_running = False
+            widget.instant_destroy_running = False
+            widget.salvage_running = False
+            widget.storage_scan_running = False
+            widget.auto_cleanup_running = False
+            widget.gold_balance_running = False
+            widget.manual_vendor_running = False
+            widget.icon_xunlai_open_running = False
+            widget.inventory_shortcuts_live_action_running = False
+            widget._is_multibox_batch_running = lambda: False
+            widget.multibox_pending_accounts = ()
+            widget.multibox_running_email = ""
+            widget.pending_multibox_profile_reload = None
+            widget._merchant_rules_staged_multibox_reload_requests = set()
+            widget.merchant_rules_owned_work_count = 0
+            widget.merchant_rules_owned_action_count = 0
+            widget.merchant_rules_remote_dispatch_count = 0
+            widget._trading_last_inventory_scan_valid = True
+            widget.execute_reserved_item_ids = set()
+            widget._trading_reserve_execute_item_ids = lambda _ids: None
+            widget._reserve_execute_item_ids = lambda _ids: None
+            widget._trading_get_protocol_manager = lambda manager=manager: manager
+            widget._trading_now_ms = lambda: int(clock[0])
+            widget._trading_account_key = lambda value: str(value or "").strip().lower()
+            widget._trading_central_local_account = lambda account=account: account
+            widget._trading_recovery_identity_key = lambda account=account: account
+            widget._trading_incoming_lifecycle_block_reason = lambda: ""
+            widget._trading_unresolved_marker_admission_block = lambda widget=widget, **_kwargs: (
+                "reconciliation_required" if widget._fixture_marker is not None else ""
+            )
+            widget._trading_central_marker_admission_block = lambda widget=widget: (
+                "" if widget._fixture_marker is None else "reconciliation_required"
+            )
+
+            def has_pending_or_active(
+                *_args,
+                account=account,
+                widget=widget,
+                **_kwargs,
+            ) -> bool:
+                if not reject_prepare_state["active"] or account != sender_account:
+                    return False
+                controller = getattr(widget, "_trading_execution_controller", None)
+                request = getattr(controller, "request", None)
+                return bool(
+                    controller is not None
+                    and not controller.terminal
+                    and controller.state
+                    == te.TRADE_EXECUTION_RESPONDER_WAITING_PLAN
+                    and request is not None
+                    and int(getattr(request, "central_pair_index", -1))
+                    == int(reject_prepare_pair_index)
+                )
+
+            widget._merchant_rules_has_pending_or_active_work = has_pending_or_active
+            widget._merchant_rules_pending_or_active_work_reasons = lambda **_kwargs: ()
+            widget._trading_verify_live_peer = lambda *_args: (True, "")
+            widget._trading_log_controller_state = lambda _controller: None
+
+            def pause_inventory_plus(
+                widget=widget,
+            ) -> bool:
+                if widget._trading_incoming_pause_handle is None:
+                    widget._trading_incoming_pause_handle = types.SimpleNamespace(resume=lambda: None)
+                return True
+
+            def resume_inventory_plus(widget=widget) -> None:
+                widget._trading_incoming_pause_handle = None
+
+            def resume_owned_pause(
+                widget=widget,
+                account=account,
+            ) -> None:
+                if widget._trading_central_pause_account == account:
+                    widget._trading_central_pause_account = ""
+                    resume_inventory_plus()
+
+            widget._trading_pause_inventory_plus = pause_inventory_plus
+            widget._trading_resume_inventory_plus = resume_inventory_plus
+            widget._trading_central_resume_owned_pause = resume_owned_pause
+
+            def local_snapshot(account=account) -> object:
+                world = worlds[account]
+                return te.TradeLocalSnapshot(
+                    account_key=account,
+                    character_name=account_character[account],
+                    agent_id=account_agent[account],
+                    map_id=7,
+                    region=0,
+                    district=0,
+                    language=0,
+                    party_id=0,
+                    group_id=0,
+                    isolated=False,
+                    map_ready=True,
+                    in_outpost=True,
+                    gold=int(world["gold"]),
+                    bag_free_slots=int(world["free_slots"]),
+                    storage_open=False,
+                    storage_reliable=False,
+                )
+
+            def remote_snapshot(peer: str) -> object:
+                return te.TradeRemoteSnapshot(
+                    account_key=peer,
+                    character_name=account_character[peer],
+                    agent_id=account_agent[peer],
+                    map_id=7,
+                    region=0,
+                    district=0,
+                    language=0,
+                    party_id=0,
+                    group_id=0,
+                    isolated=False,
+                    map_ready=True,
+                    in_outpost=True,
+                    slot_active=True,
+                    is_account=True,
+                    is_hero=False,
+                    is_pet=False,
+                    is_npc=False,
+                    last_updated_tick=100,
+                    current_tick=100,
+                )
+
+            def scan_lots(*, include_storage=False, account=account) -> tuple[list[object], dict[int, int]]:
+                del include_storage
+                quantity = int(worlds[account]["quantity"])
+                lots = []
+                if quantity > 0:
+                    lots.append(
+                        tp.TradeInventoryLot(
+                            "inv:77",
+                            77,
+                            948,
+                            quantity,
+                            tr.TRADE_LOCATION_INVENTORY,
+                            True,
+                            "model:948:stack",
+                            0,
+                            0,
+                        )
+                    )
+                return lots, {948: int(stack_capacity)}
+
+            def planning_peers(
+                _local_snapshot,
+                _rules,
+                _stack_caps,
+                _local_counts,
+                *,
+                bindings_override=None,
+                widget=widget,
+            ) -> dict[str, object]:
+                bindings_source = widget.trade_participant_bindings if bindings_override is None else bindings_override
+                peers: dict[str, object] = {}
+                for binding in bindings_source:
+                    peer_world = worlds[binding.account_key]
+                    free_slots = int(peer_world["free_slots"])
+                    quantity = int(peer_world["quantity"])
+                    peers[binding.slot_id] = tp.TradePeerSnapshot(
+                        slot_id=binding.slot_id,
+                        account_key=binding.account_key,
+                        character_name=account_character[binding.account_key],
+                        inventory_counts={948: quantity} if quantity > 0 else {},
+                        capacity_by_model={948: free_slots * int(stack_capacity)},
+                        bag_free_slots=free_slots,
+                        storage_open=False,
+                        storage_reliable=False,
+                        gold=int(peer_world["gold"]),
+                        gold_reserved=0,
+                        gold_cap=tr.TRADE_MAX_CARRIED_GOLD,
+                        freshness_state=tp.TRADE_PEER_FRESHNESS_FRESH,
+                        freshness_reason="",
+                    )
+                return peers
+
+            widget._trading_local_snapshot = local_snapshot
+            widget._trading_remote_snapshot = remote_snapshot
+            widget._trading_remote_snapshot_result = (
+                lambda peer, remote_snapshot=remote_snapshot: te.TradeRemoteSnapshotLookup(
+                    snapshot=remote_snapshot(peer)
+                )
+            )
+            widget._trading_scan_lots = scan_lots
+            widget._trading_planning_peers = planning_peers
+
+            widget._fixture_marker = None
+            widget._fixture_marker_box = {
+                "write_count": 0,
+                "clear_count": 0,
+            }
+
+            def read_marker(widget=widget):
+                return deepcopy(widget._fixture_marker)
+
+            def write_marker(marker, widget=widget) -> bool:
+                widget._fixture_marker = deepcopy(marker)
+                widget._fixture_marker_box["write_count"] += 1
+                return True
+
+            def clear_marker(
+                expected_session_id: str,
+                expected_txn_id: str,
+                expected_marker,
+                widget=widget,
+            ) -> bool:
+                marker = widget._fixture_marker
+                if (
+                    marker is None
+                    or marker.session_id != expected_session_id
+                    or marker.txn_id != expected_txn_id
+                    or marker != expected_marker
+                ):
+                    return False
+                widget._fixture_marker = None
+                widget._fixture_marker_box["clear_count"] += 1
+                return True
+
+            widget._trading_read_unresolved_marker = read_marker
+            widget._trading_inspect_unresolved_marker = lambda read_marker=read_marker: (
+                object(),
+                read_marker(),
+                "present" if read_marker() is not None else "clean",
+            )
+            widget._trading_write_unresolved_marker = write_marker
+            widget._trading_clear_unresolved_marker = clear_marker
+
+            trust_state = {
+                "trusted": True,
+                "allow_gold": account in allow_gold_for,
+                "allow_xunlai": False,
+            }
+            if account == deny_trust_for:
+                trust_state["trusted"] = False
+
+            def trust_authorization(
+                coordinator_key: str,
+                *,
+                account=account,
+                trust_state=trust_state,
+            ) -> tuple[bool, str, bool, bool]:
+                normalized = str(coordinator_key or "").strip().lower()
+                if normalized == account:
+                    return True, "", True, True
+                if normalized != coordinator_account or not trust_state["trusted"]:
+                    return False, "trust_unavailable", False, False
+                return (
+                    True,
+                    "",
+                    bool(trust_state["allow_gold"]),
+                    bool(trust_state["allow_xunlai"]),
+                )
+
+            widget._trading_trust_authorization = trust_authorization
+            widget._fixture_trust = trust_state
+            widgets_by_account[account] = widget
+            widget_records[account] = {
+                "widget": widget,
+                "manager": manager,
+                "trust": trust_state,
+            }
+
+        for account in account_character:
+            widget = widgets_by_account[account]
+            state = endpoint_states[account]
+
+            def observe_request(account=account):
+                own = endpoint_states[account]
+                if own["request_pending"]:
+                    return te.TradeRequestObservation(
+                        trade_window_usable=True,
+                        view_button_usable=True,
+                        caption_usable=True,
+                        caption_text=f"{own['requester']} would like to trade with you.",
+                        related_valid=True,
+                        view_frame_id=31,
+                        caption_frame_id=32,
+                        root_frame_id=99,
+                        decline_button_usable=True,
+                        decline_frame_id=33,
+                        offered_items_usable=False,
+                        your_offer_label_usable=False,
+                        observation_available=True,
+                        trade_partner_usable=False,
+                    )
+                return te.TradeRequestObservation(
+                    trade_window_usable=False,
+                    view_button_usable=False,
+                    caption_usable=False,
+                    caption_text="",
+                    related_valid=False,
+                    view_frame_id=0,
+                    caption_frame_id=0,
+                    root_frame_id=0,
+                    decline_button_usable=False,
+                    decline_frame_id=0,
+                    offered_items_usable=False,
+                    your_offer_label_usable=False,
+                    observation_available=True,
+                    trade_partner_usable=False,
+                )
+
+            def observe_window(account=account):
+                own = endpoint_states[account]
+                phase = str(own["phase"])
+                if phase in ("absent", "closed"):
+                    return te.TradeWindowObservation(
+                        root_usable=False,
+                        root_frame_id=0,
+                        offered_items_usable=False,
+                        offered_items_text="",
+                        offered_items_usable_inside_root=False,
+                        your_offer_label_usable=False,
+                        your_offer_label_usable_inside_root=False,
+                        request_view_usable=False,
+                        request_caption_usable=False,
+                        observation_available=True,
+                        request_decline_usable=False,
+                        trade_partner_usable=False,
+                        trade_partner_text="",
+                        trade_partner_usable_inside_root=False,
+                        trade_partner_frame_id=0,
+                    )
+                partner = str(own["requester"])
+                if phase == "peer_submitted":
+                    return te.TradeWindowObservation(
+                        root_usable=True,
+                        root_frame_id=99,
+                        offered_items_usable=False,
+                        offered_items_text="",
+                        offered_items_usable_inside_root=False,
+                        your_offer_label_usable=True,
+                        your_offer_label_usable_inside_root=True,
+                        request_view_usable=False,
+                        request_caption_usable=False,
+                        observation_available=True,
+                        request_decline_usable=False,
+                        trade_partner_usable=True,
+                        trade_partner_text=f"{partner}'s Offer:",
+                        trade_partner_usable_inside_root=True,
+                        trade_partner_frame_id=77,
+                    )
+                return te.TradeWindowObservation(
+                    root_usable=True,
+                    root_frame_id=99,
+                    offered_items_usable=True,
+                    offered_items_text=(f"{partner} has yet to make an offer.\n" "0 items have been offered."),
+                    offered_items_usable_inside_root=True,
+                    your_offer_label_usable=True,
+                    your_offer_label_usable_inside_root=True,
+                    request_view_usable=False,
+                    request_caption_usable=False,
+                    observation_available=True,
+                    request_decline_usable=False,
+                    trade_partner_usable=False,
+                    trade_partner_text="",
+                    trade_partner_usable_inside_root=False,
+                    trade_partner_frame_id=0,
+                )
+
+            def click_frame(key: str, account=account) -> bool:
+                own = endpoint_states[account]
+                own["generic_clicks"].append(str(key))
+                if key == "ViewButton" and bool(own["request_pending"]):
+                    own["request_pending"] = False
+                    own["phase"] = "open"
+                    return True
+                if key == "SubmitOfferButton":
+                    own["submit_clicks"].append(int(clock[0]))
+                    own["submitted"] = True
+                    peer = str(own["peer"])
+                    if peer:
+                        endpoint_states[peer]["phase"] = "peer_submitted"
+                    return True
+                return False
+
+            def click_verified_accept(root_id: int, account=account) -> bool:
+                own = endpoint_states[account]
+                if int(root_id) != 99 or own["phase"] != "peer_submitted":
+                    return False
+                if bool(own["accepted"]):
+                    return False
+                own["accept_clicks"].append(int(clock[0]))
+                own["accepted"] = True
+                peer = str(own["peer"])
+                if peer and bool(endpoint_states[peer]["accepted"]):
+                    peer_state = endpoint_states[peer]
+                    own["phase"] = "closed"
+                    peer_state["phase"] = "closed"
+                    if not bool(worlds[account]["settled"]):
+                        if bool(peer_state["offered"]) or bool(own["offered"]):
+                            sender = peer if bool(peer_state["offered"]) else account
+                            receiver = account if sender == peer else peer
+                            offer = peer_state["last_offer"] if bool(peer_state["offered"]) else own["last_offer"]
+                            quantity = int(offer[1]) if len(offer) >= 2 else 0
+                            if quantity > 0 and not bool(worlds[sender]["applied"]):
+                                before_sender = int(worlds[sender]["quantity"])
+                                before_receiver = int(worlds[receiver]["quantity"])
+                                worlds[sender]["quantity"] = max(
+                                    0,
+                                    before_sender - quantity,
+                                )
+                                worlds[receiver]["quantity"] = before_receiver + quantity
+                                if before_sender > 0 and int(worlds[sender]["quantity"]) == 0:
+                                    worlds[sender]["free_slots"] = int(worlds[sender]["free_slots"]) + 1
+                                if before_receiver == 0 and quantity > 0:
+                                    worlds[receiver]["free_slots"] = max(
+                                        0,
+                                        int(worlds[receiver]["free_slots"]) - 1,
+                                    )
+                                worlds[sender]["applied"] = True
+                                endpoint_states[sender]["offered"] = False
+                                endpoint_states[receiver]["offered"] = False
+                        own_gold = max(0, int(own["submitted_gold"]))
+                        peer_gold = max(0, int(peer_state["submitted_gold"]))
+                        if own_gold > 0 or peer_gold > 0:
+                            gold_payer = account if own_gold > 0 else peer
+                            gold_payee = peer if gold_payer == account else account
+                            gold_amount = own_gold if gold_payer == account else peer_gold
+                            worlds[gold_payer]["gold"] = max(
+                                0,
+                                int(worlds[gold_payer]["gold"]) - gold_amount,
+                            )
+                            worlds[gold_payee]["gold"] = int(worlds[gold_payee]["gold"]) + gold_amount
+                        worlds[account]["settled"] = True
+                        worlds[peer]["settled"] = True
+                return True
+
+            def click_verified_cancel(_root_id: int, account=account) -> bool:
+                endpoint_states[account]["cancel_clicks"].append(int(clock[0]))
+                return True
+
+            def py_trade_call(name: str, args: tuple[int, ...], account=account) -> bool:
+                own = endpoint_states[account]
+                own["native_calls"].append((str(name), tuple(int(value) for value in args)))
+                if name == "open_trade_window":
+                    peer = agent_account.get(int(args[0]), "")
+                    if not peer:
+                        return False
+                    own["peer"] = peer
+                    own["requester"] = account_character[peer]
+                    own["phase"] = "open"
+                    own["offered"] = False
+                    own["submitted"] = False
+                    own["accepted"] = False
+                    own["submitted_gold"] = 0
+                    worlds[account]["applied"] = False
+                    worlds[account]["settled"] = False
+                    peer_state = endpoint_states[peer]
+                    peer_state["offered"] = False
+                    peer_state["submitted"] = False
+                    peer_state["accepted"] = False
+                    peer_state["submitted_gold"] = 0
+                    peer_state["peer"] = account
+                    peer_state["requester"] = account_character[account]
+                    peer_state["request_pending"] = True
+                    worlds[peer]["applied"] = False
+                    worlds[peer]["settled"] = False
+                    return True
+                if name == "offer_item":
+                    own["last_offer"] = tuple(int(value) for value in args)
+                    own["offered"] = True
+                    return True
+                if name == "submit_offer":
+                    own["submitted_gold"] = max(0, int(args[0])) if args else 0
+                    return True
+                return False
+
+            def capture_inventory_state(account=account):
+                world = worlds[account]
+                quantity = int(world["quantity"])
+                return te.TradeInventoryState(
+                    item_counts=({item_key: quantity} if quantity > 0 else {}),
+                    gold=int(world["gold"]),
+                )
+
+            state["callbacks"] = []
+            runtime = te.TradeLiveActionRuntime(
+                enqueue_game_thread=lambda callback, callbacks=state["callbacks"]: callbacks.append(callback),
+                observe_request=observe_request,
+                observe_trade_window=observe_window,
+                click_frame=click_frame,
+                click_verified_cancel=click_verified_cancel,
+                click_verified_accept=click_verified_accept,
+                py_trade_call=py_trade_call,
+                is_item_eligible=lambda item_id: int(item_id) == 77,
+                is_item_offered=lambda _item_id, state=state: bool(state["offered"]),
+                is_item_offered_in_trade=lambda _item_id, state=state: bool(state["offered"]),
+                verify_open_peer=lambda *_args: (True, ""),
+                now_ms=lambda: int(clock[0]),
+            )
+            adapter = te.LiveTradeActionAdapter(runtime)
+            bindings = te.TradeExecutionBindings(
+                now_ms=lambda: int(clock[0]),
+                get_local_snapshot=widget._trading_local_snapshot,
+                get_remote_snapshot=widget._trading_remote_snapshot,
+                get_offer_candidates=widget._trading_offer_candidates,
+                capture_inventory_state=capture_inventory_state,
+                action_adapter=adapter,
+                protocol_manager=widget._trading_protocol_manager,
+                authorize_incoming_plan=widget._trading_authorize_incoming_plan,
+                prepare_remote_plan=widget._trading_prepare_remote_plan,
+                verify_live_peer=widget._trading_verify_live_peer,
+                incoming_lifecycle_block_reason=widget._trading_incoming_lifecycle_block_reason,
+                read_unresolved_marker=widget._trading_read_unresolved_marker,
+                write_unresolved_marker=widget._trading_write_unresolved_marker,
+                clear_unresolved_marker=widget._trading_clear_unresolved_marker,
+                get_remote_snapshot_result=widget._trading_remote_snapshot_result,
+                debug_enabled=lambda: True,
+                central_run_gate=widget._trading_central_controller_gate,
+            )
+            widget._trading_controller_bindings = lambda bindings=bindings: bindings
+            state["bindings"] = bindings
+            widget._fixture_bindings = bindings
+
+        suppressed_control_messages = suppress_control_for or {}
+        for suppressed_account, suppressed_message_type in suppressed_control_messages.items():
+            suppressed_widget = widgets_by_account.get(suppressed_account)
+            if suppressed_widget is None:
+                continue
+            original_send_control = suppressed_widget._trading_central_send_control_payload
+
+            def send_suppressed_control(
+                peer_account_key: str,
+                payload: Mapping[str, object],
+                *,
+                original_send_control=original_send_control,
+                suppressed_message_type=suppressed_message_type,
+            ) -> bool:
+                if str(payload.get("message_type", "") or "") == str(suppressed_message_type):
+                    return False
+                return bool(original_send_control(peer_account_key, payload))
+
+            suppressed_widget._trading_central_send_control_payload = send_suppressed_control
+
+        duplicate_runs_seen: set[tuple[str, str, str, int, str]] = set()
+
+        def send_envelope(
+            peer_account_key: str,
+            envelope: object,
+            *,
+            source_account: str,
+        ) -> bool:
+            destination = widgets_by_account.get(peer_account_key)
+            if destination is None:
+                return False
+            routed = destination._trading_protocol_manager.route_envelope(
+                sender_account_key=source_account,
+                receiver_account_key=peer_account_key,
+                envelope=envelope,
+                now_ms=int(clock[0]),
+            )
+            if envelope.kind == tpro.TRADE_PROTOCOL_KIND_RUN:
+                replay_key = (
+                    source_account,
+                    peer_account_key,
+                    envelope.session_id,
+                    int(envelope.seq),
+                    envelope.kind,
+                )
+                if replay_key not in duplicate_runs_seen:
+                    duplicate_runs_seen.add(replay_key)
+                    duplicate = destination._trading_protocol_manager.route_envelope(
+                        sender_account_key=source_account,
+                        receiver_account_key=peer_account_key,
+                        envelope=envelope,
+                        now_ms=int(clock[0]),
+                    )
+                    _expect(
+                        duplicate.duplicate and duplicate.event is None,
+                        f"MR-14 R2 {case_name}: a duplicated real RUN fragment must be acknowledged without a second event.",
+                    )
+            if routed.ack_envelope is not None:
+                widgets_by_account[source_account]._trading_protocol_manager.route_envelope(
+                    sender_account_key=peer_account_key,
+                    receiver_account_key=source_account,
+                    envelope=routed.ack_envelope,
+                    now_ms=int(clock[0]),
+                )
+            if routed.event is not None:
+                destination._trading_process_protocol_events()
+            return bool(routed.accepted or routed.duplicate)
+
+        for account, widget in widgets_by_account.items():
+            widget._trading_send_envelope = lambda peer_account_key, envelope, account=account: send_envelope(
+                peer_account_key,
+                envelope,
+                source_account=account,
+            )
+
+        coordinator_widget = widgets_by_account[coordinator_account]
+        competing_widget = widgets_by_account.get(competing_claim_for)
+        if competing_widget is not None:
+            claimed, reason = competing_widget._trading_protocol_manager.claim_run(
+                run_id="ffffffffffffffff",
+                run_digest="f" * 64,
+                generation=1,
+                coordinator_account_key="other.coordinator.synthetic@example.test",
+                now_ms=int(clock[0]),
+                expires_at_ms=int(clock[0]) + 120_000,
+            )
+            _expect(claimed and not reason, "MR-14 R2: competing-claim fixture setup failed.")
+
+        queued_generators: list[object] = []
+
+        def lifecycle(*, require_service: bool):
+            del require_service
+            if False:
+                yield None
+            yield None
+            return 1
+
+        coordinator_widget._wait_for_merchant_rules_lifecycle = lifecycle
+        coordinator_widget._queue_merchant_rules_owned_work = lambda generator: (
+            queued_generators.append(generator) or generator
+        )
+        initial_preview_lines_by_account: dict[str, list[str]] = {}
+        initial_plan_by_account: dict[str, list[dict[str, object]]] = {}
+        for preview_account in capture_initial_preview_accounts:
+            preview_widget = widgets_by_account.get(preview_account)
+            if preview_widget is None:
+                continue
+            preview_widget.get_trading_model_label = lambda model_id: f"Model {model_id}"
+            # Preview-only builds use real planning from synthetic snapshots, not the native cache signature.
+            preview_widget._trading_plan_input_signature = lambda account=preview_account: (
+                account, worlds[account]["quantity"], worlds[account]["gold"]
+            )
+            preview_widget._trading_run_id = ""
+            initial_plan = preview_widget._trading_build_plan(preview_only=True)
+            initial_plan_by_account[preview_account] = [
+                {
+                    "rule_id": str(result.rule_id),
+                    "provisional": bool(result.provisional),
+                    "gold_amount": int(result.gold_amount),
+                    "status": str(result.status),
+                }
+                for result in initial_plan.rule_results
+            ]
+            initial_preview_lines_by_account[preview_account] = preview_widget.get_trading_ui_preview_lines()
+
+        def drive_central_run() -> dict[str, object]:
+            queued_before = len(queued_generators)
+            cumulative_state_keys = (
+                "native_calls",
+                "generic_clicks",
+                "submit_clicks",
+                "accept_clicks",
+                "cancel_clicks",
+                "capture_events",
+            )
+            run_state_start = {
+                account: {key: len(endpoint_states[account][key]) for key in cumulative_state_keys}
+                for account in account_character
+            }
+            marker_clear_start = {
+                account: int(widgets_by_account[account]._fixture_marker_box["clear_count"])
+                for account in account_character
+            }
+            diagnostic_events_seen: set[tuple[str, str, str, str, str]] = set()
+            request_rule_totals_seen: set[tuple[str, int, str, str, tuple[tuple[int, int], ...], int]] = set()
+            coordinator_widget.run_trading_now_from_ui()
+            _expect(
+                len(queued_generators) == queued_before + 1,
+                f"MR-14 R2 {case_name}: Run Trading Now must queue exactly one central generator.",
+            )
+            generator = queued_generators[-1]
+            _expect(next(generator) is None, "MR-14 R2: lifecycle wait must yield before central start.")
+            _expect(next(generator) is None, "MR-14 R2: the central Run Trading Now loop must yield for ticks.")
+            coordinator_state = coordinator_widget._trading_central_coordinator_state
+            _expect(
+                coordinator_state is not None
+                and coordinator_state.manifest.coordinator_account_key == coordinator_account,
+                f"MR-14 R2 {case_name}: Run Trading Now must build the immutable central manifest.",
+            )
+            run_id = coordinator_state.manifest.run_id
+            pair_manifest_count = len(coordinator_state.manifest.pair_specs)
+            terminal_outcome = ""
+            max_pair_index_seen = -1
+            max_attempt_seen = 0
+            callbacks_stopped = False
+            generator_finished = False
+
+            for _step in range(700):
+                for account in (
+                    coordinator_account,
+                    sender_account,
+                    receiver_account,
+                ):
+                    widgets_by_account[account]._tick_trading_runtime()
+                if ambiguous_after_submit and not callbacks_stopped:
+                    callbacks_stopped = any(
+                        widget._trading_execution_controller is not None
+                        and widget._trading_execution_controller.state == te.TRADE_EXECUTION_SUBMIT_QUEUED
+                        and bool(endpoint_states[account]["callbacks"])
+                        for account, widget in widgets_by_account.items()
+                    )
+                if not callbacks_stopped:
+                    for account in account_character:
+                        callbacks = endpoint_states[account]["callbacks"]
+                        while callbacks:
+                            callback = callbacks.pop(0)
+                            callback()
+                active_coordinator = coordinator_widget._trading_central_coordinator_state
+                if active_coordinator is not None:
+                    for pair_index, _attempt in active_coordinator.pair_records:
+                        max_pair_index_seen = max(
+                            max_pair_index_seen,
+                            int(pair_index),
+                        )
+                    for attempt in active_coordinator.pair_attempts.values():
+                        max_attempt_seen = max(
+                            max_attempt_seen,
+                            int(attempt),
+                        )
+                    if active_coordinator.terminal:
+                        terminal_outcome = str(active_coordinator.terminal_outcome or "")
+                for account in account_character:
+                    widget = widgets_by_account[account]
+                    for assignment in getattr(
+                        widget,
+                        "_trading_central_pair_assignments",
+                        {},
+                    ).values():
+                        max_pair_index_seen = max(
+                            max_pair_index_seen,
+                            int(assignment.descriptor.pair_index),
+                        )
+                    controller = widget._trading_execution_controller
+                    request = getattr(controller, "request", None)
+                    if (
+                        controller is not None
+                        and request is not None
+                        and str(request.run_id) == str(run_id)
+                        and str(getattr(request, "central_run_digest", "") or "")
+                    ):
+                        for diagnostic_event in getattr(
+                            controller,
+                            "diagnostic_events",
+                            [],
+                        ):
+                            diagnostic_events_seen.add(
+                                (
+                                    account,
+                                    str(request.session_id),
+                                    str(request.txn_id),
+                                    str(diagnostic_event.event),
+                                    str(diagnostic_event.stage),
+                                )
+                            )
+                        rule_totals = tuple(
+                            sorted(
+                                (
+                                    int(model_id),
+                                    int(quantity),
+                                )
+                                for model_id, quantity in dict(request.rule_item_totals).items()
+                            )
+                        )
+                        request_rule_totals_seen.add(
+                            (
+                                account,
+                                int(
+                                    getattr(
+                                        request,
+                                        "central_pair_index",
+                                        -1,
+                                    )
+                                ),
+                                str(request.session_id),
+                                str(request.txn_id),
+                                rule_totals,
+                                int(
+                                    getattr(
+                                        request,
+                                        "rule_batch_count",
+                                        0,
+                                    )
+                                ),
+                            )
+                        )
+                if not generator_finished:
+                    try:
+                        next(generator)
+                    except StopIteration:
+                        generator_finished = True
+                if generator_finished and terminal_outcome:
+                    break
+                clock[0] += 100
+            _expect(
+                generator_finished and terminal_outcome,
+                f"MR-14 R2 {case_name}: central Run Trading Now did not reach a terminal outcome.",
+            )
+            _expect(
+                max_pair_index_seen < pair_manifest_count,
+                f"MR-14 R2 {case_name}: observed an out-of-range pair index.",
+            )
+            _expect(
+                terminal_outcome == expected_terminal,
+                f"MR-14 R2 {case_name}: expected terminal outcome {expected_terminal!r}, observed {terminal_outcome!r}. "
+                f"Coordinator status={coordinator_widget.trading_status_message!r}, cause={coordinator_state.terminal_reason_code!r}; "
+                f"pair_ready={coordinator_state.pair_ready!r}; pair_results={coordinator_state.pair_results!r}; "
+                f"endpoint states, marker, diagnostic events="
+                f"{[(account, widget.trading_status_message, getattr(widget._trading_execution_controller, 'state', None), getattr(widget._trading_execution_controller, 'reason', None), widget._fixture_marker, getattr(widget._trading_execution_controller, 'diagnostic_events', [])) for account, widget in widgets_by_account.items()]!r}.",
+            )
+            if capture_preview:
+                coordinator_widget._trading_build_plan = lambda **_kwargs: tp.TradePlan()
+                coordinator_widget.get_trading_model_label = lambda model_id: f"Model {model_id}"
+            return {
+                "terminal_outcome": terminal_outcome,
+                "worlds": worlds,
+                "states": endpoint_states,
+                "widget_records": widget_records,
+                "run_id": run_id,
+                "coordinator_ledger": coordinator_widget._trading_central_ledger,
+                "manifest": coordinator_state.manifest,
+                "pair_descriptors": {
+                    pair_key: record.get("descriptor")
+                    for pair_key, record in coordinator_state.pair_records.items()
+                    if isinstance(record, Mapping)
+                    and isinstance(
+                        record.get("descriptor"),
+                        tpro.CentralPairDescriptor,
+                    )
+                },
+                "rule_ids": [rule.rule_id for rule in normalized_rules],
+                "pair_manifest_count": pair_manifest_count,
+                "max_pair_index_seen": max_pair_index_seen,
+                "max_attempt_seen": max_attempt_seen,
+                "clock": clock[0],
+                "summary": deepcopy(coordinator_widget._trading_central_last_run_summary),
+                "state_snapshot": deepcopy(endpoint_states),
+                "world_snapshot": deepcopy(worlds),
+                "run_state_delta": {
+                    account: {
+                        key: list(endpoint_states[account][key][run_state_start[account][key] :])
+                        for key in cumulative_state_keys
+                    }
+                    for account in account_character
+                },
+                "marker_clear_delta": {
+                    account: int(widgets_by_account[account]._fixture_marker_box["clear_count"])
+                    - marker_clear_start[account]
+                    for account in account_character
+                },
+                "diagnostic_events_seen": sorted(diagnostic_events_seen),
+                "request_rule_totals_seen": sorted(request_rule_totals_seen),
+                "controllers_after_run": {
+                    account: widget._trading_execution_controller for account, widget in widgets_by_account.items()
+                },
+                "config_snapshot": {
+                    account: (
+                        tuple(widget.trade_rules),
+                        tuple(widget.trade_participant_bindings),
+                    )
+                    for account, widget in widgets_by_account.items()
+                },
+                "contexts_released_after_run": all(
+                    widget._trading_central_endpoint_context is None for widget in widgets_by_account.values()
+                ),
+                "claims_released_after_run": all(
+                    widget._trading_protocol_manager.get_run_claim(int(clock[0])) is None
+                    for widget in widgets_by_account.values()
+                ),
+                "busy_after_run": {
+                    account: widget.is_trading_ui_busy() for account, widget in widgets_by_account.items()
+                },
+                "queued_generators": queued_generators,
+                "preview_lines": (coordinator_widget.get_trading_ui_preview_lines() if capture_preview else []),
+            }
+
+        result = drive_central_run()
+        result["initial_preview_lines_by_account"] = initial_preview_lines_by_account
+        result["initial_plan_by_account"] = initial_plan_by_account
+        if run_next_after_safe_failure or run_next_after_success:
+            if run_next_after_safe_failure:
+                reject_prepare_state["active"] = False
+            first_summary = deepcopy(coordinator_widget._trading_central_last_run_summary)
+            if next_run_rule_dicts is not None:
+                coordinator_widget.trade_rules = tr.normalize_trade_rules(
+                    deepcopy(next_run_rule_dicts)
+                )
+            if next_run_slot_accounts is not None:
+                coordinator_widget.trade_participant_bindings = tr.normalize_trade_participant_bindings(
+                    [
+                        tr.TradeParticipantBinding(
+                            slot,
+                            account_key,
+                            tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                            "",
+                        )
+                        for slot, account_key in next_run_slot_accounts.items()
+                    ]
+                )
+            result["first_summary"] = first_summary
+            result["config_before_next_run"] = {
+                account: (
+                    tuple(widget.trade_rules),
+                    tuple(widget.trade_participant_bindings),
+                )
+                for account, widget in widgets_by_account.items()
+            }
+            result["controllers_before_next_run"] = {
+                account: widget._trading_execution_controller for account, widget in widgets_by_account.items()
+            }
+            result["next_run"] = drive_central_run()
+        return result
+
+    two_pair = run_case(
+        "nonparticipant-ordered-pairs",
+        [
+            ("r2-forward", "B", "C", 5),
+            ("r2-received-hold", "C", "B", 2),
+        ],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+    )
+    _expect(
+        two_pair["terminal_outcome"] == "complete"
+        and int(two_pair["worlds"][sender_account]["quantity"]) == 5
+        and int(two_pair["worlds"][receiver_account]["quantity"]) == 5
+        and two_pair["coordinator_ledger"].completed_rule_totals(str(two_pair["run_id"])) == {"r2-forward": {948: 5}}
+        # The existing cycle blocker excludes the reverse pair from the immutable manifest.
+        and two_pair["pair_manifest_count"] == 1
+        and two_pair["max_pair_index_seen"] == 0
+        and len(two_pair["states"][sender_account]["native_calls"]) == 2
+        and two_pair["states"][receiver_account]["native_calls"] == []
+        and len(two_pair["states"][sender_account]["submit_clicks"]) == 1
+        and len(two_pair["states"][receiver_account]["submit_clicks"]) == 1
+        and len(two_pair["states"][sender_account]["accept_clicks"]) == 1
+        and len(two_pair["states"][receiver_account]["accept_clicks"]) == 1
+        and two_pair["widget_records"][sender_account]["widget"]._fixture_marker is None
+        and two_pair["widget_records"][receiver_account]["widget"]._fixture_marker is None
+        and two_pair["widget_records"][sender_account]["widget"]._fixture_marker_box["clear_count"] == 1
+        and two_pair["widget_records"][receiver_account]["widget"]._fixture_marker_box["clear_count"] == 1
+        and two_pair["widget_records"][sender_account]["manager"].get_run_claim(int(two_pair["clock"])) is None
+        and two_pair["widget_records"][receiver_account]["manager"].get_run_claim(int(two_pair["clock"])) is None,
+        f"MR-14 R2: nonparticipant coordinator must run the real B-to-C pair once, hold received stock from the next pair, reconcile both markers, and release both exact claims: {two_pair!r}",
+    )
+
+    consecutive_pairs = run_case(
+        "nonparticipant-then-coordinator-receiver",
+        [
+            ("r2-first-pair", "B", "C", 5),
+            ("r2-second-pair", "B", "A", 2),
+        ],
+        {"A": coordinator_account, "B": sender_account, "C": receiver_account},
+        {coordinator_account: 0, sender_account: 10, receiver_account: 0},
+        {coordinator_account: 20, sender_account: 20, receiver_account: 20},
+    )
+    _expect(
+        consecutive_pairs["terminal_outcome"] == "complete"
+        and consecutive_pairs["pair_manifest_count"] == 2
+        and consecutive_pairs["max_pair_index_seen"] == 1
+        and int(consecutive_pairs["worlds"][sender_account]["quantity"]) == 3
+        and int(consecutive_pairs["worlds"][receiver_account]["quantity"]) == 5
+        and int(consecutive_pairs["worlds"][coordinator_account]["quantity"]) == 2
+        and len(consecutive_pairs["states"][sender_account]["submit_clicks"]) == 2
+        and len(consecutive_pairs["states"][sender_account]["accept_clicks"]) == 2
+        and len(consecutive_pairs["states"][receiver_account]["accept_clicks"]) == 1
+        and len(consecutive_pairs["states"][coordinator_account]["accept_clicks"]) == 1
+        and consecutive_pairs["coordinator_ledger"].completed_rule_totals(str(consecutive_pairs["run_id"]))
+        == {"r2-first-pair": {948: 5}, "r2-second-pair": {948: 2}},
+        "MR-14 R2: two genuine consecutive pairs must replan the second from the first exact outcome, "
+        f"with the coordinator initially absent and later a receiver: {consecutive_pairs['worlds']!r}.",
+    )
+
+    role_cycle_first_rules = [
+        {
+            "rule_id": "r2-role-first-send",
+            "enabled": True,
+            "sender_slots": ["C"],
+            "receiver_slots": ["S", "M"],
+            "items": [
+                {
+                    "model_id": 948,
+                    "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                    "quantity": 3,
+                }
+            ],
+            "gold_amount": 0,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    role_cycle_second_rules = [
+        {
+            "rule_id": "r2-role-second-restock",
+            "enabled": True,
+            "sender_slots": ["M", "S"],
+            "receiver_slots": ["C"],
+            "items": [
+                {
+                    "model_id": 948,
+                    "mode": tr.TRADE_MODE_RESTOCK_TARGET,
+                    "quantity": 5,
+                }
+            ],
+            "gold_amount": 0,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    role_cycle_first_slots = {
+        "C": sender_account,
+        "S": receiver_account,
+        "M": coordinator_account,
+    }
+    role_cycle_second_slots = {
+        "M": coordinator_account,
+        "S": receiver_account,
+        "C": sender_account,
+    }
+
+    def role_reconciliation_groups(
+        run_result: dict[str, object],
+    ) -> dict[tuple[str, str], set[str]]:
+        groups: dict[tuple[str, str], set[str]] = {}
+        for account, session_id, txn_id, event_name, _stage in run_result["diagnostic_events_seen"]:
+            if event_name != "bilateral_reconciliation":
+                continue
+            groups.setdefault((session_id, txn_id), set()).add(account)
+        return groups
+
+    def role_offer_calls(
+        delta: dict[str, dict[str, list[Any]]],
+        account: str,
+    ) -> list[tuple[str, tuple[int, ...]]]:
+        return [call for call in delta[account]["native_calls"] if call[0] == "offer_item"]
+
+    def role_reconciliation_shape(
+        groups: dict[tuple[str, str], set[str]],
+    ) -> tuple[tuple[int, ...], ...]:
+        account_order = {
+            coordinator_account: 0,
+            sender_account: 1,
+            receiver_account: 2,
+        }
+        return tuple(
+            sorted(tuple(sorted(account_order[account] for account in accounts)) for accounts in groups.values())
+        )
+
+    def role_action_signature(
+        run_result: dict[str, object],
+    ) -> dict[str, tuple[object, ...]]:
+        delta = run_result["run_state_delta"]
+        return {
+            account: (
+                tuple(delta[account]["native_calls"]),
+                tuple(delta[account]["generic_clicks"]),
+                len(delta[account]["submit_clicks"]),
+                len(delta[account]["accept_clicks"]),
+                len(delta[account]["cancel_clicks"]),
+                len(delta[account]["capture_events"]),
+            )
+            for account in (
+                coordinator_account,
+                sender_account,
+                receiver_account,
+            )
+        }
+
+    sequential_conflicting_roles = run_case(
+        "role-cycle-sequential-conflicting-followers",
+        [],
+        role_cycle_first_slots,
+        {
+            sender_account: 5,
+            receiver_account: 5,
+            coordinator_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+            coordinator_account: 20,
+        },
+        follower_configuration="conflicting",
+        raw_rule_dicts=role_cycle_first_rules,
+        run_next_after_success=True,
+        next_run_rule_dicts=role_cycle_second_rules,
+        next_run_slot_accounts=role_cycle_second_slots,
+    )
+    fresh_conflicting_roles = run_case(
+        "role-cycle-fresh-conflicting-followers",
+        [],
+        role_cycle_second_slots,
+        {
+            sender_account: 0,
+            receiver_account: 8,
+            coordinator_account: 2,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+            coordinator_account: 20,
+        },
+        follower_configuration="conflicting",
+        raw_rule_dicts=role_cycle_second_rules,
+    )
+    sequential_empty_roles = run_case(
+        "role-cycle-sequential-empty-followers",
+        [],
+        role_cycle_first_slots,
+        {
+            sender_account: 5,
+            receiver_account: 5,
+            coordinator_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+            coordinator_account: 20,
+        },
+        follower_configuration="empty",
+        raw_rule_dicts=role_cycle_first_rules,
+        run_next_after_success=True,
+        next_run_rule_dicts=role_cycle_second_rules,
+        next_run_slot_accounts=role_cycle_second_slots,
+    )
+    fresh_empty_roles = run_case(
+        "role-cycle-fresh-empty-followers",
+        [],
+        role_cycle_second_slots,
+        {
+            sender_account: 0,
+            receiver_account: 8,
+            coordinator_account: 2,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+            coordinator_account: 20,
+        },
+        follower_configuration="empty",
+        raw_rule_dicts=role_cycle_second_rules,
+    )
+    for case_name, sequential_case, fresh_case, follower_kind in (
+        (
+            "conflicting",
+            sequential_conflicting_roles,
+            fresh_conflicting_roles,
+            "conflicting",
+        ),
+        (
+            "empty",
+            sequential_empty_roles,
+            fresh_empty_roles,
+            "empty",
+        ),
+    ):
+        first_run = sequential_case
+        second_run = sequential_case["next_run"]
+        first_world = first_run["world_snapshot"]
+        second_world = second_run["world_snapshot"]
+        fresh_world = fresh_case["world_snapshot"]
+        first_offers = {
+            sender_account: role_offer_calls(
+                first_run["run_state_delta"],
+                sender_account,
+            ),
+        }
+        second_offers = {
+            account: role_offer_calls(
+                second_run["run_state_delta"],
+                account,
+            )
+            for account in (
+                coordinator_account,
+                sender_account,
+                receiver_account,
+            )
+        }
+        first_groups = role_reconciliation_groups(first_run)
+        second_groups = role_reconciliation_groups(second_run)
+        fresh_groups = role_reconciliation_groups(fresh_case)
+        follower_accounts = (sender_account, receiver_account)
+        expected_second_accepts = {
+            coordinator_account: 1,
+            sender_account: 2,
+            receiver_account: 1,
+        }
+        _expect(
+            first_run["terminal_outcome"] == "complete"
+            and first_run["pair_manifest_count"] == 2
+            and first_run["max_pair_index_seen"] == 1
+            and int(first_world[sender_account]["quantity"]) == 0
+            and int(first_world[receiver_account]["quantity"]) == 8
+            and int(first_world[coordinator_account]["quantity"]) == 2
+            and first_offers[sender_account]
+            == [
+                ("offer_item", (77, 3)),
+                ("offer_item", (77, 2)),
+            ]
+            and len(first_run["run_state_delta"][sender_account]["native_calls"]) == 4
+            and len(first_run["run_state_delta"][sender_account]["submit_clicks"]) == 2
+            and len(first_run["run_state_delta"][receiver_account]["native_calls"]) == 0
+            and len(first_run["run_state_delta"][coordinator_account]["native_calls"]) == 0
+            and first_run["marker_clear_delta"]
+            == {
+                sender_account: 2,
+                receiver_account: 1,
+                coordinator_account: 1,
+            }
+            and first_run["contexts_released_after_run"]
+            and first_run["claims_released_after_run"]
+            and not any(first_run["busy_after_run"].values())
+            and all(
+                record["widget"]._fixture_marker is None and not bool(record["widget"]._trading_runtime_quarantined)
+                for record in first_run["widget_records"].values()
+            )
+            and len(first_groups) == 2
+            and all(
+                accounts == {sender_account, receiver_account} or accounts == {sender_account, coordinator_account}
+                for accounts in first_groups.values()
+            )
+            and [pair["completed"] for pair in first_run["summary"]["pairs"]] == [{948: 3}, {948: 2}]
+            and all(
+                first_run["controllers_after_run"][account] is not None
+                and first_run["controllers_after_run"][account].terminal
+                and first_run["controllers_after_run"][account].terminal_outcome
+                == (
+                    te.TRADE_TERMINAL_OUTCOME_NO_COMMIT
+                    if account == sender_account
+                    else te.TRADE_TERMINAL_OUTCOME_COMPLETE
+                )
+                for account in follower_accounts
+            )
+            and second_run is not None
+            and second_run["terminal_outcome"] == "complete"
+            and second_run["pair_manifest_count"] == 2
+            and second_run["max_pair_index_seen"] == 1
+            and int(second_world[sender_account]["quantity"]) == 5
+            and int(second_world[receiver_account]["quantity"]) == 5
+            and int(second_world[coordinator_account]["quantity"]) == 0
+            and fresh_case["terminal_outcome"] == "complete"
+            and int(fresh_world[sender_account]["quantity"]) == 5
+            and int(fresh_world[receiver_account]["quantity"]) == 5
+            and int(fresh_world[coordinator_account]["quantity"]) == 0
+            and role_action_signature(second_run) == role_action_signature(fresh_case)
+            and second_offers[coordinator_account] == [("offer_item", (77, 2))]
+            and second_offers[receiver_account] == [("offer_item", (77, 3))]
+            and second_offers[sender_account] == []
+            and {
+                account: len(second_run["run_state_delta"][account]["submit_clicks"])
+                for account in (
+                    coordinator_account,
+                    sender_account,
+                    receiver_account,
+                )
+            }
+            == expected_second_accepts
+            and {
+                account: len(second_run["run_state_delta"][account]["accept_clicks"])
+                for account in (
+                    coordinator_account,
+                    sender_account,
+                    receiver_account,
+                )
+            }
+            == expected_second_accepts
+            and second_run["marker_clear_delta"] == expected_second_accepts
+            and second_run["contexts_released_after_run"]
+            and second_run["claims_released_after_run"]
+            and not any(second_run["busy_after_run"].values())
+            and all(
+                record["widget"]._fixture_marker is None and not bool(record["widget"]._trading_runtime_quarantined)
+                for record in second_run["widget_records"].values()
+            )
+            and all(
+                record["widget"]._fixture_marker is None and not bool(record["widget"]._trading_runtime_quarantined)
+                for record in fresh_case["widget_records"].values()
+            )
+            and len(second_groups) == 2
+            and all(
+                accounts == {coordinator_account, sender_account} or accounts == {sender_account, receiver_account}
+                for accounts in second_groups.values()
+            )
+            and role_reconciliation_shape(fresh_groups) == role_reconciliation_shape(second_groups)
+            and [pair["completed"] for pair in second_run["summary"]["pairs"]] == [{948: 2}, {948: 3}]
+            and [pair["completed"] for pair in fresh_case["summary"]["pairs"]] == [{948: 2}, {948: 3}]
+            and any(
+                account == receiver_account and int(pair_index) == 1 and rule_totals == ((948, 3),)
+                for account, pair_index, _session, _txn, rule_totals, _batch_count in second_run[
+                    "request_rule_totals_seen"
+                ]
+            )
+            and any(
+                account == sender_account and int(pair_index) == 1 and rule_totals == ((948, 3),)
+                for account, pair_index, _session, _txn, rule_totals, _batch_count in second_run[
+                    "request_rule_totals_seen"
+                ]
+            )
+            and second_run["config_snapshot"] == sequential_case["config_before_next_run"]
+            and all(
+                first_run["config_snapshot"][account] == sequential_case["config_before_next_run"][account]
+                for account in follower_accounts
+            )
+            and all(
+                second_run["widget_records"][account]["widget"] is first_run["widget_records"][account]["widget"]
+                and second_run["widget_records"][account]["manager"] is first_run["widget_records"][account]["manager"]
+                and sequential_case["controllers_before_next_run"][account]
+                is first_run["controllers_after_run"][account]
+                and sequential_case["controllers_before_next_run"][account].terminal
+                and sequential_case["controllers_before_next_run"][account].terminal_outcome
+                == (
+                    te.TRADE_TERMINAL_OUTCOME_NO_COMMIT
+                    if account == sender_account
+                    else te.TRADE_TERMINAL_OUTCOME_COMPLETE
+                )
+                and second_run["controllers_after_run"][account] is not first_run["controllers_after_run"][account]
+                and second_run["controllers_after_run"][account] is not None
+                and second_run["controllers_after_run"][account].terminal
+                and second_run["controllers_after_run"][account].terminal_outcome == te.TRADE_TERMINAL_OUTCOME_COMPLETE
+                for account in follower_accounts
+            )
+            and all(
+                (
+                    fresh_case["config_snapshot"][account] == ((), ())
+                    if follower_kind == "empty"
+                    else len(fresh_case["config_snapshot"][account][0]) == 3
+                )
+                for account in follower_accounts
+            ),
+            f"MR-14 R2 {case_name} role-cycle: sequential runs must keep the exact follower "
+            "widget, manager, bindings, and rules, retire the prior role controller without a "
+            "retry, reproduce the fresh 2-then-3 restock plan, reconcile both transactions "
+            f"independently, and finish C5/S5/M0 cleanly: sequential={sequential_case!r}; "
+            f"fresh={fresh_case!r}.",
+        )
+
+    same_run_role_reversal = run_case(
+        "same-run-follower-role-reversal",
+        [
+            ("r2-role-reversal-receive", "B", "C", 3),
+            ("r2-role-reversal-send", "C", "A", 2),
+        ],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            coordinator_account: 0,
+            sender_account: 5,
+            receiver_account: 0,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+            receiver_account: 20,
+        },
+    )
+    reversal_world = same_run_role_reversal["world_snapshot"]
+    reversal_groups = role_reconciliation_shape(role_reconciliation_groups(same_run_role_reversal))
+    _expect(
+        same_run_role_reversal["terminal_outcome"] == "complete"
+        and same_run_role_reversal["pair_manifest_count"] == 2
+        and same_run_role_reversal["max_pair_index_seen"] == 1
+        and int(reversal_world[sender_account]["quantity"]) == 2
+        and int(reversal_world[receiver_account]["quantity"]) == 3
+        and int(reversal_world[coordinator_account]["quantity"]) == 0
+        and role_offer_calls(
+            same_run_role_reversal["run_state_delta"],
+            sender_account,
+        )
+        == [("offer_item", (77, 3))]
+        and role_offer_calls(
+            same_run_role_reversal["run_state_delta"],
+            receiver_account,
+        )
+        == []
+        and same_run_role_reversal["marker_clear_delta"]
+        == {
+            sender_account: 1,
+            receiver_account: 1,
+            coordinator_account: 0,
+        }
+        and reversal_groups == ((1, 2),)
+        and same_run_role_reversal["contexts_released_after_run"]
+        and same_run_role_reversal["claims_released_after_run"]
+        and not any(same_run_role_reversal["busy_after_run"].values())
+        and same_run_role_reversal["controllers_after_run"][receiver_account] is not None
+        and same_run_role_reversal["controllers_after_run"][receiver_account].terminal
+        and same_run_role_reversal["controllers_after_run"][receiver_account].request.local_role == te.TRADE_ROLE_SENDER
+        and same_run_role_reversal["controllers_after_run"][receiver_account].terminal_outcome
+        == te.TRADE_TERMINAL_OUTCOME_NO_COMMIT,
+        "MR-14 R2: same-run receiver-to-sender must admit a fresh controller after the "
+        "prior clean result, but reserved received stock cannot be retransferred. "
+        f"Expected first exact 3, safe no-commit second pair, and clean release: {same_run_role_reversal!r}.",
+    )
+
+    repeated_receiver_go = run_case(
+        "same-run-repeated-receiver-go",
+        [
+            ("r2-go-first-receiver", "B", "C", 2),
+            ("r2-go-second-receiver", "A", "C", 2),
+        ],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            coordinator_account: 5,
+            sender_account: 5,
+            receiver_account: 0,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+            receiver_account: 20,
+        },
+    )
+    repeated_world = repeated_receiver_go["world_snapshot"]
+    repeated_groups = role_reconciliation_shape(role_reconciliation_groups(repeated_receiver_go))
+    _expect(
+        repeated_receiver_go["terminal_outcome"] == "complete"
+        and repeated_receiver_go["pair_manifest_count"] == 2
+        and repeated_receiver_go["max_pair_index_seen"] == 1
+        and int(repeated_world[coordinator_account]["quantity"]) == 3
+        and int(repeated_world[sender_account]["quantity"]) == 3
+        and int(repeated_world[receiver_account]["quantity"]) == 4
+        and role_offer_calls(
+            repeated_receiver_go["run_state_delta"],
+            coordinator_account,
+        )
+        == [("offer_item", (77, 2))]
+        and role_offer_calls(
+            repeated_receiver_go["run_state_delta"],
+            sender_account,
+        )
+        == [("offer_item", (77, 2))]
+        and repeated_receiver_go["run_state_delta"][receiver_account]["native_calls"] == []
+        and len(repeated_receiver_go["run_state_delta"][receiver_account]["accept_clicks"]) == 2
+        and repeated_receiver_go["marker_clear_delta"]
+        == {
+            coordinator_account: 1,
+            sender_account: 1,
+            receiver_account: 2,
+        }
+        and repeated_groups == ((0, 2), (1, 2))
+        and repeated_receiver_go["contexts_released_after_run"]
+        and repeated_receiver_go["claims_released_after_run"]
+        and not any(repeated_receiver_go["busy_after_run"].values())
+        and repeated_receiver_go["controllers_after_run"][receiver_account] is not None
+        and repeated_receiver_go["controllers_after_run"][receiver_account].terminal
+        and repeated_receiver_go["controllers_after_run"][receiver_account].request.local_role == te.TRADE_ROLE_RECEIVER
+        and repeated_receiver_go["controllers_after_run"][receiver_account].request.coordinator is True
+        and repeated_receiver_go["controllers_after_run"][receiver_account].terminal_outcome
+        == te.TRADE_TERMINAL_OUTCOME_COMPLETE,
+        "MR-14 R2: a repeated receiver GO must pass the same clean-terminal retirement gate "
+        "and replace the prior receiver controller once without duplicate native actions: "
+        f"{repeated_receiver_go!r}.",
+    )
+
+    multi_rule_dicts = [
+        {
+            "rule_id": "r2-multi-select",
+            "enabled": True,
+            "sender_slots": ["B"],
+            "receiver_slots": ["C", "A"],
+            "items": [
+                {
+                    "model_id": 948,
+                    "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                    "quantity": 3,
+                }
+            ],
+            "gold_amount": 0,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    multi_empty_followers = run_case(
+        "multi-select-empty-followers",
+        [],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            coordinator_account: 0,
+            sender_account: 5,
+            receiver_account: 5,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        follower_configuration="empty",
+        raw_rule_dicts=multi_rule_dicts,
+        capture_preview=True,
+    )
+    multi_empty_summary = multi_empty_followers["summary"]
+    _expect(
+        multi_empty_followers["terminal_outcome"] == "complete"
+        and multi_empty_followers["pair_manifest_count"] == 2
+        and multi_empty_followers["max_pair_index_seen"] == 1
+        and multi_empty_followers["max_attempt_seen"] == 2
+        and int(multi_empty_followers["worlds"][sender_account]["quantity"]) == 0
+        and int(multi_empty_followers["worlds"][receiver_account]["quantity"]) == 8
+        and int(multi_empty_followers["worlds"][coordinator_account]["quantity"]) == 2
+        and multi_empty_followers["coordinator_ledger"].completed_rule_totals(
+            str(multi_empty_followers["run_id"])
+        )
+        == {
+            tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], "B", "C"): {948: 3},
+            tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], "B", "A"): {948: 2},
+        }
+        and len(
+            [
+                key
+                for key in multi_empty_followers["coordinator_ledger"]._completed_batches
+                if key[0] == str(multi_empty_followers["run_id"])
+            ]
+        )
+        == 2
+        and multi_empty_followers["states"][sender_account]["native_calls"].count(
+            ("offer_item", (77, 3))
+        )
+        == 1
+        and multi_empty_followers["states"][sender_account]["native_calls"].count(
+            ("offer_item", (77, 2))
+        )
+        == 1
+        and len(multi_empty_followers["states"][sender_account]["submit_clicks"]) == 2
+        and len(multi_empty_followers["states"][sender_account]["accept_clicks"]) == 2
+        and len(multi_empty_followers["states"][receiver_account]["accept_clicks"]) == 1
+        and len(multi_empty_followers["states"][coordinator_account]["accept_clicks"]) == 1
+        and multi_empty_followers["widget_records"][sender_account]["widget"]._fixture_marker_box[
+            "clear_count"
+        ]
+        == 2
+        and multi_empty_followers["widget_records"][receiver_account]["widget"]._fixture_marker_box[
+            "clear_count"
+        ]
+        == 1
+        and multi_empty_followers["widget_records"][coordinator_account]["widget"]._fixture_marker_box[
+            "clear_count"
+        ]
+        == 1
+        and multi_empty_followers["widget_records"][sender_account]["widget"].trade_rules == []
+        and multi_empty_followers["widget_records"][sender_account][
+            "widget"
+        ].trade_participant_bindings
+        == []
+        and multi_empty_followers["widget_records"][receiver_account]["widget"].trade_rules == []
+        and multi_empty_followers["widget_records"][receiver_account][
+            "widget"
+        ].trade_participant_bindings
+        == []
+        and multi_empty_followers["contexts_released_after_run"]
+        and multi_empty_followers["claims_released_after_run"]
+        and not any(multi_empty_followers["busy_after_run"].values())
+        and isinstance(multi_empty_summary, dict)
+        and multi_empty_summary["outcome"] == "complete"
+        and multi_empty_summary["failure_detail"] == ""
+        and [pair["status"] for pair in multi_empty_summary["pairs"]]
+        == ["completed", "partially_fulfilled"]
+        and multi_empty_summary["pairs"][0]["completed"] == {948: 3}
+        and multi_empty_summary["pairs"][1]["completed"] == {948: 2}
+        and any(
+            "Pair 1" in line and "completed - 3 x Model 948" in line
+            for line in multi_empty_followers["preview_lines"]
+        )
+        and any(
+            "Pair 2" in line and "partially fulfilled - 2 of 3 x Model 948" in line
+            for line in multi_empty_followers["preview_lines"]
+        )
+        and "Fresh next-run estimate (read-only; not reserved or executed):"
+        in multi_empty_followers["preview_lines"],
+        "MR-14 R2: one multi-select rule must use the authenticated coordinator manifest even with empty follower rules and bindings, "
+        f"produce exact 3/3 and 2/3 reconciliations from 5/5/0, and keep record facts separate from next-run estimates: {multi_empty_followers!r}",
+    )
+
+    alternate_rule_cases = (
+        ("r2-other-quantity", 948, 4, 0, False),
+        ("r2-other-item", 949, 3, 0, False),
+        ("r2-other-permissions", 948, 3, 100, True),
+    )
+    alternate_rule_dicts = [
+        {
+            "rule_id": rule_id,
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [
+                {
+                    "model_id": model_id,
+                    "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                    "quantity": quantity,
+                    "from_xunlai": storage,
+                }
+            ],
+            "gold_amount": gold,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+        for rule_id, model_id, quantity, gold, storage in alternate_rule_cases
+    ]
+    admission_manifest = tpro.build_central_run_manifest(
+        rules=list(tr.normalize_trade_rules(deepcopy(multi_rule_dicts + alternate_rule_dicts))),
+        bindings=list(
+            tr.normalize_trade_participant_bindings(
+                [
+                    tr.TradeParticipantBinding(
+                        "A",
+                        coordinator_account,
+                        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                        "",
+                    ),
+                    tr.TradeParticipantBinding(
+                        "B",
+                        sender_account,
+                        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                        "",
+                    ),
+                    tr.TradeParticipantBinding(
+                        "C",
+                        receiver_account,
+                        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                        "",
+                    ),
+                ]
+            )
+        ),
+        run_id="a1b2c3d4e5f60718",
+        generation=7,
+        coordinator_account_key=coordinator_account,
+        coordinator_character_name=coordinator_character,
+    )
+    admission_spec = next(spec for spec in admission_manifest.pair_specs if spec.sender_account_key == sender_account and spec.receiver_account_key == receiver_account)
+    admission_session, admission_txn = tpro.central_pair_transaction_ids(
+        admission_manifest.run_digest,
+        admission_manifest.generation,
+        admission_spec.pair_index,
+        1,
+    )
+    admission_descriptor = tpro.CentralPairDescriptor(
+        pair_index=admission_spec.pair_index,
+        pair_id=admission_spec.pair_id,
+        rule_id=admission_spec.rule_id,
+        sender_slot=admission_spec.sender_slot,
+        receiver_slot=admission_spec.receiver_slot,
+        sender_account_key=admission_spec.sender_account_key,
+        receiver_account_key=admission_spec.receiver_account_key,
+        sender_character_name=sender_character,
+        receiver_character_name=receiver_character,
+        attempt=1,
+        pair_session_id=admission_session,
+        pair_txn_id=admission_txn,
+    )
+    admission_rule = next(
+        rule
+        for rule in tr.expand_trade_rules(
+            list(admission_manifest.rules)
+        )
+        if rule.rule_id == admission_spec.rule_id
+        and rule.sender_slot == admission_spec.sender_slot
+        and rule.receiver_slot == admission_spec.receiver_slot
+    )
+
+    def admission_event(
+        peer_account: str,
+        payload: dict[str, object],
+        *,
+        now_ms: int,
+    ) -> Any:
+        return tpro.TradeProtocolEvent(
+            peer_account_key=peer_account,
+            session_id=admission_session,
+            txn_id=admission_txn,
+            message=tpro.TradeProtocolMessage(
+                session_id=admission_session,
+                txn_id=admission_txn,
+                kind=tpro.TRADE_PROTOCOL_KIND_PLAN,
+                payload=payload,
+                digest="",
+                received_at_ms=now_ms,
+                fragment_sequence=0,
+            ),
+        )
+
+    def central_plan_event(
+        peer_account: str,
+        payload: dict[str, object],
+        *,
+        session_id: str,
+        txn_id: str,
+        now_ms: int,
+    ) -> Any:
+        return tpro.TradeProtocolEvent(
+            peer_account_key=peer_account,
+            session_id=session_id,
+            txn_id=txn_id,
+            message=tpro.TradeProtocolMessage(
+                session_id=session_id,
+                txn_id=txn_id,
+                kind=tpro.TRADE_PROTOCOL_KIND_PLAN,
+                payload=payload,
+                digest="",
+                received_at_ms=now_ms,
+                fragment_sequence=0,
+            ),
+        )
+
+    def route_plan_payload(
+        widget: Any,
+        *,
+        peer_account: str,
+        session_id: str,
+        txn_id: str,
+        payload: dict[str, object],
+        now_ms: int,
+    ) -> tuple[Any, Any]:
+        destination_account = str(widget._fixture_account)
+        manager = widget._trading_protocol_manager
+        channel = tpro.TradeProtocolChannel(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_account_key=peer_account,
+            peer_account_key=destination_account,
+            local_slot="",
+            peer_slot="",
+            created_at_ms=now_ms,
+            expires_at_ms=now_ms + 60_000,
+        )
+        channel.start_message(
+            tpro.TRADE_PROTOCOL_KIND_PLAN,
+            payload,
+            now_ms,
+        )
+        last_envelope = None
+        routed_event = None
+        for _fragment in range(64):
+            envelope = channel.poll_outgoing(now_ms)
+            if envelope is None:
+                break
+            last_envelope = envelope
+            routed = manager.route_envelope(
+                sender_account_key=peer_account,
+                receiver_account_key=destination_account,
+                envelope=envelope,
+                now_ms=now_ms,
+            )
+            _expect(
+                routed.accepted,
+                "MR-14 R2 negative dispatch: the synthetic exact central PLAN "
+                f"must pass the real protocol route: {routed.reason}",
+            )
+            if routed.ack_envelope is not None:
+                acknowledged = channel.receive_envelope(
+                    routed.ack_envelope,
+                    now_ms,
+                )
+                _expect(
+                    acknowledged.accepted,
+                    "MR-14 R2 negative dispatch: source fixture must accept its exact fragment ACK.",
+                )
+            if routed.event is not None:
+                routed_event = routed.event
+        _expect(
+            last_envelope is not None and routed_event is not None,
+            "MR-14 R2 negative dispatch: the real assembler must emit one complete PLAN event.",
+        )
+        return last_envelope, routed_event
+
+    def arm_endpoint(
+        account: str,
+        role: str,
+    ) -> tuple[Any, Any, int]:
+        widget = multi_empty_followers["widget_records"][account]["widget"]
+        manager = tpro.TradeProtocolManager(
+            account,
+            f"merchant-rules:r2-admission-guard:{role}:{account}",
+        )
+        now_ms = int(widget._trading_now_ms())
+        claimed, claim_reason = manager.claim_run(
+            run_id=admission_manifest.run_id,
+            run_digest=admission_manifest.run_digest,
+            generation=admission_manifest.generation,
+            coordinator_account_key=coordinator_account,
+            now_ms=now_ms,
+            expires_at_ms=now_ms + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS,
+            manifest=admission_manifest,
+        )
+        _expect(
+            claimed and not claim_reason,
+            f"MR-14 R2 admission guard: run claim fixture failed for {role}.",
+        )
+        context = tpro.CentralRunEndpointContext(
+            manifest=admission_manifest,
+            local_account_key=account,
+            local_character_name=(
+                sender_character if account == sender_account else receiver_character
+            ),
+            coordinator_account_key=coordinator_account,
+            coordinator_character_name=coordinator_character,
+            accepted_at_ms=now_ms,
+            expires_at_ms=now_ms + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS,
+            allow_gold=False,
+            allow_xunlai=False,
+            pairs=(admission_spec,),
+        )
+        widget._trading_central_endpoint_context = context
+        widget._trading_central_pair_assignments = {
+            (admission_session, admission_txn): tpro.CentralPairAssignment(
+                descriptor=admission_descriptor,
+                rule=admission_rule,
+                local_role=role,
+            )
+        }
+        widget._trading_central_ledger = tpro.CentralRunLedger()
+        widget._trading_central_manual_hold_reason = ""
+        widget._trading_execution_controller = None
+        widget._trading_seen_plan_sessions = {}
+        widget._trading_protocol_manager = manager
+        widget._trading_get_protocol_manager = lambda manager=manager: manager
+        widget._trading_controller_bindings = lambda bindings=replace(
+            widget._fixture_bindings,
+            protocol_manager=manager,
+        ): bindings
+        return widget, manager, now_ms
+
+    prepare_widget, prepare_manager, prepare_now = arm_endpoint(
+        sender_account,
+        te.TRADE_ROLE_SENDER,
+    )
+    prepare_batch = tp.TradePlannedBatch(
+        batch_index=0,
+        rule_id=admission_spec.rule_id,
+        sender_slot=admission_spec.sender_slot,
+        receiver_slot=admission_spec.receiver_slot,
+        items=(),
+        gold_amount=0,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+    )
+    prepare_request = te.TradeBatchRequest(
+        session_id=admission_session,
+        txn_id=admission_txn,
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot=admission_spec.receiver_slot,
+        peer_slot=admission_spec.sender_slot,
+        local_account_key=receiver_account,
+        local_character_name=receiver_character,
+        peer_account_key=sender_account,
+        peer_character_name=sender_character,
+        batch=prepare_batch,
+        expires_in_ms=te.TRADE_EXECUTION_SESSION_TTL_MS,
+        rule_item_totals={948: 3},
+        rule_gold_total=0,
+        rule_batch_count=1,
+        run_id=admission_manifest.run_id,
+        prepare_remote_sender=True,
+        central_run_digest=admission_manifest.run_digest,
+        central_run_generation=admission_manifest.generation,
+        central_pair_index=admission_descriptor.pair_index,
+        central_pair_id=admission_descriptor.pair_id,
+    )
+    prepare_payload = te.build_prepare_request_payload(prepare_request)
+    sender_gate_request = replace(
+        prepare_request,
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=False,
+        local_slot=admission_spec.sender_slot,
+        peer_slot=admission_spec.receiver_slot,
+        local_account_key=sender_account,
+        local_character_name=sender_character,
+        peer_account_key=receiver_account,
+        peer_character_name=receiver_character,
+    )
+    alternate_pair_spec = next(
+        spec
+        for spec in admission_manifest.pair_specs
+        if spec.pair_index != admission_spec.pair_index
+        and spec.sender_account_key == sender_account
+        and spec.receiver_account_key != receiver_account
+    )
+    alternate_session, alternate_txn = tpro.central_pair_transaction_ids(
+        admission_manifest.run_digest,
+        admission_manifest.generation,
+        alternate_pair_spec.pair_index,
+        1,
+    )
+    alternate_descriptor = tpro.CentralPairDescriptor(
+        pair_index=alternate_pair_spec.pair_index,
+        pair_id=alternate_pair_spec.pair_id,
+        rule_id=alternate_pair_spec.rule_id,
+        sender_slot=alternate_pair_spec.sender_slot,
+        receiver_slot=alternate_pair_spec.receiver_slot,
+        sender_account_key=alternate_pair_spec.sender_account_key,
+        receiver_account_key=alternate_pair_spec.receiver_account_key,
+        sender_character_name=sender_character,
+        receiver_character_name=coordinator_character,
+        attempt=1,
+        pair_session_id=alternate_session,
+        pair_txn_id=alternate_txn,
+    )
+    alternate_rule = next(
+        rule
+        for rule in tr.expand_trade_rules(list(admission_manifest.rules))
+        if rule.rule_id == alternate_pair_spec.rule_id
+        and rule.sender_slot == alternate_pair_spec.sender_slot
+        and rule.receiver_slot == alternate_pair_spec.receiver_slot
+    )
+    alternate_prepare_request = te.TradeBatchRequest(
+        session_id=alternate_session,
+        txn_id=alternate_txn,
+        local_role=te.TRADE_ROLE_RECEIVER,
+        coordinator=True,
+        local_slot=alternate_pair_spec.receiver_slot,
+        peer_slot=alternate_pair_spec.sender_slot,
+        local_account_key=coordinator_account,
+        local_character_name=coordinator_character,
+        peer_account_key=sender_account,
+        peer_character_name=sender_character,
+        batch=replace(
+            prepare_batch,
+            rule_id=alternate_pair_spec.rule_id,
+            sender_slot=alternate_pair_spec.sender_slot,
+            receiver_slot=alternate_pair_spec.receiver_slot,
+        ),
+        expires_in_ms=te.TRADE_EXECUTION_SESSION_TTL_MS,
+        rule_item_totals={948: 3},
+        rule_gold_total=0,
+        rule_batch_count=1,
+        run_id=admission_manifest.run_id,
+        prepare_remote_sender=True,
+        central_run_digest=admission_manifest.run_digest,
+        central_run_generation=admission_manifest.generation,
+        central_pair_index=alternate_descriptor.pair_index,
+        central_pair_id=alternate_descriptor.pair_id,
+    )
+    alternate_prepare_payload = te.build_prepare_request_payload(alternate_prepare_request)
+    _expect(
+        all(prepare_widget._trading_central_controller_gate(sender_gate_request, stage)[0]
+            for stage in ("admission", "action", "async")),
+        "MR-14 R2 rule identity: exact sender request is admitted at all controller stages.",
+    )
+    for alternate_id, model_id, quantity, gold, _storage in alternate_rule_cases:
+        mismatched_request = replace(
+            prepare_request,
+            batch=replace(prepare_batch, rule_id=alternate_id, gold_amount=gold),
+            rule_item_totals={model_id: quantity},
+            rule_gold_total=gold,
+        )
+        mismatched_payload = te.build_prepare_request_payload(mismatched_request)
+        before_actions = deepcopy(multi_empty_followers["states"][sender_account]["native_calls"])
+        before_callbacks = len(multi_empty_followers["states"][sender_account]["callbacks"])
+        before_markers = deepcopy(prepare_widget._fixture_marker_box)
+        wrong_sender_gate = replace(
+            sender_gate_request, batch=mismatched_request.batch,
+            rule_item_totals=mismatched_request.rule_item_totals,
+            rule_gold_total=mismatched_request.rule_gold_total,
+        )
+        prepared = prepare_widget._trading_prepare_remote_plan(
+            mismatched_payload, te.TRADE_ROLE_SENDER,
+            admission_spec.sender_slot, admission_spec.receiver_slot, admission_session, admission_txn,
+        )
+        _expect(
+            not prepared.allowed and "assigned rule" in prepared.reason
+            and all(not prepare_widget._trading_central_controller_gate(wrong_sender_gate, stage)[0]
+                    for stage in ("admission", "action", "async"))
+            and prepare_widget._trading_create_prepare_responder_controller(
+                admission_event(receiver_account, mismatched_payload, now_ms=prepare_now)
+            ) is None
+            and not prepare_widget._trading_seen_plan_sessions
+            and multi_empty_followers["states"][sender_account]["native_calls"] == before_actions
+            and len(multi_empty_followers["states"][sender_account]["callbacks"]) == before_callbacks
+            and prepare_widget._fixture_marker_box == before_markers,
+            f"MR-14 R2 rule identity: prepare must reject alternate same-pair rule {alternate_id} before native work or marker creation: {prepared.reason}",
+        )
+    prepare_wrong_digest = dict(prepare_payload)
+    prepare_wrong_digest["central_run_digest"] = "0" * 64
+    prepare_wrong_pair = dict(prepare_payload)
+    prepare_wrong_pair["central_pair_id"] = "0" * 16
+    prepare_wrong_generation = dict(prepare_payload)
+    prepare_wrong_generation["central_run_generation"] = (
+        admission_manifest.generation + 1
+    )
+    _expect(
+        prepare_widget._trading_create_prepare_responder_controller(
+            admission_event(
+                receiver_account,
+                prepare_wrong_digest,
+                now_ms=prepare_now,
+            )
+        )
+        is None
+        and prepare_widget._trading_create_prepare_responder_controller(
+            admission_event(
+                receiver_account,
+                prepare_wrong_pair,
+                now_ms=prepare_now,
+            )
+        )
+        is None
+        and prepare_widget._trading_create_prepare_responder_controller(
+            admission_event(
+                coordinator_account,
+                prepare_payload,
+                now_ms=prepare_now,
+            )
+        )
+        is None
+        and prepare_widget._trading_create_prepare_responder_controller(
+            admission_event(
+                receiver_account,
+                prepare_wrong_generation,
+                now_ms=prepare_now,
+            )
+        )
+        is None,
+        "MR-14 R2 admission guard: incoming prepare must accept only the exact authenticated central descriptor, digest, generation, pair, and transport peer.",
+    )
+    valid_prepare_controller = prepare_widget._trading_create_prepare_responder_controller(
+        admission_event(
+            receiver_account,
+            prepare_payload,
+            now_ms=prepare_now,
+        )
+    )
+    _expect(valid_prepare_controller is not None, 'MR-14 R2 exact valid prepare admission must succeed.')
+    prepare_widget._trading_seen_plan_sessions.clear()
+    prepare_manager.release_run_claim(
+        run_id=admission_manifest.run_id,
+        run_digest=admission_manifest.run_digest,
+        generation=admission_manifest.generation,
+        status="aborted",
+    )
+    _expect(
+        prepare_widget._trading_create_prepare_responder_controller(
+            admission_event(
+                receiver_account,
+                prepare_payload,
+                now_ms=prepare_now + 1,
+            )
+        )
+        is None,
+        "MR-14 R2 admission guard: incoming prepare must reject without the exact local run claim.",
+    )
+
+    multi_conflicting_followers = run_case(
+        "multi-select-conflicting-followers",
+        [],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            coordinator_account: 0,
+            sender_account: 5,
+            receiver_account: 5,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        follower_configuration="conflicting",
+        raw_rule_dicts=multi_rule_dicts,
+    )
+    conflict_rules_by_follower = {
+        account: {
+            rule.rule_id: rule
+            for rule in multi_conflicting_followers["widget_records"][account][
+                "widget"
+            ].trade_rules
+        }
+        for account in (sender_account, receiver_account)
+    }
+    conflict_bindings_by_follower = {
+        account: tr.trade_binding_map(
+            multi_conflicting_followers["widget_records"][account][
+                "widget"
+            ].trade_participant_bindings
+        )
+        for account in (sender_account, receiver_account)
+    }
+    _expect(
+        multi_conflicting_followers["terminal_outcome"] == "complete"
+        and int(multi_conflicting_followers["worlds"][sender_account]["quantity"]) == 0
+        and int(multi_conflicting_followers["worlds"][receiver_account]["quantity"]) == 8
+        and int(multi_conflicting_followers["worlds"][coordinator_account]["quantity"]) == 2
+        and multi_conflicting_followers["coordinator_ledger"].completed_rule_totals(
+            str(multi_conflicting_followers["run_id"])
+        )
+        == {
+            tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], "B", "C"): {948: 3},
+            tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], "B", "A"): {948: 2},
+        }
+        and all(
+            set(conflict_rules_by_follower[account])
+            == {
+                "r2-multi-select",
+                "local-unrelated-valid",
+                "local-unrelated-disabled",
+            }
+            and conflict_rules_by_follower[account][
+                "local-unrelated-valid"
+            ].enabled
+            and not conflict_rules_by_follower[account][
+                "local-unrelated-disabled"
+            ].enabled
+            and tr.trade_binding_map(
+                multi_conflicting_followers["widget_records"][account][
+                    "widget"
+                ].trade_participant_bindings
+            )["B"].account_key
+            == receiver_account
+            and conflict_bindings_by_follower[account]["C"].account_key
+            == sender_account
+            for account in (sender_account, receiver_account)
+        )
+        and multi_conflicting_followers["contexts_released_after_run"]
+        and multi_conflicting_followers["claims_released_after_run"]
+        and not any(multi_conflicting_followers["busy_after_run"].values()),
+        "MR-14 R2: conflicting follower rules and bindings plus unrelated enabled/disabled local rules must stay unchanged "
+        f"and must not redirect or reject the exact coordinator-owned run: {multi_conflicting_followers!r}",
+    )
+
+    plan_widget, plan_manager, plan_now = arm_endpoint(
+        receiver_account,
+        te.TRADE_ROLE_RECEIVER,
+    )
+    plan_request = te.TradeBatchRequest(
+        session_id=admission_session,
+        txn_id=admission_txn,
+        local_role=te.TRADE_ROLE_SENDER,
+        coordinator=True,
+        local_slot=admission_spec.sender_slot,
+        peer_slot=admission_spec.receiver_slot,
+        local_account_key=sender_account,
+        local_character_name=sender_character,
+        peer_account_key=receiver_account,
+        peer_character_name=receiver_character,
+        batch=replace(
+            prepare_batch,
+            items=(
+                tp.TradeOfferStack(
+                    lot_key="",
+                    item_id=0,
+                    model_id=948,
+                    variant_key="model:948:stack",
+                    quantity=3,
+                    source_location=tr.TRADE_LOCATION_INVENTORY,
+                ),
+            ),
+        ),
+        expires_in_ms=te.TRADE_EXECUTION_SESSION_TTL_MS,
+        rule_item_totals={948: 3},
+        rule_gold_total=0,
+        rule_batch_count=1,
+        run_id=admission_manifest.run_id,
+        central_run_digest=admission_manifest.run_digest,
+        central_run_generation=admission_manifest.generation,
+        central_pair_index=admission_descriptor.pair_index,
+        central_pair_id=admission_descriptor.pair_id,
+    )
+    plan_payload = te.build_batch_plan_payload(plan_request)
+    receiver_gate_request = replace(
+        plan_request, local_role=te.TRADE_ROLE_RECEIVER, coordinator=False,
+        local_slot=admission_spec.receiver_slot, peer_slot=admission_spec.sender_slot,
+        local_account_key=receiver_account, local_character_name=receiver_character,
+        peer_account_key=sender_account, peer_character_name=sender_character,
+    )
+    _expect(
+        all(plan_widget._trading_central_controller_gate(receiver_gate_request, stage)[0]
+            for stage in ("admission", "action", "async")),
+        "MR-14 R2 rule identity: exact receiver request is admitted at all controller stages.",
+    )
+    for alternate_id, model_id, quantity, gold, _storage in alternate_rule_cases:
+        mismatched_request = replace(
+            plan_request,
+            batch=replace(
+                plan_request.batch, rule_id=alternate_id, gold_amount=gold,
+                items=(replace(plan_request.batch.items[0], model_id=model_id,
+                               variant_key=f"model:{model_id}:stack", quantity=quantity),),
+            ),
+            rule_item_totals={model_id: quantity}, rule_gold_total=gold,
+        )
+        mismatched_payload = te.build_batch_plan_payload(mismatched_request)
+        before_actions = deepcopy(multi_empty_followers["states"][receiver_account]["native_calls"])
+        before_callbacks = len(multi_empty_followers["states"][receiver_account]["callbacks"])
+        before_markers = deepcopy(plan_widget._fixture_marker_box)
+        authorized = plan_widget._trading_authorize_incoming_plan(
+            mismatched_payload, te.TRADE_ROLE_RECEIVER,
+            admission_spec.receiver_slot, admission_spec.sender_slot,
+        )
+        local_request = replace(
+            mismatched_request, local_role=te.TRADE_ROLE_RECEIVER, coordinator=False,
+            local_slot=admission_spec.receiver_slot, peer_slot=admission_spec.sender_slot,
+            local_account_key=receiver_account, local_character_name=receiver_character,
+            peer_account_key=sender_account, peer_character_name=sender_character,
+        )
+        _expect(
+            not authorized.allowed and "assigned rule" in authorized.reason
+            and all(not plan_widget._trading_central_controller_gate(local_request, stage)[0]
+                    for stage in ("admission", "action", "async"))
+            and plan_widget._trading_create_incoming_controller(
+                admission_event(sender_account, {"plan": mismatched_payload,
+                    "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS}, now_ms=plan_now)
+            ) is None
+            and not plan_widget._trading_seen_plan_sessions
+            and multi_empty_followers["states"][receiver_account]["native_calls"] == before_actions
+            and len(multi_empty_followers["states"][receiver_account]["callbacks"]) == before_callbacks
+            and plan_widget._fixture_marker_box == before_markers,
+            f"MR-14 R2 rule identity: plan and later gates must reject alternate same-pair rule {alternate_id} before native work or marker creation: {authorized.reason}",
+        )
+    plan_envelope = {
+        "plan": plan_payload,
+        "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS,
+    }
+    wrong_plan_digest_payload = deepcopy(plan_payload)
+    wrong_plan_digest_payload["central_run_digest"] = "f" * 64
+    wrong_plan_digest = {
+        "plan": wrong_plan_digest_payload,
+        "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS,
+    }
+    wrong_plan_pair_payload = deepcopy(plan_payload)
+    wrong_plan_pair_payload["central_pair_id"] = "f" * 16
+    wrong_plan_pair = {
+        "plan": wrong_plan_pair_payload,
+        "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS,
+    }
+    wrong_plan_generation_payload = deepcopy(plan_payload)
+    wrong_plan_generation_payload["central_run_generation"] = (
+        admission_manifest.generation + 1
+    )
+    wrong_plan_generation = {
+        "plan": wrong_plan_generation_payload,
+        "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS,
+    }
+    _expect(
+        plan_widget._trading_create_incoming_controller(
+            admission_event(
+                sender_account,
+                wrong_plan_digest,
+                now_ms=plan_now,
+            )
+        )
+        is None
+        and plan_widget._trading_create_incoming_controller(
+            admission_event(
+                sender_account,
+                wrong_plan_pair,
+                now_ms=plan_now,
+            )
+        )
+        is None
+        and plan_widget._trading_create_incoming_controller(
+            admission_event(
+                coordinator_account,
+                plan_envelope,
+                now_ms=plan_now,
+            )
+        )
+        is None
+        and plan_widget._trading_create_incoming_controller(
+            admission_event(
+                sender_account,
+                wrong_plan_generation,
+                now_ms=plan_now,
+            )
+        )
+        is None,
+        "MR-14 R2 admission guard: normal plan admission must select the manifest only for the exact authenticated central descriptor, digest, generation, pair, and transport peer.",
+    )
+    valid_plan_controller = plan_widget._trading_create_incoming_controller(
+        admission_event(
+            sender_account,
+            plan_envelope,
+            now_ms=plan_now,
+        )
+    )
+    _expect(valid_plan_controller is not None, 'MR-14 R2 exact valid plan admission must succeed.')
+    plan_widget._trading_seen_plan_sessions.clear()
+    plan_manager.release_run_claim(
+        run_id=admission_manifest.run_id,
+        run_digest=admission_manifest.run_digest,
+        generation=admission_manifest.generation,
+        status="aborted",
+    )
+    _expect(
+        plan_widget._trading_create_incoming_controller(
+            admission_event(
+                sender_account,
+                plan_envelope,
+                now_ms=plan_now + 1,
+            )
+        )
+        is None,
+        "MR-14 R2 admission guard: normal plan admission must reject without the exact local run claim.",
+    )
+
+    def mark_negative_terminal_report(
+        widget: Any,
+        *,
+        outcome: str,
+    ) -> None:
+        context = widget._trading_central_endpoint_context
+        assignment = widget._trading_central_pair_assignments[(admission_session, admission_txn)]
+        descriptor = assignment.descriptor
+        assignment.reported_result = True
+        context.pair_result_payloads[
+            (
+                descriptor.pair_session_id,
+                descriptor.pair_txn_id,
+                descriptor.attempt,
+            )
+        ] = {
+            "outcome": outcome,
+            "pair_session_id": descriptor.pair_session_id,
+            "pair_txn_id": descriptor.pair_txn_id,
+            "attempt": descriptor.attempt,
+        }
+        ledger = widget._trading_central_ledger
+        recorded, _duplicate, _reason = ledger.record_pair_result(
+            run_id=admission_manifest.run_id,
+            pair_index=descriptor.pair_index,
+            attempt=descriptor.attempt,
+            role=assignment.local_role,
+            outcome=outcome,
+            reason_code=("" if outcome == "complete" else "synthetic_precommit_no_commit"),
+            pair_session_id=descriptor.pair_session_id,
+            pair_txn_id=descriptor.pair_txn_id,
+            plan_digest="a" * 64 if outcome == "complete" else "",
+        )
+        _expect(
+            recorded,
+            "MR-14 R2 negative dispatch: exact terminal report ledger setup failed.",
+        )
+        if outcome == "complete":
+            batch_recorded, _batch_duplicate, _batch_reason = ledger.record_completed_batch(
+                run_id=admission_manifest.run_id,
+                rule_id=descriptor.rule_id,
+                pair_id=descriptor.pair_id,
+                pair_session_id=descriptor.pair_session_id,
+                pair_txn_id=descriptor.pair_txn_id,
+                item_totals={948: 3},
+                gold_amount=0,
+                gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            )
+            _expect(
+                batch_recorded,
+                "MR-14 R2 negative dispatch: exact completed-batch ledger setup failed.",
+            )
+
+    def configure_negative_dispatch_controller(
+        state_kind: str,
+        *,
+        report: bool = True,
+    ) -> tuple[Any, Any, Any, int]:
+        widget, manager, now_ms = arm_endpoint(
+            sender_account,
+            te.TRADE_ROLE_SENDER,
+        )
+        widget._trading_central_endpoint_context.pairs = tuple(admission_manifest.pair_specs)
+        widget._trading_central_pair_assignments[(alternate_session, alternate_txn)] = tpro.CentralPairAssignment(
+            descriptor=alternate_descriptor,
+            rule=alternate_rule,
+            local_role=te.TRADE_ROLE_SENDER,
+        )
+        controller = te.TradeExecutionController(
+            sender_gate_request,
+            widget._trading_controller_bindings(),
+        )
+        if state_kind == "complete":
+            controller.state = te.TRADE_EXECUTION_COMPLETE
+            controller.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_COMPLETE
+            controller.plan_digest = "a" * 64
+        elif state_kind == "no_commit":
+            controller.bilateral_closure_confirmed = True
+            controller._terminal_skip(
+                te.TRADE_EXECUTION_BLOCKED,
+                "Synthetic local precommit stop before an exchange.",
+            )
+            _expect(
+                controller.terminal
+                and controller.state == te.TRADE_EXECUTION_BLOCKED
+                and controller.terminal_outcome == te.TRADE_TERMINAL_OUTCOME_NO_COMMIT,
+                "MR-14 R2 negative dispatch: the actual execution controller must classify this clean precommit stop as no_commit, not merely stopped.",
+            )
+        elif state_kind == "stopped":
+            controller._terminal_skip(
+                te.TRADE_EXECUTION_BLOCKED,
+                "Synthetic precheck timeout expired before exchange.",
+            )
+            _expect(
+                controller.terminal and controller.terminal_outcome == te.TRADE_TERMINAL_OUTCOME_STOPPED,
+                "MR-14 R2 negative dispatch: stopped fixture setup failed.",
+            )
+        elif state_kind == "manual_hold":
+            controller._terminal_skip(
+                te.TRADE_EXECUTION_MANUAL_HOLD,
+                "Synthetic manual hold requires reconciliation.",
+            )
+            _expect(
+                controller.state == te.TRADE_EXECUTION_MANUAL_HOLD and controller.terminal,
+                "MR-14 R2 negative dispatch: manual-hold fixture setup failed.",
+            )
+        elif state_kind == "quarantined":
+            controller.runtime_quarantined = True
+            controller.state = te.TRADE_EXECUTION_QUARANTINED
+            controller.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_STOPPED
+        elif state_kind == "cancel_hold":
+            controller.state = te.TRADE_EXECUTION_CANCEL_HOLD
+            controller.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_STOPPED
+        else:
+            raise AssertionError(f"MR-14 R2 negative dispatch: unsupported fixture state {state_kind!r}.")
+        if report and state_kind in ("complete", "no_commit"):
+            mark_negative_terminal_report(
+                widget,
+                outcome=controller.terminal_outcome,
+            )
+        widget._trading_execution_controller = controller
+        widget._trading_central_dispatch_log_keys = {}
+        return widget, manager, controller, now_ms
+
+    def run_negative_dispatch_case(
+        *,
+        state_kind: str,
+        expected_log_reason: str,
+        report: bool = True,
+        event_payload: dict[str, object] | None = None,
+        event_session: str = alternate_session,
+        event_txn: str = alternate_txn,
+        event_peer: str = coordinator_account,
+        marker_present: bool = False,
+        pending_work: bool = False,
+        release_claim_before_process: bool = False,
+    ) -> dict[str, object]:
+        widget, manager, controller, now_ms = configure_negative_dispatch_controller(
+            state_kind,
+            report=report,
+        )
+        logs: list[str] = []
+        widget.debug_logging = True
+        widget._debug_log = logs.append
+        if marker_present:
+            widget._fixture_marker = types.SimpleNamespace(
+                session_id="aaaaaaaaaaaa",
+                txn_id="bbbbbbbbbbbb",
+            )
+        pending_original = widget._merchant_rules_has_pending_or_active_work
+        if pending_work:
+            widget._merchant_rules_has_pending_or_active_work = lambda **_kwargs: True
+        marker_box_before = deepcopy(widget._fixture_marker_box)
+        live_state = multi_empty_followers["states"][sender_account]
+        live_counts_before = {
+            key: len(live_state[key])
+            for key in (
+                "native_calls",
+                "generic_clicks",
+                "submit_clicks",
+                "accept_clicks",
+                "cancel_clicks",
+            )
+        }
+        payload = deepcopy(alternate_prepare_payload) if event_payload is None else deepcopy(event_payload)
+        _last_envelope, routed_event = route_plan_payload(
+            widget,
+            peer_account=event_peer,
+            session_id=event_session,
+            txn_id=event_txn,
+            payload=payload,
+            now_ms=now_ms,
+        )
+        if release_claim_before_process:
+            released = manager.release_run_claim(
+                run_id=admission_manifest.run_id,
+                run_digest=admission_manifest.run_digest,
+                generation=admission_manifest.generation,
+                status="aborted",
+            )
+            _expect(
+                released,
+                "MR-14 R2 negative dispatch: claim-conflict fixture must release the exact run claim.",
+            )
+        widget._trading_process_protocol_events()
+        manager._events.append(routed_event)
+        widget._trading_process_protocol_events()
+        if pending_work:
+            widget._merchant_rules_has_pending_or_active_work = pending_original
+        if marker_present:
+            widget._fixture_marker = None
+        return {
+            "widget": widget,
+            "manager": manager,
+            "controller": controller,
+            "logs": logs,
+            "current_controller": widget._trading_execution_controller,
+            "seen_after": dict(widget._trading_seen_plan_sessions),
+            "marker_box_after": deepcopy(widget._fixture_marker_box),
+            "marker_box_before": marker_box_before,
+            "live_counts_after": {key: len(live_state[key]) for key in live_counts_before},
+            "live_counts_before": live_counts_before,
+            "event": routed_event,
+            "now_ms": now_ms,
+            "expected_log_reason": expected_log_reason,
+        }
+
+    negative_retention_cases = (
+        ("unreported-complete", "complete", "prior_result_unreported", False, {}),
+        ("stopped", "stopped", "terminal_stopped_retained", False, {}),
+        ("manual-hold", "manual_hold", "manual_hold_retained", False, {}),
+        ("quarantine", "quarantined", "quarantine_retained", False, {}),
+        ("cancel-hold", "cancel_hold", "cancel_hold_retained", False, {}),
+        (
+            "unresolved-marker",
+            "complete",
+            "marker_reconciliation_required",
+            True,
+            {"marker_present": True},
+        ),
+        (
+            "pending-work",
+            "complete",
+            "pending_or_active_work",
+            True,
+            {"pending_work": True},
+        ),
+        (
+            "claim-conflict",
+            "complete",
+            "claim_conflict",
+            True,
+            {"release_claim_before_process": True},
+        ),
+    )
+    for (
+        negative_name,
+        state_kind,
+        expected_reason,
+        report,
+        options,
+    ) in negative_retention_cases:
+        negative_result = run_negative_dispatch_case(
+            state_kind=state_kind,
+            expected_log_reason=expected_reason,
+            report=report,
+            **options,
+        )
+        _expect(
+            negative_result["current_controller"] is negative_result["controller"]
+            and negative_result["seen_after"] == {}
+            and negative_result["marker_box_after"] == negative_result["marker_box_before"]
+            and negative_result["live_counts_after"] == negative_result["live_counts_before"]
+            and len(negative_result["logs"]) == 1
+            and "Merchant Rules trading admission blocked:" in negative_result["logs"][0]
+            and f"reason={expected_reason}" in negative_result["logs"][0]
+            and f"txn={te.trade_correlation_label(alternate_txn)}" in negative_result["logs"][0],
+            f"MR-14 R2 negative dispatch {negative_name}: the prior controller must remain in place, "
+            "no marker or native action and no replay key may be consumed, and the privacy-safe "
+            f"diagnostic must be logged once with its specific blocker: {negative_result!r}.",
+        )
+
+    forged_rule_payload = deepcopy(alternate_prepare_payload)
+    forged_rule_payload["rule_id"] = "forged-other-rule"
+    forged_rule_result = run_negative_dispatch_case(
+        state_kind="complete",
+        expected_log_reason="rule_mismatch",
+        event_payload=forged_rule_payload,
+    )
+    _expect(
+        forged_rule_result["current_controller"] is forged_rule_result["controller"]
+        and forged_rule_result["seen_after"] == {}
+        and forged_rule_result["marker_box_after"] == forged_rule_result["marker_box_before"]
+        and forged_rule_result["live_counts_after"] == forged_rule_result["live_counts_before"]
+        and len(forged_rule_result["logs"]) == 1
+        and "reason=rule_mismatch" in forged_rule_result["logs"][0]
+        and all(
+            account not in forged_rule_result["logs"][0] and character not in forged_rule_result["logs"][0]
+            for account, character in (
+                (coordinator_account, coordinator_character),
+                (sender_account, sender_character),
+                (receiver_account, receiver_character),
+            )
+        ),
+        "MR-14 R2 negative dispatch: an authenticated PLAN with the same accounts but a different "
+        "rule must not retire the prior controller, consume replay state, clear a marker, or log "
+        f"private identities: {forged_rule_result!r}.",
+    )
+
+    unrelated_pair_payload = deepcopy(alternate_prepare_payload)
+    unrelated_pair_payload["central_pair_id"] = "0" * 16
+    unrelated_pair_result = run_negative_dispatch_case(
+        state_kind="complete",
+        expected_log_reason="assignment_mismatch",
+        event_payload=unrelated_pair_payload,
+    )
+    _expect(
+        unrelated_pair_result["current_controller"] is unrelated_pair_result["controller"]
+        and unrelated_pair_result["seen_after"] == {}
+        and unrelated_pair_result["marker_box_after"] == unrelated_pair_result["marker_box_before"]
+        and unrelated_pair_result["live_counts_after"] == unrelated_pair_result["live_counts_before"]
+        and len(unrelated_pair_result["logs"]) == 1
+        and "reason=assignment_mismatch" in unrelated_pair_result["logs"][0],
+        "MR-14 R2 negative dispatch: an authenticated PLAN for an unrelated pair assignment "
+        "must not retire the prior controller, consume a replay key, or trigger native work: "
+        f"{unrelated_pair_result!r}.",
+    )
+
+    noncentral_widget, _noncentral_manager, noncentral_now = arm_endpoint(
+        sender_account,
+        te.TRADE_ROLE_SENDER,
+    )
+    noncentral_request = replace(
+        sender_gate_request,
+        central_run_digest="",
+        central_run_generation=0,
+        central_pair_index=-1,
+        central_pair_id="",
+    )
+    noncentral_controller = te.TradeExecutionController(
+        noncentral_request,
+        noncentral_widget._trading_controller_bindings(),
+    )
+    noncentral_controller.state = te.TRADE_EXECUTION_BLOCKED
+    noncentral_controller.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_STOPPED
+    noncentral_widget._trading_execution_controller = noncentral_controller
+    noncentral_widget._trading_central_dispatch_log_keys = {}
+    noncentral_logs: list[str] = []
+    noncentral_widget.debug_logging = True
+    noncentral_widget._debug_log = noncentral_logs.append
+    noncentral_marker_before = deepcopy(noncentral_widget._fixture_marker_box)
+    _unused_noncentral_envelope, _unused_noncentral_event = route_plan_payload(
+        noncentral_widget,
+        peer_account=coordinator_account,
+        session_id=alternate_session,
+        txn_id=alternate_txn,
+        payload=alternate_prepare_payload,
+        now_ms=noncentral_now,
+    )
+    noncentral_widget._trading_process_protocol_events()
+    _expect(
+        noncentral_widget._trading_execution_controller is noncentral_controller
+        and noncentral_widget._trading_seen_plan_sessions == {}
+        and noncentral_widget._fixture_marker is None
+        and noncentral_widget._fixture_marker_box == noncentral_marker_before
+        and len(noncentral_logs) == 1
+        and "reason=terminal_stopped_retained" in noncentral_logs[0],
+        "MR-14 R2 dispatch: a central PLAN must not use the ordinary R1 reset to evict an "
+        "unverified noncentral controller, and must report that specific blocker once.",
+    )
+
+    # A freshly authenticated central PLAN may replace a clean ordinary controller,
+    # but not an unrecorded ordinary completion or a held transaction.
+    for outcome in (te.TRADE_TERMINAL_OUTCOME_COMPLETE, te.TRADE_TERMINAL_OUTCOME_NO_COMMIT):
+        transition_widget, _manager, transition_now = arm_endpoint(sender_account, te.TRADE_ROLE_SENDER)
+        prior = te.TradeExecutionController(
+            replace(noncentral_request, session_id="aaaaaaaaaaaa", txn_id="bbbbbbbbbbbb"),
+            transition_widget._trading_controller_bindings(),
+        )
+        prior.state = (
+            te.TRADE_EXECUTION_COMPLETE if outcome == te.TRADE_TERMINAL_OUTCOME_COMPLETE else te.TRADE_EXECUTION_BLOCKED
+        )
+        prior.terminal_outcome = outcome
+        if outcome == te.TRADE_TERMINAL_OUTCOME_COMPLETE:
+            transition_widget._trading_recorded_outcome_keys.add(
+                (prior.request.session_id, prior.request.txn_id, prior.request.batch.batch_index)
+            )
+        transition_widget._trading_execution_controller = prior
+        before_marker = deepcopy(transition_widget._fixture_marker_box)
+        transition_widget._debug_log = lambda _message: None
+        route_plan_payload(
+            transition_widget,
+            peer_account=receiver_account,
+            session_id=admission_session,
+            txn_id=admission_txn,
+            payload=prepare_payload,
+            now_ms=transition_now,
+        )
+        transition_widget._trading_process_protocol_events()
+        successor = transition_widget._trading_execution_controller
+        _expect(
+            successor is not None
+            and successor is not prior
+            and successor.request.session_id == admission_session
+            and successor.request.txn_id == admission_txn
+            and len(transition_widget._trading_seen_plan_sessions) == 1
+            and transition_widget._fixture_marker_box == before_marker,
+            "MR-14 R2: a clean ordinary controller must admit the exact next central PLAN.",
+        )
+
+    # Release a reported central predecessor via the real boundary gate before
+    # admitting an ordinary prepare request or ordinary direct plan.
+    for role, outcome in (
+        (te.TRADE_ROLE_SENDER, te.TRADE_TERMINAL_OUTCOME_COMPLETE),
+        (te.TRADE_ROLE_SENDER, te.TRADE_TERMINAL_OUTCOME_NO_COMMIT),
+        (te.TRADE_ROLE_RECEIVER, te.TRADE_TERMINAL_OUTCOME_COMPLETE),
+        (te.TRADE_ROLE_RECEIVER, te.TRADE_TERMINAL_OUTCOME_NO_COMMIT),
+    ):
+        local_account = sender_account if role == te.TRADE_ROLE_SENDER else receiver_account
+        peer_account = receiver_account if role == te.TRADE_ROLE_SENDER else sender_account
+        transition_widget, transition_manager, transition_now = arm_endpoint(local_account, role)
+        prior_request = sender_gate_request if role == te.TRADE_ROLE_SENDER else receiver_gate_request
+        prior = te.TradeExecutionController(prior_request, transition_widget._trading_controller_bindings())
+        prior.state = (
+            te.TRADE_EXECUTION_COMPLETE if outcome == te.TRADE_TERMINAL_OUTCOME_COMPLETE else te.TRADE_EXECUTION_BLOCKED
+        )
+        prior.terminal_outcome = outcome
+        mark_negative_terminal_report(transition_widget, outcome=outcome)
+        transition_widget._trading_execution_controller = prior
+        prior_context = transition_widget._trading_central_endpoint_context
+        prior_context.boundary_outcome = "complete"
+        transition_widget._trading_central_try_release_endpoint(prior_context)
+        _expect(
+            transition_widget._trading_central_endpoint_context is None
+            and transition_manager.get_run_claim(transition_now) is None
+            and transition_widget._trading_central_terminal_controller_retirement_block_reason(prior) == "",
+            "MR-14 R2: exact prior central result and clean boundary must permit retirement.",
+        )
+        transition_widget.trade_rules = [admission_rule]
+        transition_widget.trade_participant_bindings = list(admission_manifest.participant_bindings)
+        ordinary_request = replace(
+            prepare_request if role == te.TRADE_ROLE_SENDER else plan_request,
+            session_id="111111111111",
+            txn_id="222222222222",
+            run_id="3333333333333333",
+            central_run_digest="",
+            central_run_generation=0,
+            central_pair_index=-1,
+            central_pair_id="",
+        )
+        ordinary_payload = (
+            te.build_prepare_request_payload(ordinary_request)
+            if role == te.TRADE_ROLE_SENDER
+            else {
+                "plan": te.build_batch_plan_payload(ordinary_request),
+                "expires_in_ms": te.TRADE_EXECUTION_SESSION_TTL_MS,
+            }
+        )
+        before_marker = deepcopy(transition_widget._fixture_marker_box)
+        route_plan_payload(
+            transition_widget,
+            peer_account=peer_account,
+            session_id=ordinary_request.session_id,
+            txn_id=ordinary_request.txn_id,
+            payload=ordinary_payload,
+            now_ms=transition_now,
+        )
+        transition_widget._trading_process_protocol_events()
+        successor = transition_widget._trading_execution_controller
+        _expect(
+            successor is not None
+            and successor is not prior
+            and successor.request.session_id == ordinary_request.session_id
+            and successor.request.txn_id == ordinary_request.txn_id
+            and not successor.request.central_run_digest
+            and len(transition_widget._trading_seen_plan_sessions) == 1
+            and transition_widget._fixture_marker_box == before_marker,
+            "MR-14 R2: after an exact clean central release, the ordinary PLAN must install its created controller, not strand the replay record.",
+        )
+        transition_widget.trade_rules = []
+        transition_widget.trade_participant_bindings = []
+
+    no_commit_widget, no_commit_manager, no_commit_now = arm_endpoint(
+        sender_account,
+        te.TRADE_ROLE_SENDER,
+    )
+    no_commit_widget._trading_central_endpoint_context.pairs = tuple(admission_manifest.pair_specs)
+    no_commit_widget._trading_central_pair_assignments[(alternate_session, alternate_txn)] = tpro.CentralPairAssignment(
+        descriptor=alternate_descriptor,
+        rule=alternate_rule,
+        local_role=te.TRADE_ROLE_SENDER,
+    )
+    no_commit_controller = te.TradeExecutionController(
+        sender_gate_request,
+        no_commit_widget._trading_controller_bindings(),
+    )
+    no_commit_controller.bilateral_closure_confirmed = True
+    no_commit_controller._terminal_skip(
+        te.TRADE_EXECUTION_BLOCKED,
+        "Synthetic clean precommit stop before an exchange.",
+    )
+    _expect(
+        no_commit_controller.terminal and no_commit_controller.terminal_outcome == te.TRADE_TERMINAL_OUTCOME_NO_COMMIT,
+        "MR-14 R2 negative dispatch: safe no_commit fixture must use the actual execution outcome classification.",
+    )
+    mark_negative_terminal_report(
+        no_commit_widget,
+        outcome=no_commit_controller.terminal_outcome,
+    )
+    no_commit_widget._trading_execution_controller = no_commit_controller
+    _expect(
+        no_commit_widget._trading_central_terminal_controller_retirement_block_reason(no_commit_controller) == "",
+        "MR-14 R2 dispatch: only an exact reported clean no_commit controller may pass the retirement gate.",
+    )
+    no_commit_logs: list[str] = []
+    no_commit_widget.debug_logging = True
+    no_commit_widget._debug_log = no_commit_logs.append
+    no_commit_widget._trading_central_dispatch_log_keys = {}
+    marker_before_no_commit = deepcopy(no_commit_widget._fixture_marker_box)
+    no_commit_last_envelope, _no_commit_event = route_plan_payload(
+        no_commit_widget,
+        peer_account=coordinator_account,
+        session_id=alternate_session,
+        txn_id=alternate_txn,
+        payload=alternate_prepare_payload,
+        now_ms=no_commit_now,
+    )
+    duplicate_no_commit = no_commit_manager.route_envelope(
+        sender_account_key=coordinator_account,
+        receiver_account_key=sender_account,
+        envelope=no_commit_last_envelope,
+        now_ms=no_commit_now,
+    )
+    _expect(
+        duplicate_no_commit.duplicate and duplicate_no_commit.event is None,
+        "MR-14 R2 dispatch: an exact duplicated final PLAN fragment must be acknowledged without a second event.",
+    )
+    no_commit_widget._trading_process_protocol_events()
+    no_commit_current = no_commit_widget._trading_execution_controller
+    _expect(
+        no_commit_current is not None
+        and no_commit_current is not no_commit_controller
+        and no_commit_widget._trading_central_controller_key(no_commit_current) is not None
+        and no_commit_widget._trading_central_controller_key(no_commit_current)[3:5]
+        == (alternate_session, alternate_txn)
+        and len(no_commit_widget._trading_seen_plan_sessions) == 1
+        and no_commit_widget._fixture_marker is None
+        and no_commit_widget._fixture_marker_box == marker_before_no_commit
+        and no_commit_logs == []
+        and bool(
+            no_commit_widget._trading_central_ledger.pair_transaction_recorded(
+                admission_manifest.run_id,
+                admission_session,
+                admission_txn,
+            )
+        ),
+        "MR-14 R2 dispatch: a clean reported no_commit controller must retire once for a different exact "
+        "transaction, retain its previous ledger record, clear no marker, and create no duplicate action.",
+    )
+
+    _late_old_last_envelope, _late_old_event = route_plan_payload(
+        no_commit_widget,
+        peer_account=receiver_account,
+        session_id=admission_session,
+        txn_id=admission_txn,
+        payload=prepare_payload,
+        now_ms=no_commit_now + 100,
+    )
+    no_commit_widget._trading_process_protocol_events()
+    _expect(
+        no_commit_widget._trading_execution_controller is no_commit_current
+        and no_commit_widget._fixture_marker is None
+        and no_commit_widget._fixture_marker_box == marker_before_no_commit
+        and len(no_commit_widget._trading_seen_plan_sessions) == 1,
+        "MR-14 R2 dispatch: a late old PLAN must not evict the newly admitted controller, clear a marker, "
+        "or recreate the completed transaction.",
+    )
+
+    duplicate_widget, duplicate_manager, duplicate_controller, duplicate_now = configure_negative_dispatch_controller(
+        "complete", report=True
+    )
+    _duplicate_last, _duplicate_event = route_plan_payload(
+        duplicate_widget,
+        peer_account=coordinator_account,
+        session_id=alternate_session,
+        txn_id=alternate_txn,
+        payload=alternate_prepare_payload,
+        now_ms=duplicate_now,
+    )
+    duplicate_route = duplicate_manager.route_envelope(
+        sender_account_key=coordinator_account,
+        receiver_account_key=sender_account,
+        envelope=_duplicate_last,
+        now_ms=duplicate_now,
+    )
+    _expect(
+        duplicate_route.duplicate and duplicate_route.event is None,
+        "MR-14 R2 dispatch: the real protocol layer must suppress a repeated completed PLAN fragment.",
+    )
+    duplicate_widget._trading_process_protocol_events()
+    _expect(
+        duplicate_widget._trading_execution_controller is not duplicate_controller
+        and len(duplicate_widget._trading_seen_plan_sessions) == 1,
+        "MR-14 R2 dispatch: one duplicated wire fragment must produce one valid replacement admission only.",
+    )
+
+    go_negative_widget, go_negative_manager, go_negative_now = arm_endpoint(
+        receiver_account,
+        te.TRADE_ROLE_RECEIVER,
+    )
+    go_session, go_txn = tpro.central_control_identifiers(
+        run_digest=admission_manifest.run_digest,
+        generation=admission_manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        sender_account_key=coordinator_account,
+        receiver_account_key=receiver_account,
+        sequence=1,
+    )
+    go_payload = tpro.build_central_pair_control_payload(
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        manifest=admission_manifest,
+        descriptor=admission_descriptor,
+        recipient_account_key=receiver_account,
+        session_id=go_session,
+        txn_id=go_txn,
+        sequence=1,
+        expires_at_ms=go_negative_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=go_negative_widget._trading_central_endpoint_context.expires_at_ms,
+    )
+    go_negative_controller = te.TradeExecutionController(
+        receiver_gate_request,
+        go_negative_widget._trading_controller_bindings(),
+    )
+    go_negative_controller.state = te.TRADE_EXECUTION_CANCEL_HOLD
+    go_negative_controller.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_STOPPED
+    go_negative_widget._trading_execution_controller = go_negative_controller
+    go_negative_widget._trading_central_dispatch_log_keys = {}
+    go_negative_logs: list[str] = []
+    go_negative_widget.debug_logging = True
+    go_negative_widget._debug_log = go_negative_logs.append
+    go_negative_state = multi_empty_followers["states"][receiver_account]
+    go_negative_counts = {
+        key: len(go_negative_state[key])
+        for key in (
+            "native_calls",
+            "generic_clicks",
+            "submit_clicks",
+            "accept_clicks",
+            "cancel_clicks",
+        )
+    }
+    go_marker_before = deepcopy(go_negative_widget._fixture_marker_box)
+    go_negative_first = go_negative_widget._trading_central_handle_pair_go(
+        peer_account_key=coordinator_account,
+        local_account_key=receiver_account,
+        session_id=go_session,
+        txn_id=go_txn,
+        payload=go_payload,
+    )
+    go_negative_second = go_negative_widget._trading_central_handle_pair_go(
+        peer_account_key=coordinator_account,
+        local_account_key=receiver_account,
+        session_id=go_session,
+        txn_id=go_txn,
+        payload=go_payload,
+    )
+    _expect(
+        go_negative_first
+        and go_negative_second
+        and go_negative_widget._trading_execution_controller is go_negative_controller
+        and go_negative_widget._trading_central_endpoint_context is not None
+        and not go_negative_widget._trading_central_endpoint_context.stopped
+        and go_negative_manager.get_run_claim(go_negative_now) is not None
+        and len(go_negative_logs) == 1
+        and "reason=cancel_hold_retained" in go_negative_logs[0]
+        and go_negative_widget._fixture_marker is None
+        and go_negative_widget._fixture_marker_box == go_marker_before
+        and {key: len(go_negative_state[key]) for key in go_negative_counts} == go_negative_counts,
+        "MR-14 R2 receiver GO: a cancel-held prior controller must stay in place with its context and "
+        "claim, no marker clear or native action, and one specific deduplicated diagnostic.",
+    )
+
+    # Receiver GO must distinguish clean ordinary predecessors from holds.
+    for state, outcome, allow in (
+        (te.TRADE_EXECUTION_COMPLETE, te.TRADE_TERMINAL_OUTCOME_COMPLETE, True),
+        (te.TRADE_EXECUTION_BLOCKED, te.TRADE_TERMINAL_OUTCOME_NO_COMMIT, True),
+        (te.TRADE_EXECUTION_BLOCKED, te.TRADE_TERMINAL_OUTCOME_STOPPED, False),
+        (te.TRADE_EXECUTION_MANUAL_HOLD, te.TRADE_TERMINAL_OUTCOME_STOPPED, False),
+        (te.TRADE_EXECUTION_QUARANTINED, te.TRADE_TERMINAL_OUTCOME_STOPPED, False),
+        (te.TRADE_EXECUTION_CANCEL_HOLD, te.TRADE_TERMINAL_OUTCOME_STOPPED, False),
+    ):
+        go_widget, _go_manager, go_now = arm_endpoint(receiver_account, te.TRADE_ROLE_RECEIVER)
+        prior = te.TradeExecutionController(
+            replace(
+                receiver_gate_request,
+                session_id="aaaaaaaaaaaa",
+                txn_id="bbbbbbbbbbbb",
+                central_run_digest="",
+                central_run_generation=0,
+                central_pair_index=-1,
+                central_pair_id="",
+            ),
+            go_widget._trading_controller_bindings(),
+        )
+        prior.state = state
+        prior.terminal_outcome = outcome
+        if outcome == te.TRADE_TERMINAL_OUTCOME_COMPLETE:
+            go_widget._trading_recorded_outcome_keys.add(
+                (prior.request.session_id, prior.request.txn_id, prior.request.batch.batch_index)
+            )
+        go_widget._trading_execution_controller = prior
+        go_widget._debug_log = lambda _message: None
+        current_payload = tpro.build_central_pair_control_payload(
+            message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+            manifest=admission_manifest,
+            descriptor=admission_descriptor,
+            recipient_account_key=receiver_account,
+            session_id=go_session,
+            txn_id=go_txn,
+            sequence=1,
+            expires_at_ms=go_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+            run_expires_at_ms=go_widget._trading_central_endpoint_context.expires_at_ms,
+        )
+        before_marker = deepcopy(go_widget._fixture_marker_box)
+        go_widget._trading_central_handle_pair_go(
+            peer_account_key=coordinator_account,
+            local_account_key=receiver_account,
+            session_id=go_session,
+            txn_id=go_txn,
+            payload=current_payload,
+        )
+        successor = go_widget._trading_execution_controller
+        _expect(
+            (
+                (successor is not prior and successor is not None and successor.request.txn_id == admission_txn)
+                if allow
+                else successor is prior
+            )
+            and go_widget._fixture_marker_box == before_marker,
+            "MR-14 R2: receiver GO may replace a clean ordinary terminal only, never an ordinary hold.",
+        )
+
+    # A newly failed start must not evict a verified prior central controller
+    # or forget its release proof. Use the actual controller's marker admission.
+    go_widget, _go_manager, go_now = arm_endpoint(receiver_account, te.TRADE_ROLE_RECEIVER)
+    prior = te.TradeExecutionController(
+        replace(
+            receiver_gate_request,
+            run_id="aaaaaaaaaaaaaaaa",
+            central_run_digest="a" * 64,
+            central_run_generation=1,
+            session_id="aaaaaaaaaaaa",
+            txn_id="bbbbbbbbbbbb",
+        ),
+        go_widget._trading_controller_bindings(),
+    )
+    prior.state = te.TRADE_EXECUTION_COMPLETE
+    prior.terminal_outcome = te.TRADE_TERMINAL_OUTCOME_COMPLETE
+    recorded, _duplicate, _reason = go_widget._trading_central_ledger.record_pair_result(
+        run_id=prior.request.run_id,
+        pair_index=prior.request.central_pair_index,
+        attempt=1,
+        role=te.TRADE_ROLE_RECEIVER,
+        outcome="complete",
+        reason_code="",
+        pair_session_id=prior.request.session_id,
+        pair_txn_id=prior.request.txn_id,
+        plan_digest="a" * 64,
+    )
+    _expect(recorded, "MR-14 R2 replacement-start test: exact prior result setup.")
+    go_widget._trading_central_record_released_controller(prior)
+    go_widget._trading_execution_controller = prior
+    old_proof = dict(go_widget._trading_central_released_controllers)
+    current_payload = tpro.build_central_pair_control_payload(
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        manifest=admission_manifest,
+        descriptor=admission_descriptor,
+        recipient_account_key=receiver_account,
+        session_id=go_session,
+        txn_id=go_txn,
+        sequence=1,
+        expires_at_ms=go_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=go_widget._trading_central_endpoint_context.expires_at_ms,
+    )
+    bindings = go_widget._trading_controller_bindings()
+    late_marker = types.SimpleNamespace(session_id="cccccccccccc", txn_id="dddddddddddd")
+    go_widget._trading_controller_bindings = lambda: replace(bindings, read_unresolved_marker=lambda: late_marker)
+    before_marker = deepcopy(go_widget._fixture_marker_box)
+    go_widget._trading_central_handle_pair_go(
+        peer_account_key=coordinator_account,
+        local_account_key=receiver_account,
+        session_id=go_session,
+        txn_id=go_txn,
+        payload=current_payload,
+    )
+    _expect(
+        go_widget._trading_execution_controller is prior
+        and go_widget._trading_central_released_controllers == old_proof
+        and go_widget._fixture_marker_box == before_marker
+        and go_widget._trading_central_endpoint_context.stopped,
+        "MR-14 R2: replacement-start failure must preserve the prior pointer and proof, stop the new run and avoid marker changes.",
+    )
+    go_widget._trading_controller_bindings = lambda bindings=bindings: bindings
+
+    safe_failure_then_next_run = run_case(
+        "safe-failure-then-next-valid-run",
+        [],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            coordinator_account: 0,
+            sender_account: 5,
+            receiver_account: 5,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        follower_configuration="conflicting",
+        raw_rule_dicts=multi_rule_dicts,
+        reject_prepare_pair_index=1,
+        run_next_after_safe_failure=True,
+        capture_preview=True,
+        next_run_rule_dicts=[
+            {
+                "rule_id": "r2-next-valid-pair",
+                "enabled": True,
+                "sender_slot": "B",
+                "receiver_slot": "A",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 2,
+                    }
+                ],
+                "gold_amount": 0,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ],
+    )
+    safe_failure_summary = safe_failure_then_next_run["summary"]
+    safe_failure_next = safe_failure_then_next_run["next_run"]
+    _expect(
+        safe_failure_then_next_run["terminal_outcome"] == "complete"
+        and safe_failure_then_next_run["world_snapshot"][sender_account]["quantity"] == 2
+        and safe_failure_then_next_run["world_snapshot"][receiver_account]["quantity"] == 8
+        and safe_failure_then_next_run["world_snapshot"][coordinator_account]["quantity"] == 0
+        and safe_failure_then_next_run["coordinator_ledger"].completed_rule_totals(
+            str(safe_failure_then_next_run["run_id"])
+        )
+        == {tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], "B", "C"): {948: 3}}
+        and isinstance(safe_failure_summary, dict)
+        and safe_failure_summary["outcome"] == "complete"
+        and [pair["status"] for pair in safe_failure_summary["pairs"]]
+        == ["completed", "failed"]
+        and safe_failure_summary["pairs"][1]["reason_code"]
+        == "lifecycle_blocked"
+        and "Pair 2 failed before exchange: lifecycle_blocked."
+        in safe_failure_summary["failure_detail"]
+        and any(
+            "Run result" in line
+            for line in safe_failure_then_next_run["preview_lines"]
+        )
+        and any(
+            "Pair 2" in line
+            and "failed before exchange - another merchant action is already running"
+            in line
+            for line in safe_failure_then_next_run["preview_lines"]
+        )
+        and any(
+            f"{tr.trade_rule_pair_id(tr.normalize_trade_rules(deepcopy(multi_rule_dicts))[0], 'B', 'C')}: 3 x Model 948 completed" in line
+            for line in safe_failure_then_next_run["preview_lines"]
+        )
+        and len(
+            safe_failure_then_next_run["state_snapshot"][sender_account][
+                "accept_clicks"
+            ]
+        )
+        == 1
+        and len(
+            safe_failure_then_next_run["state_snapshot"][coordinator_account][
+                "accept_clicks"
+            ]
+        )
+        == 0
+        and all(
+            call != ("offer_item", (77, 2))
+            for call in safe_failure_then_next_run["state_snapshot"][
+                sender_account
+            ]["native_calls"]
+        )
+        and safe_failure_then_next_run["contexts_released_after_run"]
+        and safe_failure_then_next_run["claims_released_after_run"]
+        and not any(safe_failure_then_next_run["busy_after_run"].values())
+        and safe_failure_next["terminal_outcome"] == "complete"
+        and int(safe_failure_next["worlds"][sender_account]["quantity"]) == 0
+        and int(safe_failure_next["worlds"][receiver_account]["quantity"]) == 8
+        and int(safe_failure_next["worlds"][coordinator_account]["quantity"]) == 2
+        and safe_failure_next["coordinator_ledger"].completed_rule_totals(
+            str(safe_failure_next["run_id"])
+        )
+        == {"r2-next-valid-pair": {948: 2}}
+        and safe_failure_next["contexts_released_after_run"]
+        and safe_failure_next["claims_released_after_run"]
+        and not any(safe_failure_next["busy_after_run"].values()),
+        "MR-14 R2: an exact authenticated precommit rejection must retain the first completed record, report the failed pair, "
+        "release both exact endpoints and claims only after closure, and allow a subsequent verified valid run: "
+        f"{safe_failure_then_next_run!r}",
+    )
+
+    coordinator_endpoint = run_case(
+        "coordinator-as-sender",
+        [
+            ("r2-coordinator-sender", "A", "B", 5),
+        ],
+        {
+            "A": coordinator_account,
+            "B": sender_account,
+        },
+        {
+            coordinator_account: 10,
+            sender_account: 0,
+        },
+        {
+            coordinator_account: 20,
+            sender_account: 20,
+        },
+    )
+    _expect(
+        coordinator_endpoint["terminal_outcome"] == "complete"
+        and int(coordinator_endpoint["worlds"][coordinator_account]["quantity"]) == 5
+        and int(coordinator_endpoint["worlds"][sender_account]["quantity"]) == 5
+        and len(coordinator_endpoint["states"][coordinator_account]["accept_clicks"]) == 1
+        and len(coordinator_endpoint["states"][sender_account]["accept_clicks"]) == 1
+        and coordinator_endpoint["widget_records"][coordinator_account]["manager"].get_run_claim(
+            int(coordinator_endpoint["clock"])
+        )
+        is None
+        and coordinator_endpoint["widget_records"][sender_account]["manager"].get_run_claim(
+            int(coordinator_endpoint["clock"])
+        )
+        is None,
+        f"MR-14 R2: the coordinator must be able to act as the real sender endpoint and release its own run claim after exact reconciliation: {coordinator_endpoint!r}",
+    )
+
+    changed_capacity = run_case(
+        "capacity-replan",
+        [
+            ("r2-capacity-replan", "B", "C", 10),
+        ],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 1,
+        },
+        stack_capacity=5,
+    )
+    _expect(
+        changed_capacity["terminal_outcome"] == "complete"
+        and changed_capacity["max_attempt_seen"] == 2
+        and int(changed_capacity["worlds"][sender_account]["quantity"]) == 5
+        and int(changed_capacity["worlds"][receiver_account]["quantity"]) == 5
+        and changed_capacity["coordinator_ledger"].completed_rule_totals(str(changed_capacity["run_id"]))
+        == {"r2-capacity-replan": {948: 5}}
+        and changed_capacity["states"][sender_account]["native_calls"].count(("offer_item", (77, 5))) == 1,
+        f"MR-14 R2: after the first exact trade fills the receiver, the run must replan once, make no duplicate offer, and retain the exact completed ledger: {changed_capacity!r}",
+    )
+
+    denied = run_case(
+        "trust-denied",
+        [
+            ("r2-trust-denied", "B", "C", 5),
+        ],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        expected_terminal="skipped",
+        deny_trust_for=receiver_account,
+    )
+    _expect(
+        denied["terminal_outcome"] == "skipped"
+        and int(denied["worlds"][sender_account]["quantity"]) == 10
+        and denied["states"][sender_account]["native_calls"] == []
+        and denied["states"][receiver_account]["native_calls"] == [],
+        f"MR-14 R2: default-deny local trust must prevent the pair before channel or controller admission: {denied!r}",
+    )
+
+    competing = run_case(
+        "competing-claim",
+        [
+            ("r2-competing-claim", "B", "C", 5),
+        ],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        expected_terminal="skipped",
+        competing_claim_for=receiver_account,
+    )
+    _expect(
+        competing["terminal_outcome"] == "skipped"
+        and competing["states"][sender_account]["native_calls"] == []
+        and competing["states"][receiver_account]["native_calls"] == []
+        and competing["max_pair_index_seen"] == -1,
+        f"MR-14 R2: one active claim must reject a competing trusted coordinator before pair admission: {competing!r}",
+    )
+
+    ambiguous = run_case(
+        "ambiguous-submit",
+        [
+            ("r2-ambiguous-first", "B", "C", 5),
+            ("r2-never-started", "B", "C", 1),
+        ],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        expected_terminal="stopped",
+        ambiguous_after_submit=True,
+    )
+    ambiguous_queued_before = len(ambiguous["queued_generators"])
+    ambiguous_coordinator_widget = ambiguous["widget_records"][coordinator_account]["widget"]
+    ambiguous_coordinator_widget.run_trading_now_from_ui()
+    _expect(
+        ambiguous["terminal_outcome"] == "stopped"
+        and ambiguous["max_pair_index_seen"] == 0
+        and int(ambiguous["worlds"][sender_account]["quantity"]) == 10
+        and ambiguous["states"][sender_account]["accept_clicks"] == []
+        and ambiguous["states"][receiver_account]["accept_clicks"] == []
+        and ambiguous["widget_records"][sender_account]["widget"]._trading_central_endpoint_context is not None
+        and ambiguous["widget_records"][receiver_account]["widget"]._trading_central_endpoint_context is not None
+        and ambiguous["widget_records"][sender_account]["manager"].get_run_claim(int(ambiguous["clock"])) is not None
+        and ambiguous["widget_records"][receiver_account]["manager"].get_run_claim(int(ambiguous["clock"])) is not None
+        and not any(ambiguous["busy_after_run"].values())
+        and len(ambiguous["queued_generators"]) == ambiguous_queued_before
+        and "held for manual review" in ambiguous_coordinator_widget.trading_status_message,
+        "MR-14 R2: an unconfirmed queued submit must stop and hold the run without showing active/cancelling, "
+        f"retain uncertain claims, block another run, and never start the next pair: {ambiguous!r}",
+    )
+
+    def configured_gold_preview_line(
+        lines: list[str],
+        amount: int,
+        direction: str,
+    ) -> bool:
+        return any(
+            "provisional estimate only" in line
+            and f"configured request: {amount} gold, {direction}" in line
+            and "not reserved" in line
+            and "not verified as payable" in line
+            and "not executed" in line
+            for line in lines
+        )
+
+    def initial_plan_entries(
+        run_result: dict[str, object],
+        account: str,
+    ) -> dict[str, dict[str, object]]:
+        raw_plans = run_result.get("initial_plan_by_account")
+        raw_entries = raw_plans.get(account, []) if isinstance(raw_plans, dict) else []
+        return {str(entry["rule_id"]): entry for entry in raw_entries if isinstance(entry, Mapping)}
+
+    gold_only_rule_id = "r2-report-gold-only"
+    gold_only_rules = [
+        {
+            "rule_id": gold_only_rule_id,
+            "name": "Synthetic gold-only reporting rule",
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [],
+            "gold_amount": 100,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    gold_only = run_case(
+        "reporting-gold-only-100",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 0,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 100,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        raw_rule_dicts=gold_only_rules,
+        capture_preview=True,
+        capture_initial_preview_accounts=(
+            coordinator_account,
+            sender_account,
+            receiver_account,
+        ),
+    )
+    gold_only_summary = gold_only["summary"]
+    gold_only_pair = gold_only_summary["pairs"][0]
+    gold_only_pair_id = str(gold_only_pair["pair_id"])
+    gold_only_plan_by_account = {
+        account: initial_plan_entries(gold_only, account)
+        for account in (
+            coordinator_account,
+            sender_account,
+            receiver_account,
+        )
+    }
+    _expect(
+        gold_only["terminal_outcome"] == "complete"
+        and gold_only["pair_manifest_count"] == 1
+        and int(gold_only["worlds"][sender_account]["quantity"]) == 0
+        and int(gold_only["worlds"][receiver_account]["quantity"]) == 0
+        and int(gold_only["worlds"][coordinator_account]["gold"]) == 100
+        and int(gold_only["worlds"][sender_account]["gold"]) == 100
+        and int(gold_only["worlds"][receiver_account]["gold"]) == 150
+        and gold_only["coordinator_ledger"].completed_item_totals(
+            str(gold_only["run_id"]),
+            gold_only_rule_id,
+            gold_only_pair_id,
+        )
+        == {}
+        and gold_only["coordinator_ledger"].gold_paid(
+            str(gold_only["run_id"]),
+            gold_only_rule_id,
+            gold_only_pair_id,
+        )
+        == (100, tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER)
+        and len(gold_only["coordinator_ledger"]._gold_totals) == 1
+        and isinstance(gold_only_summary, dict)
+        and gold_only_summary["outcome"] == "complete"
+        and gold_only_pair["status"] == "completed"
+        and gold_only_pair["rule_id"] == gold_only_rule_id
+        and gold_only_pair["completed"] == {}
+        and gold_only_pair["completed_gold_amount"] == 100
+        and gold_only_pair["completed_gold_direction"] == tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER
+        and gold_only_pair["planned_gold_amount"] == 100
+        and gold_only_plan_by_account[coordinator_account][gold_only_rule_id]["provisional"]
+        and gold_only_plan_by_account[coordinator_account][gold_only_rule_id]["gold_amount"] == 0
+        and not gold_only_plan_by_account[sender_account][gold_only_rule_id]["provisional"]
+        and gold_only_plan_by_account[sender_account][gold_only_rule_id]["gold_amount"] == 100
+        and gold_only_plan_by_account[receiver_account][gold_only_rule_id]["provisional"]
+        and gold_only_plan_by_account[receiver_account][gold_only_rule_id]["gold_amount"] == 0
+        and configured_gold_preview_line(
+            gold_only["initial_preview_lines_by_account"][coordinator_account],
+            100,
+            "sender pays receiver",
+        )
+        and configured_gold_preview_line(
+            gold_only["initial_preview_lines_by_account"][receiver_account],
+            100,
+            "sender pays receiver",
+        )
+        and any(
+            "planned, 0 item(s), 100 gold (sender pays receiver)" in line
+            for line in gold_only["initial_preview_lines_by_account"][sender_account]
+        )
+        and "Completed run (record only; not executable):" in gold_only["preview_lines"]
+        and any(
+            "Pair 1" in line and "completed - verified 100 gold (sender pays receiver)" in line
+            for line in gold_only["preview_lines"]
+        )
+        and any(
+            f"{gold_only_rule_id}: verified 100 gold " "(sender pays receiver) completed" in line
+            for line in gold_only["preview_lines"]
+        )
+        and all("not started" not in line for line in gold_only["preview_lines"]),
+        "MR-14 R2 reporting: a real gold-only 100 bilateral proof must record one exact signed "
+        "transfer, render verified direction and amount, and keep local and remote provisional "
+        f"requests explicitly unreserved and unverified: {gold_only!r}",
+    )
+
+    gold_widget = gold_only["widget_records"][coordinator_account]["widget"]
+    gold_manifest = gold_only["manifest"]
+    gold_descriptor = gold_only["pair_descriptors"][(0, 1)]
+    gold_ledger = gold_only["coordinator_ledger"]
+    proof_now = int(gold_only["clock"]) + 100
+    proof_deadline = proof_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS
+    proof_run_deadline = proof_now + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS
+    verified_no_commit_proofs: dict[str, object] = {}
+    for participant, character, role in (
+        (sender_account, sender_character, te.TRADE_ROLE_SENDER),
+        (receiver_account, receiver_character, te.TRADE_ROLE_RECEIVER),
+    ):
+        result_session, result_txn = tpro.central_control_identifiers(
+            run_digest=gold_manifest.run_digest,
+            generation=gold_manifest.generation,
+            message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+            sender_account_key=participant,
+            receiver_account_key=coordinator_account,
+            sequence=1,
+        )
+        no_commit_payload = tpro.build_central_pair_result_payload(
+            manifest=gold_manifest,
+            descriptor=gold_descriptor,
+            participant_account_key=participant,
+            participant_character_name=character,
+            role=role,
+            plan_digest="",
+            outcome="no_commit",
+            terminal_state="pair_cancelled",
+            reason_code="pair_cancelled",
+            item_totals={},
+            gold_amount=0,
+            gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            needs_replan=True,
+            bilateral_verified=False,
+            closure_verified=True,
+            session_id=result_session,
+            txn_id=result_txn,
+            sequence=1,
+            expires_at_ms=proof_deadline,
+            run_expires_at_ms=proof_run_deadline,
+        )
+        proof_valid, proof_reason, verified_proof = tpro.verify_central_pair_result_payload(
+            no_commit_payload,
+            expected_session_id=result_session,
+            expected_txn_id=result_txn,
+            expected_manifest=gold_manifest,
+            expected_participant_account=participant,
+            expected_role=role,
+            now_ms=proof_now,
+        )
+        _expect(
+            proof_valid and verified_proof is not None and not verified_proof.needs_replan,
+            "MR-14 R2 reporting: verified no-commit fixture must pass the real protocol "
+            f"validator with no retry request: reason={proof_reason!r}.",
+        )
+        verified_no_commit_proofs[participant] = verified_proof
+    residual_batches_before = dict(gold_ledger._completed_batches)
+    residual_state = tpro.CentralRunCoordinatorState(
+        manifest=gold_manifest,
+        local_account_key=coordinator_account,
+        expires_at_ms=proof_run_deadline,
+        phase="waiting_pair_results",
+        pair_index=0,
+        current_attempt=1,
+        pair_records={
+            (0, 1): {
+                "descriptor": gold_descriptor,
+                "phase": "waiting_pair_results",
+                "reason_code": "pair_cancelled",
+                "authenticated_reason_code": "",
+                "replan_on_cancel": False,
+            }
+        },
+        pair_results=verified_no_commit_proofs,
+        ledger=gold_ledger,
+    )
+    gold_widget._trading_central_evaluate_pair_results(residual_state)
+    _expect(
+        residual_state.finished_pairs.get(0) == "no_commit"
+        and residual_state.skipped_count == 1
+        and residual_state.pair_index == 1
+        and gold_ledger._completed_batches == residual_batches_before
+        and gold_ledger.gold_paid(
+            str(gold_only["run_id"]),
+            gold_only_rule_id,
+            gold_only_pair_id,
+        )
+        == (100, tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER),
+        "MR-14 R2 reporting: the real no-commit proof path clears retry intent, so the item-only "
+        "had_completion gate cannot duplicate an already verified gold-only transfer; no "
+        f"execution rewrite is justified: state={residual_state!r}",
+    )
+
+    same_pair_sender_rule = "r2-report-shared-rule-a"
+    same_pair_receiver_rule = "r2-report-shared-rule-b"
+    same_pair_rules = [
+        {
+            "rule_id": same_pair_sender_rule,
+            "name": "Synthetic shared-name rule",
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [
+                {
+                    "model_id": 948,
+                    "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                    "quantity": 2,
+                }
+            ],
+            "gold_amount": 70,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        },
+        {
+            "rule_id": same_pair_receiver_rule,
+            "name": "Synthetic shared-name rule",
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [],
+            "gold_amount": 40,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+        },
+    ]
+    same_pair = run_case(
+        "reporting-same-pair-two-rule-directions",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 4,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 60,
+            sender_account: 200,
+            receiver_account: 100,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        raw_rule_dicts=same_pair_rules,
+        capture_preview=True,
+        capture_initial_preview_accounts=(
+            coordinator_account,
+            sender_account,
+            receiver_account,
+        ),
+    )
+    same_pair_summary = same_pair["summary"]
+    same_pair_plan_by_account = {
+        account: initial_plan_entries(same_pair, account)
+        for account in (
+            coordinator_account,
+            sender_account,
+            receiver_account,
+        )
+    }
+    same_pair_runs = {str(pair["rule_id"]): pair for pair in same_pair_summary["pairs"]}
+    _expect(
+        same_pair["terminal_outcome"] == "complete"
+        and same_pair["pair_manifest_count"] == 2
+        and same_pair["max_pair_index_seen"] == 1
+        and same_pair_runs[same_pair_sender_rule]["pair_id"] != same_pair_runs[same_pair_receiver_rule]["pair_id"]
+        and int(same_pair["worlds"][sender_account]["quantity"]) == 2
+        and int(same_pair["worlds"][receiver_account]["quantity"]) == 2
+        and int(same_pair["worlds"][sender_account]["gold"]) == 170
+        and int(same_pair["worlds"][receiver_account]["gold"]) == 130
+        and same_pair["coordinator_ledger"].gold_paid(
+            str(same_pair["run_id"]),
+            same_pair_sender_rule,
+            str(same_pair_runs[same_pair_sender_rule]["pair_id"]),
+        )
+        == (70, tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER)
+        and same_pair["coordinator_ledger"].gold_paid(
+            str(same_pair["run_id"]),
+            same_pair_receiver_rule,
+            str(same_pair_runs[same_pair_receiver_rule]["pair_id"]),
+        )
+        == (40, tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER)
+        and same_pair_runs[same_pair_sender_rule]["completed"] == {948: 2}
+        and same_pair_runs[same_pair_sender_rule]["completed_gold_amount"] == 70
+        and same_pair_runs[same_pair_sender_rule]["completed_gold_direction"]
+        == tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER
+        and same_pair_runs[same_pair_receiver_rule]["completed"] == {}
+        and same_pair_runs[same_pair_receiver_rule]["completed_gold_amount"] == 40
+        and same_pair_runs[same_pair_receiver_rule]["completed_gold_direction"]
+        == tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER
+        and same_pair_plan_by_account[coordinator_account][same_pair_sender_rule]["provisional"]
+        and same_pair_plan_by_account[coordinator_account][same_pair_receiver_rule]["provisional"]
+        and same_pair_plan_by_account[receiver_account][same_pair_sender_rule]["provisional"]
+        and same_pair_plan_by_account[receiver_account][same_pair_receiver_rule]["provisional"]
+        and not same_pair_plan_by_account[sender_account][same_pair_sender_rule]["provisional"]
+        and not same_pair_plan_by_account[sender_account][same_pair_receiver_rule]["provisional"]
+        and same_pair_plan_by_account[coordinator_account][same_pair_sender_rule]["gold_amount"] == 0
+        and same_pair_plan_by_account[coordinator_account][same_pair_receiver_rule]["gold_amount"] == 0
+        and same_pair_plan_by_account[sender_account][same_pair_sender_rule]["gold_amount"] == 70
+        and same_pair_plan_by_account[sender_account][same_pair_receiver_rule]["gold_amount"] == 40
+        and same_pair_plan_by_account[receiver_account][same_pair_sender_rule]["gold_amount"] == 0
+        and same_pair_plan_by_account[receiver_account][same_pair_receiver_rule]["gold_amount"] == 40
+        and all(
+            configured_gold_preview_line(
+                same_pair["initial_preview_lines_by_account"][account],
+                70,
+                "sender pays receiver",
+            )
+            and configured_gold_preview_line(
+                same_pair["initial_preview_lines_by_account"][account],
+                40,
+                "receiver pays sender",
+            )
+            for account in (coordinator_account, receiver_account)
+        )
+        and any(
+            "70 gold (sender pays receiver)" in line
+            for line in same_pair["initial_preview_lines_by_account"][sender_account]
+        )
+        and any(
+            "40 gold (receiver pays sender)" in line
+            for line in same_pair["initial_preview_lines_by_account"][sender_account]
+        )
+        and any(
+            "Pair 1" in line and "completed - 2 x Model 948, verified 70 gold " "(sender pays receiver)" in line
+            for line in same_pair["preview_lines"]
+        )
+        and any(
+            "Pair 2" in line and "completed - verified 40 gold (receiver pays sender)" in line
+            for line in same_pair["preview_lines"]
+        )
+        and any(
+            f"{same_pair_sender_rule}: 2 x Model 948, verified 70 gold " "(sender pays receiver) completed" in line
+            for line in same_pair["preview_lines"]
+        )
+        and any(
+            f"{same_pair_receiver_rule}: verified 40 gold " "(receiver pays sender) completed" in line
+            for line in same_pair["preview_lines"]
+        ),
+        "MR-14 R2 reporting: two same-pair rules with the same display name must map by exact "
+        "rule ID, report mixed and gold-only verified totals in both directions, and keep local "
+        f"payer reservations separate from remote provisional estimates: {same_pair!r}",
+    )
+
+    partial_gold_rule_id = "r2-report-partial-gold"
+    partial_gold_rules = [
+        {
+            "rule_id": partial_gold_rule_id,
+            "name": "Synthetic partial gold rule",
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [
+                {
+                    "model_id": 948,
+                    "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                    "quantity": 10,
+                }
+            ],
+            "gold_amount": 100,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    partial_gold = run_case(
+        "reporting-partial-gold-once",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 10,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 1,
+        },
+        initial_gold={
+            coordinator_account: 50,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        stack_capacity=5,
+        raw_rule_dicts=partial_gold_rules,
+        capture_preview=True,
+    )
+    partial_gold_summary = partial_gold["summary"]
+    partial_gold_pair = partial_gold_summary["pairs"][0]
+    _expect(
+        partial_gold["terminal_outcome"] == "complete"
+        and partial_gold["max_attempt_seen"] == 2
+        and int(partial_gold["worlds"][sender_account]["quantity"]) == 5
+        and int(partial_gold["worlds"][receiver_account]["quantity"]) == 5
+        and int(partial_gold["worlds"][sender_account]["gold"]) == 100
+        and int(partial_gold["worlds"][receiver_account]["gold"]) == 150
+        and partial_gold["coordinator_ledger"].completed_item_totals(
+            str(partial_gold["run_id"]),
+            partial_gold_rule_id,
+            str(partial_gold_pair["pair_id"]),
+        )
+        == {948: 5}
+        and partial_gold["coordinator_ledger"].gold_paid(
+            str(partial_gold["run_id"]),
+            partial_gold_rule_id,
+            str(partial_gold_pair["pair_id"]),
+        )
+        == (100, tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER)
+        and len(partial_gold["coordinator_ledger"]._gold_totals) == 1
+        and sum(
+            1 for call in partial_gold["states"][sender_account]["native_calls"] if call == ("submit_offer", (100,))
+        )
+        == 1
+        and partial_gold_pair["status"] == "partially_fulfilled"
+        and partial_gold_pair["completed"] == {948: 5}
+        and partial_gold_pair["completed_gold_amount"] == 100
+        and partial_gold_pair["planned_gold_amount"] == 100
+        and any(
+            "Pair 1" in line
+            and "partially fulfilled - 5 of 10 x Model 948, verified 100 gold " "(sender pays receiver)" in line
+            for line in partial_gold["preview_lines"]
+        )
+        and len(partial_gold["coordinator_ledger"]._completed_batches) == 1,
+        "MR-14 R2 reporting: a partial mixed transfer must retain one verified gold amount, "
+        "show the partial item/gold outcome, and submit the residual plan without paying gold "
+        f"twice: {partial_gold!r}",
+    )
+
+    permission_denied_rule_id = "r2-report-permission-denied"
+    permission_denied_rules = [
+        {
+            "rule_id": permission_denied_rule_id,
+            "name": "Synthetic permission denied rule",
+            "enabled": True,
+            "sender_slot": "B",
+            "receiver_slot": "C",
+            "items": [],
+            "gold_amount": 100,
+            "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        }
+    ]
+    permission_denied = run_case(
+        "reporting-permission-denied",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 0,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 50,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        raw_rule_dicts=permission_denied_rules,
+        expected_terminal="skipped",
+        capture_preview=True,
+    )
+    permission_denied_summary = permission_denied["summary"]
+    permission_denied_pair = permission_denied_summary["pairs"][0]
+    _expect(
+        permission_denied["terminal_outcome"] == "skipped"
+        and permission_denied["states"][sender_account]["native_calls"] == []
+        and permission_denied["states"][receiver_account]["native_calls"] == []
+        and int(permission_denied["worlds"][sender_account]["gold"]) == 200
+        and int(permission_denied["worlds"][receiver_account]["gold"]) == 50
+        and permission_denied["coordinator_ledger"].gold_paid(
+            str(permission_denied["run_id"]),
+            permission_denied_rule_id,
+            str(permission_denied_pair["pair_id"]),
+        )
+        == (0, "")
+        and permission_denied_pair["status"] == "failed"
+        and permission_denied_pair["reason_code"] == "capability_denied"
+        and permission_denied_pair["completed_gold_amount"] == 0
+        and permission_denied_summary["failure_detail"] == "Pair 1 failed before exchange: capability_denied."
+        and "Pair 1 failed safely before exchange: permission denied." in permission_denied["preview_lines"]
+        and any(
+            "Pair 1" in line and "failed before exchange - permission denied" in line
+            for line in permission_denied["preview_lines"]
+        )
+        and all("pair_cancelled" not in line for line in permission_denied["preview_lines"])
+        and all(
+            "verified 100 gold" not in line and "completed -" not in line for line in permission_denied["preview_lines"]
+        ),
+        "MR-14 R2 reporting: the first authenticated pair-ready capability denial must survive "
+        "the peer's generic cancellation proof, show honest permission wording, and remain an "
+        f"unexecuted no-action outcome: {permission_denied!r}",
+    )
+
+    denied_held = run_case(
+        "reporting-authenticated-denial-held",
+        [],
+        {"B": sender_account, "C": receiver_account},
+        {sender_account: 0, receiver_account: 0},
+        {sender_account: 20, receiver_account: 20},
+        initial_gold={coordinator_account: 50, sender_account: 200, receiver_account: 50},
+        raw_rule_dicts=permission_denied_rules,
+        suppress_control_for={sender_account: tpro.TRADE_CENTRAL_MESSAGE_PAIR_RESULT},
+        expected_terminal="stopped",
+        capture_preview=True,
+    )
+    denied_held_summary = denied_held["summary"]
+    denied_held_pair = denied_held_summary["pairs"][0]
+    _expect(
+        denied_held["terminal_outcome"] == "stopped"
+        and denied_held_summary["reason_code"] in ("pair_cancel_unconfirmed", "pair_result_timeout")
+        and denied_held_pair["status"] == "stopped"
+        and denied_held_pair["reason_code"] == "capability_denied"
+        and denied_held_pair["completed_gold_amount"] == 0
+        and denied_held["states"][sender_account]["native_calls"] == []
+        and denied_held["states"][receiver_account]["native_calls"] == []
+        and int(denied_held["worlds"][sender_account]["gold"]) == 200
+        and int(denied_held["worlds"][receiver_account]["gold"]) == 50
+        and denied_held["coordinator_ledger"].gold_paid(
+            str(denied_held["run_id"]),
+            permission_denied_rule_id,
+            str(denied_held_pair["pair_id"]),
+        ) == (0, "")
+        and any(
+            "transaction could not be confirmed; manual review required - permission denied" in line
+            for line in denied_held["preview_lines"]
+        )
+        and "transaction could not be confirmed"
+        in denied_held["widget_records"][coordinator_account]["widget"].trading_status_message
+        and all(
+            "failed safely before exchange" not in line and "verified 100 gold" not in line
+            for line in denied_held["preview_lines"]
+        ),
+        "MR-14 R2: a specific authenticated denial remains visible during hold; missing closure proof "
+        f"never becomes verified no-exchange or paid gold: {denied_held_summary!r}",
+    )
+
+    xunlai_denied_rule_id = "r2-report-xunlai-denied"
+    xunlai_denied = run_case(
+        "reporting-xunlai-permission-denied",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 1,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        raw_rule_dicts=[
+            {
+                "rule_id": xunlai_denied_rule_id,
+                "name": "Synthetic Xunlai permission denied rule",
+                "enabled": True,
+                "sender_slot": "B",
+                "receiver_slot": "C",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 1,
+                        "from_xunlai": True,
+                    }
+                ],
+                "gold_amount": 0,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ],
+        expected_terminal="skipped",
+        capture_preview=True,
+    )
+    xunlai_denied_pair = xunlai_denied["summary"]["pairs"][0]
+    _expect(
+        xunlai_denied["terminal_outcome"] == "skipped"
+        and xunlai_denied["states"][sender_account]["native_calls"] == []
+        and xunlai_denied["states"][receiver_account]["native_calls"] == []
+        and int(xunlai_denied["worlds"][sender_account]["quantity"]) == 1
+        and int(xunlai_denied["worlds"][receiver_account]["quantity"]) == 0
+        and xunlai_denied_pair["status"] == "failed"
+        and xunlai_denied_pair["reason_code"] == "capability_denied"
+        and any(
+            "Pair 1" in line and "failed before exchange - permission denied" in line
+            for line in xunlai_denied["preview_lines"]
+        )
+        and all(
+            "pair_cancelled" not in line and "verified" not in line and "completed -" not in line
+            for line in xunlai_denied["preview_lines"]
+        ),
+        "MR-14 R2 reporting: an authenticated regular-Xunlai capability denial must also remain "
+        "visible as a generic permission denial without inventing which capability was missing "
+        f"or performing a withdrawal: {xunlai_denied!r}",
+    )
+
+    generic_cancel = run_case(
+        "reporting-generic-cancellation",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 0,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 50,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        suppress_control_for={
+            sender_account: tpro.TRADE_CENTRAL_MESSAGE_PAIR_READY,
+        },
+        raw_rule_dicts=[
+            {
+                **deepcopy(permission_denied_rules[0]),
+                "rule_id": "r2-report-generic-cancel",
+            }
+        ],
+        expected_terminal="stopped",
+        capture_preview=True,
+    )
+    generic_cancel_pair = generic_cancel["summary"]["pairs"][0]
+    _expect(
+        generic_cancel["terminal_outcome"] == "stopped"
+        and generic_cancel["states"][sender_account]["native_calls"] == []
+        and generic_cancel["states"][receiver_account]["native_calls"] == []
+        and int(generic_cancel["worlds"][sender_account]["gold"]) == 200
+        and int(generic_cancel["worlds"][receiver_account]["gold"]) == 50
+        and generic_cancel_pair["reason_code"] == "pair_cancelled"
+        and generic_cancel_pair["status"] == "stopped"
+        and any(
+            "Pair 1" in line
+            and "transaction could not be confirmed; manual review required - cancellation was reported" in line
+            for line in generic_cancel["preview_lines"]
+        )
+        and "transaction could not be confirmed"
+        in generic_cancel["widget_records"][coordinator_account]["widget"].trading_status_message
+        and all(
+            "permission denied" not in line and "cancelled without an exchange" not in line
+            for line in generic_cancel["preview_lines"]
+        ),
+        "MR-14 R2 reporting: an unconfirmed admission timeout must remain stopped or held after "
+        "a one-sided cancellation proof and must not be relabeled as a permission denial: "
+        f"{generic_cancel!r}",
+    )
+
+    pair_result_timeout = run_case(
+        "reporting-pair-result-timeout-held",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 0,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 50,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        suppress_control_for={
+            sender_account: tpro.TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        },
+        raw_rule_dicts=[
+            {
+                **deepcopy(gold_only_rules[0]),
+                "rule_id": "r2-report-result-timeout",
+            }
+        ],
+        expected_terminal="stopped",
+        capture_preview=True,
+    )
+    pair_result_timeout_pair = pair_result_timeout["summary"]["pairs"][0]
+    _expect(
+        pair_result_timeout["terminal_outcome"] == "stopped"
+        and int(pair_result_timeout["worlds"][sender_account]["gold"]) == 100
+        and int(pair_result_timeout["worlds"][receiver_account]["gold"]) == 150
+        and pair_result_timeout["coordinator_ledger"].gold_paid(
+            str(pair_result_timeout["run_id"]),
+            "r2-report-result-timeout",
+            str(pair_result_timeout_pair["pair_id"]),
+        )
+        == (0, "")
+        and pair_result_timeout_pair["status"] == "stopped"
+        and pair_result_timeout_pair["reason_code"] == "pair_result_timeout"
+        and pair_result_timeout_pair["completed_gold_amount"] == 0
+        and "held for manual review"
+        in pair_result_timeout["widget_records"][coordinator_account]["widget"].trading_status_message
+        and any(
+            "Pair 1" in line
+            and "transaction could not be confirmed; manual review required - "
+            "the endpoint trade results were not confirmed in time" in line
+            for line in pair_result_timeout["preview_lines"]
+        )
+        and all(
+            "verified 100 gold" not in line and "Completed run" not in line and "completed -" not in line
+            for line in pair_result_timeout["preview_lines"]
+        ),
+        "MR-14 R2 reporting: an unconfirmed endpoint result must stay stopped and held even "
+        "when the fixture world changed, never borrowed into a verified completed gold record: "
+        f"{pair_result_timeout!r}",
+    )
+
+    retained_gold_rule_id = "r2-report-retained-gold"
+    later_failed_rule_id = "r2-report-later-no-commit"
+    next_run_gold_rule_id = "r2-report-next-run-gold"
+    retained_gold = run_case(
+        "reporting-retain-gold-before-no-commit",
+        [],
+        {
+            "B": sender_account,
+            "C": receiver_account,
+        },
+        {
+            sender_account: 2,
+            receiver_account: 0,
+        },
+        {
+            sender_account: 20,
+            receiver_account: 20,
+        },
+        initial_gold={
+            coordinator_account: 50,
+            sender_account: 200,
+            receiver_account: 50,
+        },
+        allow_gold_for=(sender_account, receiver_account),
+        raw_rule_dicts=[
+            {
+                "rule_id": retained_gold_rule_id,
+                "name": "Synthetic first verified gold rule",
+                "enabled": True,
+                "sender_slot": "B",
+                "receiver_slot": "C",
+                "items": [],
+                "gold_amount": 60,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            },
+            {
+                "rule_id": later_failed_rule_id,
+                "name": "Synthetic later failed rule",
+                "enabled": True,
+                "sender_slot": "B",
+                "receiver_slot": "C",
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 1,
+                    }
+                ],
+                "gold_amount": 50,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            },
+        ],
+        reject_prepare_pair_index=1,
+        run_next_after_safe_failure=True,
+        next_run_rule_dicts=[
+            {
+                "rule_id": next_run_gold_rule_id,
+                "name": "Synthetic next run reverse gold rule",
+                "enabled": True,
+                "sender_slot": "B",
+                "receiver_slot": "C",
+                "items": [],
+                "gold_amount": 25,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER,
+            }
+        ],
+        capture_preview=True,
+    )
+    retained_pairs = {str(pair["rule_id"]): pair for pair in retained_gold["summary"]["pairs"]}
+    retained_next = retained_gold["next_run"]
+    retained_next_pair = retained_next["summary"]["pairs"][0]
+    _expect(
+        retained_gold["terminal_outcome"] == "complete"
+        and retained_gold["pair_manifest_count"] == 2
+        and int(retained_gold["world_snapshot"][sender_account]["gold"]) == 140
+        and int(retained_gold["world_snapshot"][receiver_account]["gold"]) == 110
+        and int(retained_gold["world_snapshot"][sender_account]["quantity"]) == 2
+        and int(retained_gold["world_snapshot"][receiver_account]["quantity"]) == 0
+        and retained_gold["coordinator_ledger"].gold_paid(
+            str(retained_gold["run_id"]),
+            retained_gold_rule_id,
+            str(retained_pairs[retained_gold_rule_id]["pair_id"]),
+        )
+        == (60, tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER)
+        and retained_gold["coordinator_ledger"].gold_paid(
+            str(retained_gold["run_id"]),
+            later_failed_rule_id,
+            str(retained_pairs[later_failed_rule_id]["pair_id"]),
+        )
+        == (0, "")
+        and retained_pairs[retained_gold_rule_id]["status"] == "completed"
+        and retained_pairs[retained_gold_rule_id]["completed_gold_amount"] == 60
+        and retained_pairs[later_failed_rule_id]["status"] == "failed"
+        and retained_pairs[later_failed_rule_id]["reason_code"] == "lifecycle_blocked"
+        and retained_pairs[later_failed_rule_id]["completed_gold_amount"] == 0
+        and any(
+            "Pair 1" in line and "completed - verified 60 gold (sender pays receiver)" in line
+            for line in retained_gold["preview_lines"]
+        )
+        and any(
+            "Pair 2" in line
+            and "failed before exchange - another merchant action is already running" in line
+            for line in retained_gold["preview_lines"]
+        )
+        and any(
+            f"{retained_gold_rule_id}: verified 60 gold " "(sender pays receiver) completed" in line
+            for line in retained_gold["preview_lines"]
+        )
+        and all("verified 50 gold" not in line for line in retained_gold["preview_lines"])
+        and retained_next["terminal_outcome"] == "complete"
+        and int(retained_next["worlds"][sender_account]["gold"]) == 165
+        and int(retained_next["worlds"][receiver_account]["gold"]) == 85
+        and retained_next["coordinator_ledger"].gold_paid(
+            str(retained_next["run_id"]),
+            next_run_gold_rule_id,
+            str(retained_next_pair["pair_id"]),
+        )
+        == (25, tr.TRADE_GOLD_DIRECTION_RECEIVER_TO_SENDER)
+        and retained_next_pair["status"] == "completed"
+        and retained_next_pair["completed_gold_amount"] == 25,
+        "MR-14 R2 reporting: an earlier verified gold batch must remain recorded after a later "
+        "authenticated no-commit, a later configured amount must never be shown as paid, and "
+        "a separate run must keep its own exact verified gold: "
+        f"{retained_gold!r}",
+    )
+
+    manifest = tpro.build_central_run_manifest(
+        rules=list(
+            tr.normalize_trade_rules(
+                [
+                    {
+                        "rule_id": "r2-protocol-negatives",
+                        "enabled": True,
+                        "sender_slot": "B",
+                        "receiver_slot": "C",
+                        "items": [
+                            {
+                                "model_id": 948,
+                                "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                                "quantity": 5,
+                            }
+                        ],
+                        "gold_amount": 0,
+                        "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+                    }
+                ]
+            )
+        ),
+        bindings=list(
+            tr.normalize_trade_participant_bindings(
+                [
+                    tr.TradeParticipantBinding(
+                        "B",
+                        sender_account,
+                        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                        "",
+                    ),
+                    tr.TradeParticipantBinding(
+                        "C",
+                        receiver_account,
+                        tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                        "",
+                    ),
+                ]
+            )
+        ),
+        run_id="abcdef0123456789",
+        generation=3,
+        coordinator_account_key=coordinator_account,
+        coordinator_character_name=coordinator_character,
+    )
+    control_session, control_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+        sender_account_key=coordinator_account,
+        receiver_account_key=sender_account,
+        sequence=1,
+    )
+    offer = tpro.build_central_run_offer_payload(
+        manifest=manifest,
+        recipient_account_key=sender_account,
+        session_id=control_session,
+        txn_id=control_txn,
+        sequence=1,
+        expires_at_ms=1_220_000,
+        run_expires_at_ms=1_500_000,
+    )
+    wrong_recipient = dict(offer)
+    wrong_recipient["recipient_account"] = receiver_account
+    wrong_run = dict(offer)
+    wrong_run["generation"] = manifest.generation + 1
+    stale_sequence = dict(offer)
+    stale_sequence["sequence"] = 0
+    _expect(
+        not tpro.verify_central_run_offer_payload(
+            wrong_recipient,
+            expected_session_id=control_session,
+            expected_txn_id=control_txn,
+            expected_sender_account=coordinator_account,
+            expected_recipient_account=sender_account,
+            now_ms=1_200_000,
+        )[0]
+        and not tpro.verify_central_run_offer_payload(
+            wrong_run,
+            expected_session_id=control_session,
+            expected_txn_id=control_txn,
+            expected_sender_account=coordinator_account,
+            expected_recipient_account=sender_account,
+            now_ms=1_200_000,
+        )[0]
+        and not tpro.verify_central_run_offer_payload(
+            stale_sequence,
+            expected_session_id=control_session,
+            expected_txn_id=control_txn,
+            expected_sender_account=coordinator_account,
+            expected_recipient_account=sender_account,
+            now_ms=1_200_000,
+        )[0],
+        "MR-14 R2: wrong recipient, wrong generation, and malformed sequence must fail exact central addressing.",
+    )
+
+    forged_pair_spec = manifest.pair_specs[0]
+    forged_pair_session, forged_pair_txn = tpro.central_pair_transaction_ids(
+        manifest.run_digest,
+        manifest.generation,
+        0,
+        1,
+    )
+    forged_descriptor = tpro.CentralPairDescriptor(
+        pair_index=forged_pair_spec.pair_index,
+        pair_id=forged_pair_spec.pair_id,
+        rule_id=forged_pair_spec.rule_id,
+        sender_slot=forged_pair_spec.sender_slot,
+        receiver_slot=forged_pair_spec.receiver_slot,
+        sender_account_key=forged_pair_spec.sender_account_key,
+        receiver_account_key=forged_pair_spec.receiver_account_key,
+        sender_character_name=sender_character,
+        receiver_character_name=receiver_character,
+        attempt=1,
+        pair_session_id=forged_pair_session,
+        pair_txn_id=forged_pair_txn,
+    )
+    forged_session, forged_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        sender_account_key=sender_account,
+        receiver_account_key=coordinator_account,
+        sequence=1,
+    )
+    valid_result_payload = tpro.build_central_pair_result_payload(
+        manifest=manifest,
+        descriptor=forged_descriptor,
+        participant_account_key=sender_account,
+        participant_character_name=sender_character,
+        role=te.TRADE_ROLE_SENDER,
+        plan_digest="b" * 64,
+        outcome="complete",
+        terminal_state="complete",
+        reason_code="",
+        item_totals={},
+        gold_amount=100,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        needs_replan=False,
+        bilateral_verified=True,
+        closure_verified=True,
+        session_id=forged_session,
+        txn_id=forged_txn,
+        sequence=1,
+        expires_at_ms=1_220_000,
+        run_expires_at_ms=1_500_000,
+    )
+    valid_result_ok, valid_result_reason, _valid_proof = tpro.verify_central_pair_result_payload(
+        valid_result_payload,
+        expected_session_id=forged_session,
+        expected_txn_id=forged_txn,
+        expected_manifest=manifest,
+        expected_participant_account=sender_account,
+        expected_role=te.TRADE_ROLE_SENDER,
+        now_ms=1_200_000,
+    )
+    _expect(
+        valid_result_ok,
+        "MR-14 R2 reporting: forged-proof fixture must start from a valid completed proof: "
+        f"reason={valid_result_reason!r}.",
+    )
+    forged_digest_payload = dict(valid_result_payload)
+    forged_digest_payload["run_digest"] = "f" * 64
+    unknown_result_payload = dict(valid_result_payload)
+    unknown_result_payload["outcome"] = "unknown"
+    forged_ledger = tpro.CentralRunLedger()
+    forged_widget = object.__new__(module.MerchantRulesWidget)
+    forged_widget._trading_account_key = lambda value: str(value or "").strip().lower()
+    forged_widget._trading_now_ms = lambda: 1_200_000
+    forged_widget.get_trading_model_label = lambda model_id: f"Model {model_id}"
+    forged_state = tpro.CentralRunCoordinatorState(
+        manifest=manifest,
+        local_account_key=coordinator_account,
+        expires_at_ms=1_500_000,
+        phase="waiting_pair_results",
+        pair_index=0,
+        current_attempt=1,
+        pair_records={
+            (0, 1): {
+                "descriptor": forged_descriptor,
+                "phase": "waiting_pair_results",
+                "reason_code": "",
+                "authenticated_reason_code": "",
+                "replan_on_cancel": False,
+            }
+        },
+        ledger=forged_ledger,
+    )
+    forged_widget._trading_central_coordinator_state = forged_state
+    forged_widget._trading_central_handle_pair_result(
+        peer_account_key=sender_account,
+        local_account_key=coordinator_account,
+        session_id=forged_session,
+        txn_id=forged_txn,
+        payload=forged_digest_payload,
+    )
+    forged_widget._trading_central_handle_pair_result(
+        peer_account_key=sender_account,
+        local_account_key=coordinator_account,
+        session_id=forged_session,
+        txn_id=forged_txn,
+        payload=unknown_result_payload,
+    )
+    forged_widget._trading_central_store_run_summary(forged_state)
+    forged_lines = forged_widget._trading_central_get_result_lines()
+    _expect(
+        forged_state.pair_results == {}
+        and forged_ledger.gold_paid(
+            manifest.run_id,
+            forged_pair_spec.rule_id,
+            forged_pair_spec.pair_id,
+        )
+        == (0, "")
+        and forged_ledger.completed_item_totals(
+            manifest.run_id,
+            forged_pair_spec.rule_id,
+            forged_pair_spec.pair_id,
+        )
+        == {}
+        and any("not started" in line for line in forged_lines)
+        and all("completed -" not in line and "verified 100 gold" not in line for line in forged_lines),
+        "MR-14 R2 reporting: forged identity data or an unknown proof outcome must be rejected "
+        "by the real coordinator path and must not become a completed or verified gold record: "
+        f"pair_results={forged_state.pair_results!r}, lines={forged_lines!r}.",
+    )
+
+
+def _test_merchant_rules_mr14_r2_review_corrections(module) -> None:
+    te = module._trading_execution
+    tpro = module._trading_protocol
+    tp = module._trading_planning
+    tr = module._trading_rules
+
+    coordinator = "coord.review.synthetic@example.test"
+    sender = "sender.review.synthetic@example.test"
+    receiver = "receiver.review.synthetic@example.test"
+    coordinator_character = "Synthetic Review Coordinator"
+    sender_character = "Synthetic Review Sender"
+    receiver_character = "Synthetic Review Receiver"
+    sender_slot = "B"
+    receiver_slot = "C"
+    rule_id = "r2-review-correction"
+
+    normalized_rules = tr.normalize_trade_rules(
+        [
+            {
+                "rule_id": rule_id,
+                "enabled": True,
+                "sender_slot": sender_slot,
+                "receiver_slot": receiver_slot,
+                "items": [
+                    {
+                        "model_id": 948,
+                        "mode": tr.TRADE_MODE_SEND_QUANTITY,
+                        "quantity": 5,
+                    }
+                ],
+                "gold_amount": 0,
+                "gold_direction": tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+            }
+        ]
+    )
+    bindings = tr.normalize_trade_participant_bindings(
+        [
+            tr.TradeParticipantBinding(
+                sender_slot,
+                sender,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+            tr.TradeParticipantBinding(
+                receiver_slot,
+                receiver,
+                tr.TRADE_ENDPOINT_ACCOUNT_CURRENT,
+                "",
+            ),
+        ]
+    )
+
+    def make_manifest(run_id: str) -> object:
+        return tpro.build_central_run_manifest(
+            rules=list(normalized_rules),
+            bindings=list(bindings),
+            run_id=run_id,
+            generation=1,
+            coordinator_account_key=coordinator,
+            coordinator_character_name=coordinator_character,
+        )
+
+    manifest = make_manifest("1111222233334444")
+    second_manifest = make_manifest("5555666677778888")
+    pair_session, pair_txn = tpro.central_pair_transaction_ids(
+        manifest.run_digest,
+        manifest.generation,
+        0,
+        1,
+    )
+    pair_spec = manifest.pair_specs[0]
+    descriptor = tpro.CentralPairDescriptor(
+        pair_index=pair_spec.pair_index,
+        pair_id=pair_spec.pair_id,
+        rule_id=pair_spec.rule_id,
+        sender_slot=pair_spec.sender_slot,
+        receiver_slot=pair_spec.receiver_slot,
+        sender_account_key=pair_spec.sender_account_key,
+        receiver_account_key=pair_spec.receiver_account_key,
+        sender_character_name=sender_character,
+        receiver_character_name=receiver_character,
+        attempt=1,
+        pair_session_id=pair_session,
+        pair_txn_id=pair_txn,
+    )
+
+    def outgoing_envelope(
+        source: str,
+        peer: str,
+        session_id: str,
+        txn_id: str,
+        kind: str,
+        payload: dict[str, object],
+        now_ms: int,
+    ) -> object:
+        channel = tpro.TradeProtocolChannel(
+            session_id=session_id,
+            txn_id=txn_id,
+            local_account_key=source,
+            peer_account_key=peer,
+            local_slot="",
+            peer_slot="",
+            created_at_ms=now_ms,
+            expires_at_ms=now_ms + 60_000,
+        )
+        channel.start_message(kind, payload, now_ms)
+        envelope = channel.poll_outgoing(now_ms)
+        _expect(
+            envelope is not None,
+            "MR-14 R2 review: fixture channel must emit its first bounded fragment.",
+        )
+        return envelope
+
+    claim_now = 3_000_000
+    overlap_manager = tpro.TradeProtocolManager(
+        receiver,
+        "merchant-rules:r2-review-overlap",
+    )
+    ordinary_session = "111122223333"
+    ordinary_txn = "aaaabbbbcccc"
+    ordinary_claimed, ordinary_reason = overlap_manager.activate_local_claim(
+        ordinary_session,
+        claim_now,
+        120_000,
+    )
+    _expect(
+        ordinary_claimed and not ordinary_reason,
+        "MR-14 R2 review: ordinary R1 claim fixture setup failed.",
+    )
+    run_claimed, run_reason = overlap_manager.claim_run(
+        run_id=manifest.run_id,
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        coordinator_account_key=coordinator,
+        now_ms=claim_now,
+        expires_at_ms=claim_now + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS,
+        manifest=manifest,
+    )
+    _expect(
+        not run_claimed and run_reason == "claim_conflict" and overlap_manager.get_run_claim(claim_now) is None,
+        "MR-14 R2 review: a central run must not claim while an ordinary R1 session claim is active.",
+    )
+    offer_session, offer_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+        sender_account_key=coordinator,
+        receiver_account_key=receiver,
+        sequence=1,
+    )
+    offer_envelope = outgoing_envelope(
+        coordinator,
+        receiver,
+        offer_session,
+        offer_txn,
+        tpro.TRADE_PROTOCOL_KIND_RUN,
+        {
+            "message_type": tpro.TRADE_CENTRAL_MESSAGE_RUN_OFFER,
+            "v": 1,
+        },
+        claim_now,
+    )
+    offer_route = overlap_manager.route_envelope(
+        sender_account_key=coordinator,
+        receiver_account_key=receiver,
+        envelope=offer_envelope,
+        now_ms=claim_now,
+        central_run_context_active=False,
+    )
+    _expect(
+        not offer_route.accepted and overlap_manager.get_channel(coordinator, offer_session, offer_txn) is None,
+        "MR-14 R2 review: a central RUN offer must be rejected before channel allocation while ordinary R1 is claimed.",
+    )
+    overlap_manager.release_local_claim(ordinary_session)
+    run_claimed, run_reason = overlap_manager.claim_run(
+        run_id=manifest.run_id,
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        coordinator_account_key=coordinator,
+        now_ms=claim_now,
+        expires_at_ms=claim_now + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS,
+        manifest=manifest,
+    )
+    _expect(
+        run_claimed and not run_reason,
+        "MR-14 R2 review: the genuine central run claim fixture setup failed.",
+    )
+    ordinary_envelope = outgoing_envelope(
+        sender,
+        receiver,
+        ordinary_session,
+        ordinary_txn,
+        tpro.TRADE_PROTOCOL_KIND_HELLO,
+        {"v": 1, "message_type": "ordinary_probe"},
+        claim_now,
+    )
+    ordinary_route = overlap_manager.route_envelope(
+        sender_account_key=sender,
+        receiver_account_key=receiver,
+        envelope=ordinary_envelope,
+        now_ms=claim_now,
+    )
+    _expect(
+        not ordinary_route.accepted and overlap_manager.get_channel(sender, ordinary_session, ordinary_txn) is None,
+        "MR-14 R2 review: ordinary R1 routing must not allocate a channel under an active central run.",
+    )
+    context_only_manager = tpro.TradeProtocolManager(
+        receiver,
+        "merchant-rules:r2-review-context-only",
+    )
+    context_only_route = context_only_manager.route_envelope(
+        sender_account_key=sender,
+        receiver_account_key=receiver,
+        envelope=ordinary_envelope,
+        now_ms=claim_now,
+        central_run_context_active=True,
+    )
+    _expect(
+        not context_only_route.accepted
+        and context_only_manager.get_channel(
+            sender,
+            ordinary_session,
+            ordinary_txn,
+        )
+        is None,
+        "MR-14 R2 review: a lingering central endpoint or coordinator context must block ordinary R1 before channel allocation.",
+    )
+    central_envelope = outgoing_envelope(
+        sender,
+        receiver,
+        pair_session,
+        pair_txn,
+        tpro.TRADE_PROTOCOL_KIND_HELLO,
+        {"v": 1, "message_type": "central_pair_probe"},
+        claim_now,
+    )
+    central_route = overlap_manager.route_envelope(
+        sender_account_key=sender,
+        receiver_account_key=receiver,
+        envelope=central_envelope,
+        now_ms=claim_now,
+    )
+    central_channel = overlap_manager.get_channel(
+        sender,
+        pair_session,
+        pair_txn,
+    )
+    central_session_claimed, central_session_reason = overlap_manager.activate_local_claim(
+        pair_session,
+        claim_now,
+        tr.TRADE_CENTRAL_RUN_MAX_TTL_MS,
+    )
+    _expect(
+        central_route.accepted
+        and central_channel is not None
+        and central_channel.central_pair_authorized
+        and central_session_claimed
+        and not central_session_reason,
+        "MR-14 R2 review: only the exact authorized central endpoint pair may take its own R1 session claim under the live run claim.",
+    )
+
+    deadline_now = 4_000_000
+    delivery_expiry = deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS
+    run_expiry = deadline_now + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS
+    offer = tpro.build_central_run_offer_payload(
+        manifest=manifest,
+        recipient_account_key=receiver,
+        session_id=offer_session,
+        txn_id=offer_txn,
+        sequence=1,
+        expires_at_ms=delivery_expiry,
+        run_expires_at_ms=run_expiry,
+    )
+    offer_valid, _offer_reason, _offer_manifest, verified_run_expiry = tpro.verify_central_run_offer_payload(
+        offer,
+        expected_session_id=offer_session,
+        expected_txn_id=offer_txn,
+        expected_sender_account=coordinator,
+        expected_recipient_account=receiver,
+        now_ms=deadline_now,
+    )
+    delayed_valid, _delayed_reason, _delayed_manifest, delayed_run_expiry = tpro.verify_central_run_offer_payload(
+        offer,
+        expected_session_id=offer_session,
+        expected_txn_id=offer_txn,
+        expected_sender_account=coordinator,
+        expected_recipient_account=receiver,
+        now_ms=deadline_now + 5_000,
+    )
+    expired_valid, _expired_reason, _expired_manifest, _expired_run_expiry = tpro.verify_central_run_offer_payload(
+        offer,
+        expected_session_id=offer_session,
+        expected_txn_id=offer_txn,
+        expected_sender_account=coordinator,
+        expected_recipient_account=receiver,
+        now_ms=delivery_expiry,
+    )
+    _expect(
+        offer_valid
+        and delayed_valid
+        and int(verified_run_expiry) == run_expiry
+        and int(delayed_run_expiry) == run_expiry
+        and not expired_valid,
+        "MR-14 R2 review: delayed or replayed run offers must retain one exact absolute deadline and reject at expiry.",
+    )
+    wrong_session = dict(offer)
+    wrong_session["session_id"] = "000000000000"
+    wrong_txn = dict(offer)
+    wrong_txn["txn_id"] = "000000000000"
+    _expect(
+        not tpro.verify_central_run_offer_payload(
+            wrong_session,
+            expected_session_id=offer_session,
+            expected_txn_id=offer_txn,
+            expected_sender_account=coordinator,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now,
+        )[0]
+        and not tpro.verify_central_run_offer_payload(
+            wrong_txn,
+            expected_session_id=offer_session,
+            expected_txn_id=offer_txn,
+            expected_sender_account=coordinator,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now,
+        )[0]
+        and not tpro.verify_central_run_offer_payload(
+            offer,
+            expected_session_id="000000000000",
+            expected_txn_id=offer_txn,
+            expected_sender_account=coordinator,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now,
+        )[0],
+        "MR-14 R2 review: forged payload or envelope control session IDs must fail exact re-derivation.",
+    )
+
+    go_session, go_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        sender_account_key=coordinator,
+        receiver_account_key=receiver,
+        sequence=1,
+    )
+    go_expires = deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS
+    go_run_expires = deadline_now + tr.TRADE_CENTRAL_RUN_MAX_TTL_MS
+    pair_go = tpro.build_central_pair_control_payload(
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+        manifest=manifest,
+        descriptor=descriptor,
+        recipient_account_key=receiver,
+        session_id=go_session,
+        txn_id=go_txn,
+        sequence=1,
+        expires_at_ms=go_expires,
+        run_expires_at_ms=go_run_expires,
+    )
+    _expect(
+        tpro.verify_central_pair_control_payload(
+            pair_go,
+            expected_message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+            expected_session_id=go_session,
+            expected_txn_id=go_txn,
+            expected_manifest=manifest,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now,
+        )[0],
+        "MR-14 R2 review: exact fresh pair-go control must verify.",
+    )
+    admission_session, admission_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_ADMISSION,
+        sender_account_key=receiver,
+        receiver_account_key=coordinator,
+        sequence=1,
+    )
+    admission = tpro.build_central_run_admission_payload(
+        manifest=manifest,
+        participant_account_key=receiver,
+        participant_character_name=receiver_character,
+        admitted=True,
+        reason_code="",
+        allow_gold=False,
+        allow_xunlai=False,
+        session_id=admission_session,
+        txn_id=admission_txn,
+        sequence=1,
+        expires_at_ms=deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=deadline_now + 10_000,
+    )
+    ready_session, ready_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_READY,
+        sender_account_key=receiver,
+        receiver_account_key=coordinator,
+        sequence=1,
+    )
+    pair_ready = tpro.build_central_pair_ready_payload(
+        manifest=manifest,
+        descriptor=descriptor,
+        participant_account_key=receiver,
+        participant_character_name=receiver_character,
+        ready=True,
+        needs_action=True,
+        reason_code="",
+        session_id=ready_session,
+        txn_id=ready_txn,
+        sequence=1,
+        expires_at_ms=deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=deadline_now + 10_000,
+    )
+    _expect(
+        tpro.verify_central_run_admission_payload(
+            admission,
+            expected_session_id=admission_session,
+            expected_txn_id=admission_txn,
+            expected_run_id=manifest.run_id,
+            expected_run_digest=manifest.run_digest,
+            expected_generation=manifest.generation,
+            expected_coordinator_account=coordinator,
+            expected_coordinator_character=coordinator_character,
+            expected_participant_account=receiver,
+            now_ms=deadline_now + 5_000,
+        )[0]
+        and not tpro.verify_central_run_admission_payload(
+            admission,
+            expected_session_id=admission_session,
+            expected_txn_id=admission_txn,
+            expected_run_id=manifest.run_id,
+            expected_run_digest=manifest.run_digest,
+            expected_generation=manifest.generation,
+            expected_coordinator_account=coordinator,
+            expected_coordinator_character=coordinator_character,
+            expected_participant_account=receiver,
+            now_ms=deadline_now + 10_000,
+        )[0]
+        and tpro.verify_central_pair_ready_payload(
+            pair_ready,
+            expected_session_id=ready_session,
+            expected_txn_id=ready_txn,
+            expected_manifest=manifest,
+            expected_participant_account=receiver,
+            now_ms=deadline_now + 5_000,
+        )[0]
+        and not tpro.verify_central_pair_ready_payload(
+            pair_ready,
+            expected_session_id=ready_session,
+            expected_txn_id=ready_txn,
+            expected_manifest=manifest,
+            expected_participant_account=receiver,
+            now_ms=deadline_now + 10_000,
+        )[0],
+        "MR-14 R2 review: run-admission and pair-ready controls must also reject at their immutable run deadline.",
+    )
+
+    frozen_go = dict(pair_go)
+    frozen_go["run_expires_at_ms"] = deadline_now + 10_000
+    _expect(
+        not tpro.verify_central_pair_control_payload(
+            frozen_go,
+            expected_message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_GO,
+            expected_session_id=go_session,
+            expected_txn_id=go_txn,
+            expected_manifest=manifest,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now + 10_000,
+        )[0],
+        "MR-14 R2 review: pair-go must reject at the immutable run deadline.",
+    )
+    cancel_session, cancel_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_CANCEL,
+        sender_account_key=coordinator,
+        receiver_account_key=receiver,
+        sequence=1,
+    )
+    pair_cancel = tpro.build_central_pair_control_payload(
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_CANCEL,
+        manifest=manifest,
+        descriptor=descriptor,
+        recipient_account_key=receiver,
+        session_id=cancel_session,
+        txn_id=cancel_txn,
+        sequence=1,
+        expires_at_ms=deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=deadline_now + 10_000,
+    )
+    _expect(
+        tpro.verify_central_pair_control_payload(
+            pair_cancel,
+            expected_message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_CANCEL,
+            expected_session_id=cancel_session,
+            expected_txn_id=cancel_txn,
+            expected_manifest=manifest,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now + 15_000,
+        )[0],
+        "MR-14 R2 review: a timely exact cancellation must remain possible after the run lease expires.",
+    )
+    stop_session, stop_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_STOP,
+        sender_account_key=coordinator,
+        receiver_account_key=receiver,
+        sequence=1,
+    )
+    run_stop = tpro.build_central_run_boundary_payload(
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_STOP,
+        manifest=manifest,
+        recipient_account_key=receiver,
+        outcome="stopped",
+        reason_code="run_expired",
+        session_id=stop_session,
+        txn_id=stop_txn,
+        sequence=1,
+        expires_at_ms=deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=deadline_now + 10_000,
+    )
+    _expect(
+        tpro.verify_central_run_boundary_payload(
+            run_stop,
+            expected_message_type=tpro.TRADE_CENTRAL_MESSAGE_RUN_STOP,
+            expected_session_id=stop_session,
+            expected_txn_id=stop_txn,
+            expected_manifest=manifest,
+            expected_recipient_account=receiver,
+            now_ms=deadline_now + 15_000,
+        )[0],
+        "MR-14 R2 review: timely exact stop handling must survive run-lease expiry.",
+    )
+
+    result_session, result_txn = tpro.central_control_identifiers(
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        message_type=tpro.TRADE_CENTRAL_MESSAGE_PAIR_RESULT,
+        sender_account_key=receiver,
+        receiver_account_key=coordinator,
+        sequence=1,
+    )
+    pair_result = tpro.build_central_pair_result_payload(
+        manifest=manifest,
+        descriptor=descriptor,
+        participant_account_key=receiver,
+        participant_character_name=receiver_character,
+        role=te.TRADE_ROLE_RECEIVER,
+        plan_digest="a" * 64,
+        outcome="complete",
+        terminal_state="complete",
+        reason_code="",
+        item_totals={948: 5},
+        gold_amount=0,
+        gold_direction=tr.TRADE_GOLD_DIRECTION_SENDER_TO_RECEIVER,
+        needs_replan=False,
+        bilateral_verified=True,
+        closure_verified=True,
+        session_id=result_session,
+        txn_id=result_txn,
+        sequence=1,
+        expires_at_ms=deadline_now + tr.TRADE_CENTRAL_CONTROL_TTL_MS,
+        run_expires_at_ms=deadline_now + 10_000,
+    )
+    _expect(
+        tpro.verify_central_pair_result_payload(
+            pair_result,
+            expected_session_id=result_session,
+            expected_txn_id=result_txn,
+            expected_manifest=manifest,
+            expected_participant_account=receiver,
+            expected_role=te.TRADE_ROLE_RECEIVER,
+            now_ms=deadline_now + 15_000,
+        )[0],
+        "MR-14 R2 review: a timely signed pair result after commit must remain available for reconciliation after lease expiry.",
+    )
+
+    orphan_manager = tpro.TradeProtocolManager(receiver, "merchant-rules:r2-orphan-ordinary-claim")
+    orphan_claimed, _reason = orphan_manager.activate_local_claim(ordinary_session, deadline_now, 120_000)
+    _expect(orphan_claimed, "MR-14 R2: orphan ordinary claim fixture setup failed.")
+    orphan_widget = object.__new__(module.MerchantRulesWidget)
+    orphan_widget._trading_protocol_manager = orphan_manager
+    orphan_widget._trading_get_protocol_manager = lambda: orphan_manager
+    orphan_widget._trading_now_ms = lambda: deadline_now
+    orphan_widget._trading_account_key = lambda value: str(value or "").strip().lower()
+    orphan_widget._trading_trust_authorization = lambda _account: (True, "", False, False)
+    orphan_widget._trading_local_snapshot = lambda: types.SimpleNamespace(
+        account_key=receiver, character_name=receiver_character, map_ready=True, in_outpost=True
+    )
+    orphan_widget._trading_incoming_lifecycle_block_reason = lambda: ""
+    orphan_widget._merchant_rules_has_pending_or_active_work = lambda **_kwargs: False
+    orphan_widget._trading_central_marker_admission_block = lambda: ""
+    pause_actions = []
+    denial_responses = []
+    orphan_widget._trading_central_pause_for_run = lambda: (pause_actions.append("pause") or True, True)
+    orphan_widget._trading_central_resume_owned_pause = lambda: pause_actions.append("resume")
+    orphan_widget._trading_central_send_admission_response = lambda **kwargs: denial_responses.append(kwargs)
+    orphan_widget._trading_central_handle_run_offer(
+        peer_account_key=coordinator,
+        local_account_key=receiver,
+        session_id=offer_session,
+        txn_id=offer_txn,
+        payload=offer,
+    )
+    _expect(
+        pause_actions == ["pause", "resume"]
+        and len(denial_responses) == 1
+        and denial_responses[0]["admitted"] is False
+        and denial_responses[0]["reason_code"] == "claim_conflict"
+        and orphan_manager.get_run_claim(deadline_now) is None
+        and orphan_manager.claims.get_claim(receiver, deadline_now) is not None,
+        "MR-14 R2: a failed run claim must release only the newly owned pause and leave the ordinary claim untouched.",
+    )
+
+    sender_clock = [deadline_now + 5_000]
+    sender_manager = tpro.TradeProtocolManager(
+        coordinator,
+        "merchant-rules:r2-review-sender",
+    )
+    sender_widget = object.__new__(module.MerchantRulesWidget)
+    sender_widget._trading_protocol_manager = sender_manager
+    sender_widget._trading_get_protocol_manager = lambda: sender_manager
+    sender_widget._trading_account_key = lambda value: str(value or "").strip().lower()
+    sender_widget._trading_central_local_account = lambda: coordinator
+    sender_widget._trading_now_ms = lambda: int(sender_clock[0])
+    sent_fresh = sender_widget._trading_central_send_control_payload(
+        receiver,
+        offer,
+    )
+    sender_channel = sender_manager.get_channel(
+        receiver,
+        offer_session,
+        offer_txn,
+    )
+    _expect(
+        sent_fresh and sender_channel is not None and int(sender_channel.expires_at_ms) == delivery_expiry,
+        "MR-14 R2 review: sender delivery channel must keep the absolute sender deadline instead of adding delivery time.",
+    )
+    sender_clock[0] = delivery_expiry
+    sent_expired = sender_widget._trading_central_send_control_payload(
+        receiver,
+        offer,
+    )
+    _expect(
+        not sent_expired,
+        "MR-14 R2 review: replay at the sender deadline must not restart a control channel.",
+    )
+
+    callback_clock = [deadline_now + 5_000]
+    callback_manager = tpro.TradeProtocolManager(
+        receiver,
+        "merchant-rules:r2-review-receiver-callback",
+    )
+    callback_claim, callback_reason = callback_manager.claim_run(
+        run_id=manifest.run_id,
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        coordinator_account_key=coordinator,
+        now_ms=callback_clock[0],
+        expires_at_ms=go_run_expires,
+        manifest=manifest,
+    )
+    _expect(
+        callback_claim and not callback_reason,
+        "MR-14 R2 review: receiver callback fixture claim failed.",
+    )
+    callback_context = tpro.CentralRunEndpointContext(
+        manifest=manifest,
+        local_account_key=receiver,
+        local_character_name=receiver_character,
+        coordinator_account_key=coordinator,
+        coordinator_character_name=coordinator_character,
+        accepted_at_ms=callback_clock[0],
+        expires_at_ms=go_run_expires,
+        allow_gold=False,
+        allow_xunlai=False,
+        pairs=(pair_spec,),
+    )
+    callback_widget = object.__new__(module.MerchantRulesWidget)
+    callback_widget._trading_central_endpoint_context = callback_context
+    callback_widget._trading_central_pair_assignments = {}
+    callback_widget._trading_execution_controller = None
+    callback_widget._trading_account_key = lambda value: str(value or "").strip().lower()
+    callback_widget._trading_now_ms = lambda: int(callback_clock[0])
+    emitted: list[tuple[str, str]] = []
+
+    def delayed_gate(_context, _assignment, *, stage: str):
+        _expect(
+            stage == "go",
+            "MR-14 R2 review: callback regression must reach the pair-go gate.",
+        )
+        callback_clock[0] = go_expires
+        return True, "", ""
+
+    def record_emitted(_context, _assignment, **kwargs):
+        emitted.append((str(kwargs.get("outcome", "")), str(kwargs.get("reason_code", ""))))
+        return True
+
+    callback_widget._trading_central_gate_for_assignment = delayed_gate
+    callback_widget._trading_central_emit_pair_proof = record_emitted
+    callback_widget._trading_central_handle_pair_go(
+        peer_account_key=coordinator,
+        local_account_key=receiver,
+        session_id=go_session,
+        txn_id=go_txn,
+        payload=pair_go,
+    )
+    _expect(
+        callback_widget._trading_execution_controller is None and emitted == [("stopped", "run_expired")],
+        "MR-14 R2 review: a synchronous gate callback that crosses the absolute control deadline must reject before controller or game action.",
+    )
+
+    hold_manager = tpro.TradeProtocolManager(
+        receiver,
+        "merchant-rules:r2-review-holds",
+    )
+    hold_manager.claim_run(
+        run_id=manifest.run_id,
+        run_digest=manifest.run_digest,
+        generation=manifest.generation,
+        coordinator_account_key=coordinator,
+        now_ms=deadline_now,
+        expires_at_ms=run_expiry,
+        manifest=manifest,
+    )
+    hold_widget = object.__new__(module.MerchantRulesWidget)
+    hold_widget._trading_completed_run_rule_items = {}
+    hold_widget._trading_completed_received_items = {}
+    hold_widget._trading_completed_received_items_run_id = ""
+    hold_widget._trading_completed_received_reserved_item_ids = {77}
+    hold_widget.execute_reserved_item_ids = {77, 999}
+    hold_widget._trading_protocol_manager = hold_manager
+    hold_widget._trading_get_protocol_manager = lambda: hold_manager
+    hold_widget._trading_now_ms = lambda: deadline_now
+    hold_widget._trading_central_endpoint_context = None
+    hold_widget._trading_central_pair_assignments = {}
+    hold_widget._trading_central_coordinator_state = None
+    hold_widget._trading_execution_controller = None
+    hold_widget._trading_incoming_lifecycle_block_reason = lambda: ""
+    hold_widget._merchant_rules_has_pending_or_active_work = lambda **_kwargs: False
+    marker_state = {"block": "reconciliation_required"}
+    hold_widget._trading_central_marker_admission_block = lambda: marker_state["block"]
+    hold_widget.trading_running = True
+    hold_widget._is_multibox_batch_running = lambda: False
+
+    def record_receiver_batch(run_id: str, quantity: int) -> None:
+        request = types.SimpleNamespace(
+            run_id=run_id,
+            local_role=te.TRADE_ROLE_RECEIVER,
+            batch=types.SimpleNamespace(
+                rule_id=rule_id,
+                items=(
+                    types.SimpleNamespace(
+                        model_id=948,
+                        variant_key="model:948:stack",
+                        quantity=quantity,
+                    ),
+                ),
+            ),
+        )
+        hold_widget._trading_record_completed_batch(types.SimpleNamespace(request=request))
+
+    record_receiver_batch(manifest.run_id, 5)
+    _expect(
+        hold_widget._trading_completed_received_items == {(948, "model:948:stack"): 5}
+        and hold_widget._trading_completed_received_items_run_id == manifest.run_id,
+        "MR-14 R2 review: remote completed receiver stock must be tagged with its exact run.",
+    )
+    hold_context = tpro.CentralRunEndpointContext(
+        manifest=manifest,
+        local_account_key=receiver,
+        local_character_name=receiver_character,
+        coordinator_account_key=coordinator,
+        coordinator_character_name=coordinator_character,
+        accepted_at_ms=deadline_now,
+        expires_at_ms=run_expiry,
+        allow_gold=False,
+        allow_xunlai=False,
+        pairs=(pair_spec,),
+        boundary_outcome="complete",
+    )
+    hold_widget._trading_central_endpoint_context = hold_context
+    hold_widget._trading_execution_controller = types.SimpleNamespace(
+        state=te.TRADE_EXECUTION_COMPLETE,
+        terminal=True,
+        terminal_outcome=te.TRADE_TERMINAL_OUTCOME_COMPLETE,
+    )
+    hold_widget._trading_central_try_release_endpoint(hold_context)
+    _expect(
+        hold_widget._trading_central_endpoint_context is hold_context
+        and bool(hold_widget._trading_completed_received_items)
+        and hold_manager.get_run_claim(deadline_now) is not None
+        and not hold_widget.is_trading_ui_busy()
+        and "held for manual review"
+        in hold_widget._trading_manual_hold_block_reason(),
+        "MR-14 R2 review: unresolved marker state must keep the endpoint context, claim, and received-stock hold "
+        "without showing active/cancelling state.",
+    )
+    marker_state["block"] = ""
+    hold_widget._trading_central_try_release_endpoint(hold_context)
+    _expect(
+        hold_widget._trading_central_endpoint_context is None
+        and not hold_widget._trading_completed_received_items
+        and hold_widget.execute_reserved_item_ids == {999}
+        and hold_manager.get_run_claim(deadline_now) is None,
+        "MR-14 R2 review: a clean verified remote endpoint release must clear its run-scoped received-stock hold.",
+    )
+
+    hold_manager.claim_run(
+        run_id=second_manifest.run_id,
+        run_digest=second_manifest.run_digest,
+        generation=second_manifest.generation,
+        coordinator_account_key=coordinator,
+        now_ms=deadline_now,
+        expires_at_ms=run_expiry,
+        manifest=second_manifest,
+    )
+    hold_widget._trading_completed_received_items = {(948, "model:948:stale-run"): 9}
+    hold_widget._trading_completed_received_items_run_id = manifest.run_id
+    record_receiver_batch(second_manifest.run_id, 2)
+    _expect(
+        hold_widget._trading_completed_received_items == {(948, "model:948:stack"): 2}
+        and hold_widget._trading_completed_received_items_run_id == second_manifest.run_id,
+        "MR-14 R2 review: a fresh remote receiver run must not carry an older run's stale completed-stock hold.",
+    )
+
+    preview_widget = object.__new__(module.MerchantRulesWidget)
+    preview_widget._active_configuration = types.SimpleNamespace()
+    preview_widget._trading_run_id = manifest.run_id
+    preview_widget._trading_completed_run_rule_items = {(manifest.run_id, rule_id): {948: 5}}
+    preview_widget._trading_completed_received_items = {(948, "model:948:stack"): 5}
+    preview_widget._trading_central_ledger = tpro.CentralRunLedger()
+    preview_widget.trade_rules = normalized_rules
+    preview_widget.get_trading_model_label = lambda model_id: f"Model {model_id}"
+    build_calls: list[dict[str, object]] = []
+    next_plan = tp.TradePlan(
+        rule_results=[
+            tp.TradeRulePlan(
+                rule_id=rule_id,
+                name="Review correction",
+                sender_slot=sender_slot,
+                receiver_slot=receiver_slot,
+                status=tp.TRADE_PLAN_STATUS_BLOCKED,
+                reason="Synthetic next-run estimate only.",
+                gold_amount=0,
+                item_quantity=5,
+            )
+        ]
+    )
+
+    def build_preview(**kwargs):
+        build_calls.append(dict(kwargs))
+        return next_plan
+
+    preview_widget._trading_build_plan = build_preview
+    preview_before = (
+        dict(preview_widget._trading_completed_received_items),
+        dict(preview_widget._trading_completed_run_rule_items),
+    )
+    preview_lines = preview_widget.get_trading_ui_preview_lines()
+    _expect(
+        preview_lines[0] == "Completed run (record only; not executable):"
+        and any("5 x Model 948 completed" in line for line in preview_lines)
+        and "Fresh next-run estimate (read-only; not reserved or executed):" in preview_lines
+        and build_calls == [{"preview_only": True, "ignore_completed": True}]
+        and preview_before
+        == (
+            preview_widget._trading_completed_received_items,
+            preview_widget._trading_completed_run_rule_items,
+        ),
+        "MR-14 R2 review: Trading Preview must separate completed-run ledger facts from a read-only fresh next-run estimate without mutating ledger state.",
+    )
+
+
+def _test_merchant_rules_mr14_source_inverse(_module) -> None:
+    from hashlib import sha256
+
+    raw_harness = Path(__file__).read_bytes()
+    recovered = _mr14_source_inverse("harness", raw_harness)
+    _expect(
+        [len(recovered), sha256(recovered).hexdigest()]
+        == [5700018, "ecf9ef9050346aae3c2218bf61d365622cf746ef4abcc498f7b21fccc0f7cd27"],
+        "MR-14 source inverse must recover the exact pre-MR14 harness bytes.",
+    )
+    _expect(
+        _mr14_source_inverse("harness", recovered) == recovered,
+        "MR-14 harness inverse must leave recovered predecessor bytes unchanged.",
+    )
+    predecessor = {
+        "widget": [
+            1813205,
+            "2569ec47858e834be16ecd0a76524132577ca1cd54bb950bc6d155360accd0a3",
+        ],
+        "configuration": [
+            137234,
+            "c97e5c1938b69e1903ce0de6dd387f13368f41a1bb4398ffec3a6b5ae6c83544",
+        ],
+        "profiles": [
+            142888,
+            "b34bbf15242015da87ffbd5aa58fe88a49e832482a6a63b4f33d05938df8549a",
+        ],
+    }
+    paths = {
+        "widget": MERCHANT_RULES_PATH,
+        "configuration": REPO_ROOT / "Sources/icefox/MerchantRules/configuration.py",
+        "profiles": REPO_ROOT / "Sources/icefox/MerchantRules/profiles.py",
+    }
+    for key, path in paths.items():
+        raw = path.read_bytes()
+        source_recovered = _mr14_source_inverse(key, raw)
+        _expect(
+            [len(source_recovered), sha256(source_recovered).hexdigest()]
+            == predecessor[key],
+            f"MR-14 source inverse must recover the exact pre-MR14 {key} bytes.",
+        )
+        _expect(
+            _mr14_source_inverse(key, source_recovered) == source_recovered,
+            f"MR-14 {key} inverse must leave recovered predecessor bytes unchanged.",
+        )
+    for key in sorted(_MR14_TRADING_NEW_SOURCE_KEYS):
+        source_path = REPO_ROOT / "Sources/icefox/MerchantRules" / f"{key}.py"
+        _expect(
+            source_path.is_file(),
+            f"MR-14 new source module must exist at its approved path: {key}.",
+        )
+        _expect(
+            _mr14_source_inverse(key, source_path.read_bytes()) == b"",
+            f"MR-14 source inverse must restore absent pre-MR14 identity for {key}.",
+        )
+    pre_mr12_harness = _mr12_source_inverse("harness", raw_harness)
+    _expect(
+        [len(pre_mr12_harness), sha256(pre_mr12_harness).hexdigest()]
+        == [5670020, "b34323bd3fe0d0e7e1958785e953d74a4ed1a0a09a485a750cd3bfe9054355e5"],
+        "MR-14 successor inverse must compose into the existing MR-12 harness inverse.",
+    )
+    pre_mr12_widget = _mr12_source_inverse("widget", paths["widget"].read_bytes())
+    _expect(
+        [len(pre_mr12_widget), sha256(pre_mr12_widget).hexdigest()]
+        == [1811307, "cddfd6ed49afe18108abefeee8a5066b3a387418b2d7e28f28af02de62b7ee7a"],
+        "MR-14 successor inverse must compose into the existing MR-12 widget inverse.",
+    )
+    _expect(
+        _mr14_source_inverse("unrelated", b"unchanged") == b"unchanged",
+        "MR-14 source inverse must ignore unrelated paths.",
+    )
+
+
+# MR-14-TESTS-END
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         if len(sys.argv) != 4 or sys.argv[1] not in {
